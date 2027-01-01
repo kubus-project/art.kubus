@@ -312,7 +312,6 @@ class MapNearbyPeek extends StatelessWidget {
     // With no number to stand at its right end, the control ends at its word.
     final noLocation = read == MapMarkerRead.noLocation;
     final hugs = unsaid && (read == MapMarkerRead.overview || noLocation);
-    final credits = l.mapCredits;
     final compact = MediaQuery.textScalerOf(context).scale(145) >
         (MediaQuery.sizeOf(context).width - 55) * 2 / 3;
     return Padding(
@@ -387,50 +386,63 @@ class MapNearbyPeek extends StatelessWidget {
                                             child: InlineLoading.square()),
                                     ]))))))),
             Expanded(
-                flex: failed ? 2 : 1,
-                child: KubusPressable(
-                    label: credits,
-                    onPressed: () =>
-                        unawaited(showKubusMapAttributionDialog(context)),
-                    child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 55),
-                        // Paper under the words, as on the desktop map:
-                        // they read over any marker.
-                        child: Align(
-                            alignment: Alignment.centerRight,
-                            heightFactor: 1,
-                            child: ColoredBox(
-                                color: c.ground,
-                                child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: narrow ? 5 : 8,
-                                        vertical: 3),
-                                    child:
-                                        LayoutBuilder(builder: (context, room) {
-                                      // No word is cut in two: with large
-                                      // text on a small phone the sign stands
-                                      // alone, and the name is still read out.
-                                      final words = kubusWidestWord(context,
-                                                  credits, type.small) +
-                                              (narrow ? 0 : 16 + 5) <=
-                                          room.maxWidth;
-                                      return Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          spacing: 5,
-                                          children: [
-                                            if (!narrow || !words)
-                                              KubusIcon(KubusGlyph.info,
-                                                  size: 16, color: c.secondary),
-                                            if (words)
-                                              Flexible(
-                                                  child: Text(credits,
-                                                      style: type.small,
-                                                      textAlign:
-                                                          TextAlign.end)),
-                                          ]);
-                                    }))))))),
+                flex: failed ? 2 : 1, child: MapRowCredits(narrow: narrow)),
           ]);
         }));
+  }
+}
+
+/// The names of the map's sources, at the right end of the Nearby row. They
+/// stand in the same place without the row while a card has put Nearby away: a
+/// map is never without them.
+class MapRowCredits extends StatelessWidget {
+  const MapRowCredits({super.key, required this.narrow});
+
+  /// The smallest phones: the words need the room of the glyph.
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final c = KubusFamilyColors.of(context);
+    final credits = AppLocalizations.of(context)!.mapCredits;
+    return KubusPressable(
+        label: credits,
+        onPressed: () => unawaited(showKubusMapAttributionDialog(context)),
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 55),
+            // Paper under the words, as on the desktop map: they read over any
+            // marker.
+            child: Align(
+                alignment: Alignment.centerRight,
+                heightFactor: 1,
+                child: ColoredBox(
+                    color: c.ground,
+                    child: Padding(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: narrow ? 5 : 8, vertical: 3),
+                        child: LayoutBuilder(builder: (context, room) {
+                          // No word is cut in two: with large text on a small
+                          // phone the sign stands alone, and the name is still
+                          // read out.
+                          final words =
+                              kubusWidestWord(context, credits, type.small) +
+                                      (narrow ? 0 : 16 + 5) <=
+                                  room.maxWidth;
+                          return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                if (!narrow || !words)
+                                  KubusIcon(KubusGlyph.info,
+                                      size: 16, color: c.secondary),
+                                if (words)
+                                  Flexible(
+                                      child: Text(credits,
+                                          style: type.small,
+                                          textAlign: TextAlign.end)),
+                              ]);
+                        }))))));
   }
 }
 

@@ -515,6 +515,50 @@ void main() {
     return state;
   }
 
+  for (final size in const [Size(390, 844), Size(360, 640), Size(320, 568)]) {
+    testWidgets(
+        'phone: an open card puts Nearby away, the map keeps its credits '
+        '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      final only = marker('marker-a', artworkId: 'a');
+      final state = await mount(tester,
+          phone: true, phoneSize: size, still: false, initialZoom: 13);
+      (state.context as BuildContext)
+          .read<ArtworkProvider>()
+          .addOrUpdateArtwork(work('a'));
+      state.debugSetLoadedMarkersForTest([only]);
+      await tester.pump(const Duration(milliseconds: 500));
+      final credits = find.text('Map credits').hitTestable();
+      expect(credits, findsOneWidget);
+      final row = tester.getRect(find.byType(MapNearbyPeek));
+      final island = size.height -
+          KubusIslandMetrics.top(tester.element(find.byType(MapNearbyPeek)));
+
+      state.debugSelectMarkerForTest(only);
+      await tester.pump(const Duration(milliseconds: 800));
+      final anchor = tester
+          .widget<KubusMarkerOverlayCardWrapper>(
+              find.byType(KubusMarkerOverlayCardWrapper))
+          .anchorListenable as ValueNotifier<Offset?>;
+      // A work low on the map: its card stands as low as a card may.
+      anchor.value = Offset(size.width / 2, size.height);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      final card = tester.getRect(find.byType(KubusMarkerOverlayCard));
+      expect(card.bottom, closeTo(row.bottom, 1));
+      expect(find.byType(MapNearbyPeek).hitTestable(), findsNothing);
+      expect(credits, findsOneWidget);
+      final words = tester.getRect(credits);
+      expect(words.top, greaterThan(card.bottom));
+      expect(words.bottom, lessThan(island));
+      await tester.tap(credits);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('OpenStreetMap'), findsOneWidget);
+      await done(tester);
+    });
+  }
+
   testWidgets('desktop: under a clock row the controls start below it',
       (tester) async {
     Future<List<double>> tops(EdgeInsets padding) async {

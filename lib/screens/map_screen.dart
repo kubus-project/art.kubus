@@ -4907,6 +4907,7 @@ class _MapScreenState extends State<MapScreen>
     _publishMarkerChromeOcclusion(paintedCardRect);
     // Chrome that the card has put away leaves its room to the tip.
     final hidden = _markerChromeOcclusionNotifier.value;
+    final peek = _rectInMapViewport(_nearbyPeekKey);
     _gangTipCardLayout.value = GangTipOverlayCardLayout(
       selectionToken: selection.selectionToken,
       // The card's lifted cover is part of the card.
@@ -4915,7 +4916,12 @@ class _MapScreenState extends State<MapScreen>
         if (!hidden.searchOccluded) _rectInMapViewport(_searchSurfaceKey),
         if (!hidden.discoveryOccluded) _rectInMapViewport(_discoveryCardKey),
         if (!hidden.controlsOccluded) _rectInMapViewport(_primaryControlsKey),
-        if (!hidden.nearbyOccluded) _rectInMapViewport(_nearbyPeekKey),
+        // Without Nearby the credits stand under its row, on the right.
+        if (peek != null && hidden.nearbyOccluded)
+          Rect.fromLTRB(peek.center.dx, peek.bottom, peek.right,
+              peek.bottom + _creditsRoom(context))
+        else
+          peek,
       ].nonNulls.toList(growable: false),
     );
     final media = resolvedLayout.mediaQuery;
@@ -5367,6 +5373,14 @@ class _MapScreenState extends State<MapScreen>
                           child: const KubusActivationPromptCard(),
                         ),
                       ),
+                    // Under the card, so that the card keeps its touches.
+                    if (!_isWalkingFocusedMode)
+                      Positioned(
+                          left: 21,
+                          right: 21,
+                          bottom: KubusIslandMetrics.top(context),
+                          height: _creditsRoom(context),
+                          child: _buildCreditsWithoutNearby()),
                     if (ui.contextSurface == MapContextSurface.markerPreview)
                       _buildMarkerOverlay(themeProvider, ui.markerSelection),
                     // Walking navigation owns foreground camera/UI priority.
@@ -6835,6 +6849,32 @@ class _MapScreenState extends State<MapScreen>
       duration: motion.duration,
       curve: motion.curve,
       child: child,
+    );
+  }
+
+  /// The free strip between the island and the lowest edge a card may reach.
+  double _creditsRoom(BuildContext context) =>
+      KubusIslandMetrics.contentClearance(context) -
+      KubusIslandMetrics.top(context);
+
+  /// An open card puts "Nearby" away, and its row holds the map's credits: they
+  /// move to the strip that no card covers.
+  Widget _buildCreditsWithoutNearby() {
+    final duration = KubusMapMotion.fromMediaQuery(
+      animationTheme: context.animationTheme,
+      mediaQuery: MediaQuery.of(context),
+    ).overlayReposition.duration;
+    return ValueListenableBuilder<MapMarkerChromeOcclusionPlan>(
+      valueListenable: _markerChromeOcclusionNotifier,
+      builder: (context, plan, _) => AnimatedSwitcher(
+        duration: duration,
+        child: !plan.nearbyOccluded
+            ? const SizedBox.shrink()
+            : const Align(
+                alignment: Alignment.centerRight,
+                child: MapOverlayBlocker(child: MapRowCredits(narrow: false)),
+              ),
+      ),
     );
   }
 
