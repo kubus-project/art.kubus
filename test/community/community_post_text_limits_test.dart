@@ -125,6 +125,57 @@ void main() {
           isFalse);
     });
 
+    test('an earlier published version names the next new post in both locales',
+        () {
+      const byCode = BackendApiRequestException(
+        statusCode: 409,
+        path: '/api/community/posts',
+        body: '{"errorCode":"COMMUNITY_POST_EARLIER_VERSION_COMMITTED"}',
+      );
+      const byCurrentMessage = BackendApiRequestException(
+        statusCode: 409,
+        path: '/api/community/posts',
+        body:
+            '{"error":"Submission key was already used for a different post"}',
+      );
+      for (final error in [byCode, byCurrentMessage]) {
+        expect(communityPostEarlierVersionCommitted(error), isTrue);
+        expect(
+          communityComposerFailureMessage(l10n, error),
+          l10n.communityComposerEarlierVersionPublished,
+        );
+      }
+
+      const unknownOutcomeWithLegacySentence = BackendApiRequestException(
+        statusCode: 409,
+        path: '/api/community/posts',
+        body: '{"errorCode":"COMMUNITY_POST_SUBMISSION_UNKNOWN",'
+            '"error":"Submission key was already used for a different post"}',
+      );
+      expect(
+        communityPostEarlierVersionCommitted(unknownOutcomeWithLegacySentence),
+        isFalse,
+        reason: 'an explicit new code takes precedence over the old sentence',
+      );
+      expect(communityPostAlreadyCommitted(unknownOutcomeWithLegacySentence),
+          isFalse);
+      expect(
+        communityComposerFailureMessage(l10n, unknownOutcomeWithLegacySentence),
+        l10n.communityComposerSendFailedInline,
+      );
+
+      final english = lookupAppLocalizations(const Locale('en'));
+      final slovenian = lookupAppLocalizations(const Locale('sl'));
+      expect(
+        english.communityComposerEarlierVersionPublished,
+        'An earlier version of this post is already published. Check your feed. If you press "Post" again, this version becomes a new post.',
+      );
+      expect(
+        slovenian.communityComposerEarlierVersionPublished,
+        'Prejšnja različica te objave je že v viru. Preveri vir objav. Če še enkrat pritisneš »Objavi«, bo ta različica nova objava.',
+      );
+    });
+
     test('new Slovenian feedback preserves its diacritics', () {
       final sl = lookupAppLocalizations(const Locale('sl'));
       expect(sl.communityComposerRateLimitedSeconds(45),

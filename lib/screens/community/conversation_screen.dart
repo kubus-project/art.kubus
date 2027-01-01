@@ -2870,19 +2870,20 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     // Plain text bubbles carry one merged label for screen readers. Bubbles
     // with replies or attachments keep their own interactive children.
-    final semanticBubble =
-        bubble != null && message.replyTo == null && !hasAttachment
-            ? Semantics(
-                container: true,
-                excludeSemantics: true,
-                label: [
-                  if (!isMe) displayName,
-                  message.message.trim(),
-                  _clockTime(message.createdAt),
-                ].where((part) => part.isNotEmpty).join('. '),
-                child: bubble,
-              )
-            : bubble;
+    final spokenAsOne =
+        bubble != null && message.replyTo == null && !hasAttachment;
+    final semanticBubble = spokenAsOne
+        ? Semantics(
+            container: true,
+            excludeSemantics: true,
+            label: [
+              if (!isMe) displayName,
+              message.message.trim(),
+              _clockTime(message.createdAt),
+            ].where((part) => part.isNotEmpty).join('. '),
+            child: bubble,
+          )
+        : bubble;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -2977,7 +2978,12 @@ class _ConversationScreenState extends State<ConversationScreen>
                   const SizedBox(height: KubusSpacing.xs + 1),
                   _sized(
                     hasAttachment ? width : null,
-                    _buildMessageMeta(message, isMe, showTime: groupEnd),
+                    _buildMessageMeta(
+                      message,
+                      isMe,
+                      showTime: groupEnd,
+                      timeIncludedInBubble: spokenAsOne,
+                    ),
                   ),
                 ],
               ],
@@ -3057,9 +3063,10 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   Widget _buildMessageMeta(ChatMessage message, bool isMe,
-      {required bool showTime}) {
+      {required bool showTime, required bool timeIncludedInBubble}) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final isRead = _hasReceivedRead(
       message.readers,
       message.senderWallet,
@@ -3070,7 +3077,13 @@ class _ConversationScreenState extends State<ConversationScreen>
       key: Key('thread_meta_${message.id}'),
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (showTime) Text(_clockTime(message.createdAt), style: type.small),
+        if (showTime)
+          timeIncludedInBubble
+              ? Semantics(
+                  excludeSemantics: true,
+                  child: Text(_clockTime(message.createdAt), style: type.small),
+                )
+              : Text(_clockTime(message.createdAt), style: type.small),
         if (isMe) ...[
           const SizedBox(width: KubusSpacing.xs),
           // Read and sent differ in shape, not in colour. A message still on
@@ -3078,12 +3091,21 @@ class _ConversationScreenState extends State<ConversationScreen>
           // Only a local row: a server may hand the old state back.
           if (message.id.startsWith('temp-') &&
               message.data?['sendStatus'] == 'sending')
-            const SizedBox(width: 14)
+            Semantics(
+              container: true,
+              label: l10n.messageStateSending,
+              child: const SizedBox(width: 14),
+            )
           else
-            KubusStockIcon(
-              isRead ? Icons.done_all : Icons.done,
-              size: 14,
-              color: colors.secondary,
+            Semantics(
+              container: true,
+              label:
+                  isRead ? l10n.messagesReceiptRead : l10n.messagesReceiptSent,
+              child: KubusStockIcon(
+                isRead ? Icons.done_all : Icons.done,
+                size: 14,
+                color: colors.secondary,
+              ),
             ),
           const SizedBox(width: KubusSpacing.xs),
           _buildReadersAvatars(

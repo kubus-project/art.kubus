@@ -61,6 +61,35 @@ class CommunityCommentRow extends StatelessWidget {
       fontSize: 15,
       color: roles.foregroundMuted,
     );
+    final hasHistoryControl = comment.isEdited &&
+        comment.originalContent != null &&
+        onShowHistory != null;
+    final historyLink = hasHistoryControl
+        ? MergeSemantics(
+            child: Semantics(
+              label: l10n.commentHistoryTitle,
+              button: true,
+              onTap: onShowHistory,
+              child: InkWell(
+                onTap: onShowHistory,
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    child: Center(
+                      child: Text(
+                        l10n.commonEditedTag,
+                        style: KubusFamilyType.of(context).link.copyWith(
+                              decoration: TextDecoration.underline,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,12 +123,21 @@ class CommunityCommentRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: KubusSpace.s13),
-              Text(
-                comment.isEdited
-                    ? '$timeLabel  ·  ${l10n.commonEditedTag}'
-                    : timeLabel,
-                style: metaStyle,
-              ),
+              if (historyLink != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('$timeLabel  ·', style: metaStyle),
+                    historyLink,
+                  ],
+                )
+              else
+                Text(
+                  comment.isEdited
+                      ? '$timeLabel  ·  ${l10n.commonEditedTag}'
+                      : timeLabel,
+                  style: metaStyle,
+                ),
             ] else
               Expanded(
                 child: ProfileIdentitySummary(
@@ -115,19 +153,22 @@ class CommunityCommentRow extends StatelessWidget {
                   ),
                   subtitleStyle: metaStyle,
                   wrapTitle: true,
-                  titleSuffix: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: timeLabel),
-                        if (comment.isEdited)
-                          TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
+                  titleSuffix: historyLink == null
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: timeLabel),
+                              if (comment.isEdited)
+                                TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
+                            ],
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: metaStyle,
+                        )
+                      : Text('$timeLabel  ·', style: metaStyle),
+                  titleSuffixControl: historyLink,
                   minTapHeight: 44,
                 ),
               ),

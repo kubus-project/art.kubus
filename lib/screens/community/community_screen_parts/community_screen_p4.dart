@@ -239,28 +239,12 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
   }) async {
     final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
-    final controller = TextEditingController(text: initialLabel ?? '');
     final l10n = AppLocalizations.of(pageContext)!;
-    final result = await showKubusDialog<String>(
-      context: pageContext,
-      builder: (ctx) => KubusAlertDialog(
-        title: Text(l10n.communityNameThisPlaceTitle),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: l10n.communityNamePlaceHint),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(l10n.commonSave),
-          ),
-        ],
-      ),
+    final result = await showCommunityPlaceNameDialog(
+      pageContext,
+      title: l10n.communityNameThisPlaceTitle,
+      hintText: l10n.communityNamePlaceHint,
+      initialValue: initialLabel ?? '',
     );
     if (result == null ||
         result.isEmpty ||

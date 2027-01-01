@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:art_kubus/community/community_composer_media.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -180,6 +181,102 @@ void main() {
       controller.clear();
       expect(controller.publishError, isNull);
       expect(controller.submissionKey, isNot(key));
+    });
+
+    for (final (label, error) in <(String, BackendApiRequestException)>[
+      (
+        'the new server code',
+        const BackendApiRequestException(
+          statusCode: 409,
+          path: '/api/community/posts',
+          body: '{"errorCode":"COMMUNITY_POST_EARLIER_VERSION_COMMITTED"}',
+        ),
+      ),
+      (
+        'the current server message',
+        const BackendApiRequestException(
+          statusCode: 409,
+          path: '/api/community/posts',
+          body:
+              '{"error":"Submission key was already used for a different post"}',
+        ),
+      ),
+    ]) {
+      test('an earlier published version keeps the edited draft and $label',
+          () async {
+        final controller = CommunityComposerMediaController()
+          ..add([_image('first.jpg'), _image('second.jpg')]);
+        final originalKey = controller.submissionKey;
+        final submittedKeys = <String>[];
+        final submittedContent = <String>[];
+        final submittedMedia = <List<String>>[];
+        var content = 'first version';
+
+        await expectLater(
+          controller.publish<void>(
+            upload: _uploadByName,
+            submit: (urls) async {
+              submittedKeys.add(controller.submissionKey);
+              submittedContent.add(content);
+              submittedMedia.add(urls);
+              throw error;
+            },
+          ),
+          throwsA(same(error)),
+        );
+
+        expect(controller.length, 2);
+        expect(controller.items.map((item) => item.name),
+            ['first.jpg', 'second.jpg']);
+        expect(controller.uploadedUrls,
+            ['/uploads/first.jpg', '/uploads/second.jpg']);
+
+        controller.reorder(0, 1);
+        content = 'edited version';
+        await controller.publish<void>(
+          upload: _uploadByName,
+          submit: (urls) async {
+            submittedKeys.add(controller.submissionKey);
+            submittedContent.add(content);
+            submittedMedia.add(urls);
+          },
+        );
+
+        expect(submittedKeys.first, originalKey);
+        expect(submittedKeys.last, isNot(originalKey));
+        expect(submittedContent, ['first version', 'edited version']);
+        expect(submittedMedia, <List<String>>[
+          ['/uploads/first.jpg', '/uploads/second.jpg'],
+          ['/uploads/second.jpg', '/uploads/first.jpg'],
+        ]);
+        expect(controller.isEmpty, isTrue);
+      });
+    }
+
+    test('an unknown submission outcome keeps its draft and submission key',
+        () async {
+      final controller = CommunityComposerMediaController()
+        ..add([_image('first.jpg')]);
+      final key = controller.submissionKey;
+      const error = BackendApiRequestException(
+        statusCode: 409,
+        path: '/api/community/posts',
+        body: '{"errorCode":"COMMUNITY_POST_SUBMISSION_UNKNOWN",'
+            '"error":"Submission key was already used for a different post"}',
+      );
+
+      await expectLater(
+        controller.publish<void>(
+          upload: _uploadByName,
+          submit: (_) async => throw error,
+        ),
+        throwsA(same(error)),
+      );
+
+      expect(controller.length, 1);
+      expect(controller.submissionKey, key);
+      expect(controller.publishError, same(error));
+      expect(controller.isLocked, isFalse);
     });
 
     test('a publish after success starts from an empty, unlocked composer',

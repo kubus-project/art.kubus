@@ -482,111 +482,19 @@ extension _Conversation on _ArtworkDetailState {
   Future<void> _editComment({
     required ArtworkComment comment,
     required ArtworkProvider provider,
-  }) async {
+  }) {
     final session = _capturePageSession();
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final controller = TextEditingController(text: comment.content);
-    ModalRoute<dynamic>? editor;
-    bool saving = false;
-
-    await showKubusDialog<void>(
+    return showArtworkCommentEditDialog(
       context: context,
-      barrierDismissible: !saving,
-      builder: (dialogContext) {
-        editor = ModalRoute.of(dialogContext);
-        _ownedSurfaces.trackRoute(editor);
-        var failed = false;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return KubusAlertDialog(
-              title: Text(l10n.commentEditTitle),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: controller,
-                    maxLines: null,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: l10n.postDetailWriteCommentHint,
-                    ),
-                  ),
-                  // Said here: a notice would be behind the dialog.
-                  if (failed) ...[
-                    const SizedBox(height: KubusSpace.s13),
-                    CreatorProblem(l10n.commentEditFailedToast),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed:
-                      saving ? null : () => Navigator.of(dialogContext).pop(),
-                  child: Text(l10n.commonCancel),
-                ),
-                FilledButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final next = controller.text.trim();
-                          if (next.isEmpty ||
-                              !_pageSessionStillHolds(session) ||
-                              !context
-                                  .read<ProfileProvider>()
-                                  .isCurrentAccount(comment.userId)) {
-                            return;
-                          }
-                          setDialogState(() {
-                            saving = true;
-                            failed = false;
-                          });
-                          try {
-                            await provider.editArtworkComment(
-                              artworkId: widget.artworkId,
-                              commentId: comment.id,
-                              content: next,
-                            );
-                            if (!mounted || !_pageSessionStillHolds(session)) {
-                              return;
-                            }
-                            if (dialogContext.mounted) {
-                              closeKubusRoute(dialogContext);
-                            }
-                            messenger.showKubusSnackBar(
-                              SnackBar(content: Text(l10n.commentUpdatedToast)),
-                            );
-                          } catch (_) {
-                            if (!mounted || !_pageSessionStillHolds(session)) {
-                              return;
-                            }
-                            if (editor?.isActive ?? false) {
-                              setDialogState(() => failed = true);
-                            } else {
-                              // The dialog was closed while it saved.
-                              messenger.showKubusSnackBar(
-                                SnackBar(
-                                    content: Text(l10n.commentEditFailedToast)),
-                                tone: KubusSnackBarTone.error,
-                              );
-                            }
-                          } finally {
-                            if (dialogContext.mounted) {
-                              setDialogState(() => saving = false);
-                            }
-                          }
-                        },
-                  child: Text(l10n.commonSave),
-                ),
-              ],
-            );
-          },
-        );
+      artworkId: widget.artworkId,
+      comment: comment,
+      provider: provider,
+      sessionStillHeld: () {
+        if (!mounted || !_pageSessionStillHolds(session)) return false;
+        return context.read<ProfileProvider>().isCurrentAccount(comment.userId);
       },
+      onRouteOpened: _ownedSurfaces.trackRoute,
     );
-
-    await editor?.completed;
-    controller.dispose();
   }
 
   Future<void> _deleteComment({
@@ -641,11 +549,11 @@ extension _Conversation on _ArtworkDetailState {
     if (_deleteInFlightCommentIds.contains(comment.id)) return;
     _deleteInFlightCommentIds.add(comment.id);
     try {
-      await provider.deleteArtworkComment(
+      final deleted = await provider.deleteArtworkComment(
         artworkId: widget.artworkId,
         commentId: comment.id,
       );
-      if (!mounted || !_pageSessionStillHolds(session)) return;
+      if (!deleted || !mounted || !_pageSessionStillHolds(session)) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commentDeletedToast)),
       );

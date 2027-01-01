@@ -409,7 +409,7 @@ extension _Composition on _ArtworkDetailState {
         : null;
     final under = [
       if (town.isNotEmpty) town,
-      if (metres != null) CloseByRow.formatDistance(metres, l.localeName),
+      if (metres != null) formatDistanceMeters(l, metres),
     ].join(' \u00b7 ');
     return _stack(key: const Key('work-address'), [
       if (street.isNotEmpty)

@@ -96,6 +96,18 @@ class _FakeProfileApi implements ProfileBackendApi {
   Future<bool> isFollowing(String walletAddress) async => false;
 }
 
+class _HeldProfileReadApi extends _FakeProfileApi {
+  final Completer<void> readStarted = Completer<void>();
+  final Completer<Map<String, dynamic>> heldRead =
+      Completer<Map<String, dynamic>>();
+
+  @override
+  Future<Map<String, dynamic>> getMyProfile() {
+    if (!readStarted.isCompleted) readStarted.complete();
+    return heldRead.future;
+  }
+}
+
 const Object _useInitialProfileAvatar = Object();
 
 class _ProfileEditTestProvider extends ProfileProvider {
@@ -327,6 +339,61 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  test('an accepted profile save supersedes an older held profile read',
+      () async {
+    AccountSessionFixture.start(accountId: 'profile-1');
+    final api = _HeldProfileReadApi();
+    final provider = ProfileProvider(apiService: api);
+    addTearDown(provider.dispose);
+
+    final olderRead = provider.loadAuthenticatedProfile();
+    await api.readStarted.future;
+    api.nextSaveResponse = <String, dynamic>{
+      'id': 'profile-1',
+      'userId': 'profile-1',
+      'walletAddress': '',
+      'username': 'artist_user',
+      'displayName': 'New saved name',
+      'bio': 'Saved profile',
+      'avatar': '/uploads/profiles/avatars/new.png',
+      'coverImage': '/uploads/profiles/cover/current.png',
+      'createdAt': '2026-03-31T00:00:00.000Z',
+      'updatedAt': '2026-03-31T00:00:00.000Z',
+    };
+
+    final saved = await provider.saveProfile(
+      walletAddress: '',
+      displayName: 'New saved name',
+      avatar: '/uploads/profiles/avatars/new.png',
+      reloadStats: false,
+    );
+
+    expect(saved, isTrue);
+    expect(provider.currentUser?.displayName, 'New saved name');
+    expect(provider.currentUser?.avatar,
+        'https://api.kubus.site/uploads/profiles/avatars/new.png');
+    expect(provider.isLoading, isFalse);
+
+    api.heldRead.complete(<String, dynamic>{
+      'id': 'profile-1',
+      'userId': 'profile-1',
+      'walletAddress': '',
+      'username': 'artist_user',
+      'displayName': 'Old read name',
+      'bio': 'Older profile',
+      'avatar': '/uploads/profiles/avatars/old.png',
+      'createdAt': '2026-03-31T00:00:00.000Z',
+      'updatedAt': '2026-03-31T00:00:00.000Z',
+    });
+    await olderRead;
+
+    expect(provider.currentUser?.displayName, 'New saved name');
+    expect(provider.currentUser?.avatar,
+        'https://api.kubus.site/uploads/profiles/avatars/new.png');
+    expect(provider.isLoading, isFalse);
+    expect(provider.isAccountArriving, isFalse);
   });
 
   testWidgets('mobile edit profile listener clears provider-cleared media',

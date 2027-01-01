@@ -115,6 +115,7 @@ Future<_Calls> _pump(
   Brightness brightness = Brightness.light,
   bool reducedMotion = false,
   bool flatPostDetail = false,
+  bool profileRow = false,
 }) async {
   final calls = _Calls();
   tester.view.physicalSize = size;
@@ -151,6 +152,7 @@ Future<_Calls> _pump(
               accentColor: roles.active,
               flatFeed: true,
               flatPostDetail: flatPostDetail,
+              profileRow: profileRow,
               onOpenPostDetail: (p) => calls.log.add('detail:${p.id}'),
               onOpenProfileIdentity: (i) => calls.log.add('profile:${i.label}'),
               onToggleLike: () => calls.log.add('like'),
@@ -292,6 +294,32 @@ void expectSquareAvatar(WidgetTester tester, Finder avatar) {
 }
 
 void main() {
+  for (final profileRow in <bool>[false, true]) {
+    testWidgets('a short caption has 44 px of press room (profile=$profileRow)',
+        (tester) async {
+      final calls = await _pump(
+        tester,
+        _post(content: 'A short caption.'),
+        profileRow: profileRow,
+      );
+      final caption = find.text('A short caption.');
+      final tap = find.ancestor(of: caption, matching: find.byType(InkWell));
+      expect(tap, findsOneWidget);
+      final rect = tester.getRect(tap);
+      expect(rect.height, greaterThanOrEqualTo(44), reason: 'short caption');
+      expect(tester.getRect(caption).center.dy, closeTo(rect.center.dy, 1),
+          reason: 'short caption sits in the middle of its press area');
+
+      await tester.tapAt(Offset(rect.center.dx, rect.top + 1));
+      await tester.pump();
+      await tester.tapAt(Offset(rect.center.dx, rect.bottom - 1));
+      await tester.pump();
+      await tester.tap(_glyphIn(_card, KubusGlyph.like));
+      await tester.pump();
+      expect(calls.log, <String>['detail:post-1', 'detail:post-1', 'like']);
+    });
+  }
+
   testWidgets('detail caption and photograph do not open the same post',
       (tester) async {
     final calls = await _pump(
