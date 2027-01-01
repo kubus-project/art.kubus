@@ -366,6 +366,13 @@ class _EventCreatorState extends State<EventCreator> {
     }
   }
 
+  /// What stands for the badge while its stored state is not known.
+  String? _badgeNotRead(AppLocalizations l10n) => _poapReadPending
+      ? l10n.commonLoading
+      : _poapReadFailed
+          ? l10n.commonDidNotLoad
+          : null;
+
   void _retryEventBadgeRead() {
     final eventId = _editing?.id;
     if (eventId == null) return;
@@ -1492,6 +1499,10 @@ class _EventCreatorState extends State<EventCreator> {
                   _badgeTouched = true;
                 }),
       ),
+      if (_poapReadPending) ...[
+        gap,
+        Text(l10n.commonLoading, style: type.small),
+      ],
       if (_poapReadFailed) ...[
         gap,
         ProgrammeLoadFailure(
@@ -1671,11 +1682,12 @@ class _EventCreatorState extends State<EventCreator> {
         ),
       _row(
         l10n.creatorPoapSectionTitle,
-        !_poapConfig.enabled
-            ? l10n.artworkCreatorOff
-            : _poapConfig.hasTitle
-                ? l10n.artworkCreatorOn
-                : l10n.creatorPoapTitleRequired,
+        _badgeNotRead(l10n) ??
+            (!_poapConfig.enabled
+                ? l10n.artworkCreatorOff
+                : _poapConfig.hasTitle
+                    ? l10n.artworkCreatorOn
+                    : l10n.creatorPoapTitleRequired),
       ),
     ];
   }

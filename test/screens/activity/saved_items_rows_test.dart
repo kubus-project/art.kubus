@@ -1988,6 +1988,43 @@ void main() {
     ('phone', const Size(390, 844)),
     ('wide', const Size(1440, 1200)),
   ]) {
+    testWidgets('$layout Saved keeps a real title that equals a status line',
+        (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final saved = _MultiSavedItems(<SavedItemRecord>[
+        SavedItemRecord(
+          type: SavedItemType.event,
+          id: 'loading-event',
+          savedAt: _savedAt,
+        ),
+      ]);
+      final events = _WallEvents(<String, KubusEvent>{
+        'loading-event':
+            KubusEvent(id: 'loading-event', title: l10n.commonLoading),
+      });
+      addTearDown(saved.dispose);
+      addTearDown(events.dispose);
+      final errors = await _page(
+        tester,
+        size: size,
+        extraProviders: [
+          ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+          ChangeNotifierProvider<EventsProvider>.value(value: events),
+        ],
+      );
+      expect(errors, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        find.byTooltip(l10n.savedItemsRemoveNamed(l10n.commonLoading)),
+        findsOneWidget,
+      );
+    });
+  }
+
+  for (final (layout, size) in <(String, Size)>[
+    ('phone', const Size(390, 844)),
+    ('wide', const Size(1440, 1200)),
+  ]) {
     testWidgets('$layout Saved names a read person and a failed unnamed person',
         (tester) async {
       const readId = 'saved-person-without-kept-name';

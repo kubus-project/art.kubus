@@ -485,6 +485,12 @@ void main() {
     await press(tester, key('creator_next'));
     await press(tester, key('creator_next'));
     await press(tester, key('creator_next'));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(EventCreator)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+        reason: 'N452: Review says the badge was not read');
+    expect(find.text(l10n.artworkCreatorOff), findsNothing,
+        reason: 'N452: Review never calls an unread badge off');
     await press(tester, key('creator_publish'));
 
     expect(writes.single.$2['title'], 'Renamed event');
@@ -705,6 +711,50 @@ void main() {
     await press(tester, key('creator_publish'));
     expect(eventLinkBodies, hasLength(1));
     expect(eventLinkBodies.single['exhibitionIds'], ['exhibition-20']);
+  });
+
+  testWidgets('N452: Review follows a badge that is still being read',
+      (tester) async {
+    final started = Completer<void>();
+    final held = Completer<http.Response>();
+    badgeReadStarted = started;
+    heldBadgeRead = held;
+    await open(tester, event: KubusEvent.fromJson(_stored));
+    await tester.runAsync(() async => started.future);
+    await press(tester, key('creator_next'));
+    await press(tester, key('creator_next'));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(EventCreator)))!;
+    expect(find.text(l10n.commonLoading), findsOneWidget,
+        reason: 'N452: the waiting switch says why it cannot be pressed');
+    await press(tester, key('creator_next'));
+    expect(find.text(l10n.commonLoading), findsOneWidget);
+    expect(find.text(l10n.artworkCreatorOff), findsNothing);
+
+    held.complete(http.Response(
+      jsonEncode({
+        'success': true,
+        'data': {
+          'eventId': 'event-9',
+          'poap': {'id': 'badge-9', 'title': 'Stored', 'rarity': 'common'},
+        }
+      }),
+      200,
+      headers: const {'content-type': 'application/json'},
+    ));
+    await settle(tester);
+    expect(find.text(l10n.commonLoading), findsNothing);
+    expect(find.text(l10n.artworkCreatorOff), findsNothing);
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text(l10n.creatorPoapSectionTitle),
+          matching: find.byType(Wrap),
+        ),
+        matching: find.text(l10n.artworkCreatorOn),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

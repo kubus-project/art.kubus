@@ -868,6 +868,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
               }),
               onPickIcon: _pickPoapIcon,
             ),
+            if (_poapReadPending) ...[
+              const CreatorFieldSpacing(),
+              Text(l10n.commonLoading,
+                  style: KubusFamilyType.of(context).small),
+            ],
             if (_poapReadFailed) ...[
               const CreatorFieldSpacing(),
               ProgrammeLoadFailure(

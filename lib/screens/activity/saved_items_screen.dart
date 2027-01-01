@@ -1208,7 +1208,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         _savedEntityTitle(l10n, record),
       _ => _keptTitle(l10n, record),
     };
-    String? removeName;
+    // A person or place without a name shows a loading or missing line there:
+    // its button says the kind instead.
+    var removeName = (record.type == SavedItemType.artist ||
+                record.type == SavedItemType.marker) &&
+            (record.title ?? '').trim().isEmpty
+        ? _kindName(l10n, record.type)
+        : null;
     // One fact from what is already loaded, or why the record cannot be read.
     // Without either, the kind's own name.
     var fact = '';
@@ -1333,7 +1339,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           fact = _missingLine(l10n, record) ?? fact;
         } else {
           final name = artist.name.trim();
-          if (name.isNotEmpty && name != 'Unknown artist') title = name;
+          if (name.isNotEmpty && name != 'Unknown artist') {
+            removeName = title = name;
+          }
           imageUrl = MediaUrlResolver.resolveDisplayUrl(
                 artist.profileImageUrl,
               ) ??
@@ -1348,7 +1356,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         if (marker == null) {
           fact = _missingLine(l10n, record) ?? fact;
         } else {
-          if (marker.name.trim().isNotEmpty) title = marker.name.trim();
+          if (marker.name.trim().isNotEmpty) {
+            removeName = title = marker.name.trim();
+          }
           imageUrl = MediaUrlResolver.resolveDisplayUrl(marker.coverImageUrl) ??
               imageUrl;
           // What stands at the place says more than the point itself, which
@@ -1390,10 +1400,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             ? () => _openDesktopSavedRecord(record, title)
             : null,
         onRemove: () => _removeSavedItem(record: record),
-        removeLabel: l10n.savedItemsRemoveNamed(
-          removeName ??
-              _savedRemovalName(l10n, title, _kindName(l10n, record.type)),
-        ),
+        removeLabel: l10n.savedItemsRemoveNamed(removeName ?? title),
       ),
     );
   }
@@ -1887,7 +1894,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     return _InstitutionSavedTile(
       institutionId: record.id,
       l10n: l10n,
-      removalKind: _kindName(l10n, record.type),
       title: title,
       subtitle: subtitle,
       photoUrl: MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef),
@@ -2226,20 +2232,6 @@ class _SavedItemsSection extends StatelessWidget {
   }
 }
 
-/// Uses the record kind when a saved title is only a loading or missing line.
-String _savedRemovalName(
-  AppLocalizations l10n,
-  String title,
-  String kind,
-) {
-  if (title == l10n.commonDidNotLoad ||
-      title == l10n.commonLoading ||
-      title == l10n.savedItemsGone) {
-    return kind;
-  }
-  return title;
-}
-
 /// The family's result row with its own remove control beside it.
 class _SavedItemTile extends StatelessWidget {
   const _SavedItemTile({
@@ -2249,7 +2241,6 @@ class _SavedItemTile extends StatelessWidget {
     required this.leadingBuilder,
     required this.onTap,
     required this.onRemove,
-    required this.removalKind,
     this.removeLabel,
     this.savedAt,
     this.dates,
@@ -2264,7 +2255,6 @@ class _SavedItemTile extends StatelessWidget {
   final Widget Function(double size) leadingBuilder;
   final VoidCallback onTap;
   final VoidCallback onRemove;
-  final String removalKind;
   final String? removeLabel;
   final String? savedAt;
 
@@ -2290,10 +2280,7 @@ class _SavedItemTile extends StatelessWidget {
       icon: KubusIcon(KubusGlyph.saved,
           color: KubusFamilyColors.of(context).active),
       onPressed: onRemove,
-      tooltip: removeLabel ??
-          l10n.savedItemsRemoveNamed(
-            _savedRemovalName(l10n, title, removalKind),
-          ),
+      tooltip: removeLabel ?? l10n.savedItemsRemoveNamed(title),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     );
     return LayoutBuilder(builder: (context, box) {
@@ -2416,7 +2403,6 @@ class _ArtworkSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: l10n.commonArtwork,
       savedAt: _formatDay(l10n, savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -2469,7 +2455,6 @@ class _EventSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: l10n.commonEvent,
       dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
@@ -2530,7 +2515,6 @@ class _CollectionSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: l10n.commonCollection,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -2579,7 +2563,6 @@ class _ExhibitionSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: l10n.commonExhibition,
       dates: days,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
@@ -2636,7 +2619,6 @@ class _PostSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: l10n.commonPost,
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -2697,11 +2679,8 @@ class _SnapshotSavedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final resolved = (resolvedTitle ?? '').trim();
     final kept = (record.title ?? '').trim();
-    final title = resolved.isNotEmpty
-        ? resolved
-        : kept.isNotEmpty
-            ? kept
-            : typeLabel;
+    final name = resolved.isNotEmpty ? resolved : kept;
+    final title = name.isNotEmpty ? name : typeLabel;
     // The heading already names the kind.
     final subtitle = (record.subtitle ?? '').trim();
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(
@@ -2712,7 +2691,9 @@ class _SnapshotSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: removalKind,
+      // A loading or missing line is not a name: the button says the kind.
+      removeLabel:
+          l10n.savedItemsRemoveNamed(name.isNotEmpty ? name : removalKind),
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
@@ -2732,7 +2713,6 @@ class _InstitutionSavedTile extends StatelessWidget {
   const _InstitutionSavedTile({
     required this.institutionId,
     required this.l10n,
-    required this.removalKind,
     required this.title,
     required this.subtitle,
     required this.photoUrl,
@@ -2743,7 +2723,6 @@ class _InstitutionSavedTile extends StatelessWidget {
   });
 
   final AppLocalizations l10n;
-  final String removalKind;
   final String title;
   final String subtitle;
 
@@ -2760,7 +2739,6 @@ class _InstitutionSavedTile extends StatelessWidget {
       l10n: l10n,
       title: title,
       subtitle: subtitle,
-      removalKind: removalKind,
       savedAt: savedAt,
       onTap: onTap,
       onRemove: onRemove,
