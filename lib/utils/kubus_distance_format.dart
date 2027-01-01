@@ -6,15 +6,19 @@ String formatDistanceMeters(
   AppLocalizations l10n,
   double meters, {
   bool away = false,
+  bool samePlace = false,
 }) {
   if (!meters.isFinite || meters < 0) return '';
-  if (meters < 1) return l10n.mapDistanceHere;
+  if (meters < 1) {
+    return samePlace ? l10n.detailSamePlace : l10n.mapDistanceHere;
+  }
 
-  final distance = meters >= 1000
+  final roundedMeters = meters.round();
+  final distance = roundedMeters >= 1000
       ? l10n.commonDistanceKm(
-          NumberFormat('0.0', l10n.localeName).format(meters / 1000),
+          NumberFormat('0.0', l10n.localeName).format(roundedMeters / 1000),
         )
-      : l10n.commonDistanceM(meters.round());
+      : l10n.commonDistanceM(roundedMeters);
   return away ? '$distance${l10n.mapDistanceAwaySuffix}' : distance;
 }
 
