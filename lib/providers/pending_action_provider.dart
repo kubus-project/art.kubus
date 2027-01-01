@@ -412,11 +412,22 @@ class PendingActionProvider extends ChangeNotifier {
     final backendApi = BackendApiService();
     final sessionAtStart = backendApi.pendingAuthAccountKey;
     final epochAtStart = backendApi.authSessionEpoch;
-    // A credential that names no account can only be told apart by its epoch.
-    bool sessionEnded() =>
-        backendApi.authSessionEpoch != epochAtStart ||
-        (sessionAtStart.isNotEmpty &&
-            !backendApi.isSessionOfAccount(sessionAtStart));
+    // A credential refresh for this same account keeps the confirmed action.
+    // When the credential has no account claim, only its epoch can identify it.
+    bool sessionEnded() {
+      if (sessionAtStart.isNotEmpty) {
+        return !backendApi.isSessionOfAccount(sessionAtStart);
+      }
+      return backendApi.authSessionEpoch != epochAtStart;
+    }
+
+    bool isStillCurrent() =>
+        !_disposed &&
+        lifecycleEpoch == _lifecycleEpoch &&
+        !_declinedKeys.contains(_captureKey(intent)) &&
+        _currentUserId() == ownerAtStart &&
+        !sessionEnded() &&
+        _pending?.identityKey == intent.identityKey;
     final alreadyCompleted = await _service.isCompleted(intent);
     if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
       return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
@@ -506,6 +517,7 @@ class PendingActionProvider extends ChangeNotifier {
           intent: intent,
           artworkProvider: artworkProvider,
           savedItemsProvider: savedItemsProvider,
+          isStillCurrent: isStillCurrent,
         );
       } finally {
         if (!_disposed && lifecycleEpoch == _lifecycleEpoch) {

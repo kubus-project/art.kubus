@@ -19,6 +19,7 @@ class _CountingExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     calls += 1;
     lastIntent = intent;

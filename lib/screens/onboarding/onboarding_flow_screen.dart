@@ -23,6 +23,7 @@ import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
 import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/notification_helper.dart';
@@ -60,6 +61,7 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart';
 import 'package:art_kubus/widgets/wallet_backup_prompts.dart';
+import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
@@ -3663,10 +3665,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (!mounted || !owner.current || recoveryPassword == null) return;
 
     try {
-      final definition =
-          await owner.run(() => walletProvider.createEncryptedWalletBackup(
-                recoveryPassword: recoveryPassword,
-              ));
+      final definition = await runWithRecentSignIn(
+        context,
+        () => walletProvider.createEncryptedWalletBackup(
+          recoveryPassword: recoveryPassword,
+        ),
+        attempt: owner,
+      );
       if (!owner.current || definition == null) return;
       await _syncWalletBackupRequirement();
       if (!owner.current) return;
@@ -3682,8 +3687,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // bottom action. No auto-advance / gate.
       setState(() {});
     } catch (error) {
-      if (!owner.current) return;
-      if (!mounted) return;
+      if (!owner.current || !mounted || isRecentSignInRequired(error)) return;
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(error is WalletRecoveryPhraseWalletMismatchException

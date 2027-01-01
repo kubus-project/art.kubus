@@ -53,7 +53,9 @@ class InstitutionFollowButton extends StatelessWidget {
               actionType: PendingActionType.follow,
               targetType: PendingActionTargetType.institution,
               returnRoute: returnRoute,
-              sourceScreen: 'institution_detail');
+              sourceScreen: 'institution_detail',
+              body: l10n.activationGateFollowVenueAgainBody(
+                  l10n.institutionFollowVenue));
         },
       );
     }

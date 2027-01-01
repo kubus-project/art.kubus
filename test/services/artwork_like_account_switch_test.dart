@@ -299,6 +299,7 @@ Future<PendingActionExecutionResult> _confirmLike(
       intent: _artworkLike(),
       artworkProvider: artworks,
       savedItemsProvider: SavedItemsProvider(),
+      isStillCurrent: () => true,
     );
 
 Future<void> _logout(ArtworkProvider artworks) => SettingsService.logout(

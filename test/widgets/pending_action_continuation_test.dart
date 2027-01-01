@@ -16,14 +16,17 @@ class RecordingExecutor implements PendingActionExecutor {
 
   PendingActionOutcome outcome;
   int calls = 0;
+  PendingActionIntent? lastIntent;
 
   @override
   Future<PendingActionExecutionResult> execute({
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     calls += 1;
+    lastIntent = intent;
     return PendingActionExecutionResult(outcome);
   }
 }
@@ -438,26 +441,68 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the follow confirmation names the right action', (tester) async {
-    await tester.pumpWidget(
-      _host(
-        pendingActions: pendingActions,
-        artworkProvider: artworkProvider,
-        savedItemsProvider: savedItemsProvider,
-      ),
-    );
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets('the follow confirmation uses the neutral account name $locale',
+        (tester) async {
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+          locale: locale,
+        ),
+      );
 
-    await pendingActions.capture(
-      _intent(
-        action: PendingActionType.follow,
-        target: PendingActionTargetType.user,
-      ),
-    );
-    await pendingActions.restore();
-    await pumpAndSettleConfirmation(tester);
+      await pendingActions.capture(
+        _intent(
+          action: PendingActionType.follow,
+          target: PendingActionTargetType.user,
+        ),
+      );
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
 
-    expect(find.text('Follow this artist?'), findsOneWidget);
-  });
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(PendingActionContinuationHost)))!;
+      expect(find.text(l10n.activationConfirmFollow), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, l10n.commonFollow));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.activationActionFollowedToast), findsOneWidget);
+    });
+  }
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets('an exhibition confirmation keeps its record kind $locale',
+        (tester) async {
+      await tester.pumpWidget(
+        _host(
+          pendingActions: pendingActions,
+          artworkProvider: artworkProvider,
+          savedItemsProvider: savedItemsProvider,
+          locale: locale,
+        ),
+      );
+
+      await pendingActions.capture(
+        _intent(
+          action: PendingActionType.save,
+          target: PendingActionTargetType.exhibition,
+          label: 'Light over water',
+        ),
+      );
+      await pendingActions.restore();
+      await pumpAndSettleConfirmation(tester);
+
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(PendingActionContinuationHost)))!;
+      expect(find.text(l10n.activationConfirmSaveExhibition), findsOneWidget);
+      expect(find.text('Light over water'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, l10n.commonSave));
+      await tester.pumpAndSettle();
+      expect(
+          executor.lastIntent?.targetType, PendingActionTargetType.exhibition);
+    });
+  }
 
   testWidgets('renders in Slovenian without overflowing a narrow phone', (
     tester,

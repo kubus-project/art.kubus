@@ -76,6 +76,7 @@ void main() {
           intent: _supportIntent(action: action),
           artworkProvider: artwork,
           savedItemsProvider: saved,
+          isStillCurrent: () => true,
         );
         // Lands on the Support screen; the visitor sends the draft themselves.
         expect(result.outcome, PendingActionOutcome.entryRestored,

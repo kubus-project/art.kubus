@@ -1578,6 +1578,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
           profileJson['userId'] = heldUserId;
         }
       }
+      _profileLoadEpoch += 1;
+      _profileLoadAccountKey = BackendApiService().authAccountKey;
+      _hasHydratedProfile = true;
+      _isAccountProfileHydrationPending = false;
       _currentUser = UserProfile.fromJson(profileJson);
       // A saved avatar must stay in the cache even when the response omits it.
       final submittedAvatar = effectiveAvatar;

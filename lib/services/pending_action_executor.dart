@@ -65,9 +65,9 @@ class PendingActionExecutionResult {
 /// post is no longer available.
 typedef PostLikedLoader = Future<PostLikeSnapshot?> Function(String postId);
 
-/// Records a like on [postId] and resolves to the new like count when the
-/// backend reports one. The backend treats a repeated like as a no-op.
-typedef PostLiker = Future<int?> Function(String postId);
+/// Records a like on [postId]. The route distinguishes an accepted write from
+/// one that only entered the local outbox.
+typedef PostLiker = Future<PostLikeMutationResult> Function(String postId);
 
 /// Applies a confirmed [PendingActionIntent].
 ///
@@ -106,27 +106,36 @@ class PendingActionExecutor {
     return (isLiked: state.isLiked, likeCount: state.likeCount);
   }
 
-  Future<int?> _sendPostLike(String postId) {
+  Future<PostLikeMutationResult> _sendPostLike(String postId) {
     final override = _likePost;
     if (override != null) return override(postId);
-    return BackendApiService().likePost(postId);
+    return BackendApiService().likePostWithResult(postId);
   }
 
+  /// [isStillCurrent] says whether the person who confirmed [intent] is still
+  /// the one signed in. It is asked before every write and for the result, so
+  /// an action never reaches the next account and is never reported to it.
   Future<PendingActionExecutionResult> execute({
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
+    if (!isStillCurrent()) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
     try {
-      return switch (intent.actionType) {
+      final result = switch (intent.actionType) {
         PendingActionType.save => await _executeSave(
             intent: intent,
             artworkProvider: artworkProvider,
             savedItemsProvider: savedItemsProvider,
+            isStillCurrent: isStillCurrent,
           ),
         PendingActionType.like => await _executeLike(
             intent: intent,
             artworkProvider: artworkProvider,
+            isStillCurrent: isStillCurrent,
           ),
         PendingActionType.follow => await _executeFollow(intent),
         // Comment drafts carry local form text and a reply target, but they
@@ -144,7 +153,15 @@ class PendingActionExecutor {
             PendingActionOutcome.entryRestored,
           ),
       };
+      return isStillCurrent()
+          ? result
+          : const PendingActionExecutionResult(PendingActionOutcome.cancelled);
     } on SavedItemsAuthenticationRequired {
+      if (!isStillCurrent()) {
+        return const PendingActionExecutionResult(
+          PendingActionOutcome.cancelled,
+        );
+      }
       return const PendingActionExecutionResult(
         PendingActionOutcome.unauthorized,
       );
@@ -153,6 +170,11 @@ class PendingActionExecutor {
         PendingActionOutcome.cancelled,
       );
     } catch (e) {
+      if (!isStillCurrent()) {
+        return const PendingActionExecutionResult(
+          PendingActionOutcome.cancelled,
+        );
+      }
       AppConfig.debugPrint('PendingActionExecutor: execution failed: $e');
       return PendingActionExecutionResult(_classify(e));
     }
@@ -162,12 +184,18 @@ class PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     switch (intent.targetType) {
       case PendingActionTargetType.artwork:
         final artwork = await artworkProvider.fetchArtworkIfNeeded(
           intent.targetId,
         );
+        if (!isStillCurrent()) {
+          return const PendingActionExecutionResult(
+            PendingActionOutcome.cancelled,
+          );
+        }
         if (artwork == null) {
           return const PendingActionExecutionResult(
             PendingActionOutcome.targetUnavailable,
@@ -248,9 +276,13 @@ class PendingActionExecutor {
   Future<PendingActionExecutionResult> _executeLike({
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
+    required bool Function() isStillCurrent,
   }) async {
     if (intent.targetType == PendingActionTargetType.post) {
-      return _executePostLike(intent.targetId);
+      return _executePostLike(
+        intent.targetId,
+        isStillCurrent: isStillCurrent,
+      );
     }
     if (intent.targetType != PendingActionTargetType.artwork) {
       return const PendingActionExecutionResult(
@@ -258,6 +290,9 @@ class PendingActionExecutor {
       );
     }
     final artwork = await artworkProvider.fetchArtworkIfNeeded(intent.targetId);
+    if (!isStillCurrent()) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
     if (artwork == null) {
       return const PendingActionExecutionResult(
         PendingActionOutcome.targetUnavailable,
@@ -278,8 +313,14 @@ class PendingActionExecutor {
   /// Drives the post to "liked" rather than toggling it. A post the account
   /// already likes is left alone, so a replayed or doubly confirmed like can
   /// never take the like back off.
-  Future<PendingActionExecutionResult> _executePostLike(String postId) async {
+  Future<PendingActionExecutionResult> _executePostLike(
+    String postId, {
+    required bool Function() isStillCurrent,
+  }) async {
     final current = await _readPostLiked(postId);
+    if (!isStillCurrent()) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
+    }
     if (current == null) {
       return const PendingActionExecutionResult(
         PendingActionOutcome.targetUnavailable,
@@ -293,11 +334,14 @@ class PendingActionExecutor {
     }
 
     Object? sendFailure;
-    int? reportedCount;
+    PostLikeMutationResult? mutation;
     try {
-      reportedCount = await _sendPostLike(postId);
+      mutation = await _sendPostLike(postId);
     } catch (error) {
       sendFailure = error;
+    }
+    if (!isStillCurrent()) {
+      return const PendingActionExecutionResult(PendingActionOutcome.cancelled);
     }
 
     // The like route records the like before a later step can fail, and a
@@ -307,17 +351,23 @@ class PendingActionExecutor {
     if (after != null && after.isLiked) {
       return PendingActionExecutionResult(
         PendingActionOutcome.completed,
-        postLike: (isLiked: true, likeCount: after.likeCount ?? reportedCount),
+        postLike: (
+          isLiked: true,
+          likeCount: after.likeCount ?? mutation?.likeCount,
+        ),
       );
     }
     if (sendFailure != null) {
       return PendingActionExecutionResult(_classify(sendFailure));
     }
     if (after == null) {
-      // The request succeeded and the state could not be read to contradict it.
+      if (mutation?.accepted != true) {
+        return const PendingActionExecutionResult(PendingActionOutcome.failed);
+      }
+      // An acknowledged write stands when its optional count or reread is absent.
       return PendingActionExecutionResult(
         PendingActionOutcome.completed,
-        postLike: (isLiked: true, likeCount: reportedCount),
+        postLike: (isLiked: true, likeCount: mutation?.likeCount),
       );
     }
     return const PendingActionExecutionResult(PendingActionOutcome.failed);
