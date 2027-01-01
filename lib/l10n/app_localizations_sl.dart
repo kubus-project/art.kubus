@@ -1047,11 +1047,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationGateLikePostTitle => 'Všečkaj to objavo';
 
   @override
-  String get activationGateFollowTitle => 'Spremljaj tega umetnika';
+  String get activationGateFollowTitle => 'Sledi temu računu';
 
   @override
   String get activationGateFollowVenueTitle =>
       'Spremljaj dogodke tega prizorišča';
+
+  @override
+  String activationGateFollowVenueAgainBody(String button) {
+    return 'Ustvari račun ali se prijavi. Potem še enkrat pritisni $button.';
+  }
 
   @override
   String get activationGateCommentTitle => 'Pridruži se pogovoru';
@@ -1102,7 +1107,7 @@ class AppLocalizationsSl extends AppLocalizations {
       'Želiš shraniti to institucijo?';
 
   @override
-  String get activationConfirmSaveExhibition => 'Želiš shraniti ta kraj?';
+  String get activationConfirmSaveExhibition => 'Želiš shraniti to razstavo?';
 
   @override
   String get activationConfirmSaveCollection => 'Želiš shraniti to zbirko?';
@@ -1117,7 +1122,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationConfirmLikePost => 'Želiš všečkati to objavo?';
 
   @override
-  String get activationConfirmFollow => 'Želiš spremljati tega umetnika?';
+  String get activationConfirmFollow => 'Želiš slediti temu računu?';
 
   @override
   String get activationConfirmComment => 'Želiš napisati komentar?';
@@ -1161,7 +1166,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get activationActionLikedToast => 'Všečkano';
 
   @override
-  String get activationActionFollowedToast => 'Spremljaš';
+  String get activationActionFollowedToast => 'Slediš';
 
   @override
   String get activationActionTargetUnavailableToast =>
@@ -1482,6 +1487,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get commentEditFailedToast =>
       'Komentarja ni bilo mogoče posodobiti. Poskusi znova.';
+
+  @override
+  String get commentEditStillSaving =>
+      'Tvoja prejšnja sprememba se še shranjuje. Poskusi znova čez trenutek.';
 
   @override
   String get commentDeleteConfirmTitle => 'Izbrišem komentar?';
@@ -3727,7 +3736,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String settingsBuildValue(Object build) {
-    return 'Build: $build';
+    return 'Številka gradnje: $build';
   }
 
   @override
@@ -4652,6 +4661,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String commonDistanceM(Object value) {
     return '$value m';
   }
+
+  @override
+  String get detailSamePlace => 'Na istem mestu';
 
   @override
   String commonPercentComplete(Object percent) {
@@ -5764,6 +5776,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get savedItemsPostLabel => 'objave';
 
   @override
+  String savedItemsPostByAuthor(Object author) {
+    return 'Avtor: $author';
+  }
+
+  @override
+  String savedItemsPostSharedBy(Object name) {
+    return 'Objavo deli $name';
+  }
+
+  @override
   String get savedItemsArtistLabel => 'umetniki';
 
   @override
@@ -5832,6 +5854,15 @@ class AppLocalizationsSl extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get messagesReceiptSent => 'Poslano';
+
+  @override
+  String get messageStateSending => 'Pošiljanje';
+
+  @override
+  String get messagesReceiptRead => 'Prebrano';
 
   @override
   String get messagesGuestTitle => 'Prijavi se in piši drugim';
@@ -11047,6 +11078,9 @@ class AppLocalizationsSl extends AppLocalizations {
   String get communityNameThisPlaceTitle => 'Poimenuj ta kraj';
 
   @override
+  String get communityPlaceNameWriteHint => 'Napiši ime kraja.';
+
+  @override
   String get communityNamePlaceHint => 'npr. Mestni park';
 
   @override
@@ -14544,10 +14578,22 @@ class AppLocalizationsSl extends AppLocalizations {
   String get desktopCommunityAddToPostTooltip => 'Dodaj objavi';
 
   @override
-  String get desktopCommunityTagLocationButtonLabel => 'Označi lokacijo';
+  String desktopCommunityViewAllSection(String section) {
+    return 'Prikaži vse: $section';
+  }
 
   @override
-  String get desktopCommunityTagLocationDialogTitle => 'Označi lokacijo';
+  String desktopCommunityRefreshSection(String section) {
+    return 'Osveži: $section';
+  }
+
+  @override
+  String desktopCommunityAddTagToPost(String tag) {
+    return 'Dodaj $tag v objavo';
+  }
+
+  @override
+  String get desktopCommunityTagLocationButtonLabel => 'Označi lokacijo';
 
   @override
   String get desktopCommunityLocationSearchHint => 'npr. Ljubljana, Slovenija';
@@ -14882,6 +14928,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get savedItemsRemovedToast => 'Odstranjeno iz shranjenih vsebin';
+
+  @override
+  String savedItemsRemoveNamed(Object name) {
+    return 'Odstrani $name iz shranjenih';
+  }
 
   @override
   String get savedItemsGone => 'Ni več na voljo.';
@@ -15704,7 +15755,7 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapAttendanceHint =>
-      'Obisk potrdi na prizorišču.';
+      'Za potrditev obiska obišči razstavo ali skeniraj njeno kodo.';
 
   @override
   String get exhibitionDetailPoapEligibilityClaimed => 'Že prevzeto';
@@ -15743,11 +15794,11 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get exhibitionDetailPoapEligibilityAttendanceHint =>
-      'Pred prevzemom značke potrdi obisk na prizorišču.';
+      'Za prevzem značke obišči razstavo ali skeniraj njeno kodo.';
 
   @override
   String get exhibitionDetailPoapProofTypeMarkerAttendance =>
-      'Prisotnost pri označevalcu';
+      'Obisk razstave ali skeniranje kode';
 
   @override
   String get exhibitionDetailPoapLinkedMarkersLabel => 'Povezani označevalci';
@@ -15922,22 +15973,16 @@ class AppLocalizationsSl extends AppLocalizations {
   String get creatorPoapRarityLabel => 'Redkost';
 
   @override
-  String get creatorPoapRewardLabel => 'Nagrada KUB8';
-
-  @override
-  String get creatorPoapProofTypeLabel => 'Dokazilo za prevzem';
-
-  @override
-  String get creatorPoapProofMarkerAttendance => 'Prisotnost pri označevalcu';
-
-  @override
-  String get creatorPoapProofScan => 'Dokazilo QR / skeniranje';
+  String get creatorPoapEventProof => 'Potrjen obisk dogodka';
 
   @override
   String get creatorPoapPreviewLabel => 'Predogled';
 
   @override
   String get creatorPoapTitleRequired => 'Naslov značke je obvezen';
+
+  @override
+  String get creatorPoapTitleTooLong => 'Največ 100 znakov.';
 
   @override
   String get creatorPoapSyncFailedWarning =>
@@ -18675,6 +18720,10 @@ class AppLocalizationsSl extends AppLocalizations {
   @override
   String get communityComposerAlreadyCommitted =>
       'Objava je morda že v viru. Osnutek je ohranjen. Preden ga izbrišeš ali začneš novo objavo, preveri vir objav.';
+
+  @override
+  String get communityComposerEarlierVersionPublished =>
+      'Prejšnja različica te objave je že v viru. Preveri vir objav. Če še enkrat pritisneš »Objavi«, bo ta različica nova objava.';
 
   @override
   String get communityComposerCheckFeed => 'Preveri vir objav';

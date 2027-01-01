@@ -588,8 +588,16 @@
   "activationGateSavePostTitle": "Save this post to your collection",
   "activationGateLikeArtworkTitle": "Like this artwork",
   "activationGateLikePostTitle": "Like this post",
-  "activationGateFollowTitle": "Follow this artist",
+  "activationGateFollowTitle": "Follow this account",
   "activationGateFollowVenueTitle": "See this venue’s events in Following",
+  "activationGateFollowVenueAgainBody": "Create an account or sign in. After that press {button} again.",
+  "@activationGateFollowVenueAgainBody": {
+    "placeholders": {
+      "button": {
+        "type": "String"
+      }
+    }
+  },
   "activationGateCommentTitle": "Join this discussion",
   "activationGateContributeTitle": "Contribute to the public art map",
   "activationGateAddMarkerTitle": "Add a place to the map",
@@ -605,12 +613,12 @@
   "activationConfirmSaveArtwork": "Save this artwork?",
   "activationConfirmSaveEvent": "Save this event?",
   "activationConfirmSaveInstitution": "Save this institution?",
-  "activationConfirmSaveExhibition": "Save this place?",
+  "activationConfirmSaveExhibition": "Save this exhibition?",
   "activationConfirmSaveCollection": "Save this collection?",
   "activationConfirmSavePost": "Save this post?",
   "activationConfirmLikeArtwork": "Like this artwork?",
   "activationConfirmLikePost": "Like this post?",
-  "activationConfirmFollow": "Follow this artist?",
+  "activationConfirmFollow": "Follow this account?",
   "activationConfirmComment": "Write your comment?",
   "activationConfirmClaimInstitution": "Open the institution claim form?",
   "activationConfirmClaimMarker": "Open the marker claim form?",
@@ -788,6 +796,7 @@
   "commentEditTitle": "Edit comment",
   "commentUpdatedToast": "Comment updated",
   "commentEditFailedToast": "Failed to update comment. Please try again.",
+  "commentEditStillSaving": "Your earlier change is still being saved. Try again in a moment.",
   "commentDeleteConfirmTitle": "Delete comment?",
   "commentDeleteConfirmMessage": "This will delete the comment and all replies.",
   "commentDeletedToast": "Comment deleted",
@@ -1854,6 +1863,7 @@
       "value": {}
     }
   },
+  "detailSamePlace": "At the same place",
   "commonPercentComplete": "{percent}% complete",
   "@commonPercentComplete": {
     "placeholders": {
@@ -2430,6 +2440,18 @@
   "savedItemsCollectionLabel": "collections",
   "savedItemsExhibitionLabel": "exhibitions",
   "savedItemsPostLabel": "posts",
+  "savedItemsPostByAuthor": "by {author}",
+  "@savedItemsPostByAuthor": {
+    "placeholders": {
+      "author": {}
+    }
+  },
+  "savedItemsPostSharedBy": "Shared by {name}",
+  "@savedItemsPostSharedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsArtistLabel": "artists",
   "savedItemsInstitutionLabel": "institutions",
   "savedItemsFilterPlaces": "Places",
@@ -2450,6 +2472,9 @@
   "messagesWriteFirst": "Write the first message.",
   "messagesDayYesterday": "Yesterday",
   "messagesUnreadCount": "{count} unread",
+  "messagesReceiptSent": "Sent",
+  "messageStateSending": "Sending",
+  "messagesReceiptRead": "Read",
   "messagesGuestTitle": "Sign in to write to people",
   "messagesGuestDescription": "You can write to artists, institutions and other members once you are signed in.",
   "messagesLoadFailed": "Your messages did not load.",
@@ -4647,6 +4672,7 @@
     }
   },
   "communityNameThisPlaceTitle": "Name this place",
+  "communityPlaceNameWriteHint": "Write a name for the place.",
   "communityNamePlaceHint": "e.g. City park",
   "communityConnectWalletFirstToast": "Sign in first; wallet access is only needed for wallet-linked actions.",
   "communityPostingNeedsWalletToast": "Publishing community posts needs a connected wallet. You can connect one in Wallet.",
@@ -6162,8 +6188,31 @@
   "desktopCommunityBrowseTagsTooltip": "Browse tags",
   "desktopCommunityFindProfilesTooltip": "Find profiles",
   "desktopCommunityAddToPostTooltip": "Add to post",
+  "desktopCommunityViewAllSection": "View all {section}",
+  "@desktopCommunityViewAllSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityRefreshSection": "Refresh {section}",
+  "@desktopCommunityRefreshSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityAddTagToPost": "Add {tag} to post",
+  "@desktopCommunityAddTagToPost": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "desktopCommunityTagLocationButtonLabel": "Tag a location",
-  "desktopCommunityTagLocationDialogTitle": "Tag a location",
   "desktopCommunityLocationSearchHint": "e.g. Ljubljana, Slovenia",
   "desktopCommunityClearSelectionButtonLabel": "Clear selection",
   "desktopCommunityJoinGroupToPostToast": "Join a group to post.",
@@ -6304,6 +6353,12 @@
   "savedItemsRemoveDialogMessage": "Remove this saved item from your saved items?",
   "savedItemsRemoveDialogAction": "Remove",
   "savedItemsRemovedToast": "Removed from saved items",
+  "savedItemsRemoveNamed": "Remove {name} from Saved",
+  "@savedItemsRemoveNamed": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsGone": "No longer available.",
   "savedMarkersHeading": "Markers",
   "savedItemsSavedAtLabel": "Saved {timestamp}",
@@ -6673,7 +6728,7 @@
   "scanProofClaimingToast": "Claiming visit proof.",
   "scanProofAlreadyClaimedToast": "Visit proof already recorded.",
   "scanProofExpiredToast": "Proof expired. Scan again.",
-  "exhibitionDetailPoapAttendanceHint": "Confirm your visit at the venue.",
+  "exhibitionDetailPoapAttendanceHint": "Visit the exhibition or scan its code to confirm your attendance.",
   "exhibitionDetailPoapEligibilityClaimed": "Already recorded",
   "exhibitionDetailPoapEligibilityVerified": "Attendance verified",
   "exhibitionDetailPoapEligibilityVisitRequired": "Visit required",
@@ -6684,8 +6739,8 @@
   "exhibitionDetailPoapEligibilityMarkerLinkRequired": "Marker link required",
   "exhibitionDetailPoapEligibilityMarkerLinkHint": "Open the linked marker or QR path to unlock badge eligibility.",
   "exhibitionDetailPoapEligibilityAttendanceRequired": "Attendance required",
-  "exhibitionDetailPoapEligibilityAttendanceHint": "Confirm your visit at the venue before claiming the badge.",
-  "exhibitionDetailPoapProofTypeMarkerAttendance": "Marker attendance",
+  "exhibitionDetailPoapEligibilityAttendanceHint": "Visit the exhibition or scan its code to claim this badge.",
+  "exhibitionDetailPoapProofTypeMarkerAttendance": "Exhibition visit or code scan",
   "exhibitionDetailPoapLinkedMarkersLabel": "Linked markers",
   "exhibitionDetailPoapLatestCheckInLabel": "Latest check-in",
   "exhibitionDetailAttendanceConfirmAction": "Confirm attendance",
@@ -6743,12 +6798,10 @@
   "creatorPoapDescriptionLabel": "Badge description",
   "creatorPoapIconLabel": "Badge icon",
   "creatorPoapRarityLabel": "Rarity",
-  "creatorPoapRewardLabel": "KUB8 reward",
-  "creatorPoapProofTypeLabel": "Claim proof",
-  "creatorPoapProofMarkerAttendance": "Marker attendance",
-  "creatorPoapProofScan": "QR / scan proof",
+  "creatorPoapEventProof": "Confirmed visit to the event",
   "creatorPoapPreviewLabel": "Preview",
   "creatorPoapTitleRequired": "Badge title is required",
+  "creatorPoapTitleTooLong": "At most 100 characters.",
   "creatorPoapSyncFailedWarning": "Saved, but the attendance badge could not be updated. Try again from the editor.",
   "creatorRelationSyncFailedWarning": "Saved, but linking could not be completed. Try again from the editor.",
   "creatorDescriptionTooLongError": "Description is too long (maximum 10,000 characters).",
@@ -7968,6 +8021,7 @@
   "communityComposerRateLimitedGeneric": "Posting is temporarily limited. Wait before trying again. Your draft is kept.",
   "communityComposerDiscardDraft": "Discard this draft?",
   "communityComposerAlreadyCommitted": "Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.",
+  "communityComposerEarlierVersionPublished": "An earlier version of this post is already published. Check your feed. If you press \"Post\" again, this version becomes a new post.",
   "communityComposerCheckFeed": "Check feed",
   "supportCenterSectionFaq": "Questions",
   "supportCenterSectionContact": "Write to us",
