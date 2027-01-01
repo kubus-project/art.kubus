@@ -383,7 +383,7 @@ internal class KubusArPlatformView(
                 )
                 if (!SplatMemoryBudget.hasHeadroom(
                         pointCount = header.pointCount,
-                        fileBytes = header.fileBytes,
+                        fileBytes = header.fileBytes + header.unpackingBytes,
                         availableMemoryBytes = memoryInfo.availMem,
                         thresholdBytes = memoryInfo.threshold,
                         lowMemory = memoryInfo.lowMemory,

@@ -1,11 +1,16 @@
 package com.art.kubus.ar.android
 
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 
 internal enum class ArSplatFormat { SPLAT, SPZ, PLY }
 
@@ -13,6 +18,8 @@ internal data class ArSplatHeader(
     val format: ArSplatFormat,
     val pointCount: Long,
     val fileBytes: Long,
+    /** What SceneView keeps beside the file while it unpacks a packed scan. */
+    val unpackingBytes: Long = 0L,
 )
 
 internal class SplatHeaderException(message: String) : IOException(message)
@@ -23,6 +30,10 @@ internal object SplatHeaderReader {
     const val MAX_POINTS = 400_000L
     private const val RAW_SPLAT_BYTES_PER_POINT = 32L
     private const val MAX_PLY_HEADER_BYTES = 64 * 1024
+    private const val SPZ_HEADER_BYTES = 16
+
+    /** SceneView 4.88.0's SpzParser: the version 4 streams and its growing buffer. */
+    private const val SPZ4_UNPACKING_BYTES_PER_POINT = 29L
 
     fun read(file: File, formatName: String): ArSplatHeader {
         val format = when (formatName.trim().lowercase()) {
@@ -35,6 +46,7 @@ internal object SplatHeaderReader {
         if (length <= 0L || length > MAX_BYTES) {
             throw SplatHeaderException("Gaussian scan exceeds the byte budget")
         }
+        var unpackingBytes = 0L
         val points = when (format) {
             ArSplatFormat.SPLAT -> {
                 if (length % RAW_SPLAT_BYTES_PER_POINT != 0L) {
@@ -42,31 +54,73 @@ internal object SplatHeaderReader {
                 }
                 length / RAW_SPLAT_BYTES_PER_POINT
             }
-            ArSplatFormat.SPZ -> readSpzHeader(file)
+            ArSplatFormat.SPZ -> {
+                val spz = readSpzHeader(file)
+                unpackingBytes = spz.unpackingBytes
+                spz.pointCount
+            }
             ArSplatFormat.PLY -> readPlyHeader(file)
         }
         if (points <= 0L || points > MAX_POINTS) {
             throw SplatHeaderException("Gaussian scan exceeds the point budget")
         }
-        return ArSplatHeader(format, points, length)
+        return ArSplatHeader(format, points, length, unpackingBytes)
     }
 
-    private fun readSpzHeader(file: File): Long {
-        val bytes = ByteArray(16)
-        FileInputStream(file).use { input ->
-            var offset = 0
-            while (offset < bytes.size) {
-                val count = input.read(bytes, offset, bytes.size - offset)
-                if (count < 0) throw SplatHeaderException("SPZ header is incomplete")
-                offset += count
+    private class SpzHeader(val pointCount: Long, val unpackingBytes: Long)
+
+    /**
+     * Versions 2 and 3 are one gzip file with the header inside, version 4 has a
+     * readable header. The packed content is counted to its end, so that a small
+     * file cannot unpack into more than the budget.
+     */
+    private fun readSpzHeader(file: File): SpzHeader =
+        BufferedInputStream(FileInputStream(file)).use { input ->
+            input.mark(2)
+            val packed = input.read() == 0x1f && input.read() == 0x8b
+            input.reset()
+            if (!packed) {
+                val points = spzPointCount(input, versions = 4..4)
+                return@use SpzHeader(points, points * SPZ4_UNPACKING_BYTES_PER_POINT)
             }
+            try {
+                GZIPInputStream(input).use { content ->
+                    val points = spzPointCount(content, versions = 2..3)
+                    var unpacked = SPZ_HEADER_BYTES.toLong()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = content.read(buffer)
+                        if (count < 0) break
+                        unpacked += count
+                        if (unpacked > MAX_BYTES) {
+                            throw SplatHeaderException("Unpacked SPZ exceeds the byte budget")
+                        }
+                    }
+                    // SceneView may hold the content twice while its buffer grows.
+                    SpzHeader(points, unpacked * 2)
+                }
+            } catch (error: ZipException) {
+                throw SplatHeaderException("SPZ content is damaged")
+            } catch (error: EOFException) {
+                throw SplatHeaderException("SPZ content is incomplete")
+            }
+        }
+
+    private fun spzPointCount(input: InputStream, versions: IntRange): Long {
+        val bytes = ByteArray(SPZ_HEADER_BYTES)
+        var offset = 0
+        while (offset < bytes.size) {
+            val count = input.read(bytes, offset, bytes.size - offset)
+            if (count < 0) throw SplatHeaderException("SPZ header is incomplete")
+            offset += count
         }
         if (!bytes.copyOfRange(0, 4).contentEquals("NGSP".toByteArray(Charsets.US_ASCII))) {
             throw SplatHeaderException("SPZ magic is invalid")
         }
         val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val version = header.getInt(4)
-        if (version !in 2..4) throw SplatHeaderException("SPZ version is unsupported")
+        if (header.getInt(4) !in versions) {
+            throw SplatHeaderException("SPZ version is unsupported")
+        }
         return header.getInt(8).toLong() and 0xffff_ffffL
     }
 
