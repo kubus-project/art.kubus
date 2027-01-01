@@ -425,7 +425,7 @@ class _EmailVerificationSuccessScreenState
         var isNewAccountJourney = false;
         if (hasSession) {
           if (accountLinkGuardActive && walletAddress.isEmpty) {
-            initialStepId = 'walletConnect';
+            initialStepId = AuthOnboardingService.walletStepId;
           } else {
             final requiresWalletBackup =
                 AppConfig.isFeatureEnabled('walletBackupOnboarding')

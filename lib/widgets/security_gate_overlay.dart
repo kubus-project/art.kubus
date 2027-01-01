@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'inline_loading.dart';
 import 'package:provider/provider.dart';
 
+import '../config/config.dart';
 import '../core/dialog_cover_observer.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/security_gate_provider.dart';
@@ -172,7 +173,7 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
         await context.read<WalletProvider>().getCachedMnemonicDeletionRisk();
     _checkingPhrase = false;
     if (!mounted || gate.isBusy) return;
-    if (!risk.mayBeLost) return gate.logout();
+    if (!AppConfig.web3Enabled || !risk.mayBeLost) return gate.logout();
     setState(() {
       _phraseAtRisk = risk;
       _deletionAsked = false;
@@ -409,7 +410,7 @@ class _SecurityLockOverlayState extends State<_SecurityLockOverlay> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _phraseAtRisk != null
+                      children: AppConfig.web3Enabled && _phraseAtRisk != null
                           ? _phraseQuestion(gate)
                           : [
                               Text(title, style: type.heading),

@@ -97,3 +97,13 @@ export const FORBIDDEN_STORE_ARTIFACT_PATTERNS = Object.freeze([
     host: 'walletconnect',
   },
 ]);
+
+// Names inside Android libraries that hold a forbidden word by chance: a mask
+// constant of Compose's collections, a field of Android's network security
+// reader, Adobe's address in Tika's list of file types. Only the exact name is
+// passed over; the same word anywhere else is still a hit.
+export const LIBRARY_NAMES_HOLDING_A_FORBIDDEN_WORD = Object.freeze([
+  { pattern: 'metamask', name: 'NodeMetaMask' },
+  { pattern: 'mainnet', name: 'domainNetworkPolicy' },
+  { pattern: 'devnet', name: 'http://www.adobe.com/devnet/' },
+]);

@@ -834,12 +834,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 : web.currentNetwork.toUpperCase(),
             () => _copyWalletAddress(wallet))
         : null;
-    final labs = HomeLabs(
-        connected: wallet.isNotEmpty && web?.hasWalletIdentity == true,
-        onDao: () => _push(const GovernanceHub()),
-        onMarketplace: () => _push(const Marketplace()),
-        onLocked: requireWallet,
-        wallet: walletLine);
+    final labs = AppConfig.web3Enabled
+        ? HomeLabs(
+            connected: wallet.isNotEmpty && web?.hasWalletIdentity == true,
+            onDao: () => _push(const GovernanceHub()),
+            onMarketplace: () => _push(const Marketplace()),
+            onLocked: requireWallet,
+            wallet: walletLine)
+        : const SizedBox.shrink();
     // Desktop shows the platform's counts above; a guest is then not also
     // told that there is nothing to count.
     final platformCounted = desktop != null &&

@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/auth_onboarding_service.dart';
 import '../services/onboarding_state_service.dart';
 
 enum StartupRouteType { onboarding, none }
@@ -114,9 +115,9 @@ StartupDecision decideStartupRoute({
       );
     }
     if (hasActiveAccountLinkGuard && !hasWallet) {
-      return const StartupDecision(
+      return StartupDecision(
         route: StartupRouteType.onboarding,
-        onboardingInitialStepId: 'walletConnect',
+        onboardingInitialStepId: AuthOnboardingService.walletStepId,
       );
     }
     final step = (structuredOnboardingStepId ?? '').trim();

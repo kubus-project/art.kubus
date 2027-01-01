@@ -347,6 +347,7 @@ extension _Management on _ArtworkDetailState {
   }
 
   Future<void> _showMintNFTDialog(Artwork artwork) async {
+    if (!AppConfig.web3Enabled) return;
     final provider = context.read<ArtworkProvider>();
     final reservation = provider.takeArtworkReservation(
       artwork.id,

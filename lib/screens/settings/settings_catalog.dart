@@ -81,7 +81,7 @@ extension _SettingsCatalog on _SettingsScreenState {
             action: () =>
                 Navigator.of(context).pushNamed(MyReportsScreen.route),
             help: l.moderationEntrySubtitle),
-        if (account && web3) _wallet(wallet, profile),
+        if (AppConfig.web3Enabled && account && web3) _wallet(wallet, profile),
         if (account && AppConfig.isFeatureEnabled('availabilityNodes'))
           _Entry('node', l.availabilityNodeNavTitle, KubusGlyph.node,
               help: l.availabilityNodeNavSubtitle,

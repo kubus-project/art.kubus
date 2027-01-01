@@ -154,21 +154,28 @@ class ActivityNavigation {
         : destination.uri.queryParameters['step'] == 'external'
             ? 3
             : 0;
+    // Each wallet page stands behind a switch the compiler knows: the store
+    // version is built without them.
     return switch (kind) {
       AppDestination.ordinary => null,
       AppDestination.node => const KubusNodeScreen(),
       AppDestination.connectWallet ||
       AppDestination.importWallet =>
-        DesktopBreakpoints.isDesktop(context)
-            ? DesktopConnectWalletScreen(initialStep: walletStep)
-            : ConnectWallet(initialStep: walletStep),
-      AppDestination.wallet => const WalletHome(),
-      AppDestination.walletBackup => const WalletBackupProtectionScreen(),
+        !AppConfig.web3Enabled
+            ? null
+            : DesktopBreakpoints.isDesktop(context)
+                ? DesktopConnectWalletScreen(initialStep: walletStep)
+                : ConnectWallet(initialStep: walletStep),
+      AppDestination.wallet =>
+        AppConfig.web3Enabled ? const WalletHome() : null,
+      AppDestination.walletBackup =>
+        AppConfig.web3Enabled ? const WalletBackupProtectionScreen() : null,
       AppDestination.marketplace ||
       AppDestination.collectible =>
-        const Marketplace(),
-      AppDestination.governance => const GovernanceHub(),
-      AppDestination.web3 => const WalletHome(),
+        AppConfig.web3Enabled ? const Marketplace() : null,
+      AppDestination.governance =>
+        AppConfig.web3Enabled ? const GovernanceHub() : null,
+      AppDestination.web3 => AppConfig.web3Enabled ? const WalletHome() : null,
       AppDestination.messages => MessagesScreen(initialConversationId: id),
       AppDestination.invites => const InvitesInboxScreen(),
       AppDestination.saved ||

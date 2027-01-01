@@ -209,7 +209,10 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     super.dispose();
   }
 
-  bool get _isRequiredSetup => widget.mode == SecurityHubMode.requiredSetup;
+  /// Without a wallet (the store version) this page is only the setup of the
+  /// device lock; its other face lists what protects the wallet.
+  bool get _isRequiredSetup =>
+      !AppConfig.web3Enabled || widget.mode == SecurityHubMode.requiredSetup;
 
   bool get _isMobilePlatform {
     if (kIsWeb) return false;

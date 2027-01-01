@@ -182,7 +182,7 @@ class HomeQuickActionExecutor {
     }
 
     final navigator = Navigator.of(context);
-    if (route == '/wallet') {
+    if (AppConfig.web3Enabled && route == '/wallet') {
       unawaited(
         navigator.push(
           MaterialPageRoute(builder: (_) => const DesktopWalletScreen()),
@@ -307,7 +307,7 @@ class HomeQuickActionExecutor {
           }
           break;
         case HomeQuickActionCapability.walletConnected:
-          if (!_isWalletConnected(context)) {
+          if (!_hasWallet(context)) {
             _showSnackBar(
               context,
               AppLocalizations.of(context)!
@@ -327,7 +327,7 @@ class HomeQuickActionExecutor {
     return true;
   }
 
-  static bool _isWalletConnected(BuildContext context) {
+  static bool _hasWallet(BuildContext context) {
     try {
       return context.read<WalletProvider>().hasWalletIdentity;
     } catch (_) {
