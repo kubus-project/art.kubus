@@ -613,6 +613,7 @@ class HomeRow extends StatelessWidget {
     this.arrow = false,
     this.height = 56,
     this.inset = false,
+    this.leastAir = 0,
     this.trailingControl,
   }) : programme = null;
 
@@ -625,7 +626,8 @@ class HomeRow extends StatelessWidget {
     this.arrow = false,
     this.height = 76,
     this.trailingControl,
-  }) : inset = false;
+  })  : inset = false,
+        leastAir = 0;
 
   /// [line] is the whole date on one line, for large letters.
   final ({
@@ -643,6 +645,10 @@ class HomeRow extends StatelessWidget {
   /// Keeps the room of a leading drawing when there is none. Without it the
   /// words start on the line of the heading above.
   final bool inset;
+
+  /// The air over and under a title on two lines that never gives way, for a
+  /// row that stands against a border.
+  final double leastAir;
 
   Widget _row({
     required Widget child,
@@ -749,7 +755,8 @@ class HomeRow extends StatelessWidget {
         // each other stay in step: the air over and under it gives way first.
         final air = compact
             ? KubusSpace.s8
-            : ((height - 2 * KubusSpace.s21) / 2).clamp(0.0, KubusSpace.s8);
+            : ((height - 2 * KubusSpace.s21) / 2)
+                .clamp(leastAir, KubusSpace.s8);
         final label = KubusFamilyBrandText(entry.title, style: titleStyle);
         // Beside the title the note ends on the row's right edge, also wrapped.
         final note = KubusFamilyBrandText(entry.detail ?? '',

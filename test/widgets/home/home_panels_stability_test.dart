@@ -5,8 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/qa_font_loader.dart';
 
 void main() {
+  // Real letters: how wide they are decides whether a name breaks.
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets(
       'desktop panels wait for the first reads before composing empties',
       (tester) async {
@@ -53,6 +57,32 @@ void main() {
     expect(platformTop, artTop);
     expect(activityTop, greaterThan(platformTop));
     expect(find.byType(HomePanelPair), findsNWidgets(2));
+  });
+
+  testWidgets('a name on two lines keeps clear of the box of the test network',
+      (tester) async {
+    var broken = 0;
+    for (final width in [661.0, 669.0, 900.0]) {
+      final errors = await pumpProductSurface(
+        tester,
+        size: Size(width, 400),
+        child: SingleChildScrollView(
+          child: HomeInfrastructure(
+              node: () {}, editions: () {}, governance: () {}),
+        ),
+      );
+      expect(errors, isEmpty);
+      final box = tester.getRect(find
+          .descendant(
+              of: find.byType(HomeInfrastructure),
+              matching: find.byType(DecoratedBox))
+          .last);
+      final name = tester.getRect(find.text('Community governance'));
+      expect(box.bottom - name.bottom, greaterThanOrEqualTo(8),
+          reason: 'at $width');
+      if (name.height > 30) broken++;
+    }
+    expect(broken, greaterThan(0), reason: 'no name was on two lines');
   });
 
   testWidgets('a head without a link stands level with a head that has one',
