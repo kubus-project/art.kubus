@@ -1811,6 +1811,114 @@ void main() {
     });
   }
 
+  for (final size in const [
+    Size(568, 320),
+    Size(640, 340),
+    Size(667, 375),
+    Size(844, 390),
+  ]) {
+    for (final locale in const ['en', 'sl']) {
+      testWidgets(
+          'phone held sideways: the filters open on their whole word and the '
+          'first choices (${size.width.toInt()}x${size.height.toInt()}, '
+          '$locale)', (tester) async {
+        await mount(tester,
+            phone: true, phoneSize: size, initialZoom: 13, locale: locale);
+        await settle(tester);
+        await openFilters(tester);
+        await settle(tester);
+        final l10n = words(tester);
+        final content = find.byType(KubusMapFilterContent);
+        final panel = tester.getRect(find
+            .ancestor(of: content, matching: find.byType(KubusOffsetBlock))
+            .first);
+        final drawn = find.descendant(
+            of: content, matching: find.byType(KubusSquareTitle));
+        // The drawn word where the panel shows all of it, the small one on the
+        // lowest windows, in both languages alike.
+        if (size.height >= 375) {
+          expect(drawn, findsOneWidget);
+          final box = tester.renderObject<RenderKubusSquareTitle>(find
+              .descendant(
+                  of: drawn,
+                  matching: find.byWidgetPredicate(
+                      (w) => w.runtimeType.toString() == '_TitleLayout'))
+              .first);
+          final foot =
+              box.localToGlobal(Offset(0, box.wordTop + box.ramp!.lowest)).dy;
+          expect(foot, lessThanOrEqualTo(panel.bottom));
+          // Never in the small squares a narrow column would give.
+          expect(box.ramp!.square, greaterThanOrEqualTo(7));
+        } else {
+          expect(drawn, findsNothing);
+          final word = find.descendant(
+              of: content, matching: find.text(l10n.mapFiltersTitle));
+          final rect = tester.getRect(word);
+          expect(rect.top, greaterThanOrEqualTo(panel.top));
+          expect(rect.bottom, lessThanOrEqualTo(panel.bottom));
+          expect(tester.getSemantics(word),
+              matchesSemantics(label: l10n.mapFiltersTitle, isHeader: true));
+        }
+        final choice = tester.getRect(find
+            .ancestor(
+                of: find.text(l10n.mapFilterAreaChoice),
+                matching: find.byType(KubusPressable))
+            .first);
+        expect(choice.top, greaterThanOrEqualTo(panel.top));
+        expect(choice.bottom, lessThanOrEqualTo(panel.bottom));
+        await done(tester);
+      });
+    }
+  }
+
+  for (final (locale, letters, insets) in const [
+    ('en', 1.5, EdgeInsets.only(top: 13)),
+    ('sl', 1.5, EdgeInsets.only(top: 13)),
+    ('en', 2.0, EdgeInsets.symmetric(vertical: 24)),
+    ('sl', 2.0, EdgeInsets.symmetric(vertical: 24)),
+  ]) {
+    testWidgets(
+        'phone held sideways with larger letters: the filters open on their '
+        'whole heading, and Reset and the choices are reached '
+        '($locale, $letters)', (tester) async {
+      await mount(tester,
+          phone: true,
+          phoneSize: const Size(568, 320),
+          viewPadding: insets,
+          textScale: letters,
+          initialZoom: 13,
+          locale: locale);
+      await settle(tester);
+      (await openFilters(tester))
+          .onChanged(KubusMapFilterState.defaults().withArOnly(true));
+      await settle(tester);
+      final l10n = words(tester);
+      final content = find.byType(KubusMapFilterContent);
+      final panel = tester.getRect(find
+          .ancestor(of: content, matching: find.byType(KubusOffsetBlock))
+          .first);
+      expect(
+          find.descendant(of: content, matching: find.byType(KubusSquareTitle)),
+          findsNothing);
+      final word = tester.getRect(find.descendant(
+          of: content, matching: find.text(l10n.mapFiltersTitle)));
+      expect(word.top, greaterThanOrEqualTo(panel.top));
+      expect(word.bottom, lessThanOrEqualTo(panel.bottom));
+      for (final text in [
+        l10n.commonReset,
+        l10n.mapFilterAreaChoice,
+        l10n.mapFilterScopeNearMe,
+      ]) {
+        final target =
+            find.descendant(of: content, matching: find.text(text)).first;
+        await tester.ensureVisible(target);
+        await tester.pump();
+        expect(target.hitTestable(), findsOneWidget, reason: text);
+      }
+      await done(tester);
+    });
+  }
+
   for (final size in const [Size(932, 430), Size(915, 332)]) {
     testWidgets(
         'large phone held sideways: every tool stands whole and free of the '

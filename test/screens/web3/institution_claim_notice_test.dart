@@ -247,7 +247,9 @@ void main() {
           // R77: the drawing is a square.
           expect(cover.width, closeTo(cover.height, 0.1));
           if (size.width == 320) {
-            expect(cover.width, closeTo(278, 0.1));
+            // As wide as the page, or smaller so that the name and the actions
+            // are in sight with it.
+            expect(cover.width, inInclusiveRange(200, 278));
             expect(tester.getTopLeft(name).dy, greaterThan(cover.bottom));
           } else {
             // R77: the square takes the large place at 419; the name is beside

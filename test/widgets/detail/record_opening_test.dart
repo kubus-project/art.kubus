@@ -4,6 +4,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_glyph.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:art_kubus/widgets/map/map_record_drawing.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
@@ -297,6 +298,11 @@ void main() {
             findsNothing);
         expect(find.text('Official source'),
             record ? findsOneWidget : findsNothing);
+        if (record && width < 760) {
+          // Above the name, where it stands with the photograph too.
+          expect(tester.getRect(find.text('Official source')).bottom,
+              lessThanOrEqualTo(tester.getRect(find.text('Event')).top));
+        }
       }
     });
   }
@@ -305,33 +311,69 @@ void main() {
       (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    const page = MaterialApp(
-      home: Material(
-        child: SingleChildScrollView(
-          child: RecordOpening(
-            square: SizedBox.expand(),
-            kindLine: Text('Event'),
-            name: 'A walk',
+    addTearDown(() => FirstHeightAtWidth.inBrowserForTesting = null);
+    Widget opening(double? words) => MaterialApp(
+          home: Material(
+            child: SingleChildScrollView(
+              child: RecordOpening(
+                square: const SizedBox.expand(),
+                kindLine: const Text('Event'),
+                name: 'A walk',
+                phoneTextBesideSquare:
+                    words == null ? null : SizedBox(height: words),
+                actions: const [SizedBox(key: ValueKey('actions'), height: 55)],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
+    final page = opening(76);
     double side() => tester
         .getSize(find.byKey(const ValueKey<String>('record-opening-square')))
         .width;
+    double actionsEnd() =>
+        tester.getRect(find.byKey(const ValueKey<String>('actions'))).bottom;
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpWidget(page);
     expect(side(), 348);
+    expect(actionsEnd(), lessThanOrEqualTo(844 - 90));
     // The browser's bar comes and goes: the page does not jump.
+    FirstHeightAtWidth.inBrowserForTesting = true;
     tester.view.physicalSize = const Size(390, 700);
     await tester.pump();
     expect(side(), 348);
+    // An installed app has no such bar: a lower window is a lower window.
+    FirstHeightAtWidth.inBrowserForTesting = false;
+    tester.view.physicalSize = const Size(390, 730);
+    await tester.pump();
+    final lower = side();
+    expect(lower, lessThan(348));
 
+    // A little lower the square gives way to the actions, not a pixel more.
     await tester.pumpWidget(const SizedBox.shrink());
-    tester.view.physicalSize = const Size(390, 664);
+    tester.view.physicalSize = const Size(390, 730);
     await tester.pumpWidget(page);
-    expect(side(), 260);
-    expect(tester.getBottomLeft(find.text('A walk')).dy, lessThan(664 - 90));
+    expect(side(), inExclusiveRange(200, 348));
+    expect(side(), lower);
+    expect(actionsEnd(), closeTo(730 - 90, 0.5));
+
+    // Words that turn out to be nothing take no gap of their own either.
+    tester.view.physicalSize = const Size(390, 640);
+    final sides = <double>[];
+    for (final words in <double?>[null, 0]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(opening(words));
+      expect(actionsEnd(), closeTo(640 - 90, 0.5));
+      sides.add(side());
+    }
+    expect(sides.first, inExclusiveRange(200, 348));
+    expect(sides.last, sides.first);
+
+    // But never under 200; the name is then still in sight.
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(390, 580);
+    await tester.pumpWidget(page);
+    expect(side(), 200);
+    expect(tester.getBottomLeft(find.text('A walk')).dy, lessThan(580 - 90));
   });
 
   testWidgets(
@@ -367,6 +409,34 @@ void main() {
     expect(tester.getRect(find.text('10 to 18')).top,
         greaterThan(tester.getRect(find.text('Founded in 1918.')).bottom));
     expect(find.text('Open on map'), findsOneWidget);
+  });
+
+  testWidgets('a page may have other words under the square than beside it',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: SingleChildScrollView(
+            child: RecordOpening(
+              square: const SizedBox.expand(),
+              kindLine: const Text('Exhibition'),
+              name: 'Quiet currents',
+              lineUnderNameForPhoto: (photo) =>
+                  Text(photo ? 'The place' : 'The place and the map'),
+              phoneTextBesideSquare: const Text('On view, the map'),
+              phoneBareText: const Text('On view'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('On view, the map'), findsNothing);
+    expect(find.text('On view'), findsOneWidget);
+    expect(find.text('The place and the map'), findsOneWidget);
+    expect(find.text('The place'), findsNothing);
   });
 
   testWidgets('the phone shows facts of its own without a description',

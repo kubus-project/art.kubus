@@ -7,6 +7,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -485,7 +486,22 @@ void main() {
             final gutter = KubusGrid.forWidth(width).gutter;
             final avatar = tester.getRect(_publicAvatar);
             final name = tester.getRect(_publicName);
-            expect(avatar.width, width - 42, reason: '$surface width=$width');
+            // Over the whole column where the actions then stand above the
+            // island, else smaller, and never under two of its four.
+            final actions = tester.getRect(find.byKey(_messageKey));
+            final sight = 1200 -
+                KubusIslandMetrics.slot(
+                    tester.element(find.byKey(_messageKey)));
+            if (actions.bottom + (width - 42 - avatar.width) <= sight) {
+              expect(avatar.width, width - 42, reason: '$surface width=$width');
+            } else {
+              expect(
+                avatar.width,
+                inInclusiveRange(FirstViewColumn.twoColumns(width - 42),
+                    FirstViewColumn.threeColumns(width - 42)),
+                reason: '$surface width=$width',
+              );
+            }
             expect(avatar.left, closeTo(gutter, 0.5));
             expect(name.left, closeTo(gutter, 0.5),
                 reason: '$surface width=$width at 200%');

@@ -325,7 +325,7 @@ void main() {
     expect(copied.endsAt, isNull);
   });
 
-  testWidgets('medium event pages place Open on map under the venue',
+  testWidgets('a place too wide for its link stands above it in the facts',
       (tester) async {
     _installProgrammeFixture(_event);
     await _mountProgrammeOnPhone(tester, size: const Size(800, 2400));

@@ -4,6 +4,7 @@ import '../../../features/map/filters/map_filter_state.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/kubus_text_size.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
@@ -29,6 +30,7 @@ class KubusMapFilterContent extends StatelessWidget {
     this.aboveShow,
     this.onRetry,
     this.onClose,
+    this.room = double.infinity,
     this.loading = false,
     this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
     this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
@@ -48,9 +50,38 @@ class KubusMapFilterContent extends StatelessWidget {
 
   /// Closes a panel that has no other way out on screen: the Near panel's Close.
   final VoidCallback? onClose;
+
+  /// The height of the panel this scrolls in. Held sideways a phone leaves it
+  /// little: the word is then drawn only as large as it is seen whole.
+  final double room;
   final bool loading;
   final double minNearMeRadiusKm;
   final double maxNearMeRadiusKm;
+
+  /// The free line over the phone's panel.
+  static const double _phoneTop = 3;
+
+  /// The column of the word beside the choices, and what the choices keep.
+  static const double _wordColumn = 168;
+  static const double _choices = 233;
+
+  /// The squares in which the whole word is in sight in [width], under what
+  /// takes [above] of the panel. Null where it would be cut: smaller ones than
+  /// these are weaker than the choices by it.
+  double? _squareInSight(BuildContext context, String word, double width,
+      {double above = 0}) {
+    for (final square in const <double>[8, 7]) {
+      // A ramp too wide for the room comes back in smaller squares.
+      final ramp = KubusSquareTitle.rampOf(context, word,
+          slant: KubusSlant.rising, room: width, square: square);
+      if (ramp != null &&
+          ramp.square == square &&
+          _phoneTop + above + ramp.overshoot + ramp.lowest <= room) {
+        return square;
+      }
+    }
+    return null;
+  }
 
   void _emit(KubusMapFilterState next) {
     if (next != state) onChanged(next);
@@ -89,17 +120,22 @@ class KubusMapFilterContent extends StatelessWidget {
     // "Active filters: 0" says nothing: the line appears with something to say.
     // The quiet names above a choice, and the count, as drawn.
     final quiet = t.smallStrong.copyWith(color: c.secondary);
+    final said = loading ? l10n.commonLoading : label;
     final countText = !loading && count == null && state.activeFilterCount == 0
         ? null
         : Semantics(
             key: const ValueKey('map_filter_active_count'),
             liveRegion: true,
-            child: Text(loading ? l10n.commonLoading : label, style: quiet));
+            child: Text(said, style: quiet));
     final closing = onClose != null;
     // A large phone on its side: the panel is the wide window's, and as low as
     // a phone's. The word stands small in the first line, so that the first
     // choices are in sight.
     final low = closing && MapNearbyPeek.besideTools(context);
+    final smallWord = Semantics(
+        header: true,
+        child: Text(l10n.mapFiltersTitle,
+            style: t.rowTitle.copyWith(fontSize: 21, height: 25 / 21)));
     final where = Wrap(spacing: 8, children: [
       choice(l10n.mapFilterAreaChoice, !near,
           () => _emit(state.withScope(KubusMapScope.currentViewport))),
@@ -125,19 +161,12 @@ class KubusMapFilterContent extends StatelessWidget {
         ? null
         : MapRequestFailure(retry: onRetry!, filters: true);
     return Padding(
-        padding: EdgeInsets.fromLTRB(21, closing ? 13 : 3, 21, 34),
+        padding: EdgeInsets.fromLTRB(21, closing ? 13 : _phoneTop, 21, 34),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (closing)
             Row(children: [
-              if (low) ...[
-                Semantics(
-                    header: true,
-                    child: Text(l10n.mapFiltersTitle,
-                        style: t.rowTitle
-                            .copyWith(fontSize: 21, height: 25 / 21))),
-                const SizedBox(width: 13),
-              ],
+              if (low) ...[smallWord, const SizedBox(width: 13)],
               Expanded(child: countText ?? const SizedBox.shrink()),
               MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
                   alignInkToEnd: true)
@@ -170,19 +199,40 @@ class KubusMapFilterContent extends StatelessWidget {
             }
             // The closing panel is the desktop one: the word is drawn as
             // "Near" is in the panel that shares its place.
+            final wordColumn =
+                (box.maxWidth - 34 - _choices).clamp(89.0, _wordColumn);
+            final square = closing
+                ? 10.0
+                : sideBySide
+                    ? _squareInSight(context, l10n.mapFiltersTitle, wordColumn)
+                    : compact
+                        ? _squareInSight(
+                            context, l10n.mapFiltersTitle, box.maxWidth,
+                            above: countText == null
+                                ? 0
+                                : kubusTextSize(context, said, quiet,
+                                        maxWidth: box.maxWidth)
+                                    .height)
+                        : 8.0;
             final title = KubusSquareTitle(
                 title: l10n.mapFiltersTitle,
-                square: closing ? 10 : 8,
+                square: square,
                 maxWidth: closing ? 218 : null,
                 contentGap: KubusSpace.s34,
                 underHighEnd: compact && shown != null
                     ? Align(alignment: Alignment.centerRight, child: shown)
                     : null);
             if (sideBySide) {
+              // The small word stands on the line of "Where".
               return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: square == null
+                    ? CrossAxisAlignment.baseline
+                    : CrossAxisAlignment.start,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  SizedBox(width: 144, child: title),
+                  SizedBox(
+                      width: wordColumn,
+                      child: square == null ? smallWord : title),
                   const SizedBox(width: 34),
                   Expanded(
                     child: Column(
@@ -213,8 +263,19 @@ class KubusMapFilterContent extends StatelessWidget {
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                        // The small heading comes first: with the largest
+                        // letters there is room for it alone.
+                        if (square == null) smallWord,
                         if (!closing && countText != null) countText,
-                        title,
+                        if (square != null)
+                          title
+                        else ...[
+                          if (shown != null)
+                            Align(
+                                alignment: Alignment.centerRight, child: shown)
+                          else
+                            const SizedBox(height: 13),
+                        ],
                       ])
                 : Stack(clipBehavior: Clip.none, children: [
                     title,

@@ -48,6 +48,7 @@ import '../../../widgets/institution/institution_follow_button.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/detail/public_link_blocks.dart';
 import '../../../widgets/detail/place_square.dart' show placeLinkStyle;
+import '../../../widgets/detail/place_with_map_link.dart';
 import '../../../widgets/detail/expandable_detail_text.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_icon.dart';
@@ -998,9 +999,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
             onPressed: () => _openInstitutionOnMap(institution),
           )
         : null;
-    final phonePlace = RecordOpeningPhonePlace(
+    final phonePlace = RecordPlace(
       label: address,
-      mapAction: phoneMap,
+      mapLink: phoneMap == null ? null : (_) => phoneMap,
     );
     final addressText = address.isEmpty
         ? null
@@ -1009,33 +1010,21 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
             key: const ValueKey<String>('institution-address'),
             style: type.body,
           );
-    // From a tablet up the way to the map stands beside the address, as it
-    // does on an exhibition; larger letters need more room for both.
-    final mapBeside = addressText != null &&
-        phoneMap != null &&
-        MediaQuery.sizeOf(context).width >
-            110 * MediaQuery.textScalerOf(context).scale(10);
-    Widget lineUnderName(bool photoOnShow, {bool phone = true}) => Column(
+    Widget lineUnderName(bool photoOnShow) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (logo != null) logo,
-            if (!phone && mapBeside)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Flexible(child: addressText),
-                  const SizedBox(width: KubusSpace.s21),
-                  phoneMap,
-                ],
-              )
-            else if (!photoOnShow) ...[
-              if (addressText != null) addressText,
-              // On a phone the way to the map stands with the address; beside
-              // a photograph both stand at the square.
-              if (phoneMap != null) phoneMap,
-            ],
+            // On a phone with a photograph both stand at the square.
+            if (!photoOnShow)
+              if (addressText != null && phoneMap != null)
+                PlaceWithMapLink(
+                  words: address,
+                  place: addressText,
+                  link: (_) => phoneMap,
+                )
+              else
+                addressText ?? phoneMap ?? const SizedBox.shrink(),
             if (disciplines.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpace.s8),
@@ -1138,7 +1127,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       name: name,
       nameTextKey: const ValueKey<String>('venue-name'),
       actions: [if (openingAction != null) openingAction],
-      lineUnderName: lineUnderName(false, phone: false),
+      lineUnderName: lineUnderName(false),
       lineUnderNameForPhoto: lineUnderName,
       description: institution.description.trim().isEmpty
           ? null

@@ -38,6 +38,7 @@ import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
 import '../../widgets/creator/creator_poap_section.dart'
     show localizedPoapRarityLabel;
+import '../../widgets/common/gap_above_if_any.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_kind_square.dart';
@@ -53,7 +54,6 @@ import '../../utils/media_url_resolver.dart';
 import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
-import '../../widgets/common/programme_place_row.dart';
 import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
@@ -1223,13 +1223,15 @@ class _PublicEventPlaceRow extends StatelessWidget {
     ].where((part) => part.isNotEmpty).join(', ');
     final label =
         place.isEmpty && institutionId != null ? l10n.commonInstitution : place;
-    final coordinates = mapTap == null
+    Widget? coordinates({required bool beside}) => mapTap == null
         ? null
         : TextButton(
             key: const ValueKey<String>('event-open-map'),
             onPressed: mapTap,
             style: TextButton.styleFrom(
-              alignment: AlignmentDirectional.topStart,
+              alignment: beside
+                  ? AlignmentDirectional.centerStart
+                  : AlignmentDirectional.topStart,
               padding: EdgeInsets.zero,
               minimumSize: const Size(44, 48),
               textStyle: placeLinkStyle(context),
@@ -1237,16 +1239,18 @@ class _PublicEventPlaceRow extends StatelessWidget {
             ),
             child: Text(l10n.commonOpenOnMap),
           );
-    final mapButton = institutionId != null && projection != null
-        ? PublicVenueMapAction(
-            institutionId: institutionId!,
-            itemId: itemId,
-            itemType: 'event',
-            label: l10n.commonOpenOnMap,
-            projection: projection!,
-            fallback: coordinates,
-          )
-        : coordinates;
+    Widget? openOnMap({required bool beside}) =>
+        institutionId != null && projection != null
+            ? PublicVenueMapAction(
+                institutionId: institutionId!,
+                itemId: itemId,
+                itemType: 'event',
+                label: l10n.commonOpenOnMap,
+                projection: projection!,
+                fallback: coordinates(beside: beside),
+                beside: beside,
+              )
+            : coordinates(beside: beside);
     final openPlace = institutionId == null
         ? null
         : () => InstitutionNavigation.open(
@@ -1255,27 +1259,15 @@ class _PublicEventPlaceRow extends StatelessWidget {
               title: name.isEmpty ? label : name,
               recordOnly: true,
             );
-    if (compact || MediaQuery.sizeOf(context).width <= 1100) {
-      return RecordOpeningPhonePlace(
-        key: const ValueKey<String>('public-event-place'),
-        label: label,
-        asFact: !compact,
-        onOpenPlace: openPlace,
-        onOpenPlaceKey: const ValueKey<String>('event-open-venue'),
-        mapAction: mapButton,
-      );
-    }
-    return ProgrammePlaceRow(
+    return RecordPlace(
       key: const ValueKey<String>('public-event-place'),
-      name: label,
-      opensVenue: institutionId != null,
-      venueKey: const ValueKey<String>('event-open-venue'),
-      onOpenVenue: openPlace,
-      mapAction: mapButton,
-      mapActionWidth: ProgrammePlaceRow.recommendedMapActionWidth(
-        context,
-        l10n.commonOpenOnMap,
-      ),
+      label: label,
+      asFact: !compact,
+      onOpenPlace: openPlace,
+      onOpenPlaceKey: const ValueKey<String>('event-open-venue'),
+      mapLink: openOnMap(beside: false) == null
+          ? null
+          : (beside) => openOnMap(beside: beside)!,
     );
   }
 }

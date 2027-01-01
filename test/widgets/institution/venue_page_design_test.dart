@@ -345,9 +345,15 @@ void main() {
     expect(name.left, 21);
     expect(address.left, 21);
     expect(directions.left, 21);
-    expect(address.top, closeTo(name.bottom + 8, .01));
+    // The way to the map fits beside the address: one line, 8 under the name.
+    final map = tester.getRect(find.byKey(_map));
+    expect(map.top, closeTo(name.bottom + 8, .01));
+    expect(map.left, closeTo(address.right + 21, 1));
+    expect(address.top, greaterThan(map.top));
+    expect(address.bottom, lessThanOrEqualTo(map.bottom));
+    expect(directions.top, greaterThan(map.bottom));
     expect(website.right, closeTo(390 - 21, .01));
-    expect(tester.getSize(find.byKey(_map)).height, greaterThanOrEqualTo(44));
+    expect(map.height, greaterThanOrEqualTo(44));
     expect(tester.getTopLeft(find.text('1,204')).dx, closeTo(21, .01));
     expect(tester.getTopLeft(find.text('340')).dx, closeTo(201.5, .01));
   });

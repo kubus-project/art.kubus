@@ -11,8 +11,8 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../navigation/kubus_island.dart';
 import '../navigation/kubus_rail_ground.dart';
-import '../common/kubus_square_button.dart';
 import '../common/kubus_square_title.dart';
+import '../detail/first_view_column.dart';
 import 'profile_facts.dart' show ProfileJoinedDateLabel;
 import 'profile_opening_geometry.dart';
 import 'profile_portrait_photo_visibility.dart';
@@ -123,7 +123,8 @@ class ProfileOpening extends StatefulWidget {
   State<ProfileOpening> createState() => _ProfileOpeningState();
 }
 
-class _ProfileOpeningState extends State<ProfileOpening> {
+class _ProfileOpeningState extends State<ProfileOpening>
+    with FirstHeightAtWidth {
   double _coverRatio = ProfileOpeningGeometry.widestRatio;
   bool _coverFailed = false;
 
@@ -222,19 +223,16 @@ class _ProfileOpeningState extends State<ProfileOpening> {
         ),
       );
 
-  List<Widget> _actionsAfter(double gap) => [
-        if (widget.actions case final actions?) ...[
-          SizedBox(height: gap),
-          KeyedSubtree(
-            key: const ValueKey<String>('profile-opening-actions'),
-            child: actions,
-          ),
-        ],
-      ];
+  Widget? get _actions => widget.actions == null
+      ? null
+      : KeyedSubtree(
+          key: const ValueKey<String>('profile-opening-actions'),
+          child: widget.actions!,
+        );
 
-  /// From a phone's large portrait to the end of the two actions: the gap, a
-  /// name on one line, its two lines and the buttons.
-  static const double _underPortrait = 34 + 41 + 8 + 46 + 21 + 55;
+  List<Widget> _actionsAfter(double gap) => [
+        if (_actions case final actions?) ...[SizedBox(height: gap), actions],
+      ];
 
   /// The descender space under the figures' labels: their baseline stands on
   /// the cover's lower edge.
@@ -627,6 +625,17 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                     ? widget.identity.nameText(context, nameSize)
                     : null;
 
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final showName = nameSize == null;
+        final compact =
+            widget.identity.name.length > 28 || (width - 42) / scale < 225;
+        final identity = <Widget>[
+          if (showName) ...[
+            widget.identity.nameText(context, compact ? 24 : 34),
+            const SizedBox(height: KubusSpace.s8),
+          ],
+          widget.identity.meta(context),
+        ];
         final Widget picture;
         if (_hasCover) {
           picture = ConstrainedBox(
@@ -656,52 +665,45 @@ class _ProfileOpeningState extends State<ProfileOpening> {
             ),
           );
         } else {
+          // The name, its lines and the actions stand above the island with the
+          // portrait: over the whole column, else over three of its four, else
+          // over what is left down to two, with each gap one step smaller.
           final column = math.max(0.0, width - 2 * gutter);
-          final top = toolsTop + 48 + gutter;
-          // The name, its lines and the actions under the portrait stand above
-          // the island at once; on a low window it takes three of the four
-          // columns for that.
-          final island = MediaQuery.sizeOf(context).height -
-              KubusIslandMetrics.slot(context);
-          final low = top + column + _underPortrait > island;
-          final side = low
-              ? (column - (column + KubusSpace.s13) / 4).roundToDouble()
-              : column;
-          picture = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: width,
-                height: top + side,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ProfileLargePortrait(
-                      key: const ValueKey<String>(
-                        'profile-opening-large-portrait',
-                      ),
-                      side: side,
-                      left: gutter,
-                      top: top,
-                      child: widget.portraitBuilder(side, onCover: false),
-                    ),
-                  ],
-                ),
+          final three = FirstViewColumn.threeColumns(column);
+          final parts = <Widget>[
+            if (word != null) _wordAndCover(context, word, column),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: identity,
+            ),
+            if (_actions case final actions?) actions,
+          ];
+          List<double> gaps(double first, double other) =>
+              [first, for (var i = 1; i < parts.length; i++) other];
+          final drawn = gaps(KubusSpace.s34, KubusSpace.s21);
+          picture = FirstViewColumn(
+            key: const ValueKey<String>('profile-opening-first-view'),
+            top: toolsTop + 48 + gutter,
+            end: firstHeightAt(width) - KubusIslandMetrics.slot(context),
+            inset: gutter,
+            steps: [
+              (gaps: drawn, least: column, most: column),
+              (gaps: drawn, least: three, most: three),
+              (
+                gaps: gaps(KubusSpace.s21, KubusSpace.s13),
+                least: FirstViewColumn.twoColumns(column),
+                most: three,
               ),
-              const SizedBox(height: KubusSpace.s34),
-              if (word != null)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: gutter),
-                  child: _wordAndCover(context, word, column),
-                ),
             ],
+            square: LayoutBuilder(
+              key: const ValueKey<String>('profile-opening-large-portrait'),
+              builder: (context, square) =>
+                  widget.portraitBuilder(square.maxWidth, onCover: false),
+            ),
+            parts: parts,
           );
         }
 
-        final scale = MediaQuery.textScalerOf(context).scale(1);
-        final showName = nameSize == null;
-        final compact =
-            widget.identity.name.length > 28 || (width - 42) / scale < 225;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -724,13 +726,7 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                   ),
               ],
             ),
-            SizedBox(
-              height: _hasCover
-                  ? KubusSpace.s13
-                  : word == null
-                      ? 0
-                      : KubusSpace.s21,
-            ),
+            if (_hasCover) const SizedBox(height: KubusSpace.s13),
             Padding(
               key: const ValueKey<String>('profile-opening-content'),
               padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -738,12 +734,10 @@ class _ProfileOpeningState extends State<ProfileOpening> {
                 key: const ValueKey<String>('profile-opening-phone-head'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showName) ...[
-                    widget.identity.nameText(context, compact ? 24 : 34),
-                    const SizedBox(height: KubusSpace.s8),
+                  if (_hasCover) ...[
+                    ...identity,
+                    ..._actionsAfter(KubusSpace.s21),
                   ],
-                  widget.identity.meta(context),
-                  ..._actionsAfter(KubusSpace.s21),
                   const SizedBox(height: KubusSpace.s21),
                   widget.bio,
                   const SizedBox(height: KubusSpace.s34),
@@ -953,58 +947,6 @@ class ProfileOpeningIdentity {
       ],
     );
   }
-}
-
-/// The owner's two primary profile actions.
-class ProfileOwnActions extends StatelessWidget {
-  const ProfileOwnActions({
-    super.key,
-    required this.editLabel,
-    required this.publicViewLabel,
-    required this.onEdit,
-    required this.onPublicView,
-  });
-
-  final String editLabel;
-  final String publicViewLabel;
-  final VoidCallback onEdit;
-  final VoidCallback onPublicView;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) {
-          final stack = constraints.maxWidth <
-              254 * MediaQuery.textScalerOf(context).scale(1);
-          final edit = KubusSquareButton(
-            key: const ValueKey<String>('profile-edit-button'),
-            label: editLabel,
-            onPressed: onEdit,
-          );
-          final preview = KubusSquareButton(
-            key: const ValueKey<String>('profile-public-view-button'),
-            label: publicViewLabel,
-            onPressed: onPublicView,
-            outlined: true,
-          );
-          if (stack) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                edit,
-                const SizedBox(height: KubusSpace.s8),
-                preview,
-              ],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: edit),
-              const SizedBox(width: KubusSpace.s13),
-              Expanded(child: preview),
-            ],
-          );
-        },
-      );
 }
 
 /// Text used by the local public preview. It deliberately does not change a

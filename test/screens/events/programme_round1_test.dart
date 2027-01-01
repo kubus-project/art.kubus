@@ -23,6 +23,8 @@ import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_host_line.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandMetrics;
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -434,25 +436,6 @@ void main() {
     await _pumpExhibition(tester, _exhibition(atVenue));
     expect(_key('public-venue-map-exhibition'), findsNothing);
     expect(_key('exhibition-open-map'), findsOneWidget);
-  });
-
-  testWidgets('4 a wide page has the way to the map beside the place',
-      (tester) async {
-    for (final width in [834.0, 1100.0, 1440.0]) {
-      await _pumpExhibition(tester, _exhibition(atVenue),
-          size: Size(width, 1600));
-      final place = _rect(tester, find.text('Bildraum 07'));
-      final map = _rect(tester, find.text('Open on map'));
-      expect(find.text('Open on map'), findsOneWidget, reason: '$width');
-      if (width > 1100) {
-        expect(map.left - place.right, closeTo(21, 1));
-        expect(map.center.dy, closeTo(place.center.dy, 3));
-      } else {
-        expect(map.left, closeTo(place.left, .5));
-        expect(map.top, greaterThanOrEqualTo(place.bottom));
-      }
-      await tester.pumpWidget(const SizedBox());
-    }
   });
 
   testWidgets('4 larger letters put the way to the map under the place',
@@ -1084,6 +1067,7 @@ void main() {
           debugNetworkImageHttpClientProvider =
               () => pictures.createHttpClient(null);
           final extra = {
+            ...atVenue,
             if (picture != 'none')
               'coverUrl': 'https://pictures.example.test/$picture',
           };
@@ -1134,6 +1118,16 @@ void main() {
           }
           expect(tester.getTopLeft(back), const Offset(21, 34));
           expect(tester.getTopLeft(more).dy, 34);
+          // A photograph that failed is like none: the place and the way to the
+          // map are there once.
+          if (exhibition) {
+            expect(find.text('Open on map'), findsOneWidget);
+            expect(find.text('Bildraum 07'),
+                photo ? findsNWidgets(2) : findsOneWidget);
+            final title = _rect(tester, find.text('Quiet currents'));
+            final map = _rect(tester, find.text('Open on map'));
+            expect(map.top > title.bottom, !photo);
+          }
           // Painting variables are checked before tear-downs run.
           debugNetworkImageHttpClientProvider = previousImageClient;
         });
@@ -1476,4 +1470,159 @@ void main() {
     expect(last.right, lessThanOrEqualTo(square.right));
     expect(first.center.dy, closeTo(last.center.dy, .01));
   });
+
+  testWidgets(
+      '4 the way to the map stands beside a place it fits beside, else under it',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const long = 'Oberes Belvedere, Prinz-Eugen-Straße 27, Österreichische '
+        'Galerie, Landstraße, Wien';
+    for (final width in [360.0, 834.0, 1100.0, 1440.0]) {
+      for (final name in ['Bildraum 07', long]) {
+        await _pumpExhibition(
+            tester,
+            _exhibition({
+              ...atVenue,
+              'venueInstitution': {'id': _venueId, 'name': name},
+            }),
+            size: Size(width, 1600));
+        final reason = '$width $name';
+        expect(find.text('Open on map'), findsOneWidget, reason: reason);
+        final title = _rect(tester, find.text('Quiet currents'));
+        final place = _rect(tester, find.text(name));
+        final map = _rect(tester, find.text('Open on map'));
+        expect(place.top, greaterThanOrEqualTo(title.bottom), reason: reason);
+        if (name == long) {
+          expect(map.left, closeTo(place.left, .5), reason: reason);
+          expect(map.top, greaterThanOrEqualTo(place.bottom), reason: reason);
+        } else {
+          expect(map.left - place.right, closeTo(21, 1), reason: reason);
+          expect(map.center.dy, closeTo(place.center.dy, 3), reason: reason);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('in the facts a short place has its link on the line of "Where"',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const long = 'Muzej sodobne umetnosti Metelkova, Ljubljana';
+    double baseline(Finder text) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: text, matching: find.byType(RichText)));
+      return paragraph.localToGlobal(Offset.zero).dy +
+          paragraph.getDryBaseline(
+              paragraph.constraints, TextBaseline.alphabetic)!;
+    }
+
+    for (final width in [800.0, 1440.0]) {
+      for (final name in ['Test Museum', long]) {
+        final record = _event({
+          'startsAt': '2026-12-11T10:00:00.000Z',
+          'locationName': name,
+          'venue': {'id': _venueId, 'name': name},
+          'locationProvenance': {
+            'kind': 'verified_venue',
+            'institutionId': _venueId,
+            'dataSources': <Object?>[],
+          },
+          'lat': 46.05,
+          'lng': 14.5,
+        });
+        await _pumpEvent(tester, record, size: Size(width, 1600));
+        final reason = '$width $name';
+        final place = _rect(tester, find.text(name));
+        final map = _rect(tester, find.text('Open on map'));
+        expect(baseline(find.text(name)),
+            closeTo(baseline(find.text('Where')), .5),
+            reason: reason);
+        if (name == long) {
+          expect(map.left, closeTo(place.left, .5), reason: reason);
+          expect(map.top, greaterThanOrEqualTo(place.bottom), reason: reason);
+        } else {
+          expect(map.left - place.right, closeTo(21, 1), reason: reason);
+          expect(baseline(find.text('Open on map')),
+              closeTo(baseline(find.text(name)), .5),
+              reason: reason);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  for (final locale in const ['en', 'sl']) {
+    for (final (exhibition, size) in const [
+      (false, Size(390, 844)),
+      (true, Size(390, 844)),
+      (false, Size(360, 740)),
+      (true, Size(360, 740)),
+    ]) {
+      testWidgets(
+          'without a photograph the actions stand whole above the island '
+          '(${exhibition ? 'exhibition' : 'event'}, $locale, $size)',
+          (tester) async {
+        // Last in this file: from here on its words have their real widths.
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        // As the public programme has them: an exhibition with its two days, an
+        // event with its beginning.
+        if (exhibition) {
+          final record = _exhibition(const {
+            'startsOn': '2026-11-19',
+            'endsOn': '2027-01-10',
+            'startPrecision': 'date',
+            'endPrecision': 'date',
+            'title':
+                'DAMIR FABIJANIĆ Trilogía - Brijuoni / Haludizam / T - Galeb',
+            'locationName': 'Galerija umjetnina',
+            'lat': 43.51,
+            'lng': 16.44,
+          });
+          await _pump(
+            tester,
+            ExhibitionDetailScreen(
+                exhibitionId: record.id, initialExhibition: record),
+            exhibitions: _Exhibitions(record),
+            size: size,
+            locale: Locale(locale),
+          );
+        } else {
+          final record = _event(const {
+            'title': 'Podelitev nagrad za kuratorske prakse 2026',
+            'startsAt': '2026-12-11T10:00:00.000Z',
+            'locationName': 'Moderna galerija',
+            'city': 'Ljubljana',
+            'venue': {'id': _venueId, 'name': 'Moderna galerija'},
+            'locationProvenance': {
+              'kind': 'verified_venue',
+              'institutionId': _venueId,
+              'dataSources': <Object?>[],
+            },
+            'lat': 46.05,
+            'lng': 14.5,
+          });
+          await _pump(
+            tester,
+            EventDetailScreen(eventId: record.id, initialEvent: record),
+            events: _Events(record),
+            size: size,
+            locale: Locale(locale),
+          );
+        }
+        final actions = _key('programme-actions');
+        final map = find.text(
+            AppLocalizations.of(tester.element(actions))!.commonOpenOnMap);
+        expect(map, findsOneWidget);
+        expect(_rect(tester, map).bottom,
+            lessThanOrEqualTo(_rect(tester, actions).top));
+        expect(
+          _rect(tester, actions).bottom,
+          lessThanOrEqualTo(
+              size.height - KubusIslandMetrics.slot(tester.element(actions))),
+        );
+        expect(_rect(tester, _key('record-opening-square')).width,
+            greaterThanOrEqualTo(200));
+      });
+    }
+  }
 }

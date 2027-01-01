@@ -154,7 +154,9 @@ void main() {
         find.byKey(const ValueKey<String>('profile-opening-cover')),
         findsNothing,
       );
-      expect(find.byType(ProfileLargePortrait), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('profile-opening-large-portrait')),
+          findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -193,7 +195,10 @@ void main() {
         )!;
         final artist = userIsArtist || approvedRole == 'artist';
         final institution = userIsInstitution || approvedRole == 'institution';
-        expect(find.byType(ProfileLargePortrait), findsOneWidget);
+        expect(
+            find.byKey(
+                const ValueKey<String>('profile-opening-large-portrait')),
+            findsOneWidget);
         expect(
             find.byType(ProfileCoverField, skipOffstage: false), findsNothing);
         expect(

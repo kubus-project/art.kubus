@@ -38,9 +38,20 @@ class PublicVenueMapAction extends StatelessWidget {
   Widget build(BuildContext context) => FutureBuilder<PublicVenueProjection?>(
         future: projection,
         builder: (context, snapshot) {
-          final none = snapshot.connectionState == ConnectionState.done
-              ? fallback ?? const SizedBox.shrink()
-              : const SizedBox.shrink();
+          if (snapshot.connectionState != ConnectionState.done) {
+            // Under a line the place of the link is kept while the answer is
+            // on its way, so that the actions below do not move when it comes.
+            return beside
+                ? const SizedBox.shrink()
+                : Visibility(
+                    visible: false,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: _link(context, null),
+                  );
+          }
+          final none = fallback ?? const SizedBox.shrink();
           final venue = snapshot.data;
           if (venue == null ||
               !isUsableMapCoordinate(venue.latitude, venue.longitude)) {
@@ -50,9 +61,9 @@ class PublicVenueMapAction extends StatelessWidget {
               ? venue.itemForTarget(itemId, itemType)
               : null;
           if (item == null) return none;
-          return TextButton(
-            key: ValueKey<String>('public-venue-map-$itemType'),
-            onPressed: () => MapNavigation.open(
+          return _link(
+            context,
+            () => MapNavigation.open(
               context,
               center: LatLng(venue.latitude, venue.longitude),
               zoom: 16,
@@ -62,17 +73,24 @@ class PublicVenueMapAction extends StatelessWidget {
               initialSubjectType: item.type,
               initialTargetLabel: item.title,
             ),
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              alignment: beside
-                  ? AlignmentDirectional.centerStart
-                  : AlignmentDirectional.topStart,
-              minimumSize: const Size(44, 48),
-              textStyle: placeLinkStyle(context),
-              foregroundColor: KubusFamilyColors.of(context).active,
-            ),
-            child: Text(label),
           );
         },
+      );
+
+  Widget _link(BuildContext context, VoidCallback? onPressed) => TextButton(
+        key: onPressed == null
+            ? null
+            : ValueKey<String>('public-venue-map-$itemType'),
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          alignment: beside
+              ? AlignmentDirectional.centerStart
+              : AlignmentDirectional.topStart,
+          minimumSize: const Size(44, 48),
+          textStyle: placeLinkStyle(context),
+          foregroundColor: KubusFamilyColors.of(context).active,
+        ),
+        child: Text(label),
       );
 }

@@ -17,8 +17,12 @@ import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../support/qa_font_loader.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The word beside the choices is measured in its own squares.
+  setUpAll(QaFontLoader.ensureLoaded);
 
   // Exhibitions are violet (owner, 11 December); the drawing had kept gold.
   test('the exhibition drawing carries the exhibition colour', () {
