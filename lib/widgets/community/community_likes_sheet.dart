@@ -230,6 +230,7 @@ class _CommunityPeopleSheetContentState
                 minTileHeight: KubusSpace.s55,
                 leading: KubusIdentityAvatar(
                   wallet: identity.walletSeed,
+                  subjectId: identity.userId,
                   avatarUrl: identity.avatarUrl,
                   isArtist: identity.isArtist,
                   isInstitution: identity.isInstitution,

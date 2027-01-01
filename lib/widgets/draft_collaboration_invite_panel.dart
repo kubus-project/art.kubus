@@ -5,6 +5,7 @@ import 'inline_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/profile_identity_data.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../services/backend_api_service.dart';
 import '../utils/kubus_family_tokens.dart';
@@ -95,6 +96,7 @@ class _DraftCollaborationInvitePanelState
                   .trim();
               return _DraftInviteSuggestion(
                 username: username,
+                accountId: ProfileIdentityData.accountIdOf(s),
                 displayName: displayName.isEmpty ? null : displayName,
                 avatarUrl: avatarUrl.isEmpty ? null : avatarUrl,
               );
@@ -185,6 +187,7 @@ class _DraftCollaborationInvitePanelState
             thumb: KubusIdentityAvatar(
               avatarUrl: suggestion.avatarUrl,
               wallet: suggestion.username,
+              subjectId: suggestion.accountId,
               radius: 27,
               allowFabricatedFallback: true,
               enableProfileNavigation: false,
@@ -289,11 +292,13 @@ class _DraftCollaborationInvitePanelState
 class _DraftInviteSuggestion {
   const _DraftInviteSuggestion({
     required this.username,
+    this.accountId,
     this.displayName,
     this.avatarUrl,
   });
 
   final String username;
+  final String? accountId;
   final String? displayName;
   final String? avatarUrl;
 }

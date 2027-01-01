@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/collab_member.dart';
+import '../models/profile_identity_data.dart';
 import '../models/user.dart';
 import '../providers/collab_provider.dart';
 import '../providers/profile_provider.dart';
@@ -486,6 +487,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           if (username.isEmpty) continue;
           profiles.add(_ProfileSuggestion(
             username: username,
+            accountId: ProfileIdentityData.accountIdOf(s),
             displayName: (s['displayName'] ??
                         s['display_name'] ??
                         s['subtitle'] ??
@@ -547,6 +549,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
             if (username.isEmpty) continue;
             results.add(_ProfileSuggestion(
               username: username,
+              accountId: ProfileIdentityData.accountIdOf(m),
               displayName: (m['displayName'] ?? m['display_name'])?.toString(),
               avatarUrl: (m['avatarUrl'] ?? m['avatar_url'] ?? m['avatar'])
                   ?.toString(),
@@ -909,6 +912,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               wallet: s.username.isNotEmpty
                   ? s.username
                   : (s.displayName ?? 'user'),
+              subjectId: s.accountId,
               radius: 27,
               allowFabricatedFallback: true,
               enableProfileNavigation: false,
@@ -1023,6 +1027,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               KubusIdentityAvatar(
                 avatarUrl: avatarUrl,
                 wallet: seed,
+                subjectId: member.userId,
                 radius: radius,
                 allowFabricatedFallback: true,
                 enableProfileNavigation: false,
@@ -1181,9 +1186,11 @@ class _ProfileSuggestion {
   final String username;
   final String? displayName;
   final String? avatarUrl;
+  final String? accountId;
 
   const _ProfileSuggestion({
     required this.username,
+    this.accountId,
     this.displayName,
     this.avatarUrl,
   });

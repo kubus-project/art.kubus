@@ -1451,9 +1451,17 @@ class _MessagesScreenState extends State<MessagesScreen> {
     );
   }
 
-  Widget _defaultPicture(String conversationId) => KubusIdentityAvatar(
+  /// The account behind a direct conversation. Its portrait is drawn from it
+  /// everywhere, also when the person has no wallet or is not known here yet.
+  String? _counterpartAccountId(Conversation c) {
+    if (c.isGroup) return null;
+    final id = c.counterpartProfile?.userId?.trim() ?? '';
+    return id.isEmpty ? null : id;
+  }
+
+  Widget _defaultPicture(Conversation c) => KubusIdentityAvatar(
         wallet: '',
-        subjectId: conversationId,
+        subjectId: _counterpartAccountId(c) ?? c.id,
         radius: 27.5,
         cornerRadiusFactor: 0,
         fetchMissingAvatar: false,
@@ -1512,6 +1520,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       leading = KubusIdentityAvatar(
         avatarUrl: avatar,
         wallet: widgetWallet,
+        subjectId: _counterpartAccountId(c),
         radius: 27.5,
         cornerRadiusFactor: 0,
         isLoading: isLoading,
@@ -1522,7 +1531,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (memberWallets.isNotEmpty) {
         leading = _buildGroupAvatar(memberWallets, 55);
       } else {
-        leading = _defaultPicture(c.id);
+        leading = _defaultPicture(c);
       }
     } else {
       // Fallback for one-to-one: use other participant's wallet if available
@@ -1570,6 +1579,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         leading = KubusIdentityAvatar(
           avatarUrl: sanitizedFallback,
           wallet: otherWallet,
+          subjectId: _counterpartAccountId(c),
           radius: 27.5,
           cornerRadiusFactor: 0,
           isLoading: isLoading,
@@ -1577,7 +1587,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           enableProfileNavigation: false,
         );
       } else {
-        leading = _defaultPicture(c.id);
+        leading = _defaultPicture(c);
       }
       // If we still don't have avatar/name, try to proactively load members for this conversation
     }
@@ -2236,6 +2246,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
             KubusIdentityAvatar(
               avatarUrl: avatar.isEmpty ? null : avatar,
               wallet: walletAddr.isNotEmpty ? walletAddr : username,
+              subjectId: accountUserId,
               radius: 24,
               allowFabricatedFallback: false,
               enableProfileNavigation: false,

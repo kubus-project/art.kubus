@@ -724,6 +724,9 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                     unreadCount: chat.unreadCounts[item.id] ?? 0,
                     leading: KubusIdentityAvatar(
                         wallet: _resolveConversationOtherWallet(item),
+                        subjectId: item.isGroup
+                            ? item.id
+                            : item.counterpartProfile?.userId,
                         avatarUrl: item.displayAvatar,
                         displayName: _conversationName(item, l),
                         radius: 24,

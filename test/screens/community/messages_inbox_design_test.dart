@@ -11,6 +11,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/messaging/inbox_widgets.dart';
@@ -233,6 +234,30 @@ void main() {
     expect(title.inkBottomFrom(0), lessThan(title.ramp!.lowest - 15));
     expect(lowest - tester.getCenter(find.byKey(_plus)).dy,
         moreOrLessEquals(94, epsilon: 8));
+    await _close(tester);
+  });
+
+  testWidgets('a person without a wallet has the same portrait as elsewhere',
+      (tester) async {
+    const account = '5b1f3a52-6f0e-4a57-9d6f-2f6d1f0a7c11';
+    String? drawnFrom(String row) => tester
+        .widget<DefaultPortrait>(find.descendant(
+            of: _row(row), matching: find.byType(DefaultPortrait)))
+        .subjectId;
+    final chat = InboxChat(rows: <Conversation>[
+      Conversation(
+        id: 'c1',
+        title: 'Ana',
+        lastMessage: 'Tomorrow?',
+        counterpartProfile: const ConversationMemberProfile(
+            wallet: '', userId: account, displayName: 'Ana'),
+      ),
+      Conversation(id: 'c2', title: 'Somebody', lastMessage: 'Hello'),
+    ]);
+    await _pump(tester, chat);
+    expect(drawnFrom('c1'), account);
+    // Nothing is known of the person: the conversation stands in.
+    expect(drawnFrom('c2'), 'c2');
     await _close(tester);
   });
 

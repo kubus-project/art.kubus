@@ -26,6 +26,7 @@ import 'dart:math' as math;
 import '../../models/conversation.dart';
 import '../../models/user.dart';
 import '../../models/message.dart';
+import '../../models/profile_identity_data.dart';
 import '../../models/resolved_conversation_participant.dart';
 import '../../models/user_profile.dart';
 import '../../providers/chat_provider.dart';
@@ -1964,6 +1965,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           KubusIdentityAvatar(
             key: const Key('thread_avatar'),
             wallet: avatarWallet,
+            // The account's own portrait, also without a wallet.
+            subjectId:
+                isGroup ? null : widget.conversation.counterpartProfile?.userId,
             avatarUrl:
                 _normalizeAvatar(_conversationAvatar) ?? _conversationAvatar,
             radius: 24,
@@ -2907,6 +2911,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     KubusIdentityAvatar(
                       key: Key('thread_sender_${message.id}'),
                       wallet: presentation.senderWallet,
+                      subjectId: message.senderUserId,
                       avatarUrl:
                           _normalizeAvatar(presentation.senderAvatarUrl) ??
                               presentation.senderAvatarUrl,
@@ -3710,6 +3715,9 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                                       wallet: wallet.isNotEmpty
                                           ? wallet
                                           : rawUsername,
+                                      subjectId:
+                                          ProfileIdentityData.accountIdOf(
+                                              suggestion),
                                       radius: KubusSpace.s21,
                                       allowFabricatedFallback: false,
                                       // The whole row chooses the person.
@@ -3876,6 +3884,7 @@ class _MembersDialogState extends State<MembersDialog> {
                 avatar: KubusIdentityAvatar(
                     avatarUrl: effectiveAvatar,
                     wallet: wallet,
+                    subjectId: userId,
                     allowFabricatedFallback: false),
                 name: formatted.primary,
                 detail: detail,
