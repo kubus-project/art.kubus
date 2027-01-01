@@ -90,7 +90,7 @@ Future<void> _pumpChrome(
             ),
             // Stands in for the ARCore platform view.
             cameraSurface: const ColoredBox(color: Colors.black),
-            guidance: ArContextualGuidance(
+            guidance: () => ArContextualGuidance(
               message: guidance,
               capture: capture,
               transfer: transfer,
@@ -133,6 +133,28 @@ const _placementActions = <ArSecondaryAction>[
 
 void main() {
   group('production AR chrome layout', () {
+    testWidgets('a card with nothing but the placed link has no empty line',
+        (tester) async {
+      await _pumpChrome(
+        tester,
+        const Size(390, 844),
+        1,
+        guidance: null,
+        placedLink: 'Placed (1)',
+        onPlacedLink: () {},
+      );
+      final card = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(ArContextualGuidance),
+              matching: find.byType(Column),
+            )
+            .first,
+      );
+      final link = tester.getRect(find.text('Placed (1)'));
+      expect(link.top - card.top, moreOrLessEquals(card.bottom - link.bottom));
+    });
+
     testWidgets('the mode bar clears the gesture area', (tester) async {
       tester.view.viewPadding = const FakeViewPadding(bottom: 34);
       addTearDown(tester.view.resetViewPadding);

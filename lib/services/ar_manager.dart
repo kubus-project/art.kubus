@@ -5,14 +5,15 @@ import 'dart:io';
 import 'dart:math' as math;
 
 // Platform-specific imports
-import 'package:arcore_flutter_plugin/arcore_flutter_plugin.dart';
+import 'package:kubus_ar_android/kubus_ar_android.dart';
 import 'package:arkit_plugin/arkit_plugin.dart';
 
 import '../l10n/app_localizations.dart';
 import 'ar_placement_controller.dart';
+import 'ar_splat_placement.dart';
 
 /// Unified AR Manager providing cross-platform AR functionality
-/// Uses arcore_flutter_plugin for Android
+/// Uses the kubus-owned SceneView/ARCore bridge on Android.
 /// Uses the maintained ARKit plugin on iOS. Spatial capture exposes only the
 /// sensors actually returned by each platform/device.
 class ARManager {
@@ -72,6 +73,9 @@ class ARManager {
   /// install or update required).
   void Function(ArCoreSessionError error)? onSessionError;
 
+  /// Called when native scene policy evicts a node to release scan memory.
+  void Function(String nodeName)? onNodeRemoved;
+
   /// Latest tracking failure reason reported by ARCore, if any.
   final ValueNotifier<String?> trackingFailureReason =
       ValueNotifier<String?>(null);
@@ -87,6 +91,7 @@ class ARManager {
     controller.onPlaneTap = (hits) => onPlaneTap?.call(hits);
     controller.onPlaneDetected = (_) => onSurfaceDetected?.call();
     controller.onSessionError = (error) => onSessionError?.call(error);
+    controller.onNodeRemoved = (name) => onNodeRemoved?.call(name);
     if (kDebugMode) debugPrint('ARManager: ARCore controller set');
   }
 
@@ -209,6 +214,39 @@ class ARManager {
     }
   }
 
+  /// Adds a Gaussian scan only on the Android SceneView path. iOS never offers
+  /// this content kind; it remains on the existing spatial viewer there.
+  Future<void> addAnchoredSplat({
+    required String splatPath,
+    required String format,
+    required ArSplatPlacementMetadata metadata,
+    required ArPlacementAnchorPose anchor,
+    required double localYawRadians,
+    required double localScale,
+    required String name,
+  }) async {
+    if (!Platform.isAndroid || _arCoreController == null) return;
+    final recorded = metadata.recordedScale;
+    final node = ArCoreSplatNode(
+      name: name,
+      splatPath: splatPath,
+      format: format,
+      scaleMetres: metadata.scaleMetres,
+      recordedScale: recorded == null ? null : vector.Vector3.array(recorded),
+      splatPosition: vector.Vector3.array(metadata.position),
+      orientation: vector.Vector4.array(metadata.orientation),
+      floorOrigin: vector.Vector3.array(metadata.floorOrigin),
+      position: anchor.position,
+      rotation: anchor.rotation,
+    );
+    await _arCoreController!.addArCoreNodeWithAnchor(
+      node,
+      localYawRadians: localYawRadians,
+      localScale: localScale,
+    );
+    _trackNode(name, 'splat');
+  }
+
   /// Replaces an anchor pose and/or adjusts content below that anchor.
   ///
   /// Returns false when no node by that name exists. On Android anchor pose
@@ -251,7 +289,7 @@ class ARManager {
   }
 
   /// Yaw about the world up axis as an `[x, y, z, w]` quaternion, the rotation
-  /// representation both ARCore poses and Sceneform nodes use.
+  /// representation both ARCore poses and SceneView nodes use.
   static vector.Vector4 _yawQuaternion(double yawRadians) {
     final half = yawRadians / 2;
     return vector.Vector4(0, math.sin(half), 0, math.cos(half));
@@ -542,7 +580,10 @@ class ARManager {
 
   /// Get platform-specific view widget
   Widget createARView({
-    required Function onARViewCreated,
+    // Typed, so that a call without the controller does not compile: such a
+    // call failed only on a phone, and the page never learned that the camera
+    // was ready.
+    required ValueChanged<Object?> onARViewCreated,
     void Function(ArCoreSessionError error)? onArCoreViewFailed,
     bool enableTapRecognizer = true,
     bool enablePlaneDetection = true,
@@ -551,7 +592,7 @@ class ARManager {
       return ArCoreView(
         onArCoreViewCreated: (ArCoreController controller) {
           setArCoreController(controller);
-          onARViewCreated();
+          onARViewCreated(controller);
         },
         // An initialization failure used to be swallowed, so the screen waited
         // on a callback that never arrived. Routing it through the same

@@ -15295,6 +15295,10 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
     category: stringVal(json['category'] ?? json['collection'], 'General'),
     model3DURL: modelUrl,
     model3DCID: modelCid,
+    spatialCaptureCount: intVal(
+          json['spatialCaptureCount'] ?? json['spatial_capture_count'],
+        ) ??
+        0,
     arEnabled: boolVal(json['arEnabled']) ??
         boolVal(json['isAREnabled']) ??
         boolVal(json['isArEnabled']) ??

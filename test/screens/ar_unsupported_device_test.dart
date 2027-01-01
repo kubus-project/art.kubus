@@ -1,4 +1,4 @@
-import 'package:arcore_flutter_plugin/arcore_flutter_plugin.dart';
+import 'package:kubus_ar_android/kubus_ar_android.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/spatial_capture_provider.dart';
 import 'package:art_kubus/providers/spatial_library_provider.dart';
@@ -19,7 +19,7 @@ void main() {
 
   test('a phone without ARCore fails the session start with a typed code',
       () async {
-    const channel = MethodChannel('arcore_flutter_plugin_7');
+    const channel = MethodChannel('kubus_ar_android_7');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
