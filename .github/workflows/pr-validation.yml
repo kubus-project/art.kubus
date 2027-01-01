@@ -618,13 +618,14 @@ jobs:
         # anything compiles. platform-tools is the only package this step needs.
         with:
           packages: platform-tools
-      - name: Install Android SDK 36
+      - name: Install Android SDK 37
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -d "${ANDROID_HOME}/platforms/android-36" ]; then
+          # The app compiles against 37; the steps below read the finished package with tools 36.
+          if [ ! -d "${ANDROID_HOME}/platforms/android-37.0" ] || [ ! -d "${ANDROID_HOME}/build-tools/36.0.0" ]; then
             yes | sdkmanager --licenses >/dev/null 2>&1 || true
-            sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+            sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0' 'platform-tools'
           fi
       - run: flutter pub get
       - name: Type-check the store profile
@@ -643,13 +644,13 @@ jobs:
         shell: bash
         working-directory: android
         run: node ../scripts/ci/gradle_transient_retry.mjs -- ./gradlew --init-script ../scripts/ci/resolve_android_preflight.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain
-      - name: ARCore plugin JVM unit tests
+      - name: AR plugin JVM unit tests
         shell: bash
         working-directory: android
         # The native AR session lifecycle and the exactly-once method-channel
         # contract are only covered here; nothing else in CI compiles or
         # exercises the plugin's Kotlin sources.
-        run: ./gradlew :arcore_flutter_plugin:testDebugUnitTest --console=plain
+        run: ./gradlew :kubus_ar_android:testDebugUnitTest --console=plain
       - run: flutter build apk --release
       - name: Check the merged release manifest permissions
         shell: bash

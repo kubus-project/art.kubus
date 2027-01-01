@@ -68,6 +68,43 @@ void main() {
     );
   });
 
+  test('no camera, microphone, bluetooth or place finder is a condition', () {
+    for (final path in [
+      'android/app/src/main/AndroidManifest.xml',
+      'native/store_profile/android/app/src/main/AndroidManifest.xml',
+    ]) {
+      final features = {
+        for (final element in XmlDocument.parse(File(path).readAsStringSync())
+            .findAllElements('uses-feature'))
+          name(element): element,
+      };
+      for (final part in [
+        'camera.any',
+        'camera.ar',
+        'microphone',
+        'bluetooth',
+        'location',
+      ]) {
+        final feature = features['android.hardware.$part'];
+        expect(
+          feature?.getAttribute('required',
+              namespace: 'http://schemas.android.com/apk/res/android'),
+          'false',
+          reason: '$part in $path',
+        );
+        // The camera libraries ask for these two themselves.
+        if (part.startsWith('camera.')) {
+          expect(
+            feature?.getAttribute('replace',
+                namespace: 'http://schemas.android.com/tools'),
+            'android:required',
+            reason: '$part in $path',
+          );
+        }
+      }
+    }
+  });
+
   test('identity and platform requirements are unchanged', () {
     final gradle = File('android/app/build.gradle').readAsStringSync();
     expect(gradle, contains('applicationId = "com.art.kubus"'));

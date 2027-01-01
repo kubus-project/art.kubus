@@ -15,7 +15,17 @@ const List<String> spatialViewerLicensePackages = <String>[
   'Rust crates in Spark\'s WebAssembly module',
 ];
 
+const String androidArLicensesAsset =
+    'third_party/licenses/AR-ANDROID-DEPENDENCIES.txt';
+
+const List<String> androidArLicensePackages = <String>[
+  'SceneView 4.88.0',
+  'Filament 1.77.3',
+  'ARCore 1.57.0',
+];
+
 bool _registered = false;
+bool _androidArRegistered = false;
 
 /// Makes the spatial viewer's third-party notices appear on the standard
 /// `showLicensePage` screen, so the MIT and Zlib notices travel with every
@@ -34,5 +44,22 @@ void registerSpatialViewerLicenses({AssetBundle? bundle}) {
   });
 }
 
+/// Adds the native Android AR notices to the shared in-app licence page.
+///
+/// The notice is loaded only when the licence page reads the registry; this
+/// registration does not initialize ARCore or the SceneView renderer.
+void registerAndroidArLicenses({AssetBundle? bundle}) {
+  if (_androidArRegistered) return;
+  _androidArRegistered = true;
+  LicenseRegistry.addLicense(() async* {
+    final text =
+        await (bundle ?? rootBundle).loadString(androidArLicensesAsset);
+    yield LicenseEntryWithLineBreaks(androidArLicensePackages, text);
+  });
+}
+
 @visibleForTesting
 void resetSpatialViewerLicenseRegistrationForTest() => _registered = false;
+
+@visibleForTesting
+void resetAndroidArLicenseRegistrationForTest() => _androidArRegistered = false;

@@ -1,0 +1,20 @@
+name: kubus_ar_android
+description: Native Android AR camera bridge for art.kubus, rendered by SceneView.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  vector_math: ^2.1.4
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.art.kubus.ar.android
+        pluginClass: KubusArAndroidPlugin

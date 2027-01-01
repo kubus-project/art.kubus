@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+group = 'com.art.kubus.ar.android'
+version = '0.1.0'
+
+android {
+    namespace = 'com.art.kubus.ar.android'
+    compileSdk = 37
+    buildFeatures {
+        compose true
+    }
+
+    defaultConfig {
+        minSdk = 24
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.09.00')
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.runtime:runtime'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
+    implementation 'androidx.savedstate:savedstate-ktx:1.4.0'
+    implementation 'com.google.ar:core:1.57.0'
+    implementation 'io.github.sceneview:arsceneview:4.88.0'
+    testImplementation 'junit:junit:4.13.2'
+}

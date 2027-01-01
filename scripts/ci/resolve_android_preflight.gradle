@@ -1,4 +1,4 @@
-// CI init script: resolves the Android release classpaths and the ARCore plugin's
+// CI init script: resolves the Android release classpaths and the Kubus AR plugin's
 // unit-test classpaths before the real build, so that a transient repository fault
 // can be retried by scripts/ci/gradle_transient_retry.mjs.
 //
@@ -17,9 +17,9 @@ gradle.projectsEvaluated { evaluatedGradle ->
         throw new GradleException("Android dependency preflight could not find project ':app'.")
     }
 
-    def arcorePlugin = root.findProject(':arcore_flutter_plugin')
-    if (arcorePlugin == null) {
-        throw new GradleException("Android dependency preflight could not find project ':arcore_flutter_plugin'.")
+    def kubusArPlugin = root.findProject(':kubus_ar_android')
+    if (kubusArPlugin == null) {
+        throw new GradleException("Android dependency preflight could not find project ':kubus_ar_android'.")
     }
 
     // Each project resolves its own classpaths in its own task. The variant
@@ -60,7 +60,7 @@ gradle.projectsEvaluated { evaluatedGradle ->
     }
 
     def pluginResolver = registerResolver(
-        arcorePlugin,
+        kubusArPlugin,
         'resolveCiUnitTestDependencies',
         ['debugUnitTestRuntimeClasspath', 'debugUnitTestCompileClasspath'],
     )

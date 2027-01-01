@@ -1,38 +1,7 @@
-name: arcore_flutter_plugin
-description: Flutter plugin for ARCore SDK, Android platform to build new augmented reality experiences
+﻿name: retired_ar_runtime_source
+description: Source archive for the replaced Android AR implementation.
 version: 0.1.0
-homepage: https://github.com/giandifra/arcore_flutter_plugin
+publish_to: none
 
 environment:
-  # Upper bound widened from <3.0.0: pub already applies the Dart 3
-  # "<3.0.0 means <4.0.0" leniency during resolution, but custom_lint's
-  # workspace environment merge does not, and fails on the raw constraint.
-  #
-  # Lower bound tracks the app: this is a vendored fork that is only ever
-  # built as part of art.kubus, and the AR lifecycle code uses `unawaited`
-  # (2.15) and `Error.throwWithStackTrace` (2.16).
   sdk: '>=3.6.0 <4.0.0'
-  flutter: '>=2.0.0'
-
-dependencies:
-  flutter:
-    sdk: flutter
-  vector_math: ^2.1.0
-  meta: ^1.3.0
-  equatable: ^2.0.3
-
-# For information on the generic Dart part of this file, see the
-# following page: https://www.dartlang.org/tools/pub/pubspec
-
-# The following section is specific to Flutter.
-flutter:
-  # This section identifies this Flutter project as a plugin project.
-  # The androidPackage and pluginClass identifiers should not ordinarily
-  # be modified. They are used by the tooling to maintain consistency when
-  # adding or updating assets for this project.
-  plugin:
-    platforms:
-      android:
-        package: com.difrancescogianmarco.arcore_flutter_plugin
-        pluginClass: ArcoreFlutterPlugin
-
