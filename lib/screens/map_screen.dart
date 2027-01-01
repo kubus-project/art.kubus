@@ -146,6 +146,7 @@ import '../widgets/kubus_snackbar.dart';
 import '../widgets/map_overlay_blocker.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_panel.dart';
 import '../widgets/map/navigation/kubus_walking_navigation_binding.dart';
+import '../widgets/map/map_desktop_chrome.dart' show MapDesktopCredit;
 import '../widgets/map/map_family_chrome.dart';
 import '../widgets/map/map_world_chrome.dart';
 import '../widgets/navigation/kubus_family_header.dart';
@@ -164,6 +165,7 @@ import '../widgets/map/filters/kubus_map_constraint_strip.dart';
 import '../widgets/map/filters/kubus_map_filter_content.dart';
 import '../widgets/map/controls/kubus_map_primary_controls.dart';
 
+import '../widgets/map/dialogs/kubus_map_attribution_dialog.dart';
 import '../widgets/map/dialogs/street_art_claims_dialog.dart';
 import '../widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
 import '../widgets/map/kubus_map_glass_surface.dart';
@@ -5272,8 +5274,6 @@ class _MapScreenState extends State<MapScreen>
                         child: _mapViewMounted
                             ? _buildMap(
                                 themeProvider,
-                                attributionBottomMargin:
-                                    attributionBottomMargin,
                               )
                             : const SizedBox.expand(
                                 child: ColoredBox(color: Colors.transparent),
@@ -5397,9 +5397,8 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Widget _buildMap(
-    ThemeProvider themeProvider, {
-    required double attributionBottomMargin,
-  }) {
+    ThemeProvider themeProvider,
+  ) {
     final isDark = themeProvider.isDarkMode;
     final tileProviders = Provider.of<TileProviders?>(context, listen: false);
     final styleAsset = tileProviders?.mapStyleAsset(isDarkMode: isDark) ??
@@ -5429,11 +5428,7 @@ class _MapScreenState extends State<MapScreen>
         zoomGesturesEnabled: !disableGesturesForOverlays,
         tiltGesturesEnabled: !disableGesturesForOverlays,
         compassEnabled: false,
-        attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-        attributionButtonMargins: math.Point<double>(
-          12.0,
-          attributionBottomMargin,
-        ),
+        hasOwnCredits: true,
         webResizeRecoveryToken: _webResizeRecoveryToken,
         onCameraMove: _handleCameraMove,
         onCameraIdle: _handleCameraIdle,
@@ -6048,7 +6043,7 @@ class _MapScreenState extends State<MapScreen>
   Widget _buildWalkingExitButton() {
     return Positioned(
         left: 21,
-        right: 21,
+        width: _walkingPanelWidth(MediaQuery.sizeOf(context)),
         top: MediaQuery.paddingOf(context).top + 24,
         child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -6070,35 +6065,69 @@ class _MapScreenState extends State<MapScreen>
       coordinator: _walkingCoordinator,
       builder: (context, navigation) {
         if (!navigation.isVisible) return const SizedBox.shrink();
+        final size = MediaQuery.sizeOf(context);
+        // Under the destination (see [_buildWalkingExitButton]).
+        final bottom = _walkingPanelBottom(size);
+        final onItsSide = size.width > size.height;
+        final header = 24 +
+            math.min(
+                size.height * .29,
+                onItsSide
+                    ? math.max(72.0, MediaQuery.textScalerOf(context).scale(72))
+                    : double.infinity) +
+            13;
+        // North and "centre on me" end 216 under the safe edge. Upright the
+        // panel begins under them, on its side it stands beside them.
+        final free = onItsSide ? header : math.max(header, 224.0);
         return Positioned(
           left: 21,
-          right: 21,
-          bottom: MediaQuery.sizeOf(context).height >= 700
-              ? KubusIslandMetrics.contentClearance(context)
-              : MediaQuery.viewPaddingOf(context).bottom + 21,
-          child: ConstrainedBox(
-            // A route leaves the map to be walked by; without one the panel
-            // is the whole message and takes what it needs.
-            constraints: BoxConstraints(
-                maxHeight: math.min(
-                    navigation.hasActiveRoute ? 240.0 : double.infinity,
-                    MediaQuery.sizeOf(context).height * .48)),
-            child: KubusWalkingNavigationPanel(
-              navigation: navigation,
-              onEnd: () => _endWalkingNavigation(navigation),
-              onResume: () => _resumeWalkingNavigation(navigation),
-              onRetry: () => unawaited(_retryWalkingNavigation(navigation)),
-              onAllowLocation: () =>
-                  unawaited(_requestWalkingLocation(navigation)),
-              onOpenAppSettings: () =>
-                  unawaited(_openWalkingAppSettings(navigation)),
-              onOpenLocationSettings: () =>
-                  unawaited(_openWalkingLocationSettings(navigation)),
-              onUseExternalMaps: () =>
-                  unawaited(_openExternalWalking(navigation)),
-              onViewDestination: () => _viewWalkingDestination(navigation),
-            ),
-          ),
+          width: _walkingPanelWidth(size),
+          // At least 72 of the panel under the 56 of the credits' row.
+          top: math.max(
+              0,
+              math.min(MediaQuery.paddingOf(context).top + free,
+                  size.height - bottom - 128)),
+          bottom: bottom,
+          child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Nearby and its row are gone while walking; the map and the way
+                // still come from somebody.
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: MapDesktopCredit(
+                      open: () =>
+                          unawaited(showKubusMapAttributionDialog(context))),
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                    child: ConstrainedBox(
+                  // A route leaves the map to be walked by; without one the panel
+                  // is the whole message and takes what it needs.
+                  constraints: BoxConstraints(
+                      maxHeight: math.min(
+                          navigation.hasActiveRoute ? 240.0 : double.infinity,
+                          size.height * .48)),
+                  child: KubusWalkingNavigationPanel(
+                    navigation: navigation,
+                    onEnd: () => _endWalkingNavigation(navigation),
+                    onResume: () => _resumeWalkingNavigation(navigation),
+                    onRetry: () =>
+                        unawaited(_retryWalkingNavigation(navigation)),
+                    onAllowLocation: () =>
+                        unawaited(_requestWalkingLocation(navigation)),
+                    onOpenAppSettings: () =>
+                        unawaited(_openWalkingAppSettings(navigation)),
+                    onOpenLocationSettings: () =>
+                        unawaited(_openWalkingLocationSettings(navigation)),
+                    onUseExternalMaps: () =>
+                        unawaited(_openExternalWalking(navigation)),
+                    onViewDestination: () =>
+                        _viewWalkingDestination(navigation),
+                  ),
+                )),
+              ]),
         );
       },
     );
@@ -6120,28 +6149,43 @@ class _MapScreenState extends State<MapScreen>
         fitRouteBounds: _fitWalkingRouteBounds,
       );
 
-  /// Route overview padding: the instruction panel and Nearby Art sheet own the
-  /// bottom of the mobile viewport, the status bar and search bar the top.
+  /// The whole way at once, in what the destination, the panel, the menu and
+  /// the map's buttons leave of the map.
   Future<void> _fitWalkingRouteBounds(WalkingRouteBounds bounds) async {
     if (!mounted) return;
-    final media = MediaQuery.of(context);
-    await _kubusMapController.fitBounds(
+    final size = _mapViewportSize() ?? MediaQuery.sizeOf(context);
+    final safe = MediaQuery.paddingOf(context).top;
+    final right = size.width - 90; // the map's own buttons
+    await _mapCameraController.showBox(
       bounds.southWest,
       bounds.northEast,
-      padding: EdgeInsets.only(
-        left: KubusSpacing.lg,
-        right: KubusSpacing.lg,
-        top: media.padding.top + _walkingRouteOverviewTopPadding,
-        bottom: media.padding.bottom + _walkingRouteOverviewBottomPadding,
-      ),
+      viewport: size,
+      isometric: _isometricViewEnabled,
+      // 34 over the way for the marker that stands at its end.
+      free: size.width > size.height
+          ? Rect.fromLTRB(21 + _walkingPanelWidth(size) + 34, safe + 24 + 34,
+              right, size.height - KubusIslandMetrics.slot(context) - 21)
+          : Rect.fromLTRB(
+              34,
+              safe + 24 + 72 + 13 + 34,
+              right,
+              size.height -
+                  _walkingPanelBottom(size) -
+                  math.min(240, size.height * .48) -
+                  56),
     );
   }
 
-  /// Instruction panel stacked above the map in focused mode.
-  static const double _walkingRouteOverviewTopPadding = 220;
+  /// On a phone on its side the panel stands beside the way, upright under it.
+  /// It ends 34 before the middle, where the walker stands.
+  static double _walkingPanelWidth(Size size) => size.width > size.height
+      ? math.min(366, size.width / 2 - 21 - 34)
+      : size.width - 42;
 
-  /// Map controls and the safe area in focused mode.
-  static const double _walkingRouteOverviewBottomPadding = 120;
+  /// Above the menu on every screen, closer to it where height is short.
+  double _walkingPanelBottom(Size size) => size.height >= 700
+      ? KubusIslandMetrics.contentClearance(context)
+      : KubusIslandMetrics.slot(context);
 
   void _resumeWalkingNavigation(WalkingNavigationProvider navigation) {
     final position = navigation.currentPosition;

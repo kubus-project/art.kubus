@@ -464,8 +464,10 @@ class KubusNodeProvider extends ChangeNotifier {
         () => service.getRemoteComputeJob(id, _backendAuthorization()));
   }
 
-  Future<Map<String, dynamic>> retrieveRemoteResult(String id) =>
-      service.retrieveRemoteComputeResult(id, _backendAuthorization());
+  Future<Map<String, dynamic>> retrieveRemoteResult(String id) async {
+    await _openAccountRoute();
+    return service.retrieveRemoteComputeResult(id, _backendAuthorization());
+  }
 
   Future<KubusRemoteComputeJob> acknowledgeRemoteResult(
     String id, {
@@ -508,12 +510,29 @@ class KubusNodeProvider extends ChangeNotifier {
   Future<KubusRemoteComputeJob> _keepRemoteJob(
       Future<KubusRemoteComputeJob> Function() ask) async {
     final epoch = _epoch;
+    await _openAccountRoute();
     final job = await ask();
     if (epoch == _epoch) {
       _remoteJob = job;
       notifyListeners();
     }
     return job;
+  }
+
+  Future<bool>? _openingAccountRoute;
+
+  /// Opens an encrypted way to the Node where there is none yet.
+  ///
+  /// Network compute hands the Node the person's sign-in, and that never
+  /// travels over the plain address of the home network. Without an encrypted
+  /// way the request itself then says that the Node was not reached.
+  Future<void> _openAccountRoute() async {
+    if (service.hasAccountRoute) return;
+    final epoch = _epoch;
+    final opening = _openingAccountRoute ??=
+        _restoreRemoteRoute().whenComplete(() => _openingAccountRoute = null);
+    await opening;
+    if (epoch != _epoch) throw StateError('The account changed.');
   }
 
   Future<void> unpair() async {

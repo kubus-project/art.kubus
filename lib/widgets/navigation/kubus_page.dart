@@ -357,9 +357,12 @@ class KubusPage extends StatefulWidget {
           padding: EdgeInsets.only(left: left),
           child: page,
         ),
-        bottomNavigationBar: phoneIsland && !isTab && !keyboard
-            ? KubusPhoneIsland(current: place)
-            : null,
+        // The shell leaves the island of the AR tab to its page: the camera
+        // has none, a page in its place does.
+        bottomNavigationBar:
+            phoneIsland && (!isTab || place == KubusPlace.ar) && !keyboard
+                ? KubusPhoneIsland(current: place)
+                : null,
       ),
     );
   }

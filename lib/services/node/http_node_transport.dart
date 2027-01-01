@@ -79,6 +79,8 @@ class HttpNodeTransport implements KubusNodeTransport {
   Future<KubusNodeResponse> request(KubusNodeRequest request) async {
     final httpRequest = http.Request(request.method, _resolve(request));
     httpRequest.headers.addAll(_headers(request));
+    // The sign-in goes to the address that was checked and no further.
+    if (request.carriesAccount) httpRequest.followRedirects = false;
     final body = request.jsonBody;
     if (body != null) {
       httpRequest.headers['Content-Type'] = 'application/json';

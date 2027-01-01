@@ -16,6 +16,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/kubus_node_transport.dart';
 import 'package:art_kubus/services/node/node_identity_proof.dart';
+import 'package:art_kubus/services/node/node_transport_resolver.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/node/node_installation_pairing.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
@@ -153,6 +154,20 @@ class _Channel implements KubusNodeTransport {
       request(req);
   @override
   void close() => closed = true;
+}
+
+/// A channel that keeps what was sent over it and answers with a job.
+class _JobChannel extends _Channel {
+  _JobChannel() : super(KubusNodeTransportKind.webRtcDirect);
+  final sent = <KubusNodeRequest>[];
+  @override
+  Future<KubusNodeResponse> request(KubusNodeRequest request) async {
+    sent.add(request);
+    return const KubusNodeResponse(
+      statusCode: 200,
+      body: '{"id":"job-1","status":"queued"}',
+    );
+  }
 }
 
 KubusNodePairingPayload get _secondNode => KubusNodePairingPayload(
@@ -503,6 +518,63 @@ void main() {
       await attaching;
       expect(late.closed, isTrue);
       expect(service.nodeId, 'node-2');
+    });
+  });
+
+  group('network compute hands over the sign-in', () {
+    Future<(KubusNodeProvider, _Node)> atHome(
+        Future<KubusNodeTransport> Function() open) async {
+      final store = await _olderPairing();
+      _signIn('account-a');
+      final node = _Node();
+      final provider = _provider(store, node);
+      provider.service.connectChannel = (_, __) => open();
+      await provider.initialize();
+      await _drain();
+      return (provider, node);
+    }
+
+    test('over an encrypted channel, opened for it where there is none',
+        () async {
+      final channel = _JobChannel();
+      var opened = 0;
+      final (provider, node) = await atHome(() async {
+        // The first attempt, right after the start, finds nobody.
+        if (++opened == 1) throw const SocketException('down');
+        return channel;
+      });
+      expect(opened, 1);
+
+      // Two questions at once open one channel.
+      await Future.wait([
+        provider.refreshRemoteJob('job-1'),
+        provider.retrieveRemoteResult('job-1'),
+      ]);
+
+      expect(opened, 2);
+      expect(channel.sent, hasLength(2));
+      expect(
+        channel.sent.map((r) => r.jsonBody!['backendAuthorization']),
+        everyElement(startsWith('Bearer ')),
+      );
+      expect(
+          node.calls.where((call) => call.contains('/compute/jobs')), isEmpty);
+    });
+
+    test('never over the plain address at home', () async {
+      final (provider, node) =
+          await atHome(() async => throw const SocketException('down'));
+
+      await expectLater(
+        provider.refreshRemoteJob('job-1'),
+        throwsA(isA<KubusNodeUnreachableException>()),
+      );
+
+      expect(
+          node.calls.where((call) => call.contains('/compute/jobs')), isEmpty);
+      // The address at home stays good for everything else.
+      await provider.refresh();
+      expect(provider.isPaired, isTrue);
     });
   });
 

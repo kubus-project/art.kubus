@@ -52,6 +52,7 @@ class KubusNodeRequest {
     this.jsonBody,
     this.timeout = const Duration(seconds: 20),
     this.idempotencyKey,
+    this.carriesAccount = false,
   });
 
   final String method;
@@ -77,6 +78,12 @@ class KubusNodeRequest {
   /// request the Node could not deduplicate therefore stays unkeyed — and
   /// unretryable — instead of appearing retry-safe.
   final NodeIdempotencyKey? idempotencyKey;
+
+  /// Whether the body holds the person's own kubus sign-in.
+  ///
+  /// Such a request never travels on a rung that others on the same network
+  /// could read along: see [KubusNodeTransportResolver.mayCarryAccount].
+  final bool carriesAccount;
 
   /// Whether this operation may be retried on a different transport without
   /// risking a duplicate side effect.

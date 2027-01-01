@@ -114,6 +114,8 @@ void main() {
           '/verify-email',
           '/reset-password',
           '/map',
+          '/en/map',
+          '/sl/zemljevid',
         }));
   });
 }

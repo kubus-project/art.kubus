@@ -138,6 +138,105 @@ void main() {
     });
   });
 
+  group('a whole route on a turned and tilted map', () {
+    // 445 m through Ljubljana, and five kilometres across it.
+    const near = (LatLng(46.0478, 14.5040), LatLng(46.0513, 14.5069));
+    const far = (LatLng(46.0300, 14.4700), LatLng(46.0700, 14.5200));
+    // Wall Street to the corner: closer than the walker is ever followed.
+    const corner = (LatLng(46.05000, 14.50600), LatLng(46.05002, 14.50603));
+
+    // Where MapLibre draws [point] from the middle of the screen.
+    Offset drawn(LatLng point, LatLng center, double zoom, double bearing,
+        double pitch, double height) {
+      final world = 512 * math.pow(2, zoom);
+      double north(LatLng at) =>
+          math.log(math.tan(math.pi / 4 + at.latitude * math.pi / 360)) /
+          (2 * math.pi) *
+          world;
+      final east = (point.longitude - center.longitude) / 360 * world;
+      final up = north(point) - north(center);
+      final turn = bearing * math.pi / 180, tilt = pitch * math.pi / 180;
+      final ahead = east * math.sin(turn) + up * math.cos(turn);
+      final across = east * math.cos(turn) - up * math.sin(turn);
+      final depth = 1.5 * height + ahead * math.sin(tilt);
+      return Offset(across * 1.5 * height / depth,
+          -ahead * math.cos(tilt) * 1.5 * height / depth);
+    }
+
+    for (final (name, size, free) in const [
+      ('a phone', Size(390, 844), Rect.fromLTRB(34, 143, 300, 430)),
+      ('a short phone', Size(390, 669), Rect.fromLTRB(34, 143, 300, 278)),
+      ('a phone on its side', Size(844, 390), Rect.fromLTRB(421, 58, 754, 290)),
+      ('a laptop', Size(1440, 900), Rect.fromLTRB(513, 74, 1318, 811)),
+      (
+        'a very wide screen',
+        Size(3440, 1440),
+        Rect.fromLTRB(700, 74, 3318, 1351)
+      ),
+    ]) {
+      for (final box in [near, far]) {
+        for (final (bearing, pitch) in const [
+          (18.0, 54.736),
+          (-130.0, 54.736),
+          (0.0, 0.0)
+        ]) {
+          test('is inside $free on $name at $bearing and $pitch', () {
+            final camera = MapSpatialFraming.cameraForBox(
+                southWest: box.$1,
+                northEast: box.$2,
+                free: free,
+                viewport: size,
+                bearing: bearing,
+                pitch: pitch);
+            final corners = [
+              for (final lat in [box.$1.latitude, box.$2.latitude])
+                for (final lng in [box.$1.longitude, box.$2.longitude])
+                  drawn(LatLng(lat, lng), camera.center, camera.zoom, bearing,
+                          pitch, size.height) +
+                      size.center(Offset.zero)
+            ];
+            var shown = Rect.fromPoints(corners[0], corners[1]);
+            for (final c in corners) {
+              expect(free.inflate(1.5).contains(c), isTrue,
+                  reason: '$c, ${camera.zoom}');
+              shown = shown.expandToInclude(Rect.fromPoints(c, c));
+            }
+            // And as large as the place allows.
+            if (camera.zoom < 18) {
+              expect(
+                  math.max(
+                      shown.width / free.width, shown.height / free.height),
+                  greaterThan(.97));
+            }
+          });
+        }
+      }
+    }
+
+    test('a few steps are not shown closer than the walk itself', () {
+      final camera = MapSpatialFraming.cameraForBox(
+          southWest: corner.$1,
+          northEast: corner.$2,
+          free: const Rect.fromLTRB(34, 143, 300, 430),
+          viewport: const Size(390, 844),
+          bearing: 18,
+          pitch: 54.736);
+      expect(camera.zoom, 18);
+    });
+
+    test('a place without room still gets a camera', () {
+      final camera = MapSpatialFraming.cameraForBox(
+          southWest: near.$1,
+          northEast: near.$2,
+          free: const Rect.fromLTRB(34, 180, 230, 150),
+          viewport: const Size(320, 568),
+          bearing: 18,
+          pitch: 54.736);
+      expect(camera.zoom, greaterThan(12));
+      expect(camera.center.latitude, closeTo(46.05, .02));
+    });
+  });
+
   group('a target beside the middle of a pitched map', () {
     const fountain = LatLng(46.05004, 14.50699);
 

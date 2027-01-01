@@ -7,6 +7,8 @@ import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:art_kubus/widgets/common/kubus_arrival.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
 import 'package:art_kubus/widgets/map/navigation/kubus_walking_navigation_panel.dart';
+import 'package:art_kubus/widgets/map/navigation/map_route_sheet.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/map/capabilities/kubus_map_capabilities.dart';
@@ -2790,6 +2792,61 @@ void main() {
         lessThanOrEqualTo(tester.getRect(rotatedSheet).bottom));
     await done(tester);
   });
+
+  for (final (size, scale) in const [
+    (Size(390, 844), 1.0),
+    (Size(390, 669), 1.0),
+    (Size(320, 568), 1.0),
+    (Size(320, 568), 2.0),
+    (Size(844, 390), 1.0),
+    (Size(568, 320), 1.0),
+  ]) {
+    testWidgets(
+        'ar28: the walking panel stands between the destination and the menu '
+        'at ${size.width.toInt()}x${size.height.toInt()}, text $scale',
+        (tester) async {
+      MapRecenterFeedback.debugIsWeb = true;
+      addTearDown(() => MapRecenterFeedback.debugIsWeb = null);
+      world();
+      await mount(tester,
+          phone: true,
+          phoneSize: size,
+          textScale: scale,
+          location: _Location(const WalkingLocationAccessResult(
+              WalkingLocationAccessStatus.permissionDeniedPermanently)),
+          walking: const WalkingNavigationIntent(
+              destinationId: 'artwork-1',
+              destinationLabel: 'Morning on the embankment wall',
+              destination: city));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      final panel = tester.getRect(find.byType(KubusWalkingNavigationPanel));
+      final credit = tester.getRect(find.byType(MapDesktopCredit));
+      final header = tester.getRect(find.byType(MapRouteHeader));
+      final buttons = tester.getRect(find.byType(KubusMapPrimaryControls));
+      final menu = KubusIslandMetrics.slot(
+          tester.element(find.byType(KubusWalkingNavigationPanel)));
+      final end = find.text(words(tester).walkingNavigationEnd);
+      await tester.ensureVisible(end);
+      await tester.pump();
+      final last = tester.getRect(end);
+      await done(tester);
+      expect(panel.bottom, lessThanOrEqualTo(size.height - menu));
+      expect(panel.height, greaterThanOrEqualTo(72));
+      expect(last.bottom, lessThanOrEqualTo(panel.bottom));
+      expect(credit.bottom, lessThanOrEqualTo(panel.top));
+      // The paper of the credit is the lower part of its 48 px.
+      expect(credit.bottom - 34, greaterThanOrEqualTo(header.bottom - 1));
+      // No room under the buttons on a phone on its side: the panel stands
+      // beside them.
+      if (size.width > size.height) {
+        expect(panel.right, lessThanOrEqualTo(buttons.left - 13));
+        expect(credit.right, lessThanOrEqualTo(buttons.left - 13));
+      } else {
+        expect(credit.top, greaterThanOrEqualTo(buttons.bottom));
+      }
+    });
+  }
 
   testWidgets('r8: phone, location blocked: the walking panel shows End',
       (tester) async {

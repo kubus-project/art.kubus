@@ -4,13 +4,18 @@ import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../config/config.dart';
 import '../core/app_navigator.dart' show AppStartupGate, appNavigatorKey;
 import '../core/mobile_shell_registry.dart';
+import '../core/place_navigation.dart';
 import '../core/startup_trace.dart';
+import '../features/map/shared/map_entry_camera.dart';
 import '../features/web3/web3_entry_gate.dart';
 import '../services/auth/auth_deep_link_parser.dart';
 import '../services/share/share_deep_link_parser.dart';
+import '../utils/map_navigation.dart';
 import '../utils/share_deep_link_navigation.dart';
+import '../widgets/navigation/kubus_place.dart';
 import '../screens/desktop/desktop_shell_registry.dart';
 import '../services/external_wallet_signer_service.dart';
 import '../services/guest_session_service.dart';
@@ -247,7 +252,10 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
       target = null;
     }
 
-    if (target == null) return;
+    if (target == null) {
+      if (allowImmediateNavigation && !_openMap(uri)) _openOther(uri);
+      return;
+    }
     StartupTrace.publicEntry('parsed', uri: uri, entityType: target.type.name);
 
     // De-dupe repeats (Android may dispatch the same URI more than once; and
@@ -284,6 +292,46 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
 
     // Otherwise, seed for AppInitializer to consume (cold start / early startup).
     deepLinkProvider?.setPending(target);
+  }
+
+  /// The map's own address, with or without a place in it. At a cold start the
+  /// shell reads it from the initial route.
+  bool _openMap(Uri uri) {
+    if (!MapEntryCamera.isMapPath(uri.path)) return false;
+    final context = DesktopShellRegistry.instance.context ??
+        MobileShellRegistry.instance.context ??
+        appNavigatorKey.currentContext;
+    if (context == null) return true;
+    final camera = MapEntryCamera.fromUri(uri);
+    if (camera == null) {
+      unawaited(openPlaceOnPhone(context, KubusPlace.map));
+    } else {
+      MapNavigation.open(context, center: camera.center, zoom: camera.zoom);
+    }
+    return true;
+  }
+
+  /// Every other address of ours, an invitation or a Node for instance, goes
+  /// to the app's own routes, as a typed address does. The bare address is the
+  /// app that is already open.
+  void _openOther(Uri uri) {
+    if (uri.scheme != 'https' ||
+        uri.host != Uri.parse(AppConfig.appBaseUrl).host ||
+        uri.path.replaceAll('/', '').isEmpty) {
+      return;
+    }
+    final now = DateTime.now();
+    final lastAt = _lastHandledAt;
+    if (_lastHandledSignature == '$uri' &&
+        lastAt != null &&
+        now.difference(lastAt) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastHandledSignature = '$uri';
+    _lastHandledAt = now;
+    unawaited(appNavigatorKey.currentState?.pushNamed(
+      Uri(path: uri.path, query: uri.hasQuery ? uri.query : null).toString(),
+    ));
   }
 
   @override

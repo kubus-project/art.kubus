@@ -6,6 +6,7 @@ import 'package:art_kubus/widgets/ar_marker_scanner.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -57,5 +58,44 @@ void main() {
 
     expect(additions, 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a camera that does not start is left to the page to say',
+      (tester) async {
+    const scanner =
+        MethodChannel('dev.steenbakker.mobile_scanner/scanner/method');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(scanner,
+        (call) async {
+      if (call.method == 'state') return 1;
+      if (call.method == 'start') {
+        throw PlatformException(
+            code: 'MOBILE_SCANNER_CAMERA_ERROR', message: 'raw platform text');
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(scanner, null));
+    var failures = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ThemeProvider>(
+        create: (_) => ThemeProvider(),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ARMarkerScanner(onCameraFailed: () => failures++),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    expect(failures, 1);
+    expect(find.textContaining('raw platform text'), findsNothing);
+    expect(find.byIcon(Icons.error), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 4));
   });
 }
