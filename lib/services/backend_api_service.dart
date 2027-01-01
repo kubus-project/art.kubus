@@ -119,6 +119,20 @@ class PromotionPaymentPendingException implements Exception {
   String toString() => message;
 }
 
+/// What a post-like route reported. A queued write is not an acknowledgement,
+/// and an accepted write can legitimately omit its updated count.
+class PostLikeMutationResult {
+  const PostLikeMutationResult({
+    this.accepted = false,
+    this.pending = false,
+    this.likeCount,
+  });
+
+  final bool accepted;
+  final bool pending;
+  final int? likeCount;
+}
+
 /// True when a 404 body is the account artist-application "not found" answer.
 /// A non-JSON body (for example a route missing on an older backend) is not
 /// that answer, so it must not be read as "no application".
@@ -2441,7 +2455,7 @@ class BackendApiService
       includeAuth: includeAuth,
     );
     final route = '${method.toUpperCase()} ${uri.path}';
-    final eligible = _proofRoutes.contains(route) && _isConfiguredApiUri(uri);
+    final eligible = _carriesProof(route) && _isConfiguredApiUri(uri);
     final proof = eligible ? owner?._takeProof(route) : null;
     if (proof != null) resolvedHeaders['Authorization'] = 'Bearer $proof';
     final requestSessionEpoch = _authSessionEpoch;
@@ -3799,7 +3813,20 @@ class BackendApiService
     'POST /api/auth/two-factor/recovery-codes',
     'GET /api/account/data-export',
     'DELETE /api/auth/me',
+    'PUT /api/wallet-backup',
+    'DELETE /api/wallet-backup',
   };
+
+  static bool _carriesProof(String route) {
+    if (_proofRoutes.contains(route)) return true;
+    const credentialPrefix =
+        'DELETE /api/wallet-backup/passkey-recovery/credentials/';
+    if (!route.startsWith(credentialPrefix)) return false;
+    final credentialId = route.substring(credentialPrefix.length);
+    return credentialId.isNotEmpty &&
+        !credentialId.contains('/') &&
+        !RegExp(r'%2f', caseSensitive: false).hasMatch(credentialId);
+  }
 
   Future<http.Response> _sendAuthRequest(
     String method,
@@ -8860,6 +8887,13 @@ class BackendApiService
   /// Like a post
   /// POST /api/community/posts/:id/like
   Future<int?> likePost(String postId) async {
+    final result = await likePostWithResult(postId);
+    return result.likeCount;
+  }
+
+  /// Like a post while retaining whether its write was accepted or only queued.
+  /// Existing callers of [likePost] keep the optional-count result.
+  Future<PostLikeMutationResult> likePostWithResult(String postId) async {
     try {
       final response = await _sendQueueablePublicAction(
         method: 'POST',
@@ -8869,10 +8903,19 @@ class BackendApiService
         entityId: postId,
         isIdempotent: true,
       );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return null;
+      if (response == null) {
+        return const PostLikeMutationResult(pending: true);
       }
-      return _extractIntFromResponse(response, const <String>['likesCount']);
+      if (!_isSuccessStatus(response.statusCode)) {
+        return const PostLikeMutationResult();
+      }
+      return PostLikeMutationResult(
+        accepted: true,
+        likeCount: _extractIntFromResponse(
+          response,
+          const <String>['likesCount'],
+        ),
+      );
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.likePost failed: $e');
       rethrow;

@@ -43,7 +43,14 @@ Future<T> runWithRecentSignIn<T>(
       owner.cancel();
       throw const ConfirmationExpiredException();
     }
-    return owner.retry(action, open: () => context.mounted);
+    try {
+      return await owner.retry(action, open: () => context.mounted);
+    } catch (error) {
+      if (isRecentSignInRequired(error)) {
+        throw const ConfirmationExpiredException();
+      }
+      rethrow;
+    }
   }
 }
 

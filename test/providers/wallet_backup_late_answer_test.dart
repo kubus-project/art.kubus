@@ -5,6 +5,8 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -66,7 +68,11 @@ void main() {
       }));
   });
 
-  tearDown(() => BackendApiService().setHttpClient(createPlatformHttpClient()));
+  tearDown(() {
+    BackendApiService()
+      ..setAuthTokenForTesting(null)
+      ..setHttpClient(createPlatformHttpClient());
+  });
 
   /// The question about [wallet] has reached the server.
   Future<void> asked(String wallet) async {
@@ -229,5 +235,42 @@ void main() {
     await late;
     expect(wallet.authority.encryptedBackupStatusKnown, isFalse);
     expect(wallet.isEncryptedWalletBackupLoading, isFalse);
+  });
+
+  test('backup writes preserve recent-sign-in refusals without signing out',
+      () async {
+    final service = BackendApiService()
+      ..setAuthTokenForTesting('fake-session-token')
+      ..setHttpClient(MockClient((request) async => http.Response(
+            '{"success":false,"errorCode":"REAUTH_REQUIRED"}',
+            401,
+            headers: <String, String>{'content-type': 'application/json'},
+          )));
+    final mnemonic = SolanaWalletService().generateMnemonic();
+    final walletAddress =
+        (await SolanaWalletService().derivePreferredKeyPair(mnemonic)).address;
+    final wallet = WalletProvider(deferInit: true)
+      ..setCurrentWalletAddressForTesting(walletAddress);
+
+    await expectLater(
+      wallet.createEncryptedWalletBackup(
+        recoveryPassword: 'fake recovery password',
+        walletAddress: walletAddress,
+        mnemonic: mnemonic,
+      ),
+      throwsA(predicate<Object>(isRecentSignInRequired)),
+    );
+    expect(service.getAuthToken(), 'fake-session-token');
+    expect(wallet.encryptedWalletBackupError, isNull);
+    expect(wallet.isEncryptedWalletBackupLoading, isFalse);
+
+    await expectLater(
+      wallet.deleteEncryptedWalletBackup(walletAddress: walletAddress),
+      throwsA(predicate<Object>(isRecentSignInRequired)),
+    );
+    expect(service.getAuthToken(), 'fake-session-token');
+    expect(wallet.encryptedWalletBackupError, isNull);
+    expect(wallet.isEncryptedWalletBackupLoading, isFalse);
+    wallet.dispose();
   });
 }
