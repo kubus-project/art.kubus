@@ -21714,7 +21714,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPagePrivacy => 'Zasebnost in lokacija';
 
   @override
-  String get settingsPagePrivate => 'Zaseben';
+  String get settingsPagePrivate => 'Zasebno';
 
   @override
   String settingsPageProgress(int count, int total) {
@@ -21828,7 +21828,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get settingsPageClear => 'Počisti predpomnilnik';
 
   @override
-  String get settingsPagePublic => 'Javen';
+  String get settingsPagePublic => 'Javno';
 
   @override
   String get settingsPageDeepBlue => 'Temno modra';
