@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_offset_block.dart';
+import '../common/kubus_pressable.dart';
 import '../common/kubus_pointer_shield.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
@@ -14,6 +15,7 @@ import '../navigation/kubus_island.dart';
 
 class TutorialStepDefinition {
   final GlobalKey? targetKey;
+  final String? targetLabel;
   final String title;
   final String body;
 
@@ -37,6 +39,7 @@ class TutorialStepDefinition {
     required this.title,
     required this.body,
     this.targetKey,
+    this.targetLabel,
     this.onTargetTap,
     this.advanceOnTargetTap = false,
     this.dismissOnTargetTapWhenLast = false,
@@ -50,6 +53,7 @@ class InteractiveTutorialOverlay extends StatefulWidget {
   final List<TutorialStepDefinition> steps;
   final int currentIndex;
   final String sessionKey;
+  final FocusNode? mainActionFocusNode;
 
   final VoidCallback onNext;
   final VoidCallback onBack;
@@ -63,6 +67,7 @@ class InteractiveTutorialOverlay extends StatefulWidget {
   const InteractiveTutorialOverlay({
     super.key,
     this.sessionKey = 'default',
+    this.mainActionFocusNode,
     required this.steps,
     required this.currentIndex,
     required this.onNext,
@@ -102,6 +107,8 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   Rect? _lastValidTargetRectLocal;
   int _geometryRetryCount = 0;
   bool _geometryRetryScheduled = false;
+  final FocusNode _targetFocusNode =
+      FocusNode(debugLabel: 'tutorial highlighted target');
 
   @override
   void initState() {
@@ -172,6 +179,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   @override
   void dispose() {
     _clearCachedGeometry();
+    _targetFocusNode.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -518,10 +526,12 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                   if (shouldHandleTargetTap)
                     Positioned.fromRect(
                       rect: highlightRect,
-                      child: GestureDetector(
+                      child: KubusPressable(
                         key: InteractiveTutorialOverlay.highlightTapRegionKey,
-                        behavior: HitTestBehavior.translucent,
-                        onTap: handleTargetTap,
+                        label: step.targetLabel ?? step.title,
+                        onPressed: handleTargetTap,
+                        focusNode: _targetFocusNode,
+                        focusGap: 0,
                         child: const SizedBox.expand(),
                       ),
                     ),
@@ -556,6 +566,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                         backLabel: widget.backLabel,
                         nextLabel: isLast ? widget.doneLabel : widget.nextLabel,
                         showBack: widget.currentIndex > 0,
+                        mainActionFocusNode: widget.mainActionFocusNode,
                         onSkip: handleSkipTap,
                         onBack: handleBackTap,
                         onNext: handleNextTap,
@@ -652,6 +663,7 @@ class _TutorialTooltipCard extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onSkip;
   final VoidCallback onNext;
+  final FocusNode? mainActionFocusNode;
 
   const _TutorialTooltipCard({
     required this.title,
@@ -664,50 +676,78 @@ class _TutorialTooltipCard extends StatelessWidget {
     required this.onSkip,
     required this.onBack,
     required this.onNext,
+    required this.mainActionFocusNode,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: KubusFamilyBrandText(title, style: type.rowTitle)),
+            const SizedBox(width: 13),
+            Text(stepLabel, style: type.small),
+          ],
+        ),
+        const SizedBox(height: 13),
+        KubusFamilyBrandText(body, style: type.body),
+      ],
+    );
+    final actions = Wrap(
+      spacing: 13,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        HomeLink(skipLabel, onSkip, start: true),
+        if (showBack) HomeLink(backLabel, onBack, start: true),
+        KubusSquareButton(
+          label: nextLabel,
+          onPressed: onNext,
+          focusNode: mainActionFocusNode,
+        ),
+      ],
+    );
     return KubusOffsetBlock(
       child: Material(
         color: colors.ground,
         child: Padding(
           padding: const EdgeInsets.all(21),
-          child: SingleChildScrollView(
-            child: Column(
+          child: LayoutBuilder(builder: (context, room) {
+            // On a low window the words scroll and the way on stands. Only
+            // large text in such a window leaves no room for both: then all of
+            // it scrolls.
+            final stands =
+                room.maxHeight >= MediaQuery.textScalerOf(context).scale(150);
+            return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Expanded(
-                        child:
-                            KubusFamilyBrandText(title, style: type.rowTitle)),
-                    const SizedBox(width: 13),
-                    Text(stepLabel, style: type.small),
-                  ],
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: stands
+                        ? words
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                                words,
+                                const SizedBox(height: 21),
+                                actions
+                              ]),
+                  ),
                 ),
-                const SizedBox(height: 13),
-                KubusFamilyBrandText(body, style: type.body),
-                const SizedBox(height: 21),
-                Wrap(
-                  spacing: 13,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    HomeLink(skipLabel, onSkip, start: true),
-                    if (showBack) HomeLink(backLabel, onBack, start: true),
-                    KubusSquareButton(label: nextLabel, onPressed: onNext),
-                  ],
-                ),
+                if (stands) ...[const SizedBox(height: 21), actions],
               ],
-            ),
-          ),
+            );
+          }),
         ),
       ),
     );
@@ -764,7 +804,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
         ? constraints.maxHeight -
             topInset -
             bottomInset -
-            (targetRect == null ? 0 : footLift)
+            // A low window has no room to spare: its card may stand on the row
+            // at the foot.
+            (targetRect == null || constraints.maxHeight < 440 ? 0 : footLift)
         : math.max(above, below);
     return BoxConstraints(
       minWidth: width,

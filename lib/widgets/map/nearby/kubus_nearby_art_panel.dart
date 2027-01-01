@@ -103,6 +103,8 @@ class KubusNearbyArtPanel extends StatefulWidget {
 class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
   KubusNearbyArtSort _sort = KubusNearbyArtSort.nearest;
   bool _useGrid = false;
+  late final FocusNode _nearbyPeekFocusNode =
+      FocusNode(debugLabel: 'Nearby sheet title');
 
   late final ScrollController _internalScrollController;
 
@@ -118,6 +120,7 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
   @override
   void dispose() {
     _internalScrollController.dispose();
+    _nearbyPeekFocusNode.dispose();
     super.dispose();
   }
 
@@ -165,6 +168,7 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       onClose: widget.onClose,
       onRadiusTap: widget.onRadiusTap,
       onExpand: widget.onExpand,
+      nearbyPeekFocusNode: _nearbyPeekFocusNode,
       scrollController: _effectiveScrollController,
       onSortChanged: (value) => setState(() => _sort = value),
       onToggleGrid: () => setState(() => _useGrid = !_useGrid),

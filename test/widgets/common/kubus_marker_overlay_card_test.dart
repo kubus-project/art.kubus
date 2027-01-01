@@ -757,7 +757,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('portrait board remains usable at 318 and 333 phone widths',
+  testWidgets('N398 walking directions lead share at the 360 px card width',
       (tester) async {
     final marker = _marker().copyWith(name: 'Hermes', artworkId: 'art-1');
     final artwork = _artwork().copyWith(
@@ -778,7 +778,11 @@ void main() {
           id: id,
           icon: icon,
           label: id == 'marker_like' || id == 'marker_comments' ? '12' : id,
-          tooltip: id == 'marker_directions' ? 'Get directions' : id,
+          tooltip: id == 'marker_directions'
+              ? 'Get directions'
+              : id == 'marker_share'
+                  ? 'Share'
+                  : id,
           semanticsLabel: id == 'marker_directions'
               ? 'Navigate to Zweite Türkenbelagerung 1683, das Zelt von Kara Mustata'
               : id,
@@ -832,19 +836,24 @@ void main() {
         tester.getRect(find.byKey(const Key('marker_overlay_media'))).top,
         lessThan(card.top),
       );
+      expect(find.byTooltip('Get directions'), findsOneWidget);
+      expect(find.byTooltip('Share'), findsNothing);
+      expect(find.text('Share'), findsNothing);
       expect(find.byKey(const Key('marker_overlay_action_overflow')),
           findsOneWidget);
       await tester.tap(find.byKey(const Key('marker_overlay_action_overflow')));
       await tester.pumpAndSettle();
-      expect(find.text('Get directions'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
             'Navigate to Zweite Türkenbelagerung 1683, das Zelt von Kara Mustata'),
         findsOneWidget,
       );
-      final menuLabel = tester.getRect(find.text('Get directions'));
+      final menuLabel = tester.getRect(find.text('Share'));
       expect(menuLabel.right, lessThanOrEqualTo(viewportWidth));
-      await tester.tap(find.text('Get directions'));
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Get directions'));
       await tester.pumpAndSettle();
       expect(find.text('View details'), findsOneWidget);
       final scroll = find.descendant(

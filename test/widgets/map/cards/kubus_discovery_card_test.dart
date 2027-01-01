@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind, Tristate;
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
@@ -6,6 +8,7 @@ import 'package:art_kubus/widgets/map/cards/kubus_discovery_card.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _wrapCard({
@@ -63,6 +66,112 @@ void main() {
     expect(find.text(l10n.mapDiscoveryPathTitle), findsOneWidget);
     expect(find.text('0/52'), findsNothing);
     expect(find.text(l10n.commonPercentComplete(0)), findsNothing);
+  });
+
+  testWidgets('discovery tooltip stays on hover and its name is spoken once',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_wrapCard(
+      expanded: false,
+      compactWhenCollapsed: true,
+      compactProgressLabel: '6/57',
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(KubusDiscoveryPathCard)),
+    )!;
+    final label = '${l10n.mapDiscoveryPathTitle}, 6/57';
+    final control = find.bySemanticsLabel(label);
+    expect(control, findsOneWidget,
+        reason: 'the tooltip is the control\'s only accessible name');
+    final semantics = tester.getSemantics(control);
+    expect(semantics.label, label);
+    expect(semantics.tooltip, isEmpty,
+        reason: 'the same words must not be announced as a tooltip too');
+
+    final tooltip = find.byWidgetPredicate(
+      (widget) => widget is Tooltip && widget.message == label,
+    );
+    expect(tooltip, findsOneWidget);
+    expect(tester.widget<Tooltip>(tooltip).excludeFromSemantics, isTrue);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(control));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(label), findsOneWidget,
+        reason: 'the visual hover tooltip remains available');
+    await mouse.removePointer();
+    await tester.pump(const Duration(seconds: 1));
+    handle.dispose();
+  });
+
+  testWidgets('discovery toggle speaks one progress label and its state',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final width in <double>[320, 390]) {
+        var toggles = 0;
+        Future<void> pump(bool expanded) async {
+          tester.view.physicalSize = Size(width, 640);
+          tester.view.devicePixelRatio = 1;
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: KubusDiscoveryCard(
+                  overallProgress: 0.11,
+                  expanded: expanded,
+                  taskRows: const [Text('Open discovery task')],
+                  expansionDirection: KubusDiscoveryExpansionDirection.downward,
+                  compactWhenCollapsed: true,
+                  compactProgressLabel: '6/57',
+                  onToggleExpanded: () => toggles++,
+                  titleStyle: const TextStyle(fontSize: 14),
+                  percentStyle: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        final l10n = lookupAppLocalizations(locale);
+        final controlLabel = '${l10n.mapDiscoveryPathTitle}, 6/57';
+        await pump(false);
+        final control = find.bySemanticsLabel(controlLabel);
+        expect(control, findsOneWidget, reason: '$locale, $width collapsed');
+        var data = tester.getSemantics(control);
+        expect(data.flagsCollection.isButton, isTrue);
+        expect(data.flagsCollection.isExpanded, Tristate.isFalse);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(
+            tester.getSemantics(control).flagsCollection.isFocused ==
+                Tristate.isTrue,
+            isTrue,
+            reason: '$locale, $width is keyboard reachable');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(toggles, 1, reason: '$locale, $width Enter toggles once');
+
+        await pump(true);
+        final expandedControl = find.bySemanticsLabel(controlLabel);
+        expect(expandedControl, findsOneWidget,
+            reason: '$locale, $width expanded');
+        data = tester.getSemantics(expandedControl);
+        expect(data.flagsCollection.isButton, isTrue);
+        expect(data.flagsCollection.isExpanded, Tristate.isTrue);
+        expect(find.text('Open discovery task'), findsOneWidget,
+            reason: 'open tasks remain readable');
+      }
+    }
+    handle.dispose();
+    tester.view.reset();
   });
 
   testWidgets('discovery sits on a square offset with solid progress tiles',

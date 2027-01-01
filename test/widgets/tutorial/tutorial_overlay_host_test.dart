@@ -6,7 +6,13 @@ import 'package:art_kubus/widgets/tutorial/tutorial_overlay_driver.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_mount.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_presenter.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_scope.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _buildApp(Widget child) {
@@ -20,6 +26,214 @@ Widget _buildApp(Widget child) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+      'presenter traps keyboard and reading order while keeping its target usable',
+      (tester) async {
+    final controller = TutorialOverlayController();
+    final backgroundFocus = FocusNode(debugLabel: 'background action');
+    final targetKey = GlobalKey();
+    var backgroundPresses = 0;
+    var targetPresses = 0;
+    addTearDown(controller.dispose);
+    addTearDown(backgroundFocus.dispose);
+
+    await tester.pumpWidget(_buildApp(
+      Scaffold(
+        body: Stack(
+          children: [
+            Positioned(
+              left: 28,
+              top: 28,
+              child: KubusPressable(
+                label: 'Behind action',
+                focusNode: backgroundFocus,
+                onPressed: () => backgroundPresses += 1,
+                child: const Text('Behind action'),
+              ),
+            ),
+            Center(
+              child: KubusPressable(
+                key: targetKey,
+                label: 'Actual target',
+                onPressed: () => targetPresses += 1,
+                child: const Text('Actual target'),
+              ),
+            ),
+            Positioned.fill(
+              child: TutorialOverlayPresenter(controller: controller),
+            ),
+          ],
+        ),
+      ),
+    ));
+
+    backgroundFocus.requestFocus();
+    await tester.pump();
+    controller.showTutorial(
+      tutorialId: 'focus-test',
+      ownerRoute: '/map',
+      steps: [
+        TutorialStepDefinition(
+          targetKey: targetKey,
+          targetLabel: 'Open the highlighted map control',
+          title: 'Map control',
+          body: 'Use the highlighted control.',
+          onTargetTap: () => targetPresses += 1,
+        ),
+        const TutorialStepDefinition(
+          title: 'Next step',
+          body: 'The next step owns focus too.',
+        ),
+      ],
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final mainAction = find.byType(KubusSquareButton);
+    final mainActionNode =
+        tester.widget<KubusSquareButton>(mainAction).focusNode;
+    expect(FocusManager.instance.primaryFocus, same(mainActionNode));
+    // The reader's own tree: a blocked part keeps its old words in the widget.
+    expect(find.semantics.byLabel('Behind action'), findsNothing);
+    expect(find.bySemanticsLabel('Open the highlighted map control'),
+        findsOneWidget);
+    expect(
+      tester
+          .getSemantics(
+            find.bySemanticsLabel('Open the highlighted map control'),
+          )
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
+    );
+
+    final highlighted = tester.widget<KubusPressable>(
+      find.byKey(InteractiveTutorialOverlay.highlightTapRegionKey),
+    );
+    final targetFocusNode = highlighted.focusNode!;
+    var targetWasInTraversal = false;
+    for (var index = 0; index < 8; index += 1) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, isNot(same(backgroundFocus)));
+      if (identical(FocusManager.instance.primaryFocus, targetFocusNode)) {
+        targetWasInTraversal = true;
+      }
+    }
+    expect(targetWasInTraversal, isTrue);
+    for (var index = 0; index < 4; index += 1) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, isNot(same(backgroundFocus)));
+    }
+
+    targetFocusNode.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(targetPresses, 1);
+    expect(backgroundPresses, 0);
+
+    controller.next();
+    await tester.pump();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(mainActionNode));
+
+    await controller.dismiss();
+    await tester.pump();
+    await tester.pump();
+    expect(FocusManager.instance.primaryFocus, same(backgroundFocus));
+  });
+
+  testWidgets('map shell keeps the island mounted but out of the tour order',
+      (tester) async {
+    final controller = TutorialOverlayController();
+    final targetKey = GlobalKey();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_buildApp(
+      Scaffold(
+        body: KubusIslandScope(
+          uprightInset: 0,
+          openPlaces: () {},
+          child: Stack(
+            children: [
+              const Center(child: SizedBox(key: ValueKey('map-shell-body'))),
+              Positioned(
+                left: 12,
+                bottom: 12,
+                child: KubusIsland(
+                  entries: const [
+                    KubusIslandEntry(
+                      place: KubusPlace.map,
+                      label: 'Map',
+                      selected: true,
+                    ),
+                  ],
+                  onPressed: (_) {},
+                  onOpen: () {},
+                  semanticLabel: 'Main navigation',
+                ),
+              ),
+              Positioned(
+                right: 24,
+                top: 24,
+                child: SizedBox(key: targetKey, width: 48, height: 48),
+              ),
+              Positioned.fill(
+                child: TutorialOverlayPresenter(controller: controller),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    controller.showTutorial(
+      tutorialId: 'island-focus-test',
+      ownerRoute: '/map',
+      steps: [
+        TutorialStepDefinition(
+          targetKey: targetKey,
+          targetLabel: 'Map canvas',
+          title: 'Map',
+          body: 'Explore the map.',
+        ),
+      ],
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(KubusIsland), findsOneWidget);
+    expect(find.semantics.byLabel('Main navigation'), findsNothing);
+    expect(find.byKey(InteractiveTutorialOverlay.highlightTapRegionKey),
+        findsNothing,
+        reason: 'a step without a press offers no empty keyboard stop');
+
+    final main =
+        tester.widget<KubusSquareButton>(find.byType(KubusSquareButton));
+    expect(FocusManager.instance.primaryFocus, same(main.focusNode));
+    final island = find.byType(KubusIsland);
+    for (var index = 0; index < 6; index += 1) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final reached = FocusManager.instance.primaryFocus!.context! as Element;
+      expect(
+        find.descendant(
+          of: island,
+          matching: find.byElementPredicate((element) => element == reached),
+        ),
+        findsNothing,
+        reason: 'the keyboard does not reach the island behind the tour',
+      );
+    }
+
+    await controller.dismiss();
+    await tester.pump();
+    expect(find.semantics.byLabel('Main navigation'), findsOne);
+  });
 
   testWidgets('map tutorial waits for the shared analytics question',
       (tester) async {

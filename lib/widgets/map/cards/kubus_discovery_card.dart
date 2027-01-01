@@ -103,6 +103,8 @@ class KubusDiscoveryCard extends StatelessWidget {
     // cards point up when collapsed (and flip once expanded).
     final isUpward =
         expansionDirection == KubusDiscoveryExpansionDirection.upward;
+    final controlProgress = compactProgressLabel ??
+        l10n.commonPercentComplete((overallProgress * 100).round());
     final IconData chevronIcon = isUpward
         ? (expanded ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up)
         : (expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down);
@@ -117,7 +119,7 @@ class KubusDiscoveryCard extends StatelessWidget {
       onToggle: onToggleExpanded,
       toggleButton: KubusMapChromeIconButton(
         icon: chevronIcon,
-        tooltip: expanded ? l10n.commonCollapse : l10n.commonExpand,
+        tooltip: '${l10n.mapDiscoveryPathTitle}, $controlProgress',
         size: expandButtonSize,
         borderRadius: 0,
         iconColor: KubusFamilyColors.of(context).ink,

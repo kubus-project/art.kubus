@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
+import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
 import 'package:art_kubus/widgets/common/kubus_arrival.dart';
@@ -21,6 +22,7 @@ import 'package:art_kubus/widgets/art_map_view.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
 import 'package:art_kubus/widgets/map/map_result_rows.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
+import 'package:art_kubus/services/walking_directions_service.dart';
 import 'package:art_kubus/services/walking_location_service.dart';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
 import 'package:art_kubus/features/map/shared/map_spatial_framing.dart';
@@ -53,6 +55,8 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/map_core/map_ui_state_coordinator.dart';
 import 'package:art_kubus/screens/map_screen.dart';
+import 'package:art_kubus/widgets/tutorial/tutorial_overlay_controller.dart';
+import 'package:art_kubus/widgets/tutorial/tutorial_overlay_scope.dart';
 import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -63,6 +67,7 @@ import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/geo_bounds.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
@@ -160,6 +165,57 @@ class _Location extends Fake implements WalkingLocationApi {
       const Stream<WalkingLocationFix>.empty();
 }
 
+class _CountingWalkingDirectionsApi implements WalkingDirectionsApi {
+  _CountingWalkingDirectionsApi({required this.hold});
+
+  final bool hold;
+  final List<LatLng> destinations = <LatLng>[];
+  Completer<WalkingRoute>? heldAnswer;
+
+  @override
+  Future<WalkingRoute> route({
+    required LatLng origin,
+    required LatLng destination,
+  }) {
+    destinations.add(destination);
+    if (!hold) {
+      return Future<WalkingRoute>.value(_walkingRoute(origin, destination));
+    }
+    final answer = Completer<WalkingRoute>();
+    heldAnswer = answer;
+    return answer.future;
+  }
+
+  @override
+  void dispose() {}
+}
+
+WalkingRoute _walkingRoute(LatLng origin, LatLng destination) => WalkingRoute(
+      points: <LatLng>[origin, destination],
+      steps: <WalkingRouteStep>[
+        WalkingRouteStep(
+          type: 'depart',
+          modifier: 'straight',
+          roadName: 'Test street',
+          location: origin,
+          distanceMeters: 120,
+          durationSeconds: 90,
+          geometryIndex: 0,
+        ),
+        WalkingRouteStep(
+          type: 'arrive',
+          modifier: 'straight',
+          roadName: '',
+          location: destination,
+          distanceMeters: 0,
+          durationSeconds: 0,
+          geometryIndex: 1,
+        ),
+      ],
+      distanceMeters: 120,
+      durationSeconds: 90,
+    );
+
 /// A position the person allows only when the test says so.
 class _LateLocation extends Fake implements WalkingLocationApi {
   final Completer<WalkingLocationAccessResult> answer = Completer();
@@ -223,6 +279,7 @@ class _EntryRestoredMapExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async =>
       const PendingActionExecutionResult(PendingActionOutcome.entryRestored);
 }
@@ -335,6 +392,7 @@ Widget _wrapWithProviders({
   bool still = true,
   ProfileProvider? profileProvider,
   PendingActionProvider? pendingActionProvider,
+  WalkingNavigationProvider? walkingProvider,
   WalletProvider? walletProvider,
   EdgeInsets viewPadding = EdgeInsets.zero,
 }) {
@@ -349,7 +407,12 @@ Widget _wrapWithProviders({
         ChangeNotifierProvider<PendingActionProvider>.value(
           value: pendingActionProvider,
         ),
-      ChangeNotifierProvider(create: (_) => WalkingNavigationProvider()),
+      if (walkingProvider != null)
+        ChangeNotifierProvider<WalkingNavigationProvider>.value(
+          value: walkingProvider,
+        )
+      else
+        ChangeNotifierProvider(create: (_) => WalkingNavigationProvider()),
       ChangeNotifierProvider(
           create: (_) => ArtworkProvider()
             ..debugSetArtworkReadStateForTesting(hasLoaded: true)),
@@ -413,6 +476,7 @@ void main() {
       WalkingLocationApi? location,
       String locale = 'en',
       Size phoneSize = const Size(390, 844),
+      Size desktopSize = const Size(1440, 900),
       double textScale = 1,
       bool still = true,
       double? initialZoom,
@@ -420,20 +484,27 @@ void main() {
       Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
       ProfileProvider? profileProvider,
       PendingActionProvider? pendingActionProvider,
+      WalkingNavigationProvider? walkingProvider,
       WalletProvider? walletProvider,
+      TutorialOverlayController? tour,
       EdgeInsets viewPadding = EdgeInsets.zero}) async {
-    final size = phone ? phoneSize : const Size(1440, 900);
+    final size = phone ? phoneSize : desktopSize;
+    final map = phone
+        ? MapScreen(
+            initialZoom: initialZoom,
+            walkingLocationApi: location,
+            walkingNavigationIntent: walking)
+        : DesktopMapScreen(
+            initialZoom: initialZoom,
+            walkingLocationApi: location,
+            walkingNavigationIntent: walking);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_wrapWithProviders(
-        child: phone
-            ? MapScreen(
-                initialZoom: initialZoom,
-                walkingLocationApi: location,
-                walkingNavigationIntent: walking)
-            : DesktopMapScreen(
-                initialZoom: initialZoom, walkingLocationApi: location),
+        child: tour == null
+            ? map
+            : TutorialOverlayScope(controller: tour, child: map),
         size: size,
         brightness: Brightness.light,
         locale: locale,
@@ -442,6 +513,7 @@ void main() {
         routes: routes,
         profileProvider: profileProvider,
         pendingActionProvider: pendingActionProvider,
+        walkingProvider: walkingProvider,
         walletProvider: walletProvider,
         viewPadding: viewPadding));
     await tester.pump(const Duration(milliseconds: 500));
@@ -454,6 +526,12 @@ void main() {
   }
 
   const city = LatLng(46.0569, 14.5058);
+  const walkingDestination = LatLng(46.0574, 14.5070);
+  const walkingIntent = WalkingNavigationIntent(
+    destinationId: 'retry-destination',
+    destinationLabel: 'Retry destination',
+    destination: walkingDestination,
+  );
 
   Widget host(Widget child) => _wrapWithProviders(
       child: Scaffold(body: Center(child: child)),
@@ -623,6 +701,34 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.byKey(KubusArrival.overlayKey), findsNothing);
+    await done(tester);
+  });
+
+  testWidgets("N435: the wide map's panel names an artwork's visit, no show",
+      (tester) async {
+    final only = marker('marker-a', artworkId: 'a');
+    final state = await withRecords(tester,
+        phone: false,
+        works: [work('a').copyWith(poapEnabled: true)],
+        markers: [only]);
+    state.debugSelectMarkerForTest(only);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.tap(find.text('View details').last);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final card = find.byType(PoapDetailCard);
+    expect(card, findsOneWidget);
+    expect(
+        find.descendant(
+            of: card,
+            matching: find.textContaining(
+                l10n.exhibitionDetailPoapEligibilityVisitRequired)),
+        findsOneWidget);
+    expect(find.text(l10n.exhibitionDetailPoapAttendanceHint), findsNothing,
+        reason: 'N435: an artwork has no exhibition place to visit');
     await done(tester);
   });
 
@@ -1562,6 +1668,257 @@ void main() {
     }
   }
 
+  for (final phone in <bool>[true, false]) {
+    for (final holdDirections in <bool>[false, true]) {
+      testWidgets(
+          '${phone ? 'phone' : 'wide'} Retry starts one route after the fix '
+          '(${holdDirections ? 'held' : 'fast'} answer)', (tester) async {
+        const origin = LatLng(46.0569, 14.5057);
+        final directions = _CountingWalkingDirectionsApi(
+          hold: holdDirections,
+        );
+        final navigation = WalkingNavigationProvider(
+          directionsApi: directions,
+        );
+        addTearDown(navigation.dispose);
+        final location = _Location(const WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.timedOut,
+        ));
+        await mount(
+          tester,
+          phone: phone,
+          location: location,
+          walking: walkingIntent,
+          walkingProvider: navigation,
+          initialZoom: 13,
+        );
+        await settle(tester);
+        expect(navigation.failureKind,
+            WalkingNavigationFailureKind.locationTimedOut);
+
+        location.result = WalkingLocationAccessResult(
+          WalkingLocationAccessStatus.available,
+          fix: WalkingLocationFix(
+            position: origin,
+            accuracyMeters: 8,
+            timestamp: DateTime(2026, 12, 23),
+          ),
+        );
+        final l10n = words(tester);
+        final retry = find.text(l10n.walkingNavigationRetry).hitTestable();
+        expect(retry, findsOneWidget);
+        await tester.tap(retry);
+        await settle(tester);
+
+        expect(directions.destinations, <LatLng>[walkingDestination]);
+        if (holdDirections) {
+          expect(navigation.status, WalkingNavigationStatus.calculating);
+          directions.heldAnswer!.complete(
+            _walkingRoute(origin, walkingDestination),
+          );
+          await settle(tester);
+        }
+        expect(navigation.status, WalkingNavigationStatus.active);
+        expect(directions.destinations, <LatLng>[walkingDestination]);
+        expect(tester.takeException(), isNull);
+        await done(tester);
+      });
+    }
+  }
+
+  testWidgets('phone compass changes the sign while the overview owns camera',
+      (tester) async {
+    final directions = _CountingWalkingDirectionsApi(hold: false);
+    final navigation = WalkingNavigationProvider(directionsApi: directions);
+    addTearDown(navigation.dispose);
+    final location = _Location(WalkingLocationAccessResult(
+      WalkingLocationAccessStatus.available,
+      fix: WalkingLocationFix(
+        position: city,
+        accuracyMeters: 8,
+        timestamp: DateTime(2026, 12, 23),
+      ),
+    ));
+    final state = await mount(
+      tester,
+      phone: true,
+      location: location,
+      walking: walkingIntent,
+      walkingProvider: navigation,
+      initialZoom: 13,
+    );
+    final camera = _Camera(13);
+    final map = tester.widget<ArtMapView>(find.byType(ArtMapView));
+    map.onMapCreated(camera);
+    map.onStyleLoaded?.call();
+    await settle(tester);
+    expect(navigation.status, WalkingNavigationStatus.active);
+    camera.requested.clear();
+    // The compass is taken at most ten times a second, by the real clock.
+    Future<void> compassPause() => tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)));
+
+    state.debugUpdateDirectionForTest(32.0);
+    await compassPause();
+    state.debugUpdateDirectionForTest(76.0);
+    await settle(tester);
+    expect(state.debugDirectionForTest, 76);
+    expect(camera.requested, isEmpty);
+
+    final l10n = words(tester);
+    final start = find.text(l10n.mapRouteStart).hitTestable();
+    expect(start, findsOneWidget);
+    await tester.tap(start);
+    await settle(tester);
+    expect(find.text(l10n.mapCenterOnMeTooltip), findsOneWidget);
+
+    camera.requested.clear();
+    await compassPause();
+    state.debugUpdateDirectionForTest(111.0);
+    await settle(tester);
+    expect(camera.requested, isNotEmpty);
+    await done(tester);
+  });
+
+  for (final size in const [
+    Size(844, 390),
+    Size(667, 375),
+    Size(640, 320),
+  ]) {
+    testWidgets(
+        'phone held sideways: every tool stands free of the credits '
+        '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      await mount(tester, phone: true, phoneSize: size, initialZoom: 13);
+      await settle(tester);
+      final l10n = words(tester);
+      final credits = tester.getRect(find
+          .ancestor(
+            of: find.text(l10n.mapCredits).hitTestable(),
+            matching: find.byType(KubusPressable),
+          )
+          .first);
+      for (final tool in [
+        l10n.mapCenterOnMeTooltip,
+        l10n.mapResetBearingTooltip,
+      ]) {
+        final button = find.byTooltip(tool).hitTestable();
+        expect(button, findsOneWidget, reason: tool);
+        final rect = tester.getRect(button);
+        expect(rect.overlaps(credits), isFalse, reason: tool);
+        expect(rect.bottom, lessThanOrEqualTo(size.height));
+      }
+      await done(tester);
+    });
+  }
+
+  for (final size in const [Size(932, 430), Size(915, 332)]) {
+    testWidgets(
+        'large phone held sideways: every tool stands whole and free of the '
+        'credits (${size.width.toInt()}x${size.height.toInt()})',
+        (tester) async {
+      await mount(tester, phone: false, desktopSize: size, initialZoom: 13);
+      await settle(tester);
+      final l10n = words(tester);
+      final credits = tester.getRect(find.byType(MapDesktopCredit));
+      for (final tool in [
+        l10n.mapResetBearingTooltip,
+        l10n.mapCenterOnMeTooltip,
+        l10n.mapCreateMarkerHereTooltip,
+        l10n.arNearbyArtworksTitle,
+      ]) {
+        final button = find.byTooltip(tool).hitTestable();
+        expect(button, findsOneWidget, reason: tool);
+        final rect = tester.getRect(button);
+        expect(rect.overlaps(credits), isFalse, reason: tool);
+        expect(rect.bottom, lessThanOrEqualTo(size.height), reason: tool);
+      }
+      await done(tester);
+    });
+
+    for (final locale in const ['en', 'sl']) {
+      testWidgets(
+          'large phone held sideways: both panels open on their first choices '
+          '(${size.width.toInt()}x${size.height.toInt()}, $locale)',
+          (tester) async {
+        world();
+        await mount(tester,
+            phone: false, desktopSize: size, initialZoom: 13, locale: locale);
+        await settle(tester);
+        final l10n = words(tester);
+        await tester.tap(find.byTooltip(l10n.arNearbyArtworksTitle));
+        await settle(tester);
+        await settle(tester);
+        final header = find.byType(KubusNearbyArtPanelHeader);
+        // The first picture (72 px) stands whole under the panel's tools.
+        expect(tester.getRect(header).bottom + 72,
+            lessThanOrEqualTo(size.height - 21));
+        expect(find.text(l10n.mapNearTitle).hitTestable(), findsOneWidget);
+        await tester.tap(find
+            .descendant(of: header, matching: find.byTooltip(l10n.commonClose))
+            .hitTestable());
+        await settle(tester);
+        await openFilters(tester);
+        await settle(tester);
+        expect(find.text(l10n.mapFiltersTitle).hitTestable(), findsOneWidget);
+        expect(
+            find.text(l10n.mapFilterAreaChoice).hitTestable(), findsOneWidget);
+        // The lowest window holds the first question, a real phone two.
+        if (size.height == 430) {
+          expect(find.text(l10n.mapFilterFoundByYou).hitTestable(),
+              findsOneWidget);
+        }
+        await done(tester);
+      });
+    }
+  }
+
+  for (final locale in const ['en', 'sl']) {
+    for (final size in const [
+      Size(844, 390),
+      Size(740, 310),
+      Size(640, 280),
+    ]) {
+      testWidgets(
+          'phone held sideways: the row Nearby is never covered and opens on '
+          'its first picture '
+          '(${size.width.toInt()}x${size.height.toInt()}, $locale)',
+          (tester) async {
+        world();
+        await mount(tester,
+            phone: true, phoneSize: size, initialZoom: 13, locale: locale);
+        Provider.of<TaskProvider>(tester.element(find.byType(MapScreen)),
+                listen: false)
+            .initializeProgress();
+        await settle(tester);
+        final row = find
+            .descendant(
+              of: find.byType(MapNearbyPeek),
+              matching: find.text(words(tester).mapFilterNearby),
+            )
+            .hitTestable();
+        expect(row, findsOneWidget);
+        final strip = find.byType(KubusDiscoveryPathCard);
+        expect(strip, size.height == 390 ? findsOneWidget : findsNothing);
+        if (size.height == 390) {
+          expect(tester.getRect(strip).bottom,
+              lessThanOrEqualTo(tester.getRect(row).top));
+        }
+        await tester.tap(row);
+        await settle(tester);
+        await settle(tester);
+        final header = tester.getRect(find.byType(KubusNearbyArtPanelHeader));
+        final sheet =
+            tester.getRect(find.byKey(const ValueKey('map.nearby.scroll')));
+        // A whole row fits under the word and its tools.
+        expect(sheet.bottom - header.bottom, greaterThanOrEqualTo(55));
+        expect(find.byType(EditableText).hitTestable(),
+            size.height == 390 ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+        await done(tester);
+      });
+    }
+  }
+
   for (final (surface, sheet) in const [
     (MapContextSurface.filters, KubusMapFilterContent),
     (MapContextSurface.searchResults, MapSearchSheet),
@@ -1594,6 +1951,26 @@ void main() {
         expect(words.top,
             greaterThanOrEqualTo(tester.getRect(frame.first).bottom));
         expect(words.bottom, lessThan(island));
+        final creditControl = find
+            .ancestor(
+              of: credits,
+              matching: find.byType(KubusPressable),
+            )
+            .first;
+        // Only the paper under the words takes the press. It is as high as the
+        // strip between the sheet and the island.
+        final control = tester.getRect(creditControl);
+        expect(control.height, closeTo(34, 0.5));
+        expect(control.right,
+            closeTo(size.width - (size.height < 440 ? 21 + 48 + 13 : 21), 1));
+        expect(control.left, greaterThan(words.left - 34));
+        final bareMap = Offset(
+          tester.getRect(frame.first).left + 8,
+          control.center.dy,
+        );
+        await tester.tapAt(bareMap);
+        await settle(tester);
+        expect(find.text('OpenStreetMap'), findsNothing);
         await tester.tap(credits);
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pump(const Duration(milliseconds: 500));
@@ -1601,6 +1978,53 @@ void main() {
         await done(tester);
       });
     }
+  }
+
+  for (final (surface, sheet) in const [
+    (MapContextSurface.filters, KubusMapFilterContent),
+    (MapContextSurface.searchResults, MapSearchSheet),
+  ]) {
+    testWidgets(
+        'phone: with large text the sign of the credits stands alone under '
+        '${surface.name}', (tester) async {
+      const size = Size(320, 568);
+      await mount(
+        tester,
+        phone: true,
+        phoneSize: size,
+        textScale: 2,
+        viewPadding: const EdgeInsets.only(bottom: 24),
+        initialZoom: 13,
+      );
+      if (surface == MapContextSurface.filters) {
+        await openFilters(tester);
+      } else {
+        await tester.enterText(find.byType(EditableText).first, 'Ljubljana');
+      }
+      await settle(tester);
+      expect(find.byType(sheet), findsOneWidget);
+
+      final l10n = words(tester);
+      final credits = find.bySemanticsLabel(l10n.mapCredits).hitTestable();
+      expect(credits, findsOneWidget);
+      final control = find
+          .ancestor(
+            of: credits,
+            matching: find.byType(KubusPressable),
+          )
+          .first;
+      final target = tester.getRect(control);
+      expect(target.width, greaterThanOrEqualTo(44));
+      expect(target.height, closeTo(34, 0.5));
+      // The words would be cut in the low strip: the sign stands alone.
+      expect(find.text(l10n.mapCredits).hitTestable(), findsNothing);
+      expect(find.descendant(of: control, matching: find.byType(KubusIcon)),
+          findsOneWidget);
+      await tester.tap(control);
+      await settle(tester);
+      expect(find.text('OpenStreetMap'), findsOneWidget);
+      await done(tester);
+    });
   }
 
   /// The whole Near panel: on the phone it is the bar pulled up.
@@ -2823,62 +3247,251 @@ void main() {
     });
   }
 
-  testWidgets(
-      'r10.2: failed peek measures its wrapped retry at 320px '
-      'and after rotation', (tester) async {
-    final state = await mount(tester,
-        phone: true, phoneSize: const Size(320, 844), textScale: 2);
-    // Past the middle stop, down to the bar.
-    Future<void> lower() async {
-      for (var i = 0;
-          i < 3 && find.byType(MapNearbyPeek).evaluate().isEmpty;
-          i++) {
-        await tester.drag(find.byKey(const ValueKey('map.nearby.scroll')),
-            const Offset(0, 420),
-            warnIfMissed: false);
-        await settle(tester);
+  for (final locale in ['en', 'sl']) {
+    testWidgets(
+        'N437: Nearby collapse is one heading button at 320px and after rotation ($locale)',
+        (tester) async {
+      final state = await mount(tester,
+          phone: true,
+          locale: locale,
+          phoneSize: const Size(320, 844),
+          textScale: 2);
+      // Past the middle stop, down to the bar.
+      Future<void> lower() async {
+        for (var i = 0;
+            i < 3 && find.byType(MapNearbyPeek).evaluate().isEmpty;
+            i++) {
+          await tester.drag(find.byKey(const ValueKey('map.nearby.scroll')),
+              const Offset(0, 420),
+              warnIfMissed: false);
+          await settle(tester);
+        }
+        expect(find.byType(MapNearbyPeek), findsOneWidget);
       }
+
+      state.debugSetLoadedMarkersForTest(<ArtMarker>[
+        marker('nearby-keyboard', type: ArtMarkerType.artwork),
+      ]);
+      state.debugSetMarkerReadForTest();
+      await settle(tester);
+
+      await tester.drag(find.byType(MapNearbyPeek), const Offset(0, -420),
+          warnIfMissed: false);
+      await settle(tester);
+      expect(find.byType(KubusNearbyArtPanelHeader), findsOneWidget);
+      await lower();
+
+      state.debugSetLoadedMarkersForTest(const <ArtMarker>[]);
+      state.debugSetMarkerReadForTest();
+      await settle(tester);
+      await tester.drag(find.byType(MapNearbyPeek), const Offset(0, -420),
+          warnIfMissed: false);
+      await settle(tester);
+      expect(find.text(words(tester).mapNearbyNothingTitle), findsOneWidget);
+      await lower();
+
+      state.debugSetMarkerReadForTest(failed: true);
+      await settle(tester);
+      final retry = find.text(words(tester).commonRetry);
+      final peek = find.byType(MapNearbyPeek).first;
+      final sheet = find.byKey(const ValueKey('map.nearby.scroll'));
+      expect(retry, findsOneWidget);
+      expect(tester.getRect(retry).bottom,
+          lessThanOrEqualTo(tester.getRect(sheet).bottom));
+
+      await tester.drag(peek, const Offset(0, -180), warnIfMissed: false);
+      await settle(tester);
+      expect(find.text(words(tester).mapNearbyLoadFailed), findsOneWidget);
+      await tester.drag(find.byType(MapNearbyPeek), const Offset(0, -420),
+          warnIfMissed: false);
+      await settle(tester);
+      expect(find.byType(KubusNearbyArtPanelHeader), findsOneWidget);
+      expect(find.text(words(tester).commonRetry), findsWidgets);
+
+      Finder collapseControl() => find.descendant(
+            of: find.byType(KubusNearbyArtPanelHeader),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is KubusPressable &&
+                  widget.label ==
+                      '${words(tester).mapNearTitle}, ${words(tester).commonCollapse}',
+            ),
+          );
+
+      String collapseLabel() =>
+          '${words(tester).mapNearTitle}, ${words(tester).commonCollapse}';
+
+      void expectCombinedCollapseSemantics() {
+        expect(find.bySemanticsLabel(collapseLabel()), findsOneWidget,
+            reason: 'N437: the heading and button share one semantics node');
+        final data = tester.getSemantics(collapseControl()).getSemanticsData();
+        expect(data.flagsCollection.isHeader, isTrue,
+            reason: 'N437: the combined node remains a heading');
+        expect(data.flagsCollection.isButton, isTrue,
+            reason: 'N437: the combined node remains a button');
+      }
+
+      Future<FocusNode> focusCollapseAndCheckHiddenCopy() async {
+        final collapse = tester.widget<KubusPressable>(collapseControl());
+        final focusNode = collapse.focusNode!;
+        focusNode.requestFocus();
+        await tester.pump();
+        expect(FocusManager.instance.primaryFocus, same(focusNode));
+        expect(focusNode.hasFocus, isTrue);
+        for (var index = 0; index < 6; index += 1) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          var hidden = false;
+          FocusManager.instance.primaryFocus?.context
+              ?.visitAncestorElements((element) {
+            final widget = element.widget;
+            hidden = widget is Offstage && widget.offstage;
+            return !hidden;
+          });
+          expect(
+            hidden,
+            isFalse,
+            reason: 'the measurement copy must not enter the focus order',
+          );
+        }
+        return focusNode;
+      }
+
+      final uprightCollapseFocus = await focusCollapseAndCheckHiddenCopy();
+      expectCombinedCollapseSemantics();
+      uprightCollapseFocus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
       expect(find.byType(MapNearbyPeek), findsOneWidget);
-    }
+      expect(
+        tester
+            .widget<KubusPressable>(find
+                .descendant(
+                  of: find.byType(MapNearbyPeek),
+                  matching: find.byType(KubusPressable),
+                )
+                .first)
+            .focusNode,
+        same(uprightCollapseFocus),
+      );
+      expect(FocusManager.instance.primaryFocus, same(uprightCollapseFocus));
+
+      final screen = tester.widget<MapScreen>(find.byType(MapScreen));
+      tester.view.physicalSize = const Size(844, 320);
+      await tester.pumpWidget(_wrapWithProviders(
+          child: screen,
+          size: const Size(844, 320),
+          brightness: Brightness.light,
+          locale: locale,
+          textScale: 2));
+      await settle(tester);
+      final rotatedRetry = find.text(words(tester).commonRetry);
+      final rotatedSheet = find.byKey(const ValueKey('map.nearby.scroll'));
+      expect(rotatedRetry, findsOneWidget);
+      expect(tester.getRect(rotatedRetry).bottom,
+          lessThanOrEqualTo(tester.getRect(rotatedSheet).bottom));
+
+      await tester.drag(find.byType(MapNearbyPeek), const Offset(0, -420),
+          warnIfMissed: false);
+      await settle(tester);
+      expectCombinedCollapseSemantics();
+      final sidewaysCollapseFocus = await focusCollapseAndCheckHiddenCopy();
+      sidewaysCollapseFocus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await settle(tester);
+      expect(find.byType(MapNearbyPeek), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus, same(sidewaysCollapseFocus));
+      await done(tester);
+    });
+  }
+
+  testWidgets(
+      'N438: automatic map tutorial waits for raised Nearby and starts after it closes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      PreferenceKeys.mapOnboardingMobileSeenV2: true,
+    });
+    installMapReadFixture();
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    addTearDown(AccountSessionFixture.end);
+    final (profile, pending, wallet) =
+        await signedInMapFixture('map-tutorial-raised-nearby');
+    addTearDown(pending.dispose);
+    addTearDown(wallet.dispose);
+    final tour = TutorialOverlayController();
+    addTearDown(tour.dispose);
+    final state = await mount(
+      tester,
+      phone: true,
+      profileProvider: profile,
+      pendingActionProvider: pending,
+      walletProvider: wallet,
+      tour: tour,
+    );
+    final preferences = await SharedPreferences.getInstance();
 
     state.debugSetLoadedMarkersForTest(const <ArtMarker>[]);
     state.debugSetMarkerReadForTest();
     await tester.pump(const Duration(milliseconds: 100));
-
     await tester.drag(find.byType(MapNearbyPeek), const Offset(0, -420),
         warnIfMissed: false);
     await settle(tester);
-    await lower();
+    expect(find.byType(KubusNearbyArtPanelHeader), findsOneWidget);
 
-    state.debugSetMarkerReadForTest(failed: true);
-    await settle(tester);
-    final retry = find.text(words(tester).commonRetry);
-    final peek = find.byType(MapNearbyPeek).first;
-    final sheet = find.byKey(const ValueKey('map.nearby.scroll'));
-    expect(retry, findsOneWidget);
-    expect(tester.getRect(retry).bottom,
-        lessThanOrEqualTo(tester.getRect(sheet).bottom));
+    await preferences.setBool(PreferenceKeys.mapOnboardingMobileSeenV2, false);
+    await state.debugRequestAutomaticTutorialForTest();
+    await tester.pump(const Duration(seconds: 4));
+    expect(state.debugTutorialShownForTest, isFalse);
 
-    await tester.drag(peek, const Offset(0, -180), warnIfMissed: false);
+    await tester.drag(
+      find.byKey(const ValueKey('map.nearby.scroll')),
+      const Offset(0, 420),
+      warnIfMissed: false,
+    );
     await settle(tester);
-    expect(find.text(words(tester).mapNearbyLoadFailed), findsOneWidget);
-    await lower();
+    expect(state.debugTutorialShownForTest, isTrue);
+  });
 
-    final screen = tester.widget<MapScreen>(find.byType(MapScreen));
-    tester.view.physicalSize = const Size(844, 320);
-    await tester.pumpWidget(_wrapWithProviders(
-        child: screen,
-        size: const Size(844, 320),
-        brightness: Brightness.light,
-        locale: 'en',
-        textScale: 2));
-    await settle(tester);
-    final rotatedRetry = find.text(words(tester).commonRetry);
-    final rotatedSheet = find.byKey(const ValueKey('map.nearby.scroll'));
-    expect(rotatedRetry, findsOneWidget);
-    expect(tester.getRect(rotatedRetry).bottom,
-        lessThanOrEqualTo(tester.getRect(rotatedSheet).bottom));
-    await done(tester);
+  testWidgets(
+      'N438: automatic map tutorial rechecks a surface opened during its preference wait',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      PreferenceKeys.mapOnboardingMobileSeenV2: true,
+    });
+    installMapReadFixture();
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    addTearDown(AccountSessionFixture.end);
+    final (profile, pending, wallet) =
+        await signedInMapFixture('map-tutorial-wait-surface');
+    addTearDown(pending.dispose);
+    addTearDown(wallet.dispose);
+    final tour = TutorialOverlayController();
+    addTearDown(tour.dispose);
+    final state = await mount(
+      tester,
+      phone: true,
+      profileProvider: profile,
+      pendingActionProvider: pending,
+      walletProvider: wallet,
+      tour: tour,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(PreferenceKeys.mapOnboardingMobileSeenV2, false);
+
+    final pendingStart = state.debugRequestAutomaticTutorialForTest();
+    state.debugOpenNearbyPanelForTest();
+    await pendingStart;
+    await tester.pump(const Duration(seconds: 1));
+    expect(state.debugTutorialShownForTest, isFalse);
+
+    state.debugCloseNearbyPanelForTest();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state.debugTutorialShownForTest, isTrue);
   });
 
   for (final (size, scale) in const [

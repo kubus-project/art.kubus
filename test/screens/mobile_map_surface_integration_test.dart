@@ -39,7 +39,11 @@ void main() {
       expect(
         source,
         matches(RegExp(
-          r'final showDiscovery =\s*hasDiscovery &&\s*mapContextAllowsDiscoveryChrome\(activeSurface\);',
+          r'final showDiscovery =\s*hasDiscovery &&\s*'
+          r'mapContextAllowsDiscoveryChrome\(activeSurface\) &&\s*'
+          // Only a low window may put the closed strip away.
+          r'\(discoveryOpen \|\|\s*room - \(_nearbySheetMinHeight \?\? 55\) >=\s*'
+          r'KubusDiscoveryPathCard\.closedHeight\);',
         )),
       );
       expect(source, isNot(contains('bool _filtersExpanded')));
@@ -80,13 +84,18 @@ void main() {
         source,
         matches(
           RegExp(
-            r'if \(ui\.contextSurface == MapContextSurface\.none\s*\|\|\s*'
-            r'ui\.contextSurface == MapContextSurface\.nearby\s*\|\|\s*'
-            r'ui\.contextSurface == MapContextSurface\.markerPreview\)\s*'
-            r'_buildPrimaryControls\(',
+            r'final nearbyStands = switch \(ui\.contextSurface\) \{\s*'
+            r'MapContextSurface\.none \|\|\s*'
+            r'MapContextSurface\.nearby \|\|\s*'
+            r'MapContextSurface\.markerPreview =>\s*true,\s*'
+            r'_ => false,\s*\};',
           ),
         ),
       );
+      expect(source, contains('final tools = _buildPrimaryControls('));
+      // Under the row on a phone held upright, over it when held sideways.
+      expect(source, contains('if (nearbyStands && !toolsBeside) tools,'));
+      expect(source, contains('if (nearbyStands && toolsBeside) tools,'));
     });
 
     test('marker preview uses the live anchored standard card', () {
