@@ -159,8 +159,9 @@ void main() {
       await tester.tapAt(point);
     }
     expect(collapses, 3);
-    // Spoken once, with the word it stands on.
-    expect(find.bySemanticsLabel(RegExp('^Collapse')), findsOneWidget);
+    // Spoken once, and the word it stands on is still heard as the heading.
+    expect(find.bySemanticsLabel(RegExp('Collapse')), findsOneWidget);
+    expect(find.bySemanticsLabel('Near, Collapse'), findsOneWidget);
     semantics.dispose();
   });
 
