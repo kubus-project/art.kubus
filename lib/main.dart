@@ -6,6 +6,7 @@ import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
 import 'utils/day_first_material.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
+import 'package:art_kubus/widgets/app_system_bars.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -249,6 +250,7 @@ void main() {
         // Third-party notices for the bundled spatial viewer go on the in-app
         // licence page; the text is read only when that page is opened.
         registerSpatialViewerLicenses();
+        registerAndroidArLicenses();
         if (kIsWeb && _enableWebSemantics) {
           // Opt in only for dedicated automation runs. Leaving semantics forced
           // on in production can place a Flutter overlay above DOM-backed
@@ -487,8 +489,10 @@ class _AppLauncherState extends State<AppLauncher> {
                 // Safety net: if any route uses transparency and forgets to
                 // paint its own backdrop, we'd otherwise see the host page's
                 // HTML background.
-                return KubusProductBackground(
-                  child: child ?? const SizedBox.shrink(),
+                return AppSystemBars(
+                  child: KubusProductBackground(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 );
               },
               home: const Scaffold(
@@ -1626,6 +1630,16 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
   }
 
+  /// A link that reaches the running app is opened by
+  /// [PlatformDeepLinkListenerProvider]. Flutter would open the same address
+  /// once more, with a whole second shell under it: two maps, two cameras.
+  /// The address the app was started with still comes as its initial route.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async =>
+      !kIsWeb;
+
   Future<void>? _entryAttributionBootstrap;
   Uri? _bareInitialEntryUri;
 
@@ -1866,23 +1880,25 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                     )
                   : shell!,
             ),
-            child: KubusProductBackground(
-              child: SecurityGateOverlay(
-                routes: _dialogCover,
-                // The optional analytics choice, asked once on every route and
-                // platform until it is recorded; below the security gate.
-                child: AnalyticsConsentHost(
-                  cover: _dialogCover.covered,
-                  entryPage: _dialogCover.entryPage,
-                  // Mounted above the navigator so a restored pending action
-                  // can be confirmed on whichever entity the visitor was
-                  // returned to, on mobile and desktop alike.
-                  child: PendingActionContinuationHost(
-                    navigatorKey: appNavigatorKey,
-                    child: InterruptedIntroductionHost(
+            child: AppSystemBars(
+              child: KubusProductBackground(
+                child: SecurityGateOverlay(
+                  routes: _dialogCover,
+                  // The optional analytics choice, asked once on every route
+                  // and platform until it is recorded; below the security gate.
+                  child: AnalyticsConsentHost(
+                    cover: _dialogCover.covered,
+                    entryPage: _dialogCover.entryPage,
+                    // Mounted above the navigator so a restored pending action
+                    // can be confirmed on whichever entity the visitor was
+                    // returned to, on mobile and desktop alike.
+                    child: PendingActionContinuationHost(
                       navigatorKey: appNavigatorKey,
-                      routeObserver: _dialogCover,
-                      child: child ?? const SizedBox.shrink(),
+                      child: InterruptedIntroductionHost(
+                        navigatorKey: appNavigatorKey,
+                        routeObserver: _dialogCover,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
