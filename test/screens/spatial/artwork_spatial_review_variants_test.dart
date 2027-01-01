@@ -1564,11 +1564,14 @@ void main() {
 
     // R62.2 replaces the marker dropdown with square choices.
     await tapText(tester, 'Ground');
-    final today = DateTime.now();
+    // The calendar opens on the month of the capture, which was yesterday.
+    final captured = DateTime.now().subtract(const Duration(days: 1));
+    final chosen =
+        DateTime(captured.year, captured.month, captured.day == 1 ? 2 : 1);
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
-    final todayCell = find.descendant(
-        of: find.byType(KubusDateWindow), matching: find.text('${today.day}'));
-    await tapFinder(tester, todayCell.last);
+    final cell = find.descendant(
+        of: find.byType(KubusDateWindow), matching: find.text('${chosen.day}'));
+    await tapFinder(tester, cell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'OK');
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
@@ -1583,7 +1586,7 @@ void main() {
     expect(
         find.textContaining(
             MaterialLocalizations.of(tester.element(find.byType(Scaffold)))
-                .formatMediumDate(today)),
+                .formatMediumDate(chosen)),
         findsOneWidget);
     final refreshedCredit =
         tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));
