@@ -21,7 +21,8 @@ class MapEntryCamera {
   static bool isMapPath(String path) => const {
         '/map',
         '/en/map',
-        '/sl/zemljevid'
+        '/sl/zemljevid',
+        '/sl/map'
       }.contains(path.length > 1 && path.endsWith('/')
           ? path.substring(0, path.length - 1)
           : path);

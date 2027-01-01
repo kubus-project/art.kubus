@@ -348,6 +348,7 @@ class ExhibitionPoap {
   final int rewardKub8;
   final String rarity;
   final String exhibitionId;
+  final String? proofType; // marker_attendance | scan_proof
   final bool isPoap;
   final DateTime? createdAt;
 
@@ -360,6 +361,7 @@ class ExhibitionPoap {
     required this.rewardKub8,
     required this.rarity,
     required this.exhibitionId,
+    this.proofType,
     required this.isPoap,
     this.createdAt,
   });
@@ -380,6 +382,7 @@ class ExhibitionPoap {
       rarity: (json['rarity'] ?? 'common').toString(),
       exhibitionId:
           (json['exhibitionId'] ?? json['exhibition_id'] ?? '').toString(),
+      proofType: (json['proofType'] ?? json['proof_type'])?.toString(),
       isPoap: (json['isPoap'] ?? json['is_poap'] ?? false) == true,
       createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
     );
@@ -395,6 +398,7 @@ class ExhibitionPoap {
       'rewardKub8': rewardKub8,
       'rarity': rarity,
       'exhibitionId': exhibitionId,
+      if (proofType != null) 'proofType': proofType,
       'isPoap': isPoap,
       'createdAt': createdAt?.toIso8601String(),
     };

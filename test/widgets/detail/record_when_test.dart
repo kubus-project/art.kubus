@@ -91,4 +91,56 @@ void main() {
     expect(evening.timeLine, '21:30\u20130:30');
     expect(evening.phoneNotes, contains('ends 2 Jan 2027'));
   });
+
+  test('record schedules keep the event and exhibition venue days', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    String formatTime(DateTime value, {required bool use24HourFormat}) =>
+        '${value.hour}:${value.minute.toString().padLeft(2, '0')}';
+    final event = KubusEvent.fromJson(const {
+      'id': 'venue-event',
+      'title': 'Late opening',
+      'startsAt': '2027-05-01T22:30:00.000Z',
+      'timeZone': 'Europe/Ljubljana',
+    });
+    final eventWhen = RecordWhen(
+      ProgrammeScheduleProjection.forEvent(
+        event,
+        locale: 'en',
+        now: DateTime.utc(2027, 1, 1),
+        use24HourFormat: true,
+        formatTime: formatTime,
+        words: ProgrammeRangeWords.of(l10n),
+      ),
+      l10n,
+      exhibition: false,
+    );
+    expect(eventWhen.projection.start?.displayValue,
+        DateTime.utc(2027, 5, 2, 0, 30));
+    expect(eventWhen.projection.start?.dateLabel, '2 May');
+
+    final exhibition = Exhibition.fromJson(const {
+      'id': 'zoned-show',
+      'title': 'Rooms by day',
+      'startsAt': '2027-05-01',
+      'startPrecision': 'date',
+      'endsAt': '2027-06-01T02:00:00.000Z',
+      'endTimeZone': 'America/New_York',
+    });
+    final exhibitionWhen = RecordWhen(
+      ProgrammeScheduleProjection.forExhibition(
+        exhibition,
+        locale: 'en',
+        now: DateTime.utc(2027, 2, 1),
+        use24HourFormat: true,
+        formatTime: formatTime,
+        words: ProgrammeRangeWords.of(l10n),
+      ),
+      l10n,
+      exhibition: true,
+    );
+    expect(exhibitionWhen.projection.start?.dateLabel, '1 May');
+    expect(exhibitionWhen.projection.end?.displayValue,
+        DateTime.utc(2027, 5, 31, 22));
+    expect(exhibitionWhen.projection.end?.dateLabel, '31 May');
+  });
 }

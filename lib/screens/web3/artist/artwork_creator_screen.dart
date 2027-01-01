@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +22,7 @@ import '../../../services/nft_minting_service.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/image_dimensions.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/authored_by_self_toggle.dart';
 import '../../../widgets/collaboration_panel.dart';
@@ -196,15 +196,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     );
   }
 
-  Future<ui.Image?> _decodeImage(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      return frame.image;
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
+      readImageDimensions(bytes);
 
   void _applyDraftToControllers(ArtworkDraftState draft) {
     _titleController.text = draft.title;

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +14,7 @@ import '../../providers/artwork_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/block_list_service.dart';
+import '../../utils/kubus_distance_format.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/artwork_wall.dart';
@@ -64,14 +64,6 @@ class CloseByRow extends StatefulWidget {
   /// Replaces the account block-list read in widget tests.
   @visibleForTesting
   final CloseByBlockedReader? readBlockedAuthors;
-
-  static String formatDistance(double metres, String localeName) {
-    if (!metres.isFinite || metres < 0) return '';
-    if (metres < 1000) {
-      return '${metres.round().clamp(0, 999)} m';
-    }
-    return '${NumberFormat('0.0', localeName).format(metres / 1000)} km';
-  }
 
   @override
   State<CloseByRow> createState() => _CloseByRowState();
@@ -366,7 +358,7 @@ class _CloseByWork {
               marker: marker,
             ) ??
             mapCategoryLabel(l10n, category);
-    final distance = CloseByRow.formatDistance(metres, l10n.localeName);
+    final distance = formatDistanceMeters(l10n, metres, samePlace: true);
     return <String>[
       if (categoryLabel.trim().isNotEmpty) categoryLabel.trim(),
       if (distance.isNotEmpty) distance,

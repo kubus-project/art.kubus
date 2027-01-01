@@ -20,13 +20,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('R77: formats distances in metres and localized decimal kilometres', () {
-    expect(CloseByRow.formatDistance(120, 'en'), '120 m');
-    expect(CloseByRow.formatDistance(120, 'sl'), '120 m');
-    expect(CloseByRow.formatDistance(1200, 'en'), '1.2 km');
-    expect(CloseByRow.formatDistance(1200, 'sl'), '1,2 km');
-  });
-
   testWidgets('R77: reads once and shows the localized category and distance',
       (tester) async {
     for (final locale in const [Locale('en'), Locale('sl')]) {
@@ -51,6 +44,35 @@ void main() {
           locale.languageCode == 'sl' ? 'Mozaik · 111 m' : 'Mosaic · 111 m';
       expect(find.text(expected), findsOneWidget);
       expect(requests, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('a work on the fixed place says the same place in both languages',
+      (tester) async {
+    for (final locale in const [Locale('en'), Locale('sl')]) {
+      await tester.pumpWidget(_app(
+        CloseByRow(
+          artworkId: 'current-work',
+          place: const LatLng(46.05, 14.5),
+          onOpenWork: opened.add,
+          readNearby: (_) async => [
+            _marker(
+              id: 'same-place-work',
+              position: const LatLng(46.05, 14.5),
+            ),
+          ],
+          readBlockedAuthors: () async => <String>{},
+        ),
+        locale: locale,
+      ));
+      await tester.pump();
+      await tester.pump();
+
+      final expected = locale.languageCode == 'sl'
+          ? 'Mozaik · Na istem mestu'
+          : 'Mosaic · At the same place';
+      expect(find.text(expected), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
@@ -356,12 +378,13 @@ ArtMarker _marker({
   String title = 'Mosaic work',
   String category = 'Mosaic',
   String creator = 'creator-1',
+  LatLng? position,
 }) =>
     ArtMarker(
       id: id,
       name: title,
       description: '',
-      position: const LatLng(0, 0.001),
+      position: position ?? const LatLng(0, 0.001),
       artworkId: artworkId ?? id,
       type: ArtMarkerType.artwork,
       category: category,

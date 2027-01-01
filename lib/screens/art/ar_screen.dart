@@ -557,14 +557,18 @@ class _ARScreenState extends State<ARScreen>
   int? _placementPreviewGeneration;
   String? _placementPreviewArtworkId;
 
-  List<Map<String, dynamic>> get _availableArtworks => context
-      .read<ArtworkProvider>()
-      .artworks
-      .where(
-        (artwork) => artwork.arEnabled && _hasModelAsset(artwork),
-      )
-      .map(_artworkChoiceData)
-      .toList(growable: false);
+  /// What can stand in the room from [artworks]: the works with a model first,
+  /// then the scans this device can place.
+  List<Map<String, dynamic>> _placeableWorks(List<Artwork> artworks) =>
+      <Map<String, dynamic>>[
+        for (final artwork in artworks)
+          if (artwork.arEnabled && _hasModelAsset(artwork))
+            _artworkChoiceData(artwork),
+        if (_canPlaceSplat)
+          for (final artwork in artworks)
+            if (!_hasModelAsset(artwork) && artwork.spatialCaptureCount > 0)
+              _artworkChoiceData(artwork),
+      ];
 
   bool _hasModelAsset(Artwork artwork) =>
       (artwork.model3DCID ?? '').trim().isNotEmpty ||
@@ -595,17 +599,6 @@ class _ARScreenState extends State<ARScreen>
               : artwork.model3DURL,
         'scale': artwork.arScale ?? 1.0,
       };
-
-  List<Artwork> get _scanOnlyArtworks => _canPlaceSplat
-      ? context
-          .read<ArtworkProvider>()
-          .artworks
-          .where(
-            (artwork) =>
-                !_hasModelAsset(artwork) && artwork.spatialCaptureCount > 0,
-          )
-          .toList(growable: false)
-      : const <Artwork>[];
 
   Future<Map<String, dynamic>?> _loadCurrentSplatChoice(
     Artwork artwork,
@@ -1383,11 +1376,7 @@ class _ARScreenState extends State<ARScreen>
   void _showNearbyMarkerNotice(ArtMarker marker) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    final allTargets = <Map<String, dynamic>>[
-      ..._availableArtworks,
-      for (final artwork in _scanOnlyArtworks) _artworkChoiceData(artwork),
-    ];
-    final target = allTargets
+    final target = _placeableWorks(context.read<ArtworkProvider>().artworks)
         .where((artwork) => artwork['id'] == marker.artworkId)
         .firstOrNull;
     ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -3464,7 +3453,6 @@ class _ARScreenState extends State<ARScreen>
     if (_isSplatLoading) {
       setState(() => _isSplatLoading = false);
     }
-    final scanChoices = _scanOnlyArtworks.map(_artworkChoiceData).toList();
     showAccountKubusSheet<void>(
       context: context,
       title: l10n.arWorksTitle,
@@ -3473,10 +3461,7 @@ class _ARScreenState extends State<ARScreen>
         final artworkProvider = sheetContext.watch<ArtworkProvider>();
         return ArArtworkChoiceSheet(
           works: [
-            for (final artwork in <Map<String, dynamic>>[
-              ..._availableArtworks,
-              ...scanChoices,
-            ])
+            for (final artwork in _placeableWorks(artworkProvider.artworks))
               ArArtworkChoice(
                 id: artwork['artworkId']?.toString() ??
                     artwork['id'].toString(),

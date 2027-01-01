@@ -59,22 +59,37 @@ class ArtworkProvenanceSection extends StatelessWidget {
                 ArtworkMediaResolver.detailCover(artwork)) ==
             ArtworkMediaResolver.photoKey(
                 ArtworkMediaResolver.resolveCover(artwork: artwork));
-    String? field(String name, String legacy, String? fallback) =>
-        _clean(photo?[name]) ??
-        _clean(photo?[legacy]) ??
-        (primary ? _clean(fallback) : null);
-    final creator =
-        plainCredit(field('author', 'imageAuthor', artwork.imageAuthor));
-    final credit = plainCredit(
-        field('creditText', 'imageAttribution', artwork.imageAttribution));
+    return _resolvedPhotoCredit(photo, primary: primary);
+  }
+
+  (String?, String?, String?, String?) _resolvedPhotoCredit(
+    Map<String, dynamic>? photo, {
+    required bool primary,
+  }) {
+    String? raw(String name, String legacy) =>
+        _clean(photo?[name]) ?? _clean(photo?[legacy]);
+    String? credit(String name, String legacy, String? coverCredit) {
+      final value = raw(name, legacy);
+      if (value != null) return plainCredit(value);
+      return primary ? coverCredit : null;
+    }
+
+    final creator = credit('author', 'imageAuthor', artwork.imageAuthor);
+    final attribution =
+        credit('creditText', 'imageAttribution', artwork.imageAttribution);
+    final license = raw('license', 'imageLicense') ??
+        (primary ? _clean(artwork.imageLicense) : null);
+    final source = raw('sourceUrl', 'imageSourceUrl') ??
+        (primary ? _clean(artwork.imageSourceUrl) : null) ??
+        _clean(photo?['sourceRevisionUrl']);
     return (
       creator,
-      field('license', 'imageLicense', artwork.imageLicense),
-      field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
-          _clean(photo?['sourceRevisionUrl']),
-      credit == null || creator != null && _creditNamesCreator(credit, creator)
+      license,
+      source,
+      attribution == null ||
+              creator != null && _creditNamesCreator(attribution, creator)
           ? null
-          : credit,
+          : attribution,
     );
   }
 
@@ -109,18 +124,8 @@ class ArtworkProvenanceSection extends StatelessWidget {
                     key != null &&
                     ArtworkMediaResolver.photoKey(_clean(entry['url'])) == key)
                 .firstOrNull;
-    String? field(String name, String legacy, String? fallback) =>
-        _clean(photo?[name]) ??
-        _clean(photo?[legacy]) ??
-        (primary ? _clean(fallback) : null);
-    final creator =
-        plainCredit(field('author', 'imageAuthor', artwork.imageAuthor));
-    final license = field('license', 'imageLicense', artwork.imageLicense);
-    final credit = plainCredit(
-        field('creditText', 'imageAttribution', artwork.imageAttribution));
-    final source =
-        field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
-            _clean(photo?['sourceRevisionUrl']);
+    final (creator, license, source, credit) =
+        _resolvedPhotoCredit(photo, primary: primary);
     var note = (compact ? primary : cover)
         ? _clean(artwork.metadata?['attributionNote'])
         : null;

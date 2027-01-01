@@ -66,11 +66,54 @@ class _HeldScanArtworkProvider extends ArtworkProvider {
   }
 }
 
+class _RefreshingScanArtworkProvider extends _HeldScanArtworkProvider {
+  List<Artwork> current = const <Artwork>[];
+  bool readFailed = true;
+  bool loaded = false;
+  int reads = 0;
+
+  @override
+  List<Artwork> get artworks => current;
+
+  @override
+  bool get artworksReadFailed => readFailed;
+
+  @override
+  bool get hasLoadedArtworks => loaded;
+
+  @override
+  Future<void> loadArtworks({bool refresh = false}) async {
+    current = reads == 0
+        ? <Artwork>[artwork]
+        : <Artwork>[
+            Artwork(
+              id: artwork.id,
+              title: artwork.title,
+              artist: artwork.artist,
+              description: artwork.description,
+              position: artwork.position,
+              arEnabled: true,
+              rewards: 0,
+              createdAt: DateTime(2026, 12, 1),
+              model3DURL: 'https://models.example.test/scan-art.glb',
+            ),
+          ];
+    reads++;
+    readFailed = false;
+    loaded = true;
+    notifyListeners();
+  }
+}
+
 Future<
     ({
       FakeSpatialTrackingAdapter tracking,
       _HeldScanArtworkProvider provider
-    })> _mount(WidgetTester tester, {bool supportsAr = false}) async {
+    })> _mount(
+  WidgetTester tester, {
+  bool supportsAr = false,
+  _HeldScanArtworkProvider? artworkProvider,
+}) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   AccountSessionFixture.start(accountId: 'ar20-user');
   tester.binding.defaultBinaryMessenger.setMockMessageHandler(
@@ -80,7 +123,7 @@ Future<
   final tracking = FakeSpatialTrackingAdapter(
     initialState: FakeArSessionState.tracking,
   );
-  final provider = _HeldScanArtworkProvider();
+  final provider = artworkProvider ?? _HeldScanArtworkProvider();
   final profile = ProfileProvider();
   // One shared object for the whole app: it is never disposed here.
   final platform = PlatformProvider();
@@ -173,6 +216,34 @@ void main() {
     );
     expect(state.placementPreviewLoadingForTesting, isFalse);
     expect(state.placedWorksForTesting, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the open work list follows scan-only Retry and a model refresh',
+      (tester) async {
+    final provider = _RefreshingScanArtworkProvider();
+    await _mount(tester, artworkProvider: provider);
+    addTearDown(provider.dispose);
+    final state = tester.state(find.byType(ARScreen)) as dynamic;
+    final opening = state.openArtworkChoiceSheetForTesting() as Future<void>;
+    await opening;
+    await tester.pump();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(ARScreen)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    await tester.tap(find.text(l10n.commonRetry));
+    await tester.pump();
+    final row = find.byKey(ValueKey<String>(provider.artwork.id));
+    expect(find.text('Scan artwork'), findsOneWidget);
+    expect(row, findsOneWidget);
+    expect(provider.current.single.model3DURL, isNull);
+
+    await provider.loadArtworks(refresh: true);
+    await tester.pump();
+    expect(find.text('Scan artwork'), findsOneWidget);
+    expect(row, findsOneWidget);
+    expect(provider.current.single.model3DURL, isNotNull);
+    expect(provider.reads, 2);
     expect(tester.takeException(), isNull);
   });
 

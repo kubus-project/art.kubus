@@ -289,6 +289,10 @@ class ProfileFactsStatistics extends StatelessWidget {
               final scaler = MediaQuery.textScalerOf(context);
               final useDesktopStyle =
                   desktop ?? (MediaQuery.sizeOf(context).width >= 1024);
+              final naturalWidths = [
+                for (final fact in counts)
+                  _naturalWidth(context, fact, scaler, useDesktopStyle),
+              ];
               final widths = [
                 for (final fact in counts)
                   _measure(context, fact, scaler, useDesktopStyle),
@@ -297,8 +301,11 @@ class ProfileFactsStatistics extends StatelessWidget {
               double cellOf(int columns) =>
                   (available - KubusSpace.s13 * (columns - 1)) / columns;
               final natural =
+                  naturalWidths.fold<double>(0, (sum, width) => sum + width);
+              final measured =
                   widths.fold<double>(0, (sum, width) => sum + width);
-              if (natural + KubusSpace.s13 * (counts.length - 1) <= available) {
+              if (measured + KubusSpace.s13 * (counts.length - 1) <=
+                  available) {
                 final spareGap = counts.length > 1
                     ? (available - natural) / (counts.length - 1)
                     : 55.0;
@@ -308,6 +315,7 @@ class ProfileFactsStatistics extends StatelessWidget {
                   context,
                   counts,
                   widths,
+                  naturalWidths: naturalWidths,
                   gap: math.max(KubusSpace.s13, gap),
                 );
               }
@@ -331,6 +339,7 @@ class ProfileFactsStatistics extends StatelessWidget {
                         math.min(start + columns, counts.length),
                       ),
                       List<double>.filled(columns, cellOf(columns)),
+                      equalCells: true,
                     ),
                   ],
                 ],
@@ -360,23 +369,60 @@ class ProfileFactsStatistics extends StatelessWidget {
     BuildContext context,
     List<ProfileFactValue> facts,
     List<double> widths, {
+    List<double>? naturalWidths,
     double gap = KubusSpace.s13,
-  }) =>
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var index = 0; index < facts.length; index++) ...[
-            if (index > 0) SizedBox(width: gap),
+    bool equalCells = false,
+  }) {
+    final lastIndex = facts.length - 1;
+    final lastFact = facts.last;
+    final natural = naturalWidths ?? widths;
+    final targetExtras = [
+      for (var index = 0; index < facts.length; index++)
+        equalCells || facts[index].onTap == null
+            ? 0.0
+            : math.max(0, widths[index] - natural[index]),
+    ];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var index = 0; index < facts.length; index++) ...[
+          if (index > 0)
             SizedBox(
-              width: widths[index],
-              child: _fact(context, facts[index]),
+              width: math.max(
+                0,
+                gap -
+                    targetExtras[index - 1] -
+                    (index == lastIndex ? targetExtras[index] : 0),
+              ),
             ),
-          ],
+          SizedBox(
+            width: widths[index],
+            child: _fact(
+              context,
+              facts[index],
+              alignContentEnd:
+                  index == lastIndex && !equalCells && lastFact.onTap != null,
+              contentWidth:
+                  index == lastIndex && !equalCells ? natural[index] : null,
+            ),
+          ),
         ],
-      );
+      ],
+    );
+  }
 
   /// The room one figure needs: its number or its label, whichever is wider.
   double _measure(
+    BuildContext context,
+    ProfileFactValue fact,
+    TextScaler scaler,
+    bool desktop,
+  ) {
+    final natural = _naturalWidth(context, fact, scaler, desktop);
+    return fact.onTap == null ? natural : math.max(44.0, natural);
+  }
+
+  double _naturalWidth(
     BuildContext context,
     ProfileFactValue fact,
     TextScaler scaler,
@@ -407,8 +453,10 @@ class ProfileFactsStatistics extends StatelessWidget {
 
   Widget _fact(
     BuildContext context,
-    ProfileFactValue fact,
-  ) {
+    ProfileFactValue fact, {
+    bool alignContentEnd = false,
+    double? contentWidth,
+  }) {
     final type = KubusFamilyType.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
     final value = formatCompactCount(fact.value!, locale: locale);
@@ -431,12 +479,18 @@ class ProfileFactsStatistics extends StatelessWidget {
       ],
     );
     if (fact.onTap == null) return contents;
+    final hitContents = alignContentEnd && contentWidth != null
+        ? Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: SizedBox(width: contentWidth, child: contents),
+          )
+        : contents;
     return Semantics(
       button: true,
       label: '$value ${fact.label}',
       child: InkWell(
         onTap: fact.onTap,
-        child: ExcludeSemantics(child: contents),
+        child: ExcludeSemantics(child: hitContents),
       ),
     );
   }

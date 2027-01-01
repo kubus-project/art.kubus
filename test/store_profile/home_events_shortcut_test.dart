@@ -93,7 +93,7 @@ class _HomeRails extends PromotionProvider {
   bool homeRailsAnsweredFor(String locale) => true;
 
   @override
-  String? get error => failure?.toString();
+  String? get homeError => failure?.toString();
 
   @override
   Future<void> loadHomeRails({String locale = 'en', bool force = false}) async {

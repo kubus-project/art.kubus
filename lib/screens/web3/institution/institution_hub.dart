@@ -1074,7 +1074,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           glyph: canPromote ? KubusGlyph.announce : KubusGlyph.document,
         ),
       HomeEntry(
-        l10n.commonNotifications,
+        l10n.homeBoardUpdates,
         () => openHomeUpdates(context),
         id: 'hub-notifications',
         glyph: KubusGlyph.bell,

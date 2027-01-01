@@ -598,7 +598,7 @@ void main() {
       if (!labs) expect(cell(KubusPlace.wallet), findsNothing);
       expect(
         tester.getSemantics(cell(KubusPlace.notifications)).label,
-        'Notifications, 4 unread',
+        'Updates, 4 unread',
       );
       expect(
         tester
@@ -1838,7 +1838,7 @@ void main() {
                 'Node',
                 'Shranjeno',
                 'Vabila',
-                'Obvestila',
+                'Novosti',
                 'Nastavitve',
                 'Denarnica',
                 'Digitalne izdaje',
@@ -1855,7 +1855,7 @@ void main() {
                 'Node',
                 'Saved',
                 'Invites',
-                'Notifications',
+                'Updates',
                 'Settings',
                 'Wallet',
                 'Digital editions',

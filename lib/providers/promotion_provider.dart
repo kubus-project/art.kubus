@@ -89,6 +89,7 @@ class PromotionProvider extends ChangeNotifier {
   HomeOpeningRecord? _homeOpening;
   String _homeOpeningLocale = '';
   bool _homeRailsReadComplete = false;
+  String? _homeError;
   int _homeRailsGeneration = 0;
   int _homeRailsRevision = 0;
   Future<void>? _homeRailsLoad;
@@ -147,6 +148,7 @@ class PromotionProvider extends ChangeNotifier {
   bool get requestsLoaded => _requestsLoaded;
   bool get featuredLoading => _featuredLoading;
   bool get homeRailsReadComplete => _homeRailsReadComplete;
+  String? get homeError => _homeError;
   int get homeRailsRevision => _homeRailsRevision;
 
   /// Whether the read for [locale] is over, with or without a result. Home
@@ -786,7 +788,7 @@ class PromotionProvider extends ChangeNotifier {
     _homeRailsReadComplete = false;
     _featuredLoading = true;
     _homeRailsLoadLocale = requestedLocale;
-    _error = null;
+    _homeError = null;
     notifyListeners();
     final future = _readHomeRails(
       locale: requestedLocale,
@@ -809,9 +811,9 @@ class PromotionProvider extends ChangeNotifier {
       _homeOpeningLocale = locale;
       _homeRailsReadComplete = true;
       _homeRailsRevision++;
-      _error = null;
+      _homeError = null;
     } catch (e) {
-      if (generation == _homeRailsGeneration) _error = e.toString();
+      if (generation == _homeRailsGeneration) _homeError = e.toString();
     } finally {
       if (generation == _homeRailsGeneration) {
         _featuredLoading = false;

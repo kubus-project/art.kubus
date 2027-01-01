@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
 import 'package:art_kubus/utils/kubus_failure.dart';
@@ -266,7 +267,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
       if (kDebugMode) {
         debugPrint('SecureAccountScreen: submit failed (${e.runtimeType})');
       }
-      if (!mounted || !attempt.current) return;
+      // Closing the question "Sign in again" is an answer, not a failure.
+      if (!mounted || !attempt.current || isRecentSignInRequired(e)) return;
       setState(() => _inlineError = _submitFailure(l10n, e,
           addingEmail: _mode == _SecureAccountMode.addEmailAndPassword));
     } finally {

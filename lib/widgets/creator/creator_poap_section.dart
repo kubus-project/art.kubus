@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../common/kubus_check_square.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -17,9 +16,9 @@ class CreatorPoapConfig {
   bool enabled;
   final TextEditingController titleController;
   final TextEditingController descriptionController;
-  final TextEditingController rewardController;
+  int rewardKub8;
   String rarity;
-  String proofType; // marker_attendance | scan_proof
+  String proofType = 'marker_attendance';
   Uint8List? iconBytes;
   String? iconFileName;
   String? iconUrl;
@@ -28,34 +27,24 @@ class CreatorPoapConfig {
     this.enabled = false,
     String? title,
     String? description,
-    int rewardKub8 = 0,
+    this.rewardKub8 = 0,
     this.rarity = 'common',
-    this.proofType = 'marker_attendance',
     this.iconUrl,
   })  : titleController = TextEditingController(text: title ?? ''),
-        descriptionController = TextEditingController(text: description ?? ''),
-        rewardController = TextEditingController(
-            text: rewardKub8 > 0 ? rewardKub8.toString() : '');
+        descriptionController = TextEditingController(text: description ?? '');
 
   void dispose() {
     titleController.dispose();
     descriptionController.dispose();
-    rewardController.dispose();
   }
 
   bool get hasTitle => titleController.text.trim().isNotEmpty;
-
-  int get rewardKub8 {
-    final parsed = int.tryParse(rewardController.text.trim());
-    if (parsed == null || parsed < 0) return 0;
-    return parsed;
-  }
 
   Map<String, dynamic> toPayload({String? uploadedIconUrl}) {
     final icon = (uploadedIconUrl ?? iconUrl ?? '').trim();
     return <String, dynamic>{
       'enabled': enabled,
-      'title': titleController.text.trim(),
+      if (enabled) 'title': titleController.text.trim(),
       'description': descriptionController.text.trim(),
       if (icon.isNotEmpty) 'iconUrl': icon,
       'rarity': rarity,
@@ -63,6 +52,20 @@ class CreatorPoapConfig {
       'proofType': proofType,
     };
   }
+}
+
+/// Badge title storage counts Unicode code points after trimming, as the API
+/// does. Kept shared so both creator forms stop the same title before a write.
+String? creatorPoapTitleValidationError(
+  String? value,
+  AppLocalizations l10n, {
+  required bool isRequired,
+}) {
+  if (!isRequired) return null;
+  final title = (value ?? '').trim();
+  if (title.isEmpty) return l10n.creatorPoapTitleRequired;
+  if (title.runes.length > 100) return l10n.creatorPoapTitleTooLong;
+  return null;
 }
 
 const kPoapRarities = <String>[
@@ -145,13 +148,15 @@ class CreatorPoapSection extends StatelessWidget {
           controller: config.titleController,
           label: l10n.creatorPoapTitleLabel,
           enabled: enabled,
+          // The server keeps a badge's title in 100 characters.
+          maxLength: 100,
+          helper: l10n.creatorPoapTitleTooLong,
           onChanged: (_) => onChanged(),
-          validator: (v) {
-            if (config.enabled && (v ?? '').trim().isEmpty) {
-              return l10n.creatorPoapTitleRequired;
-            }
-            return null;
-          },
+          validator: (v) => creatorPoapTitleValidationError(
+            v,
+            l10n,
+            isRequired: config.enabled,
+          ),
         ),
         const CreatorFieldSpacing(),
         CreatorTextBox(
@@ -175,31 +180,6 @@ class CreatorPoapSection extends StatelessWidget {
           onSelected: enabled
               ? (value) {
                   config.rarity = value;
-                  onChanged();
-                }
-              : null,
-        ),
-        if (AppConfig.web3Enabled) ...[
-          const CreatorFieldSpacing(),
-          CreatorTextBox(
-            controller: config.rewardController,
-            label: l10n.creatorPoapRewardLabel,
-            keyboardType: TextInputType.number,
-            enabled: enabled,
-            onChanged: (_) => onChanged(),
-          ),
-          const CreatorFieldSpacing(),
-        ],
-        CreatorChoice<String>(
-          label: l10n.creatorPoapProofTypeLabel,
-          options: [
-            ('marker_attendance', l10n.creatorPoapProofMarkerAttendance),
-            ('scan_proof', l10n.creatorPoapProofScan),
-          ],
-          selected: config.proofType,
-          onSelected: enabled
-              ? (value) {
-                  config.proofType = value;
                   onChanged();
                 }
               : null,
@@ -234,12 +214,7 @@ class CreatorPoapSection extends StatelessWidget {
               : l10n.creatorPoapSectionSubtitle,
           iconUrl: config.iconUrl,
           rarityLabel: localizedPoapRarityLabel(l10n, config.rarity),
-          rewardLabel: AppConfig.web3Enabled && config.rewardKub8 > 0
-              ? '+${config.rewardKub8} KUB8'
-              : null,
-          eligibilityLabel: config.proofType == 'scan_proof'
-              ? l10n.creatorPoapProofScan
-              : l10n.creatorPoapProofMarkerAttendance,
+          eligibilityLabel: l10n.exhibitionDetailPoapProofTypeMarkerAttendance,
           claimActionLabel: l10n.exhibitionDetailPoapClaimAction,
           claimingActionLabel: l10n.exhibitionDetailPoapClaimingAction,
         ),

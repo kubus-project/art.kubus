@@ -327,7 +327,71 @@ void main() {
     await expectLater(provider.loadHomeRails(locale: 'en'), completes);
 
     expect(provider.homeRails, isEmpty);
+    expect(provider.homeError, isNotNull);
+  });
+
+  test('Home and personal promotion reads keep separate errors', () async {
+    final api = BackendApiService();
+    final homeAnswers = <Completer<http.Response>>[];
+    final personalAnswers = <Completer<http.Response>>[];
+    api.setAuthTokenForTesting('test-token');
+    api.setHttpClient(MockClient((request) {
+      final answer = Completer<http.Response>();
+      if (request.url.path == '/api/public/home-rails') {
+        homeAnswers.add(answer);
+      } else if (request.url.path == '/api/app/promotion-requests/me') {
+        personalAnswers.add(answer);
+      } else {
+        return Future<http.Response>.value(http.Response('not found', 404));
+      }
+      return answer.future;
+    }));
+    AccountIdentity.setAccountKey('promotion-error-owner');
+    final provider = PromotionProvider(api: api);
+    addTearDown(() {
+      provider.dispose();
+      AccountIdentity.setAccountKey('');
+    });
+
+    final firstHome = provider.loadHomeRails(locale: 'en', force: true);
+    final firstPersonal = provider.loadMyRequests(force: true);
+    await pumpEventQueue();
+    personalAnswers.first.complete(
+      http.Response('refused', 400),
+    );
+    await expectLater(firstPersonal, throwsException);
+    homeAnswers.first.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'locale': 'en',
+            'rails': <Object?>[],
+          },
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await firstHome;
     expect(provider.error, isNotNull);
+    expect(provider.homeError, isNull);
+
+    final secondHome = provider.loadHomeRails(locale: 'en', force: true);
+    final secondPersonal = provider.loadMyRequests(force: true);
+    await pumpEventQueue();
+    homeAnswers.last.complete(http.Response('refused', 400));
+    await secondHome;
+    personalAnswers.last.complete(
+      http.Response(
+        jsonEncode(<String, Object?>{'success': true, 'data': <Object?>[]}),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      ),
+    );
+    await secondPersonal;
+    expect(provider.error, isNull);
+    expect(provider.homeError, isNotNull);
   });
 
   /// Build a quote payload with a distinguishing duration, resolved after [delay].

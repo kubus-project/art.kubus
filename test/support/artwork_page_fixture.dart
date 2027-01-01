@@ -274,9 +274,10 @@ class SampleProvider extends ArtworkProvider {
   }
 
   @override
-  Future<void> deleteArtworkComment(
+  Future<bool> deleteArtworkComment(
       {required String artworkId, required String commentId}) async {
     calls.add('delete:$commentId');
+    return true;
   }
 
   bool failPost = false;

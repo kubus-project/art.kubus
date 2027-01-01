@@ -694,14 +694,14 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     _watchEvents(stories.events);
-    final railsFailed = !rails.featuredLoading && rails.error != null;
+    final railsFailed = !rails.featuredLoading && rails.homeError != null;
     // R61.5: with every read failed, Home says it once.
     final allFailed = railsFailed &&
         _eventsError != null &&
         const {_NearRead.failed, _NearRead.partial, _NearRead.none}
             .contains(_nearRead);
-    final offline =
-        allFailed && [_eventsError, rails.error, _nearError].any(_unreached);
+    final offline = allFailed &&
+        [_eventsError, rails.homeError, _nearError].any(_unreached);
     final hasLately = context.select<RecentActivityProvider, bool>((p) =>
         p.activities.isNotEmpty ||
         p.isLoading ||
@@ -804,7 +804,7 @@ class _HomeScreenState extends State<HomeScreen> {
               events: stories.events,
               rails: rails.homeRails,
               railsLoading: rails.featuredLoading,
-              railsFailed: !rails.featuredLoading && rails.error != null,
+              railsFailed: !rails.featuredLoading && rails.homeError != null,
               onRetryEvents: _retryProgrammeEvents,
               onRetryRails: () =>
                   unawaited(rails.loadHomeRails(locale: _locale!, force: true)),
@@ -1028,7 +1028,7 @@ class _HomeScreenState extends State<HomeScreen> {
           l.homeRailArtworksTitle,
           HomeReading(HomeMessage(
               rails.featuredLoading ? l.commonLoading : l.commonDidNotLoad,
-              retry: rails.error == null ? null : retryRails)));
+              retry: rails.homeError == null ? null : retryRails)));
     }
     if (desktop == null) {
       gallery(PromotionEntityType.profile, l.homeRailArtistsTitle);

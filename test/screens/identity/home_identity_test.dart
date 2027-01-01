@@ -45,7 +45,7 @@ class _Rails extends PromotionProvider {
   @override
   bool featuredLoading = true;
   @override
-  String? error;
+  String? homeError;
   int loads = 0;
   @override
   Future<void> loadHomeRails({String locale = 'en', bool force = false}) async {
@@ -174,14 +174,14 @@ void main() {
         matching: find.byType(HomeMessage)));
     expect(status().text, l10n.commonLoading);
     p.featuredLoading = false;
-    p.error = 'test unavailable';
+    p.homeError = 'test unavailable';
     p.update();
     await tester.pump();
     // R61.7: the common failure line.
     expect(status().text, l10n.commonDidNotLoad);
     status().retry!();
     expect(p.loads, 1);
-    p.error = null;
+    p.homeError = null;
     p.update();
     await tester.pump();
     expect(find.byKey(const ValueKey('status')), findsNothing);

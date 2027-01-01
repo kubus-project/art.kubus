@@ -281,7 +281,7 @@ enum AppDestination {
       'exhibitions' || 'x' || 'razstave' => exhibition,
       'institutions' || 'institucije' || 'i' => institution,
       'm' || 'marker' || 'zemljevid' => marker,
-      'map' when head == 'en' => marker,
+      'map' when head == 'en' || head == 'sl' => marker,
       'collections' || 'collection' || 'c' || 'zbirke' => saved,
       'nft' ||
       'nfts' ||
