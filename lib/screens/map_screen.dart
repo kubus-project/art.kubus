@@ -5262,6 +5262,13 @@ class _MapScreenState extends State<MapScreen>
                         KubusMapBackdropStrategy.platformViewBackdropHost ||
                     backdropDecision.strategy ==
                         KubusMapBackdropStrategy.nativeBackdropHost);
+            final nearbyStands = switch (ui.contextSurface) {
+              MapContextSurface.none ||
+              MapContextSurface.nearby ||
+              MapContextSurface.markerPreview =>
+                true,
+              _ => false,
+            };
             return PopScope(
               // The tabs share one route: a hidden map must not hold its Back.
               canPop: ui.contextSurface == MapContextSurface.none ||
@@ -5335,11 +5342,7 @@ class _MapScreenState extends State<MapScreen>
                     // browse chrome (search, Discovery Path, Nearby Art) is
                     // suppressed so only the map, the route, the instruction
                     // panel, and the exit affordance remain.
-                    if (!_isWalkingFocusedMode &&
-                        (ui.contextSurface == MapContextSurface.none ||
-                            ui.contextSurface == MapContextSurface.nearby ||
-                            ui.contextSurface ==
-                                MapContextSurface.markerPreview))
+                    if (!_isWalkingFocusedMode && nearbyStands)
                       _buildBottomSheet(
                         theme,
                         filteredArtworks,
@@ -5380,7 +5383,8 @@ class _MapScreenState extends State<MapScreen>
                           right: 21,
                           bottom: KubusIslandMetrics.top(context),
                           height: _creditsRoom(context),
-                          child: _buildCreditsWithoutNearby()),
+                          child: _buildCreditsWithoutNearby(
+                              nearbyStands: nearbyStands)),
                     if (ui.contextSurface == MapContextSurface.markerPreview)
                       _buildMarkerOverlay(themeProvider, ui.markerSelection),
                     // Walking navigation owns foreground camera/UI priority.
@@ -6857,9 +6861,10 @@ class _MapScreenState extends State<MapScreen>
       KubusIslandMetrics.contentClearance(context) -
       KubusIslandMetrics.top(context);
 
-  /// An open card puts "Nearby" away, and its row holds the map's credits: they
-  /// move to the strip that no card covers.
-  Widget _buildCreditsWithoutNearby() {
+  /// "Nearby" holds the map's credits in its row. An open card puts it away, and
+  /// under the filters or the results of a search it does not stand at all: the
+  /// credits move to the strip that no card and no sheet covers.
+  Widget _buildCreditsWithoutNearby({required bool nearbyStands}) {
     final duration = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
@@ -6868,7 +6873,7 @@ class _MapScreenState extends State<MapScreen>
       valueListenable: _markerChromeOcclusionNotifier,
       builder: (context, plan, _) => AnimatedSwitcher(
         duration: duration,
-        child: !plan.nearbyOccluded
+        child: nearbyStands && !plan.nearbyOccluded
             ? const SizedBox.shrink()
             : const Align(
                 alignment: Alignment.centerRight,

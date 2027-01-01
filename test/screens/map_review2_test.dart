@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
 import 'package:art_kubus/widgets/map/overlays/kubus_marker_overlay_card_wrapper.dart';
 import 'package:art_kubus/widgets/map/marker_model.dart';
@@ -18,6 +19,7 @@ import 'package:art_kubus/features/map/nearby/nearby_art_controller.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/widgets/art_map_view.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/map_result_rows.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
 import 'package:art_kubus/services/walking_location_service.dart';
 import 'package:art_kubus/features/map/navigation/walking_navigation_models.dart';
@@ -49,6 +51,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
+import 'package:art_kubus/screens/map_core/map_ui_state_coordinator.dart';
 import 'package:art_kubus/screens/map_screen.dart';
 import 'package:art_kubus/features/map/shared/map_recenter_feedback.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -1556,6 +1559,47 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  for (final (surface, sheet) in const [
+    (MapContextSurface.filters, KubusMapFilterContent),
+    (MapContextSurface.searchResults, MapSearchSheet),
+  ]) {
+    for (final size in const [Size(390, 844), Size(320, 568), Size(844, 390)]) {
+      testWidgets(
+          'phone: under ${surface.name} the map keeps its credits '
+          '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+        await mount(tester, phone: true, phoneSize: size, initialZoom: 13);
+        final credits = find.text('Map credits').hitTestable();
+        expect(credits, findsOneWidget);
+        final island = size.height -
+            KubusIslandMetrics.top(tester.element(find.byType(MapNearbyPeek)));
+
+        if (surface == MapContextSurface.filters) {
+          await openFilters(tester);
+        } else {
+          await tester.enterText(find.byType(EditableText).first, 'Ljubljana');
+        }
+        await settle(tester);
+        expect(find.byType(sheet), findsOneWidget);
+        expect(find.byType(MapNearbyPeek), findsNothing);
+        expect(credits, findsOneWidget);
+        // The filters scroll inside their sheet.
+        final frame = surface == MapContextSurface.filters
+            ? find.ancestor(
+                of: find.byType(sheet), matching: find.byType(KubusOffsetBlock))
+            : find.byType(sheet);
+        final words = tester.getRect(credits);
+        expect(words.top,
+            greaterThanOrEqualTo(tester.getRect(frame.first).bottom));
+        expect(words.bottom, lessThan(island));
+        await tester.tap(credits);
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('OpenStreetMap'), findsOneWidget);
+        await done(tester);
+      });
     }
   }
 
