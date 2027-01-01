@@ -7,6 +7,7 @@ import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/plain_credit.dart';
 import '../kubus_snackbar.dart';
 
 /// A compact, readable register for image credits associated with an artwork.
@@ -62,9 +63,10 @@ class ArtworkProvenanceSection extends StatelessWidget {
         _clean(photo?[name]) ??
         _clean(photo?[legacy]) ??
         (primary ? _clean(fallback) : null);
-    final creator = field('author', 'imageAuthor', artwork.imageAuthor);
-    final credit =
-        field('creditText', 'imageAttribution', artwork.imageAttribution);
+    final creator =
+        plainCredit(field('author', 'imageAuthor', artwork.imageAuthor));
+    final credit = plainCredit(
+        field('creditText', 'imageAttribution', artwork.imageAttribution));
     return (
       creator,
       field('license', 'imageLicense', artwork.imageLicense),
@@ -111,10 +113,11 @@ class ArtworkProvenanceSection extends StatelessWidget {
         _clean(photo?[name]) ??
         _clean(photo?[legacy]) ??
         (primary ? _clean(fallback) : null);
-    final creator = field('author', 'imageAuthor', artwork.imageAuthor);
+    final creator =
+        plainCredit(field('author', 'imageAuthor', artwork.imageAuthor));
     final license = field('license', 'imageLicense', artwork.imageLicense);
-    final credit =
-        field('creditText', 'imageAttribution', artwork.imageAttribution);
+    final credit = plainCredit(
+        field('creditText', 'imageAttribution', artwork.imageAttribution));
     final source =
         field('sourceUrl', 'imageSourceUrl', artwork.imageSourceUrl) ??
             _clean(photo?['sourceRevisionUrl']);

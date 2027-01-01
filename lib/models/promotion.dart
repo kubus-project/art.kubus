@@ -1,3 +1,4 @@
+import '../utils/plain_credit.dart';
 import 'event.dart';
 
 enum PromotionEntityType {
@@ -510,9 +511,9 @@ class HomeOpeningRecord {
         year: _homeOpeningYearText(
           json['year'] ?? json['recordedYear'] ?? json['recorded_year'],
         ),
-        imageAuthor: _homeOpeningText(
+        imageAuthor: plainCredit(_homeOpeningText(
           json['imageAuthor'] ?? json['image_author'],
-        ),
+        )),
         imageLicense: _homeOpeningText(
           json['imageLicense'] ?? json['image_license'],
         ),

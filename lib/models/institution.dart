@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
+import '../utils/plain_credit.dart';
 import '../utils/wallet_utils.dart';
 import 'event.dart' show KubusEvent;
 import 'programme_flags.dart';
@@ -221,8 +222,8 @@ class InstitutionImageAttribution {
   factory InstitutionImageAttribution.fromJson(Object? value) {
     if (value is! Map) return const InstitutionImageAttribution();
     return InstitutionImageAttribution(
-      credit: _cleanText(value['credit']),
-      author: _cleanText(value['author']),
+      credit: plainCredit(_cleanText(value['credit'])),
+      author: plainCredit(_cleanText(value['author'])),
       depictedWorks:
           InstitutionDepictedWork.listFromJson(value['depictedWorks']),
       sourceUrl: _safeAttributionUrl(value['sourceUrl']),
