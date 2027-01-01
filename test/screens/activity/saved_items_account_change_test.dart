@@ -103,14 +103,15 @@ void main() {
     );
     FlutterError.onError = previousOnError;
     // An artist and a marker open; a group has no page behind its id.
-    KubusPressable card(String name) => tester.widget<KubusPressable>(
-          find.byWidgetPredicate(
-            (w) => w is KubusPressable && w.label.startsWith(name),
-          ),
-        );
-    expect(card('artist record').onPressed, isNotNull);
-    expect(card('marker record').onPressed, isNotNull);
-    expect(card('group record').onPressed, isNull);
+    // The picture and the words of one record lead to the same place.
+    Iterable<VoidCallback?> ways(String name) => tester
+        .widgetList<KubusPressable>(find.byWidgetPredicate(
+          (w) => w is KubusPressable && w.label.startsWith(name),
+        ))
+        .map((w) => w.onPressed);
+    expect(ways('artist record'), [isNotNull, isNotNull]);
+    expect(ways('marker record'), [isNotNull, isNotNull]);
+    expect(ways('group record'), [isNull, isNull]);
 
     await tester.tap(find.byTooltip('Remove').first);
     await tester.pump();

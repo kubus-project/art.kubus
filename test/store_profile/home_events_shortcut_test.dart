@@ -88,6 +88,10 @@ class _HomeRails extends PromotionProvider {
   @override
   bool get featuredLoading => false;
 
+  /// The read is over here, with or without a result, as [error] says.
+  @override
+  bool homeRailsAnsweredFor(String locale) => true;
+
   @override
   String? get error => failure?.toString();
 

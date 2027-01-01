@@ -7,16 +7,24 @@ import 'package:provider/provider.dart';
 import '../../core/page_address.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
+import '../../community/community_timeline.dart';
 import '../../features/map/detail/work_category_label.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
+import '../../models/art_marker.dart';
 import '../../models/collection_record.dart';
 import '../../models/event.dart';
 import '../../models/exhibition.dart';
 import '../../models/saved_item.dart';
+import '../../models/user.dart';
 import '../../services/account_identity.dart';
+import '../../services/backend_api_service.dart';
+import '../../services/block_list_service.dart';
+import '../../services/map_data_controller.dart';
 import '../../services/public_entity_load_outcome.dart';
+import '../../services/public_fallback_service.dart';
 import '../../services/settings_service.dart';
+import '../../services/user_service.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/collections_provider.dart';
 import '../../providers/events_provider.dart';
@@ -30,6 +38,7 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
+import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_kind_square.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_icon.dart';
@@ -86,6 +95,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   };
   bool _prefetching = false;
   final Map<String, _Lookup> _lookups = <String, _Lookup>{};
+  final Map<String, CommunityPost> _posts = <String, CommunityPost>{};
+
+  /// Posts by people this account has blocked: never shown, and back in their
+  /// place when the block is taken back.
+  final Map<String, CommunityPost> _blockedPosts = <String, CommunityPost>{};
+  final Map<String, User> _artists = <String, User>{};
+  final Map<String, ArtMarker> _markers = <String, ArtMarker>{};
 
   /// The account the answers in [_lookups] belong to.
   String _account = AccountIdentity.accountKey;
@@ -94,12 +110,15 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   int _accountGeneration = 0;
   bool _showAnimalsReady = false;
   bool _kiwiBlinked = false;
-  int _desktopFilter = 0;
+
+  /// The first kind of the chosen tab; null is everything.
+  SavedItemType? _desktopTab;
 
   @override
   void initState() {
     super.initState();
     SettingsService.showAnimals.addListener(_onShowAnimalsChanged);
+    BlockListService().addListener(_onBlockedPeopleChanged);
     unawaited(_loadShowAnimals());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -116,9 +135,25 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     if (mounted) setState(() {});
   }
 
+  void _onBlockedPeopleChanged() {
+    var changed = false;
+    for (final MapEntry(key: id, value: post)
+        in {..._posts, ..._blockedPosts}.entries.toList(growable: false)) {
+      final blocked = CommunityTimeline.isBlocked(post);
+      if (blocked == _blockedPosts.containsKey(id)) continue;
+      changed = true;
+      (blocked ? _posts : _blockedPosts).remove(id);
+      (blocked ? _blockedPosts : _posts)[id] = post;
+      _lookups['${SavedItemType.communityPost.name}:$id'] =
+          blocked ? _Lookup.gone : _Lookup.done;
+    }
+    if (changed && mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     SettingsService.showAnimals.removeListener(_onShowAnimalsChanged);
+    BlockListService().removeListener(_onBlockedPeopleChanged);
     super.dispose();
   }
 
@@ -180,6 +215,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           context.read<ExhibitionsProvider>().exhibitionById(id),
         SavedItemType.institution =>
           context.read<InstitutionProvider>().getInstitutionById(id),
+        SavedItemType.communityPost => _posts[id],
+        SavedItemType.artist => _artists[id],
+        SavedItemType.marker => _markers[id],
         _ => null,
       };
 
@@ -191,7 +229,19 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           context.read<CollectionsProvider>().fetchCollection(id),
         SavedItemType.exhibition =>
           context.read<ExhibitionsProvider>().fetchExhibition(id),
-        _ => context.read<InstitutionProvider>().fetchInstitution(id),
+        SavedItemType.institution =>
+          context.read<InstitutionProvider>().fetchInstitution(id),
+        SavedItemType.communityPost =>
+          BackendApiService().getCommunityPostById(id),
+        SavedItemType.artist => UserService.getUserById(
+            id,
+            includeAchievements: false,
+            includeFollowState: false,
+            rethrowErrors: true,
+          ),
+        SavedItemType.marker =>
+          MapDataController().getArtMarkerForDirectTarget(id),
+        _ => Future<Object?>.value(null),
       };
 
   /// Asks for one missing record once, and keeps what became of the question.
@@ -204,15 +254,43 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     }
     _lookups[key] = _Lookup.loading;
     final account = AccountIdentity.accountKey;
+    final generation = _accountGeneration;
     var outcome = _Lookup.done;
     try {
-      // "Gone" is the server's 404 or 410, and a collection's 403 (made
-      // private). No record and no error may be an outage whose public snapshot
-      // does not hold the id. The institution read is the one that answers its
-      // 404 with null.
-      if (await _fetch(type, id) == null) {
-        outcome =
-            type == SavedItemType.institution ? _Lookup.gone : _Lookup.failed;
+      // 404/410 are gone, as is a collection's 403 (private). Null is also
+      // gone only for services whose contract uses it for an absent record;
+      // elsewhere it means no answer and is counted as a failure.
+      // While the app reads its public copy, a single place on the map is not
+      // asked for at all.
+      final service = PublicFallbackService();
+      final wasOut = service.isIpfsFallbackMode;
+      final fetched = await _fetch(type, id);
+      if (fetched == null) {
+        outcome = switch (type) {
+          SavedItemType.institution || SavedItemType.artist => _Lookup.gone,
+          SavedItemType.marker when !wasOut && !service.isIpfsFallbackMode =>
+            _Lookup.gone,
+          _ => _Lookup.failed,
+        };
+      } else if (type == SavedItemType.communityPost &&
+          fetched is CommunityPost) {
+        await BlockListService().readBlockedWallets();
+        if (!mounted ||
+            account != AccountIdentity.accountKey ||
+            generation != _accountGeneration) {
+          return;
+        }
+        if (CommunityTimeline.isBlocked(fetched)) {
+          outcome = _Lookup.gone;
+          _blockedPosts[id] = fetched;
+        } else {
+          _blockedPosts.remove(id);
+          _posts[id] = fetched;
+        }
+      } else if (type == SavedItemType.artist && fetched is User) {
+        _artists[id] = fetched;
+      } else if (type == SavedItemType.marker && fetched is ArtMarker) {
+        _markers[id] = fetched;
       }
     } catch (error) {
       final gone = isEntityNotFoundError(error) ||
@@ -220,7 +298,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       outcome = gone ? _Lookup.gone : _Lookup.failed;
     }
     // An answer asked for by another account says nothing to this one.
-    if (mounted && account == AccountIdentity.accountKey) {
+    if (mounted &&
+        account == AccountIdentity.accountKey &&
+        generation == _accountGeneration) {
       setState(() => _lookups[key] = outcome);
     }
   }
@@ -228,6 +308,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   Future<void> _prefetchMissingEntities() async {
     if (_prefetching) return;
     _prefetching = true;
+    final account = AccountIdentity.accountKey;
+    final generation = _accountGeneration;
 
     try {
       final saved = context.read<SavedItemsProvider>();
@@ -238,9 +320,23 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           ...saved.savedCollectionItems,
           ...saved.savedExhibitionItems,
           ...saved.savedInstitutionItems,
+          ...saved.savedArtistItems,
+          ...saved.savedMarkerItems,
         ])
           _lookUp(record.type, record.id),
       ]);
+      final posts = saved.savedPostItems;
+      for (var start = 0; start < posts.length; start += 3) {
+        if (!mounted ||
+            account != AccountIdentity.accountKey ||
+            generation != _accountGeneration) {
+          return;
+        }
+        await Future.wait([
+          for (final record in posts.skip(start).take(3))
+            _lookUp(record.type, record.id),
+        ]);
+      }
     } finally {
       _prefetching = false;
     }
@@ -256,6 +352,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         ...saved.savedCollectionItems,
         ...saved.savedExhibitionItems,
         ...saved.savedInstitutionItems,
+        ...saved.savedArtistItems,
+        ...saved.savedMarkerItems,
+        ...saved.savedPostItems,
       ].any((record) =>
           _unread(_lookups['${record.type.name}:${record.id}']) &&
           _record(record.type, record.id) == null);
@@ -281,6 +380,30 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   String _keptTitle(AppLocalizations l10n, SavedItemRecord record) {
     final kept = (record.title ?? '').trim();
     return kept.isNotEmpty ? kept : _heading(l10n, record.type);
+  }
+
+  /// While a post is not read its name is the one kept when it was saved. Of
+  /// one that is gone, or of somebody blocked, nothing kept is shown.
+  String _unreadPostTitle(AppLocalizations l10n, SavedItemRecord record) {
+    final kept = (record.title ?? '').trim();
+    final gone = _lookups['${record.type.name}:${record.id}'] == _Lookup.gone;
+    return gone || kept.isEmpty ? l10n.commonPost : kept;
+  }
+
+  String _savedEntityTitle(AppLocalizations l10n, SavedItemRecord record) {
+    final state = _lookups['${record.type.name}:${record.id}'];
+    if (state == null && _record(record.type, record.id) == null) {
+      scheduleMicrotask(() {
+        if (mounted) unawaited(_lookUp(record.type, record.id));
+      });
+    }
+    final kept = (record.title ?? '').trim();
+    if (kept.isNotEmpty) return kept;
+    return switch (state) {
+      _Lookup.gone => l10n.savedItemsGone,
+      _Lookup.failed || _Lookup.done => l10n.commonDidNotLoad,
+      _ => l10n.commonLoading,
+    };
   }
 
   void _toggleSection(SavedItemType type) {
@@ -365,6 +488,10 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       _starting = false;
       _startFailed = false;
       _lookups.clear();
+      _posts.clear();
+      _blockedPosts.clear();
+      _artists.clear();
+      _markers.clear();
     }
     final totalCount = savedProvider.totalSavedCount;
     // Only an empty list is read here: with records it is left as it is, so
@@ -625,53 +752,48 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       return HomeMessage(l10n.commonDidNotLoad, retry: _retry);
     }
 
-    const categories = <List<SavedItemType>>[
-      SavedItemType.values,
-      [SavedItemType.artwork],
-      [
-        SavedItemType.artist,
-        SavedItemType.institution,
-        SavedItemType.group,
-        SavedItemType.marker,
-      ],
-      [SavedItemType.event],
-      [SavedItemType.exhibition],
+    int countOf(SavedItemType type) =>
+        savedProvider.getSavedItems(type: type).length;
+    // Nothing in the app saves an artist or a group today: those two tabs
+    // appear only for an older list that still holds one.
+    final tabs = <(String, List<SavedItemType>)>[
+      (l10n.mapFilterAll, SavedItemType.values),
+      (l10n.homeRailArtworksTitle, const [SavedItemType.artwork]),
+      (
+        l10n.savedItemsFilterPlaces,
+        const [SavedItemType.institution, SavedItemType.marker]
+      ),
+      (l10n.homeRailEventsTitle, const [SavedItemType.event]),
+      (l10n.homeRailExhibitionsTitle, const [SavedItemType.exhibition]),
+      for (final type in const [
+        SavedItemType.collection,
+        SavedItemType.communityPost,
+      ])
+        (_heading(l10n, type), [type]),
+      for (final type in const [SavedItemType.artist, SavedItemType.group])
+        if (countOf(type) > 0) (_heading(l10n, type), [type]),
     ];
+    final found = _desktopTab == null
+        ? 0
+        : tabs.indexWhere((tab) => tab.$2.first == _desktopTab, 1);
+    final chosen = found < 0 ? 0 : found;
     final all = savedProvider.getSavedItems();
-    final categoryTypes = categories[_desktopFilter];
-    final items = _desktopFilter == 0
+    final types = tabs[chosen].$2;
+    final items = chosen == 0
         ? all
-        : all.where((record) => categoryTypes.contains(record.type)).toList();
+        : all.where((record) => types.contains(record.type)).toList();
+    final names = [for (final tab in tabs) tab.$1];
     final counts = [
-      savedProvider.savedArtworksCount +
-          savedProvider.savedArtistsCount +
-          savedProvider.savedInstitutionsCount +
-          savedProvider.savedGroupsCount +
-          savedProvider.savedMarkersCount +
-          savedProvider.savedEventsCount +
-          savedProvider.savedExhibitionsCount +
-          savedProvider.savedCollectionsCount +
-          savedProvider.savedPostsCount,
-      savedProvider.savedArtworksCount,
-      savedProvider.savedArtistsCount +
-          savedProvider.savedInstitutionsCount +
-          savedProvider.savedGroupsCount +
-          savedProvider.savedMarkersCount,
-      savedProvider.savedEventsCount,
-      savedProvider.savedExhibitionsCount,
-    ];
-    final names = [
-      l10n.mapFilterAll,
-      l10n.homeRailArtworksTitle,
-      l10n.savedItemsFilterPlaces,
-      l10n.homeRailEventsTitle,
-      l10n.homeRailExhibitionsTitle,
+      totalCount,
+      for (final tab in tabs.skip(1))
+        tab.$2.fold<int>(0, (sum, type) => sum + countOf(type)),
     ];
     final choices = HomeChoices(
       [for (var i = 0; i < names.length; i++) '${names[i]} ${counts[i]}'],
-      _desktopFilter,
-      (index) => setState(() => _desktopFilter = index),
-      gap: KubusSpace.s21,
+      chosen,
+      (index) => setState(
+          () => _desktopTab = index == 0 ? null : tabs[index].$2.first),
+      gap: KubusSpace.s13,
       choiceKeyPrefix: 'saved-filter',
     );
     final clear = Tooltip(
@@ -682,7 +804,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         destructive: true,
       ),
     );
-    final types = _desktopFilter == 0 ? SavedItemType.values : categoryTypes;
     final more = [
       for (final type in types)
         if (savedProvider.hasMore(type)) type,
@@ -694,7 +815,11 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (constraints.maxWidth >= 700 && !large)
-            Row(children: [Expanded(child: choices), clear])
+            Row(children: [
+              Expanded(child: choices),
+              const SizedBox(width: KubusSpace.s21),
+              clear,
+            ])
           else ...[
             choices,
             Align(alignment: AlignmentDirectional.centerEnd, child: clear),
@@ -703,19 +828,20 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             const SizedBox(height: KubusSpace.s21),
             HomeMessage(l10n.commonDidNotLoad, retry: _retry),
           ],
-          const SizedBox(height: KubusSpace.s55),
+          const SizedBox(height: KubusSpace.s34),
           // A failed read says nothing about what is empty.
           if (items.isEmpty && failed)
             const SizedBox.shrink()
           else if (items.isEmpty)
             Text(
-              l10n.savedItemsEmptySectionTitle(names[_desktopFilter]),
+              l10n.savedItemsEmptySectionTitle(names[chosen]),
               style: KubusFamilyType.of(context).rowTitle,
             )
           else
             ArtworkWall(
               maxColumns: 3,
               step: KubusSpace.s34,
+              rowGap: KubusSpace.s34,
               tileRatio: 4 / 5,
               items: [
                 for (final record in items)
@@ -761,14 +887,22 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     ExhibitionsProvider exhibitionsProvider,
     InstitutionProvider institutionProvider,
   ) {
-    var title = _keptTitle(l10n, record);
+    var title = switch (record.type) {
+      SavedItemType.communityPost => _unreadPostTitle(l10n, record),
+      SavedItemType.artist ||
+      SavedItemType.marker =>
+        _savedEntityTitle(l10n, record),
+      _ => _keptTitle(l10n, record),
+    };
     // One fact from what is already loaded, or why the record cannot be read.
     // Without either, the kind's own name.
     var fact = '';
-    String? imageUrl = record.imageUrl;
+    String? imageUrl =
+        record.type == SavedItemType.communityPost ? null : record.imageUrl;
     ProgrammeCoverKind? programme;
     var artworkImage = false;
     var postFilmWithoutStill = false;
+    String? words;
     Widget? drawing;
     switch (record.type) {
       case SavedItemType.artwork:
@@ -846,13 +980,79 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             MediaUrlResolver.resolveDisplayUrl(institution?.heroImageRef);
         break;
       case SavedItemType.communityPost:
-        imageUrl = communityMediaPreviewStill(<String?>[record.imageUrl]);
-        postFilmWithoutStill =
-            imageUrl == null && communityMediaUrlIsVideo(record.imageUrl ?? '');
+        final post = _record(record.type, record.id) as CommunityPost?;
+        if (post == null) {
+          fact = _missingLine(l10n, record) ?? l10n.commonPost;
+          break;
+        }
+        final displayPost = _postDisplaySource(post);
+        final content = displayPost.content.trim();
+        final linkedTitle = _postLinkedTitle(displayPost);
+        final author = _postAuthorName(post);
+        imageUrl = _postPreviewUrl(displayPost);
+        final hasPicture = MediaUrlResolver.resolveDisplayUrl(imageUrl) != null;
+        if (hasPicture) {
+          title = content.isNotEmpty
+              ? content
+              : linkedTitle ?? (author.isNotEmpty ? author : l10n.commonPost);
+          fact = '${l10n.commonPost} · '
+              '${author.isNotEmpty ? author : _formatDay(l10n, post.timestamp)}';
+          // The words stand under the picture; never twice in one tile.
+          drawing = null;
+        } else {
+          final previewText = content.isNotEmpty
+              ? content
+              : linkedTitle ?? (author.isNotEmpty ? author : l10n.commonPost);
+          title = content.isEmpty && linkedTitle != null
+              ? linkedTitle
+              : author.isNotEmpty
+                  ? author
+                  : l10n.commonPost;
+          fact = '${l10n.commonPost} · ${_formatDay(l10n, post.timestamp)}';
+          postFilmWithoutStill = _postHasVideo(displayPost);
+          drawing = _SavedPostTextPreview(
+            text: previewText,
+            hasVideo: postFilmWithoutStill,
+          );
+          if (previewText != title) words = previewText;
+        }
         break;
       case SavedItemType.artist:
+        final artist = _artists[record.id];
+        if (artist == null) {
+          fact = _missingLine(l10n, record) ?? fact;
+        } else {
+          final name = artist.name.trim();
+          if (name.isNotEmpty && name != 'Unknown artist') title = name;
+          imageUrl = MediaUrlResolver.resolveDisplayUrl(
+                artist.profileImageUrl,
+              ) ??
+              imageUrl;
+          if (artist.username.trim().isNotEmpty) fact = artist.username.trim();
+        }
+        break;
       case SavedItemType.group:
+        break;
       case SavedItemType.marker:
+        final marker = _markers[record.id];
+        if (marker == null) {
+          fact = _missingLine(l10n, record) ?? fact;
+        } else {
+          if (marker.name.trim().isNotEmpty) title = marker.name.trim();
+          imageUrl = MediaUrlResolver.resolveDisplayUrl(marker.coverImageUrl) ??
+              imageUrl;
+          // What stands at the place says more than the point itself, which
+          // is "General" when nobody named its kind.
+          final kind = [marker.subjectCategory, marker.category]
+              .map((value) => (value ?? '').trim())
+              .where((value) => !const {'', 'general', 'unknown', 'n/a'}
+                  .contains(value.toLowerCase()))
+              .followedBy([
+            if (marker.type == ArtMarkerType.institution) 'institution',
+            if (marker.type == ArtMarkerType.artwork) 'artwork',
+          ]).firstOrNull;
+          if (kind != null) fact = markerCategoryLabel(l10n, marker, kind);
+        }
         break;
     }
     if (fact.isEmpty) fact = _kindName(l10n, record.type);
@@ -866,6 +1066,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         kind: _kindName(l10n, record.type),
         entityKind: _entityKind(record.type),
         fact: fact,
+        words: words,
         imageUrl: imageUrl,
         artwork: artworkImage,
         programme: programme,
@@ -881,6 +1082,44 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       ),
     );
   }
+
+  CommunityPost _postDisplaySource(CommunityPost post) {
+    final type = (post.postType ?? '').trim().toLowerCase();
+    final plainRepost = (type == 'repost' || type == 'shared_post') &&
+        post.content.trim().isEmpty;
+    return plainRepost ? post.originalPost ?? post : post;
+  }
+
+  String _postAuthorName(CommunityPost post) {
+    final name = post.authorName.trim();
+    return name == 'Unknown author' ? '' : name;
+  }
+
+  String? _postLinkedTitle(CommunityPost post) {
+    final artworkTitle = post.artwork?.title.trim() ?? '';
+    if (artworkTitle.isNotEmpty) return artworkTitle;
+    for (final subject in post.subjects) {
+      final title = subject.title?.trim() ?? '';
+      if (title.isNotEmpty) return title;
+    }
+    final place = post.location?.name?.trim() ?? '';
+    return place.isEmpty ? null : place;
+  }
+
+  String? _postPreviewUrl(CommunityPost post) {
+    final media = communityPostPreviewImageUrl(post);
+    if (media != null && media.trim().isNotEmpty) return media;
+    final artworkImage = post.artwork?.imageUrl?.trim() ?? '';
+    if (artworkImage.isNotEmpty) return artworkImage;
+    for (final subject in post.subjects) {
+      final image = subject.imageUrl?.trim() ?? '';
+      if (image.isNotEmpty) return image;
+    }
+    return null;
+  }
+
+  bool _postHasVideo(CommunityPost post) =>
+      communityPostMediaUrls(post).any(communityMediaUrlIsVideo);
 
   String _kindName(AppLocalizations l10n, SavedItemType type) => switch (type) {
         SavedItemType.artwork => l10n.commonArtwork,
@@ -1141,15 +1380,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       context: context,
       children: [
         for (final record in visibleRecords)
-          _PostSavedTile(
-            l10n: l10n,
-            record: record,
-            post: null,
-            onTap: () {
-              unawaited(PostDetailScreen.openById(context, record.id));
-            },
-            onRemove: () => _removeSavedItem(record: record),
-          ),
+          _postSavedTile(context, l10n, record),
       ],
       footer: _buildLoadMoreButton(
         l10n: l10n,
@@ -1158,6 +1389,31 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         totalVisible: visibleRecords.length,
         totalKnown: records.length,
       ),
+    );
+  }
+
+  Widget _postSavedTile(
+    BuildContext context,
+    AppLocalizations l10n,
+    SavedItemRecord record,
+  ) {
+    final post = _record(record.type, record.id) as CommunityPost?;
+    final displayPost = post == null ? null : _postDisplaySource(post);
+    final missing = post == null ? _missingLine(l10n, record) : null;
+    return _PostSavedTile(
+      l10n: l10n,
+      record: record,
+      post: post,
+      content: displayPost?.content.trim() ?? '',
+      imageUrl: displayPost == null ? null : _postPreviewUrl(displayPost),
+      hasVideo: displayPost != null && _postHasVideo(displayPost),
+      missing: missing,
+      unreadTitle:
+          post == null ? _unreadPostTitle(l10n, record) : l10n.commonPost,
+      onTap: () {
+        unawaited(PostDetailScreen.openById(context, record.id));
+      },
+      onRemove: () => _removeSavedItem(record: record),
     );
   }
 
@@ -1182,13 +1438,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       context: context,
       children: [
         for (final record in visibleRecords)
-          _SnapshotSavedTile(
-            l10n: l10n,
-            record: record,
-            typeLabel: _heading(l10n, type),
-            onTap: () => _openSnapshotRecord(record),
-            onRemove: () => _removeSavedItem(record: record),
-          ),
+          _buildSnapshotTile(l10n, type, record),
       ],
       footer: _buildLoadMoreButton(
         l10n: l10n,
@@ -1197,6 +1447,38 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         totalVisible: visibleRecords.length,
         totalKnown: records.length,
       ),
+    );
+  }
+
+  Widget _buildSnapshotTile(
+    AppLocalizations l10n,
+    SavedItemType type,
+    SavedItemRecord record,
+  ) {
+    final entity = _record(type, record.id);
+    final isNamedEntity =
+        type == SavedItemType.artist || type == SavedItemType.marker;
+    final resolvedTitle = switch (entity) {
+      User artist when artist.name.trim() != 'Unknown artist' =>
+        artist.name.trim(),
+      ArtMarker marker => marker.name.trim(),
+      _ => null,
+    };
+    final resolvedImageUrl = switch (entity) {
+      User artist => artist.profileImageUrl,
+      ArtMarker marker => marker.coverImageUrl,
+      _ => null,
+    };
+    return _SnapshotSavedTile(
+      l10n: l10n,
+      record: record,
+      typeLabel: isNamedEntity
+          ? _savedEntityTitle(l10n, record)
+          : _heading(l10n, type),
+      resolvedTitle: resolvedTitle,
+      resolvedImageUrl: resolvedImageUrl,
+      onTap: () => _openSnapshotRecord(record),
+      onRemove: () => _removeSavedItem(record: record),
     );
   }
 
@@ -1672,7 +1954,7 @@ class _SavedItemTile extends StatelessWidget {
                       dimension: kubusSearchPagePicture,
                       child: leadingBuilder(kubusSearchPagePicture)),
                   const SizedBox(height: KubusSpace.s8),
-                  Text(title, style: type.rowTitle),
+                  KubusFamilyBrandText(title, style: type.rowTitle),
                   ...lines,
                 ],
               ),
@@ -1941,6 +2223,11 @@ class _PostSavedTile extends StatelessWidget {
     required this.l10n,
     required this.record,
     required this.post,
+    required this.content,
+    required this.imageUrl,
+    required this.hasVideo,
+    required this.missing,
+    required this.unreadTitle,
     required this.onTap,
     required this.onRemove,
   });
@@ -1948,26 +2235,29 @@ class _PostSavedTile extends StatelessWidget {
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final CommunityPost? post;
+  final String content;
+  final String? imageUrl;
+  final bool hasVideo;
+  final String? missing;
+  final String unreadTitle;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final previewUrl = post == null
-        ? communityMediaPreviewStill(<String?>[record.imageUrl])
-        : (communityPostPreviewImageUrl(post!) ??
-            communityMediaPreviewStill(<String?>[record.imageUrl]));
-    final imageUrl = MediaUrlResolver.resolveDisplayUrl(previewUrl);
-    final hasFilmWithoutStill = imageUrl == null &&
-        (post == null
-            ? communityMediaUrlIsVideo(record.imageUrl ?? '')
-            : communityPostMediaUrls(post!).any(communityMediaUrlIsVideo));
-    final title = (record.title ?? '').trim().isNotEmpty
-        ? record.title!.trim()
-        : post != null && post!.authorName.trim().isNotEmpty
-            ? post!.authorName.trim()
-            : l10n.commonPost;
-    final subtitle = _subtitle(post);
+    final author = (post?.authorName ?? '').trim();
+    final namedAuthor = author == 'Unknown author' ? '' : author;
+    final text = content.trim();
+    final title = text.isNotEmpty
+        ? text
+        : namedAuthor.isNotEmpty
+            ? namedAuthor
+            : unreadTitle;
+    final subtitle = post == null
+        ? missing ?? ''
+        : '${l10n.commonPost} · '
+            '${namedAuthor.isNotEmpty ? namedAuthor : _formatDay(l10n, post!.timestamp)}';
+    final resolvedImageUrl = MediaUrlResolver.resolveDisplayUrl(imageUrl);
 
     return _SavedItemTile(
       l10n: l10n,
@@ -1976,23 +2266,34 @@ class _PostSavedTile extends StatelessWidget {
       savedAt: _formatDay(l10n, record.savedAt),
       onTap: onTap,
       onRemove: onRemove,
-      leadingBuilder: (size) => _MediaThumbnail(
-        imageUrl: imageUrl,
-        glyph: hasFilmWithoutStill ? KubusGlyph.video : KubusGlyph.community,
-        avatarLabel: post?.authorName,
-        size: size,
-      ),
+      leadingBuilder: (size) {
+        if (resolvedImageUrl != null) {
+          return _MediaThumbnail(
+            imageUrl: resolvedImageUrl,
+            glyph: hasVideo ? KubusGlyph.video : KubusGlyph.community,
+            size: size,
+          );
+        }
+        if (hasVideo) {
+          return _MediaThumbnail(
+            imageUrl: null,
+            glyph: KubusGlyph.video,
+            size: size,
+          );
+        }
+        if (post != null) {
+          return HomeIdentityPortrait.fromIdentity(
+            post!.authorIdentityData,
+            radius: size / 2,
+          );
+        }
+        return _MediaThumbnail(
+          imageUrl: null,
+          glyph: KubusGlyph.community,
+          size: size,
+        );
+      },
     );
-  }
-
-  String _subtitle(CommunityPost? post) {
-    final snapshotSubtitle = (record.subtitle ?? '').trim();
-    if (snapshotSubtitle.isNotEmpty) return snapshotSubtitle;
-    if (post == null) return l10n.commonPost;
-    final content = post.content.trim();
-    if (content.isEmpty) return l10n.commonPost;
-    if (content.length <= 96) return content;
-    return '${content.substring(0, 93).trimRight()}…';
   }
 }
 
@@ -2003,22 +2304,32 @@ class _SnapshotSavedTile extends StatelessWidget {
     required this.typeLabel,
     required this.onTap,
     required this.onRemove,
+    this.resolvedTitle,
+    this.resolvedImageUrl,
   });
 
   final AppLocalizations l10n;
   final SavedItemRecord record;
   final String typeLabel;
+  final String? resolvedTitle;
+  final String? resolvedImageUrl;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final title = (record.title ?? '').trim().isNotEmpty
-        ? record.title!.trim()
-        : typeLabel;
+    final resolved = (resolvedTitle ?? '').trim();
+    final kept = (record.title ?? '').trim();
+    final title = resolved.isNotEmpty
+        ? resolved
+        : kept.isNotEmpty
+            ? kept
+            : typeLabel;
     // The heading already names the kind.
     final subtitle = (record.subtitle ?? '').trim();
-    final imageUrl = MediaUrlResolver.resolveDisplayUrl(record.imageUrl);
+    final imageUrl = MediaUrlResolver.resolveDisplayUrl(
+      resolvedImageUrl ?? record.imageUrl,
+    );
 
     return _SavedItemTile(
       l10n: l10n,
@@ -2287,6 +2598,67 @@ class _SavedPlaceDrawing extends StatelessWidget {
       );
 }
 
+/// A post without a still uses its own words as the desktop preview.
+class _SavedPostTextPreview extends StatelessWidget {
+  const _SavedPostTextPreview({
+    required this.text,
+    required this.hasVideo,
+  });
+
+  final String text;
+  final bool hasVideo;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: KubusFamilyColors.of(context).offset,
+        child: Padding(
+          key: const ValueKey<String>('saved-post-text-preview'),
+          padding: const EdgeInsets.all(KubusSpace.s21),
+          child: LayoutBuilder(builder: (context, box) {
+            final colors = KubusFamilyColors.of(context);
+            final fontSize = box.maxWidth >= 240 ? 21.0 : 17.0;
+            final style = KubusFamilyType.of(context).lede.copyWith(
+                  fontSize: fontSize,
+                  height: 1.35,
+                  color: colors.ink,
+                );
+            final scaledLineHeight =
+                MediaQuery.textScalerOf(context).scale(fontSize) *
+                    (style.height ?? 1);
+            final iconRoom = hasVideo ? 32.0 : 0.0;
+            final maxLines = math.max(
+              1,
+              ((box.maxHeight - iconRoom) / scaledLineHeight).floor(),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: KubusFamilyBrandText(
+                      text,
+                      style: style,
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
+                    ),
+                  ),
+                ),
+                if (hasVideo) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  const Align(
+                    alignment: AlignmentDirectional.bottomEnd,
+                    child: KubusIcon(KubusGlyph.video, size: 24),
+                  ),
+                ],
+              ],
+            );
+          }),
+        ),
+      );
+}
+
 /// A desktop wall item keeps its artwork, kind, fact and bookmark together.
 class _SavedDesktopTile extends StatelessWidget {
   const _SavedDesktopTile({
@@ -2294,6 +2666,7 @@ class _SavedDesktopTile extends StatelessWidget {
     required this.kind,
     required this.entityKind,
     required this.fact,
+    required this.words,
     required this.imageUrl,
     required this.artwork,
     required this.programme,
@@ -2306,6 +2679,9 @@ class _SavedDesktopTile extends StatelessWidget {
   });
 
   final String title, kind, fact, recordId, removeLabel;
+
+  /// What stands as text in the picture's place; spoken with the title.
+  final String? words;
   final KubusEntityKind entityKind;
   final String? imageUrl;
   final bool artwork;
@@ -2320,19 +2696,30 @@ class _SavedDesktopTile extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     // The kind is said once where it is also the fact.
-    final spoken = {title, kind, fact}.where((p) => p.isNotEmpty).join(', ');
+    final spoken =
+        {title, kind, fact, words ?? ''}.where((p) => p.isNotEmpty).join(', ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AspectRatio(
-          aspectRatio: 4 / 5,
-          child: HomePhoto(
-            imageUrl,
-            programme: programme,
-            recordId: recordId,
-            artwork: artwork,
-            glyph: glyph,
-            drawing: drawing,
+        // The picture opens the record too; the words stay the one stop for the
+        // keyboard and the spoken page.
+        ExcludeSemantics(
+          child: ExcludeFocus(
+            child: KubusPressable(
+              label: spoken,
+              onPressed: onOpen,
+              child: AspectRatio(
+                aspectRatio: 4 / 5,
+                child: HomePhoto(
+                  imageUrl,
+                  programme: programme,
+                  recordId: recordId,
+                  artwork: artwork,
+                  glyph: glyph,
+                  drawing: drawing,
+                ),
+              ),
+            ),
           ),
         ),
         const SizedBox(height: KubusSpace.s8),
@@ -2346,7 +2733,7 @@ class _SavedDesktopTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    KubusFamilyBrandText(
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

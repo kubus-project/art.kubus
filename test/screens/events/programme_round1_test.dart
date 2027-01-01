@@ -287,6 +287,9 @@ Finder _key(String value) => find.byKey(ValueKey<String>(value));
 
 Rect _rect(WidgetTester tester, Finder finder) => tester.getRect(finder.first);
 
+/// The year is written only when it is not the running one.
+final _nextYear = DateTime.now().year + 1;
+
 void main() {
   setUp(() {
     ProgrammeScheduleProjection.deviceOffsetAtForTesting = (_) => Duration.zero;
@@ -303,12 +306,12 @@ void main() {
     await _pumpEvent(
         tester,
         _event({
-          'startsAt': '2027-03-10T19:00:00+01:00',
-          'endsAt': '2027-03-11T01:00:00+01:00',
+          'startsAt': '$_nextYear-03-10T19:00:00+01:00',
+          'endsAt': '$_nextYear-03-11T01:00:00+01:00',
         }));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(find.text('19:00\u201301:00'), findsOneWidget);
-    expect(find.text('ends 11 Mar 2027'), findsOneWidget);
+    expect(find.text('ends 11 Mar $_nextYear'), findsOneWidget);
     expect(_key('programme-schedule-end'), findsNothing);
     expect(find.textContaining(_zone), findsOneWidget);
   });
@@ -316,17 +319,17 @@ void main() {
   for (final (name, start, end, startTime, ending) in [
     (
       'over three days',
-      '2027-03-10T10:00:00+01:00',
-      '2027-03-12T18:00:00+01:00',
+      '$_nextYear-03-10T10:00:00+01:00',
+      '$_nextYear-03-12T18:00:00+01:00',
       '10:00',
-      'ends 12 Mar 2027, 18:00'
+      'ends 12 Mar $_nextYear, 18:00'
     ),
     (
       'overnight for 14 hours',
-      '2027-03-10T19:00:00+01:00',
-      '2027-03-11T09:00:00+01:00',
+      '$_nextYear-03-10T19:00:00+01:00',
+      '$_nextYear-03-11T09:00:00+01:00',
       '19:00',
-      'ends 11 Mar 2027, 09:00'
+      'ends 11 Mar $_nextYear, 09:00'
     ),
   ]) {
     testWidgets('1b an event $name shows two endpoints', (tester) async {
@@ -348,20 +351,20 @@ void main() {
 
   testWidgets('2 a date without a time shows only the large date',
       (tester) async {
-    await _pumpEvent(tester, _event({'startsAt': '2027-03-10'}));
+    await _pumpEvent(tester, _event({'startsAt': '$_nextYear-03-10'}));
     expect(_key('public-event-day-number'), findsOneWidget);
     // R77: next year is not written, and the date is not written again.
-    expect(find.textContaining('2027'), findsNothing);
+    expect(find.textContaining('$_nextYear'), findsNothing);
   });
 
   testWidgets('2 several days without times show two endpoints',
       (tester) async {
-    await _pumpEvent(
-        tester, _event({'startsAt': '2027-03-10', 'endsAt': '2027-03-12'}));
+    await _pumpEvent(tester,
+        _event({'startsAt': '$_nextYear-03-10', 'endsAt': '$_nextYear-03-12'}));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(_key('programme-schedule-start'), findsNothing);
     expect(_key('programme-schedule-end'), findsNothing);
-    expect(find.text('ends 12 Mar 2027'), findsOneWidget);
+    expect(find.text('ends 12 Mar $_nextYear'), findsOneWidget);
   });
 
   testWidgets('3 a lone start of an exhibition is the word alone',

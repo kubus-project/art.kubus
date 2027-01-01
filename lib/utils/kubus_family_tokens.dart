@@ -153,6 +153,10 @@ class KubusGrid {
   /// before it (N319).
   static const double toolInset = 12;
 
+  /// The room beside a row of tools at the page's edge, so that the last
+  /// drawing ends on the gutter.
+  double get toolGutter => gutter - toolInset;
+
   /// The columns grow no further; on a wider window the page is centred.
   static const double widest = 1440;
 

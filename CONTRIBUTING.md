@@ -8,17 +8,17 @@ This repository contains the open-source Flutter client and selected public plat
 
 ## 1. Prerequisites
 
-- Flutter **3.44.2**, the version pinned in [`.fvmrc`](.fvmrc). `fvm use` or `puro` pick it up automatically.
+- Flutter **3.44.2**, the version pinned in [.fvmrc](.fvmrc). `fvm use` or puro pick it up automatically.
 - Git.
-- A target platform: Chrome is the quickest. Android, iOS and desktop setup is in [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).
-- Node.js 22 only if you work on `scripts/` or the Playwright web QA.
+- Node.js 22 for the locale guard and developer scripts.
+- A target platform. An Android phone or emulator is the quickest path to real content. Platform setup is in [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 
 ## 2. Clone and install
 
 ```bash
 git clone https://github.com/kubus-project/art.kubus.git
 cd art.kubus
-git switch dev
+git switch -c fix/my-change origin/dev
 flutter pub get
 ```
 
@@ -26,15 +26,19 @@ You do not need the `backend/` submodule. Leave it uninitialized unless a mainta
 
 ## 3. Run
 
+To browse public works in a browser, use the [hosted map](https://app.kubus.site/). Local Chrome requests for artwork can be blocked by the public API.
+
+For a native run, connect a phone or start an Android emulator:
+
 ```bash
-flutter run -d chrome
+flutter run
 ```
 
-By default the app uses the public API at `https://api.kubus.site`, so maps, artworks and profiles load without any setup. Signing in works with a normal account on that API.
+The app uses the public API by default.
 
 ## 4. Configure a backend (optional)
 
-The API base URL and other settings are build-time defines read in [`lib/config/config.dart`](lib/config/config.dart) and [`lib/config/api_keys.dart`](lib/config/api_keys.dart):
+The API base URL and other settings are build-time defines read in [`lib/config/config.dart`](lib/config/config.dart) and [`lib/config/api_keys.dart`](lib/config/api_keys.dart). This optional setup is for maintainers with access to a local or staging server:
 
 ```bash
 flutter run -d chrome --dart-define=BACKEND_BASE_URL=http://localhost:3000

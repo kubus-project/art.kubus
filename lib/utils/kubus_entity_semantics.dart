@@ -16,6 +16,7 @@ enum KubusEntityKind {
   exhibition,
   profile,
   institution,
+  post,
 }
 
 /// Single source of truth for entity accent and glyph across the product.
@@ -50,6 +51,8 @@ class KubusEntitySemantics {
         return roles.statBlue;
       case KubusEntityKind.institution:
         return roles.statGreen;
+      case KubusEntityKind.post:
+        return roles.statBlue;
     }
   }
 
@@ -71,6 +74,8 @@ class KubusEntitySemantics {
         return Icons.person_outline;
       case KubusEntityKind.institution:
         return Icons.apartment_outlined;
+      case KubusEntityKind.post:
+        return Icons.article_outlined;
     }
   }
 
@@ -89,6 +94,25 @@ class KubusEntitySemantics {
         return KubusEntityKind.event;
       case PromotionEntityType.exhibition:
         return KubusEntityKind.exhibition;
+    }
+  }
+
+  static KubusEntityKind fromHomeOpening(HomeOpeningEntityType type) {
+    switch (type) {
+      case HomeOpeningEntityType.artwork:
+        return KubusEntityKind.artwork;
+      case HomeOpeningEntityType.profile:
+        return KubusEntityKind.profile;
+      case HomeOpeningEntityType.institution:
+        return KubusEntityKind.institution;
+      case HomeOpeningEntityType.event:
+        return KubusEntityKind.event;
+      case HomeOpeningEntityType.exhibition:
+        return KubusEntityKind.exhibition;
+      case HomeOpeningEntityType.collection:
+        return KubusEntityKind.collection;
+      case HomeOpeningEntityType.post:
+        return KubusEntityKind.post;
     }
   }
 }

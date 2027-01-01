@@ -190,6 +190,7 @@ void main() {
     );
 
     final provider = PromotionProvider(api: api);
+    addTearDown(provider.dispose);
 
     await expectLater(provider.loadHomeRails(locale: 'en'), completes);
 
@@ -200,6 +201,105 @@ void main() {
     expect(
         provider.railItemsFor(PromotionEntityType.artwork).first.id, 'art-1');
     expect(provider.railItemsFor(PromotionEntityType.profile), isEmpty);
+  });
+
+  test('a late answer in the previous language cannot replace the opening',
+      () async {
+    final pending = <String, Completer<http.Response>>{
+      'en': Completer<http.Response>(),
+      'sl': Completer<http.Response>(),
+    };
+    final api = BackendApiService();
+    api.setHttpClient(
+      MockClient((request) {
+        return pending[request.url.queryParameters['locale']]!.future;
+      }),
+    );
+    final provider = PromotionProvider(api: api);
+
+    Map<String, Object?> response(String locale, String title) =>
+        <String, Object?>{
+          'success': true,
+          'data': <String, Object?>{
+            'locale': locale,
+            'rails': <Object?>[],
+            'opening': <String, Object?>{
+              'entityType': 'artwork',
+              'id': 'art-1',
+              'title': title,
+              'imageUrl': '/uploads/art.jpg',
+            },
+          },
+        };
+
+    final english = provider.loadHomeRails(locale: 'en');
+    final slovenian = provider.loadHomeRails(locale: 'sl');
+    pending['sl']!.complete(http.Response(
+      jsonEncode(response('sl', 'Stenska poslikava')),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+    await slovenian;
+    pending['en']!.complete(http.Response(
+      jsonEncode(response('en', 'Mural')),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    ));
+    await english;
+
+    expect(provider.lastFeaturedLocale, 'sl');
+    expect(provider.homeOpening?.title, 'Stenska poslikava');
+    expect(provider.homeRailsReadComplete, isTrue);
+    expect(provider.featuredLoading, isFalse);
+    provider.dispose();
+  });
+
+  test('a refreshed opening replaces the choice, another account keeps it',
+      () async {
+    var requestCount = 0;
+    final api = BackendApiService();
+    api.setHttpClient(
+      MockClient((request) async {
+        requestCount += 1;
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{
+              'locale': 'en',
+              'rails': <Object?>[],
+              'opening': <String, Object?>{
+                'entityType': 'artwork',
+                'id': 'art-1',
+                'title': requestCount == 1 ? 'First' : 'Refreshed',
+                'imageUrl': '/uploads/art.jpg',
+              },
+            },
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }),
+    );
+    AccountIdentity.setAccountKey('opening-account-a');
+    final provider = PromotionProvider(api: api);
+    addTearDown(() {
+      provider.dispose();
+      AccountIdentity.setAccountKey('');
+    });
+
+    expect(provider.homeRailsAnsweredFor('en'), isFalse);
+    await provider.loadHomeRails(locale: 'en');
+    expect(provider.homeOpening?.title, 'First');
+    expect(provider.homeRailsAnsweredFor('en'), isTrue);
+    expect(provider.homeRailsAnsweredFor('sl'), isFalse);
+    await provider.loadHomeRails(locale: 'en', force: true);
+    expect(provider.homeOpening?.title, 'Refreshed');
+
+    // The choice is public and read without a session: nobody's sign-in
+    // changes it.
+    AccountIdentity.setAccountKey('opening-account-b');
+    expect(provider.homeOpening?.title, 'Refreshed');
+    expect(requestCount, 2);
   });
 
   test('loadHomeRails keeps startup-safe behavior when the endpoint fails',

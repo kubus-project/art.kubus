@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
@@ -10,8 +12,15 @@ import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
+import 'package:art_kubus/widgets/common/kubus_pressable.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
@@ -19,8 +28,11 @@ import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -29,7 +41,7 @@ final _savedAt = DateTime(2026, 12, 18, 14, 30);
 
 /// Nine kinds, of which two have more on the server.
 class _DesktopKinds extends _Kinds {
-  _DesktopKinds() : super(SavedItemType.values);
+  _DesktopKinds([super.types = SavedItemType.values]);
   final List<SavedItemType> asked = [];
   @override
   bool get isInitialized => true;
@@ -121,6 +133,89 @@ class _PosterlessFilmPost extends _Kinds {
       ];
 }
 
+class _OneSavedPost extends SavedItemsProvider {
+  _OneSavedPost(this.record);
+
+  final SavedItemRecord record;
+
+  @override
+  bool get isInitialized => true;
+  @override
+  bool get syncFailed => false;
+  @override
+  int get totalSavedCount => 1;
+  @override
+  List<SavedItemRecord> get savedPostItems => [record];
+  @override
+  int get savedPostsCount => 1;
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) =>
+      type == null || type == SavedItemType.communityPost ? [record] : [];
+  @override
+  bool hasMore(SavedItemType type) => false;
+}
+
+const _postAuthorId = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+
+SavedItemRecord _postRecord({String? title, String? imageUrl}) =>
+    SavedItemRecord(
+      type: SavedItemType.communityPost,
+      id: 'post-1',
+      savedAt: _savedAt,
+      title: title,
+      imageUrl: imageUrl,
+    );
+
+Map<String, Object?> _postPayload({
+  String id = 'post-1',
+  String content = 'Saved post text',
+  String authorName = 'Post Author',
+  String authorId = _postAuthorId,
+  List<String> mediaUrls = const <String>[],
+  String? imageUrl,
+  Map<String, Object?>? artwork,
+  Map<String, Object?>? location,
+}) =>
+    <String, Object?>{
+      'id': id,
+      'content': content,
+      'createdAt': '2026-12-19T10:00:00.000Z',
+      'userId': authorId,
+      'imageUrl': imageUrl,
+      'mediaUrls': mediaUrls,
+      'location': location,
+      'artwork': artwork,
+      'author': <String, Object?>{
+        'userId': authorId,
+        'walletAddress': null,
+        'displayName': authorName,
+        'username': 'post_author',
+        'avatarUrl': null,
+        'roles': <String, bool>{'artist': false, 'institution': false},
+      },
+      'stats': <String, int>{
+        'likes': 0,
+        'comments': 0,
+        'shares': 0,
+        'views': 0,
+      },
+    };
+
+http.Response _postResponse(Map<String, Object?> post) => http.Response(
+      jsonEncode(<String, Object?>{'data': post}),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+
+void _usePostApi(Future<http.Response> Function(http.Request) readPost) {
+  BackendApiService().setHttpClient(MockClient((request) async {
+    if (request.url.path == '/api/blocks') {
+      return http.Response('{"data":[],"hasMore":false}', 200);
+    }
+    return readPost(request);
+  }));
+}
+
 enum _Lookup { pending, gone, broken, found }
 
 class _Events extends EventsProvider {
@@ -205,7 +300,55 @@ Future<void> _pump(WidgetTester tester, List<SavedItemType> types,
   expect(errors, isEmpty);
 }
 
+/// The address of a picture, sized for its place or not.
+String? _addressOf(ImageProvider<Object> image) => switch (image) {
+      NetworkImage(:final url) => url,
+      ResizeImage(:final imageProvider) => _addressOf(imageProvider),
+      _ => null,
+    };
+
+/// The page by itself. The harness leaves `FlutterError.onError` replaced, and
+/// then the next failure stops the whole file.
+Future<List<String>> _page(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  Locale locale = const Locale('en'),
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  List<SingleChildWidget> extraProviders = const <SingleChildWidget>[],
+}) async {
+  final previous = FlutterError.onError;
+  final errors = await pumpProductSurface(
+    tester,
+    child: const SavedItemsScreen(),
+    size: size,
+    locale: locale,
+    textScale: textScale,
+    brightness: brightness,
+    extraProviders: extraProviders,
+  );
+  FlutterError.onError = previous;
+  return errors;
+}
+
 void main() {
+  setUp(() {
+    AccountIdentity.resetForTesting();
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(
+        MockClient((_) async => http.Response('not found', 404)));
+    BlockListService().setReadAccountSetOverrideForTesting(
+      (_) async => <String>{},
+    );
+  });
+
+  tearDown(() {
+    AccountIdentity.resetForTesting();
+    BlockListService().setReadAccountSetOverrideForTesting(null);
+    BackendApiService().setAuthTokenForTesting(null);
+    BackendApiService().setHttpClient(http.Client());
+  });
+
   const headings = {
     'en': [
       'Artworks',
@@ -246,11 +389,18 @@ void main() {
 
   testWidgets('a saved posterless post uses the film glyph, not its video URL',
       (tester) async {
+    _usePostApi((request) async {
+      expect(request.url.path, '/api/community/posts/film-post');
+      return _postResponse(_postPayload(
+        id: 'film-post',
+        content: 'A short film',
+        mediaUrls: const <String>['https://example.test/clip.mp4'],
+      ));
+    });
     final provider = _PosterlessFilmPost();
     addTearDown(provider.dispose);
-    await pumpProductSurface(
+    await _page(
       tester,
-      child: const SavedItemsScreen(),
       size: const Size(390, 1800),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
@@ -273,14 +423,422 @@ void main() {
     );
   });
 
+  testWidgets('collections and posts have counted tabs and filter the wall',
+      (tester) async {
+    var postReads = 0;
+    _usePostApi((request) async {
+      if (request.url.path.startsWith('/api/community/posts/')) {
+        postReads++;
+        return _postResponse(_postPayload(
+          id: request.url.path.split('/').last,
+        ));
+      }
+      return http.Response('unexpected', 404);
+    });
+    final provider = _DesktopKinds();
+    addTearDown(provider.dispose);
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Collections 1'), findsOneWidget);
+    expect(find.text('Posts 1'), findsOneWidget);
+    expect(postReads, 1, reason: 'one id is read once on this page');
+
+    await tester.tap(find.text('Collections 1'));
+    await tester.pump();
+    expect(find.text('collection record'), findsOneWidget);
+    expect(find.text('Saved post text'), findsNothing);
+
+    await tester.tap(find.text('Posts 1'));
+    await tester.pump();
+    expect(find.text('Saved post text'), findsOneWidget);
+    expect(find.text('Post Author'), findsOneWidget);
+    expect(find.textContaining('Post · 19 Dec 2026'), findsOneWidget);
+  });
+
+  testWidgets('a read post picture fills its desktop preview and names author',
+      (tester) async {
+    const picture = 'https://example.test/post-picture.jpg';
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: 'Picture post text',
+          mediaUrls: const <String>[picture],
+        )));
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Picture post text'), findsOneWidget);
+    expect(find.textContaining('Post · Post Author'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+          (widget) => widget is Image && _addressOf(widget.image) == picture),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the picture of a saved thing opens it, like its words',
+      (tester) async {
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _DesktopKinds()),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    final pictures = find.ancestor(
+        of: find.byType(HomePhoto), matching: find.byType(KubusPressable));
+    expect(pictures, findsWidgets);
+    final all =
+        tester.widgetList<KubusPressable>(find.byType(KubusPressable)).toList();
+    for (final picture in tester.widgetList<KubusPressable>(pictures)) {
+      final words = all.where((other) =>
+          !identical(other, picture) && other.label == picture.label);
+      expect(words, hasLength(1), reason: picture.label);
+      expect(words.single.onPressed, same(picture.onPressed),
+          reason: picture.label);
+    }
+  });
+
+  testWidgets('a phone post row uses its picture, text and author line',
+      (tester) async {
+    const picture = 'https://example.test/phone-post.jpg';
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: 'Phone post text',
+          authorName: 'Phone Author',
+          mediaUrls: const <String>[picture],
+        )));
+    final provider = _OneSavedPost(_postRecord());
+    addTearDown(provider.dispose);
+    final errors = await _page(
+      tester,
+      size: const Size(390, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Phone post text'), findsOneWidget);
+    expect(find.textContaining('Post · Phone Author'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+          (widget) => widget is Image && _addressOf(widget.image) == picture),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a text post uses its text tile, author and post day',
+      (tester) async {
+    const postText =
+        'kubus stays styled\nA second line with @mention and emoji ✨';
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: postText,
+          authorName: 'Ana Kovač',
+        )));
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1800),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    final preview =
+        find.byKey(const ValueKey<String>('saved-post-text-preview'));
+    expect(preview, findsOneWidget);
+    expect(
+      find.descendant(of: preview, matching: find.byType(KubusFamilyBrandText)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: preview,
+        matching: find.byWidgetPredicate((widget) =>
+            widget is KubusIcon && widget.glyph == KubusGlyph.community),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Ana Kovač'), findsOneWidget);
+    expect(find.textContaining('Post · 19 Dec 2026'), findsOneWidget);
+    // The words in the picture's place are spoken too, in the one stop.
+    expect(
+      tester
+          .widgetList<KubusPressable>(find.byWidgetPredicate(
+              (w) => w is KubusPressable && w.label.startsWith('Ana Kovač')))
+          .every((w) =>
+              w.label.contains('kubus stays styled') &&
+              w.label.contains('19 Dec 2026')),
+      isTrue,
+    );
+  });
+
+  testWidgets('a saved post with no readable answer hides saved preview data',
+      (tester) async {
+    _usePostApi((request) async => http.Response('missing', 404));
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord(
+            title: 'Private saved text',
+            imageUrl: 'https://example.test/private.jpg',
+          )),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Private saved text'), findsNothing);
+    expect(find.text('Saved post text'), findsNothing);
+    expect(find.text('No longer available.'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) =>
+          widget is Image &&
+          (_addressOf(widget.image)?.endsWith('private.jpg') ?? false)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a failed post read is counted and Retry reads it again',
+      (tester) async {
+    var postReads = 0;
+    var offline = true;
+    _usePostApi((request) async {
+      if (request.url.path != '/api/community/posts/post-1') {
+        return http.Response('unexpected', 404);
+      }
+      postReads++;
+      if (offline) return http.Response('offline', 503);
+      return _postResponse(_postPayload(content: 'Loaded after retry'));
+    });
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Loaded after retry'), findsNothing);
+
+    offline = false;
+    final before = postReads;
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(postReads, before + 1);
+    expect(find.text('Loaded after retry'), findsOneWidget);
+    expect(find.text('This did not load.'), findsNothing);
+  });
+
+  testWidgets('post reads do not pass from one account to another',
+      (tester) async {
+    AccountIdentity.setAccountKey('saved-account-a');
+    var postReads = 0;
+    final secondRead = Completer<http.Response>();
+    _usePostApi((request) {
+      if (request.url.path != '/api/community/posts/post-1') {
+        return Future<http.Response>.value(
+          http.Response('{"data":[],"hasMore":false}', 200),
+        );
+      }
+      postReads++;
+      if (postReads == 1) {
+        return Future<http.Response>.value(
+          _postResponse(_postPayload(content: 'Account A post')),
+        );
+      }
+      return secondRead.future;
+    });
+    final provider = _OneSavedPost(_postRecord());
+    addTearDown(provider.dispose);
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: provider,
+        )
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Account A post'), findsOneWidget);
+
+    AccountIdentity.setAccountKey('saved-account-b');
+    AccountIdentity.notifyListenersChanged();
+    provider.notifyListeners();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Account A post'), findsNothing);
+    expect(postReads, 2);
+
+    secondRead.complete(_postResponse(
+      _postPayload(content: 'Account B post', authorName: 'B Author'),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Account B post'), findsOneWidget);
+    expect(find.text('Account A post'), findsNothing);
+  });
+
+  testWidgets('a blocked post is unavailable without showing its text or image',
+      (tester) async {
+    AccountIdentity.setAccountKey('saved-account-a');
+    BlockListService().setReadAccountSetOverrideForTesting(
+      (_) async => <String>{_postAuthorId},
+    );
+    const picture = 'https://example.test/blocked.jpg';
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: 'Blocked post must stay hidden',
+          mediaUrls: const <String>[picture],
+        )));
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('Blocked post must stay hidden'), findsNothing);
+    expect(find.text('No longer available.'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+          (widget) => widget is Image && _addressOf(widget.image) == picture),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a saved post comes back when the block is taken back',
+      (tester) async {
+    AccountIdentity.setAccountKey('saved-account-a');
+    final blocks = BlockListService();
+    var blocked = <String>{};
+    blocks.setReadAccountSetOverrideForTesting((_) async => blocked);
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: 'A post by somebody',
+        )));
+    await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('A post by somebody'), findsOneWidget);
+
+    for (final (set, count) in <(Set<String>, int)>[
+      (<String>{_postAuthorId}, 0),
+      (<String>{}, 1),
+    ]) {
+      blocked = set;
+      blocks.setReadAccountSetOverrideForTesting((_) async => blocked);
+      await blocks.readBlockedWallets();
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      blocks.notifyListeners();
+      await tester.pump();
+      expect(find.text('A post by somebody'), findsNWidgets(count));
+      expect(find.text('No longer available.'), findsNWidgets(1 - count));
+    }
+  });
+
+  testWidgets('the saved choices stand in Slovene at 1024 px', (tester) async {
+    _usePostApi((request) async => _postResponse(_postPayload(
+          id: request.url.path.split('/').last,
+        )));
+    final provider = _DesktopKinds();
+    addTearDown(provider.dispose);
+    final errors = await _page(
+      tester,
+      size: const Size(1024, 1200),
+      locale: const Locale('sl'),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(errors, isEmpty);
+    expect(find.textContaining('Zbirke 1'), findsOneWidget);
+    expect(find.textContaining('Objave 1'), findsOneWidget);
+    expect(find.text('Počisti vse'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a text post stays inside its tile at 200 percent',
+      (tester) async {
+    final postText = List<String>.filled(
+      15,
+      'kubus z dolgo vsebino \u05e9\u05dc\u05d5\u05dd 😀 @mention',
+    ).join('\n');
+    _usePostApi((request) async => _postResponse(_postPayload(
+          content: postText,
+          authorName: 'Ana Kovač',
+        )));
+    final errors = await _page(
+      tester,
+      size: const Size(1024, 1200),
+      locale: const Locale('sl'),
+      textScale: 2,
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>.value(
+          value: _OneSavedPost(_postRecord()),
+        ),
+      ],
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(errors, isEmpty);
+    expect(
+      find.byKey(const ValueKey<String>('saved-post-text-preview')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the desktop wall has one Load more for every kind',
       (tester) async {
     final provider = _DesktopKinds();
     addTearDown(provider.dispose);
     final previousOnError = FlutterError.onError;
-    await pumpProductSurface(
+    await _page(
       tester,
-      child: const SavedItemsScreen(),
       size: const Size(1440, 1800),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
@@ -362,9 +920,8 @@ void main() {
     addTearDown(provider.dispose);
     addTearDown(artworks.dispose);
     final previousOnError = FlutterError.onError;
-    await pumpProductSurface(
+    await _page(
       tester,
-      child: const SavedItemsScreen(),
       size: const Size(1440, 1800),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
@@ -382,9 +939,8 @@ void main() {
     final provider = _DesktopKinds();
     addTearDown(provider.dispose);
     final previousOnError = FlutterError.onError;
-    await pumpProductSurface(
+    await _page(
       tester,
-      child: const SavedItemsScreen(),
       size: const Size(1440, 1800),
       extraProviders: [
         ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
@@ -477,6 +1033,89 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pump(const Duration(seconds: 1));
     expect(line, findsOneWidget);
+  });
+
+  for (final (type, category, subject, word) in [
+    ('artwork', 'street_art', null, 'Ulična umetnost'),
+    ('institution', null, 'museum', 'Muzej'),
+    ('institution', 'General', null, 'Institucija'),
+  ]) {
+    testWidgets(
+        'a saved place on the map names its kind in words '
+        '($type, $category, $subject)', (tester) async {
+      _usePostApi(
+          (request) async => request.url.path == '/api/art-markers/marker-1'
+              ? http.Response(
+                  jsonEncode(<String, Object?>{
+                    'success': true,
+                    'data': <String, Object?>{
+                      'id': 'marker-1',
+                      'name': 'By the station',
+                      'type': type,
+                      if (category != null) 'category': category,
+                      if (subject != null)
+                        'metadata': <String, Object?>{
+                          'subjectCategory': subject,
+                        },
+                      'latitude': 46.05,
+                      'longitude': 14.5,
+                      'isPublic': true,
+                      'isActive': true,
+                    },
+                  }),
+                  200)
+              : http.Response('not found', 404));
+      final errors = await _page(
+        tester,
+        size: const Size(1440, 1200),
+        locale: const Locale('sl'),
+        extraProviders: [
+          ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _DesktopKinds([SavedItemType.marker]),
+          ),
+        ],
+      );
+      expect(errors, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('By the station'), findsOneWidget);
+      expect(find.text(word), findsOneWidget);
+      for (final raw in ['street_art', 'museum', 'General']) {
+        expect(find.text(raw), findsNothing);
+      }
+    });
+  }
+
+  testWidgets('a place on the map is not called gone while kubus is out',
+      (tester) async {
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
+      fallback.recordBackendFailure(notify: false);
+    }
+    expect(fallback.isIpfsFallbackMode, isTrue);
+
+    final errors = await _page(
+      tester,
+      size: const Size(1440, 1200),
+      extraProviders: [
+        ChangeNotifierProvider<SavedItemsProvider>(
+          create: (_) => _DesktopKinds([SavedItemType.marker]),
+        ),
+      ],
+    );
+    expect(errors, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('marker record'), findsOneWidget);
+    expect(find.text('No longer available.'), findsNothing);
+    expect(find.text('This did not load.'), findsOneWidget);
+
+    // Once kubus answers again, it can say that the place is gone.
+    await fallback.resetForTesting();
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('No longer available.'), findsOneWidget);
+    expect(find.text('This did not load.'), findsNothing);
+    await fallback.resetForTesting();
   });
 
   testWidgets('a saved thing shows the bookmark in the active blue',

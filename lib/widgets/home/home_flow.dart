@@ -53,7 +53,12 @@ class HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final wide = KubusGrid.of(context).isDesktop;
+    final grid = KubusGrid.of(context);
+    final wide = grid.isDesktop;
+    // The drawing of a corner control stands on the page's edge, not its 48 px
+    // target (N319); a tablet's edge is wider than a phone's.
+    final start = grid.gutter;
+    final end = grid.toolGutter;
     final label = [
       if (greeting.isNotEmpty) l.homeBoardGreeting(greeting, name) else name,
       if (role != null) role
@@ -86,10 +91,9 @@ class HomeHeader extends StatelessWidget {
       HomeSquare(KubusGlyph.settings, l.settingsTitle, settings),
     ];
     return LayoutBuilder(builder: (context, constraints) {
-      final innerWidth =
-          (constraints.maxWidth - (wide ? 0 : KubusSpace.s21 + KubusSpace.s8))
-              .clamp(1.0, double.infinity)
-              .toDouble();
+      final innerWidth = (constraints.maxWidth - (wide ? 0 : start + end))
+          .clamp(1.0, double.infinity)
+          .toDouble();
       final photoWidth = !wide && photo != null ? 34 + KubusSpace.s13 : 0.0;
       final compactNameWidth = (innerWidth - 3 * 48 - photoWidth)
           .clamp(1.0, double.infinity)
@@ -131,8 +135,8 @@ class HomeHeader extends StatelessWidget {
       wideIdentityMeasure?.dispose();
       if (separate) {
         return Padding(
-            padding: const EdgeInsets.fromLTRB(
-                KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
+            padding:
+                EdgeInsets.fromLTRB(start, KubusSpace.s8, end, KubusSpace.s8),
             child: Column(children: [
               identity,
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -144,8 +148,7 @@ class HomeHeader extends StatelessWidget {
       return Padding(
           padding: wide
               ? const EdgeInsets.symmetric(vertical: KubusSpace.s8)
-              : const EdgeInsets.fromLTRB(
-                  KubusSpace.s21, KubusSpace.s8, KubusSpace.s8, KubusSpace.s8),
+              : EdgeInsets.fromLTRB(start, KubusSpace.s8, end, KubusSpace.s8),
           child: Row(children: [
             if (wide) ...[
               Expanded(
@@ -403,6 +406,8 @@ class HomeFlow extends StatefulWidget {
       required this.slot,
       required this.shortcutsTitle,
       this.opening,
+      this.phoneOpeningBuilder,
+      this.openingPending = false,
       this.desktopRailInset,
       this.sectionFocusController,
       this.programmeHeadingFocusNode,
@@ -415,6 +420,14 @@ class HomeFlow extends StatefulWidget {
   final RefreshCallback? onRefresh;
   final Widget header;
   final Widget? opening;
+  final Widget Function(
+    bool Function() canSettleImageAspect,
+    String firstSectionId,
+  )? phoneOpeningBuilder;
+
+  /// What opens the page is still being read. Nothing below the head is shown
+  /// on a phone or tablet yet, so that nothing is ever pushed down later.
+  final bool openingPending;
   final List<HomeSection> sections, shortcuts;
   final String owner, shortcutsTitle;
   final String slot;
@@ -427,6 +440,7 @@ class HomeFlow extends StatefulWidget {
 class _HomeFlowState extends State<HomeFlow> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _programmeTargetKey = GlobalKey();
+  final GlobalKey _phoneOpeningKey = GlobalKey();
 
   /// Screens laid out beyond the visible one while the page looks for a
   /// chapter. Null in ordinary use.
@@ -495,6 +509,31 @@ class _HomeFlowState extends State<HomeFlow> {
       _draftShortcuts = null;
       _load();
     }
+    if (old.phoneOpeningBuilder != null && widget.phoneOpeningBuilder == null) {
+      _keepVisibleChapterPositionAfterOpeningLeaves();
+    }
+  }
+
+  void _keepVisibleChapterPositionAfterOpeningLeaves() {
+    if (!_scrollController.hasClients) return;
+    final render = _phoneOpeningKey.currentContext?.findRenderObject();
+    final height = render is RenderBox ? render.size.height : 0.0;
+    final position = _scrollController.position;
+    if (position.pixels <= 0 || height <= 0) return;
+    // The opening leaves with the 21 that stood under it.
+    final target = (position.pixels - height - KubusSpace.s21)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scrollController.hasClients) {
+        _scrollController.jumpTo(target
+            .clamp(
+              _scrollController.position.minScrollExtent,
+              _scrollController.position.maxScrollExtent,
+            )
+            .toDouble());
+      }
+    });
   }
 
   /// A second tap joins the movement that is already under way.
@@ -686,6 +725,9 @@ class _HomeFlowState extends State<HomeFlow> {
             .toList();
         final l = AppLocalizations.of(context)!;
         double sectionGap(int index, String id) {
+          if (!wide && index == 0 && widget.phoneOpeningBuilder != null) {
+            return KubusSpace.s21;
+          }
           // The panels bring their own air, and none when nothing is in them.
           if (id == 'panels') {
             return wide ? KubusSpace.s55 : homeNoSpacing;
@@ -712,7 +754,25 @@ class _HomeFlowState extends State<HomeFlow> {
           else
             widget.header,
         ];
-        var index = 0;
+        if (!wide && widget.phoneOpeningBuilder != null) {
+          final buildOpening = widget.phoneOpeningBuilder!;
+          content
+            ..add(const SizedBox(height: KubusSpace.s13))
+            ..add(KeyedSubtree(
+              key: _phoneOpeningKey,
+              child: buildOpening(
+                () => !_visitorTouched && !_visitorScrolled,
+                sections.isEmpty ? '' : sections.first.id,
+              ),
+            ));
+        }
+        final waiting = !wide && widget.openingPending;
+        if (waiting) {
+          content
+            ..add(const SizedBox(height: KubusSpace.s13))
+            ..add(HomeReading(HomeMessage(l.commonLoading)));
+        }
+        var index = waiting ? sections.length : 0;
         while (index < sections.length) {
           final section = sections[index];
           content.add(SizedBox(height: sectionGap(index, section.id)));
@@ -756,26 +816,29 @@ class _HomeFlowState extends State<HomeFlow> {
                           : section.child));
           index++;
         }
-        content
-          ..add(const SizedBox(height: KubusSpace.s34))
-          ..add(HomeReading(KubusPressable(
-              key: const ValueKey<String>('home-arrange'),
-              label: l.homeBoardArrange,
-              onPressed: () => arrange(sections, shortcuts),
-              child: CustomPaint(
-                  painter:
-                      _ArrangeOutline(KubusFamilyColors.of(context).secondary),
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 55),
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const KubusIcon(KubusGlyph.edit),
-                            const SizedBox(width: KubusSpace.s8),
-                            Flexible(
-                                child: Text(l.homeBoardArrange,
-                                    style: KubusFamilyType.of(context).control))
-                          ]))))));
+        if (!waiting) {
+          content
+            ..add(const SizedBox(height: KubusSpace.s34))
+            ..add(HomeReading(KubusPressable(
+                key: const ValueKey<String>('home-arrange'),
+                label: l.homeBoardArrange,
+                onPressed: () => arrange(sections, shortcuts),
+                child: CustomPaint(
+                    painter: _ArrangeOutline(
+                        KubusFamilyColors.of(context).secondary),
+                    child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 55),
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const KubusIcon(KubusGlyph.edit),
+                              const SizedBox(width: KubusSpace.s8),
+                              Flexible(
+                                  child: Text(l.homeBoardArrange,
+                                      style:
+                                          KubusFamilyType.of(context).control))
+                            ]))))));
+        }
 
         final openingShown = wide && widget.opening != null;
         return HomeRetryStyle(
