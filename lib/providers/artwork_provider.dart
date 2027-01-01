@@ -33,6 +33,7 @@ class ArtworkProvider extends ChangeNotifier {
   final Map<String, String?> _commentLoadErrors = <String, String?>{};
   final Map<String, String?> _commentSubmitErrors = <String, String?>{};
   final Map<String, int> _commentOperationGenerations = <String, int>{};
+  final Set<String> _commentLikesUnderWay = <String>{};
   final Map<String, bool> _loadingStates = {};
   final Map<String, int> _loadingGenerations = <String, int>{};
   final Map<String, Future<bool>> _inFlightLikeWrites =
@@ -258,6 +259,7 @@ class ArtworkProvider extends ChangeNotifier {
     _commentLoadErrors.clear();
     _commentSubmitErrors.clear();
     _commentOperationGenerations.clear();
+    _commentLikesUnderWay.clear();
 
     for (final id in _artworkById.keys.toList(growable: false)) {
       final artwork = _artworkById[id]!;
@@ -1468,14 +1470,15 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
-  /// Like/Unlike comment
+  /// Like/Unlike comment. As with an artwork, a second press is ignored until
+  /// the first has its answer, so answers can never arrive out of order.
   Future<void> toggleCommentLike(String artworkId, String commentId) async {
     final epoch = _accountEpoch;
     final roots = _comments[artworkId];
     if (roots == null || roots.isEmpty) return;
 
     final target = _findArtworkCommentById(roots, commentId);
-    if (target == null) return;
+    if (target == null || !_commentLikesUnderWay.add(commentId)) return;
     final originalLiked = target.isLikedByCurrentUser;
     final likeDelta = originalLiked ? -1 : 1;
     final optimistic = target.copyWith(
@@ -1496,9 +1499,8 @@ class ArtworkProvider extends ChangeNotifier {
           : await _backendApi.unlikeComment(commentId);
       if (epoch != _accountEpoch) return;
 
-      final current = _comments[artworkId] ?? const <ArtworkComment>[];
-      _comments[artworkId] = _updateArtworkCommentById(
-        current,
+      _patchHeldComment(
+        artworkId,
         commentId,
         (comment) => comment.copyWith(
           isLikedByCurrentUser: optimistic.isLikedByCurrentUser,
@@ -1512,9 +1514,8 @@ class ArtworkProvider extends ChangeNotifier {
       }
     } catch (e) {
       if (epoch == _accountEpoch) {
-        final current = _comments[artworkId] ?? const <ArtworkComment>[];
-        _comments[artworkId] = _updateArtworkCommentById(
-          current,
+        _patchHeldComment(
+          artworkId,
           commentId,
           (comment) =>
               comment.isLikedByCurrentUser == optimistic.isLikedByCurrentUser
@@ -1528,6 +1529,8 @@ class ArtworkProvider extends ChangeNotifier {
         _setError('Failed to toggle comment like: $e');
       }
       rethrow;
+    } finally {
+      if (epoch == _accountEpoch) _commentLikesUnderWay.remove(commentId);
     }
   }
 
@@ -2123,6 +2126,18 @@ class ArtworkProvider extends ChangeNotifier {
       if (hit != null) return hit;
     }
     return null;
+  }
+
+  /// Changes one comment in the thread that is held. A thread dropped
+  /// meanwhile stays unread, so its next opening reads it again.
+  void _patchHeldComment(
+    String artworkId,
+    String commentId,
+    ArtworkComment Function(ArtworkComment current) updater,
+  ) {
+    final held = _comments[artworkId];
+    if (held == null) return;
+    _comments[artworkId] = _updateArtworkCommentById(held, commentId, updater);
   }
 
   List<ArtworkComment> _updateArtworkCommentById(

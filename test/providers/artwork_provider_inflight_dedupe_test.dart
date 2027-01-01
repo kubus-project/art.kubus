@@ -474,6 +474,35 @@ void main() {
     );
   });
 
+  test('a second press on a comment like waits for the first answer', () async {
+    final api = _FakeArtworkApi()
+      ..comments = <ArtworkComment>[
+        _comment('comment-like', 'Like target', likes: 5),
+      ];
+    final provider = ArtworkProvider(backendApi: api);
+    addTearDown(provider.dispose);
+    await provider.loadComments('art-1');
+
+    final likeAnswer = Completer<int?>();
+    final unlikeAnswer = Completer<int?>();
+    api.likeCommentAnswers['comment-like'] = likeAnswer;
+    api.unlikeCommentAnswers['comment-like'] = unlikeAnswer;
+    final like = provider.toggleCommentLike('art-1', 'comment-like');
+    await provider.toggleCommentLike('art-1', 'comment-like');
+    expect(provider.getComments('art-1')[0].isLikedByCurrentUser, isTrue);
+    expect(provider.getComments('art-1')[0].likesCount, 6);
+
+    likeAnswer.complete(6);
+    await like;
+    expect(provider.getComments('art-1')[0].isLikedByCurrentUser, isTrue);
+
+    final unlike = provider.toggleCommentLike('art-1', 'comment-like');
+    unlikeAnswer.complete(5);
+    await unlike;
+    expect(provider.getComments('art-1')[0].isLikedByCurrentUser, isFalse);
+    expect(provider.getComments('art-1')[0].likesCount, 5);
+  });
+
   test('a confirmed like starts a fresh read when an older read is pending',
       () async {
     final api = _FakeArtworkApi()
@@ -728,6 +757,42 @@ void main() {
     expect(provider.getComments('opened'), isEmpty);
     expect(provider.getArtworkById('opened')!.commentsCount, 0);
   });
+
+  for (final refused in [false, true]) {
+    test(
+        'a ${refused ? 'refused' : 'confirmed'} like leaves a dropped thread '
+        'unread', () async {
+      final api = _FakeArtworkApi()
+        ..completer = Completer<Artwork>()
+        ..artworksCompleter = Completer<List<Artwork>>()
+        ..comments = <ArtworkComment>[_comment('comment-like', 'Only one')];
+      final provider = ArtworkProvider(backendApi: api);
+      addTearDown(provider.dispose);
+      final detailLoad = provider.fetchArtworkIfNeeded('art-1');
+      api.completer!.complete(_artwork('art-1'));
+      await detailLoad;
+      await provider.loadComments('art-1');
+
+      final likeAnswer = Completer<int?>();
+      api.likeCommentAnswers['comment-like'] = likeAnswer;
+      final like = provider.toggleCommentLike('art-1', 'comment-like');
+      final listLoad = provider.loadArtworks(refresh: true);
+      api.artworksCompleter!
+          .complete([_artwork('art-1').copyWith(commentsCount: 2)]);
+      await listLoad;
+      expect(provider.commentsKnown('art-1'), isFalse);
+
+      if (refused) {
+        likeAnswer.completeError(StateError('like refused'));
+        await expectLater(like, throwsA(isA<StateError>()));
+      } else {
+        likeAnswer.complete(1);
+        await like;
+      }
+      expect(provider.commentsKnown('art-1'), isFalse,
+          reason: 'an unread thread is not an empty one');
+    });
+  }
 
   test('ArtworkProvider retains a deep-link detail fetched before list startup',
       () async {
