@@ -1,7 +1,7 @@
 {
     "version":  "0.8.10",
-    "buildNumber":  "261231.03",
-    "buildDate":  "2026-12-31",
+    "buildNumber":  "270101.01",
+    "buildDate":  "2027-01-01",
     "channel":  "alpha",
     "ecosystem":  "art.kubus",
     "targets":  {
