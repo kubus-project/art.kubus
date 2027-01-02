@@ -18,7 +18,6 @@ for (const flag of [undefined, 'false', 'true', 'TRUE', 'invalid']) {
       delete env.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED;
       delete env.KUBUS_APP_VERSION;
       delete env.KUBUS_BUILD_NUMBER;
-      delete env.KUBUS_BUILD_DATE;
       if (flag !== undefined) env.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED = flag;
       const result = spawnSync(process.execPath, [join(root, 'scripts', 'prepare_public_build_config.mjs')], { env, encoding: 'utf8' });
       assert.equal(result.status, flag === 'invalid' ? 1 : 0, result.stderr);
@@ -46,7 +45,6 @@ for (const flag of [undefined, 'false', 'true', 'invalid']) {
       delete env.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED;
       delete env.KUBUS_APP_VERSION;
       delete env.KUBUS_BUILD_NUMBER;
-      delete env.KUBUS_BUILD_DATE;
       if (flag !== undefined) env.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED = flag;
       const result = spawnSync(process.execPath, [join(root, 'scripts', 'prepare_public_build_config.mjs')], { env, encoding: 'utf8' });
       assert.equal(result.status, flag === 'invalid' ? 1 : 0, result.stderr);
@@ -93,7 +91,6 @@ for (const flag of [undefined, 'false', 'true', 'invalid']) {
       delete env.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED;
       delete env.KUBUS_APP_VERSION;
       delete env.KUBUS_BUILD_NUMBER;
-      delete env.KUBUS_BUILD_DATE;
       if (flag !== undefined) env.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED = flag;
       const result = spawnSync(process.execPath, [join(root, 'scripts', 'prepare_public_build_config.mjs')], { env, encoding: 'utf8' });
       assert.equal(result.status, flag === 'invalid' ? 1 : 0, result.stderr);
@@ -149,7 +146,7 @@ function runDevelopmentBuild(extra) {
       const env = { ...process.env, KUBUS_BUILD_PROFILE: 'web', KUBUS_WEB3_ENABLED: 'true', KUBUS_BACKEND_URL: 'https://api.kubus.site',
       KUBUS_GOOGLE_CLIENT_ID: 'public-client', KUBUS_GOOGLE_WEB_CLIENT_ID: 'public-web-client',
       KUBUS_GOOGLE_IOS_CLIENT_ID: 'public-ios.apps.googleusercontent.com', ...extra };
-    for (const name of ['KUBUS_APP_VERSION', 'KUBUS_BUILD_NUMBER', 'KUBUS_BUILD_DATE']) delete env[name];
+    for (const name of ['KUBUS_APP_VERSION', 'KUBUS_BUILD_NUMBER']) delete env[name];
     if (extra.KUBUS_DEVELOPMENT_BACKEND_URL === undefined) delete env.KUBUS_DEVELOPMENT_BACKEND_URL;
     const result = spawnSync(process.execPath, [join(root, 'scripts', 'prepare_public_build_config.mjs')], { env, encoding: 'utf8' });
     let defines = null;

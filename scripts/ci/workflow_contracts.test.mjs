@@ -551,7 +551,6 @@ test('store config writer output passes the exact Android and iOS workflow guard
       'KUBUS_WALLETCONNECT_PROJECT_ID',
       'KUBUS_APP_VERSION',
       'KUBUS_BUILD_NUMBER',
-      'KUBUS_BUILD_DATE',
       'KUBUS_REQUIRE_STAGING_BACKEND',
       'KUBUS_DEVELOPMENT_BACKEND_URL',
     ]) delete env[name];

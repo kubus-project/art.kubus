@@ -102,7 +102,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ vars.KUBUS_WALLETCONNECT_PROJECT_ID }}
           KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}

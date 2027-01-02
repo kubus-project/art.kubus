@@ -120,7 +120,6 @@ jobs:
           KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
           KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED: ${{ vars.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
@@ -279,7 +278,6 @@ jobs:
           KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
           KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED: ${{ vars.KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
