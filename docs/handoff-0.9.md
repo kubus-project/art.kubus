@@ -22,6 +22,42 @@ These supersede the older ordering below where they conflict.
   submission until the 0.9 wallet-optional account architecture deliberately changes it.
 - None of this is integrated during the post-v0.8.5 cleanup.
 
+## Strict deduplication and desloppification (owner decision, 2026-12-29)
+
+0.9 includes strict deduplication and desloppification of the app code as its own workstream. It covers the
+deferred items [MED-11] (map screens) and [MED-12] (oversized files) in [DESLOPPIFY.md](../DESLOPPIFY.md) and the
+reads left open under [MED-10]. This section sets scope; it does not authorize a merge, deployment or release.
+
+**Done when:**
+
+- No method is duplicated between `map_screen.dart` and `desktop_map_screen.dart`. A same-named method that stays
+  separate has a stated reason.
+- No empty `catch` is left without a comment that says why ignoring the error is safe.
+- No read shows an outage as "empty": a failed request reaches the error state of its provider or screen.
+- CI fails when a duplicate, an unexplained empty `catch` or growth of the three large files comes back.
+
+**Baseline (`dev` at 7b869f3a, read from the code; app and tests not run):**
+
+| Area | Finding |
+|---|---|
+| Governance reads | `backend_api_service_dao_transport.dart` returns an empty list when proposals, votes, delegates or transactions fail to load, so an API failure never sets `DAOProvider.loadError` and the page shows no proposals instead of an error. **Moved to 0.8.10** (owner decision, 2026-12-29). `listInstitutions`, `getAchievements` and `resolveCommunitySubjects` have the same shape; their effect on screens is not checked. |
+| Recovery phrase | `WalletProvider.createWallet` reports success when saving the phrase on the device failed. The backup prompt shows the phrase but does not say that the device holds no copy. Not reproduced. |
+| Map screens | 7,993 lines (`map_screen.dart`) and 8,049 lines (`desktop_map_screen.dart`). Of the same-named methods a script could compare, 78 are identical, 43 are at least 80% alike and 46 differ more. |
+| API service | `backend_api_service.dart` has 14,847 lines (11,110 on 2026-10-01) beside 20 part files. |
+| Empty catches | Of 1,197 `catch (_)` blocks in `lib/`, 427 are empty without a comment. Most are in `chat_provider.dart` (39), `backend_api_service.dart` (28), `profile_provider.dart` (24), `user_service.dart` (22) and `messages_screen.dart` (22). |
+
+**Order (small PRs into `dev`):**
+
+1. Confirm that the governance fix shipped in 0.8.10. Then check the other reads that hide a failure, each fix with
+   a test that fails first.
+2. Tell the person when the recovery phrase was not saved on the device.
+3. Extend `scripts/kubus-lint-ratchet.mjs` with the CI limits above, seeded at the baseline.
+4. Clear the unexplained empty catches: remove, log or explain each one.
+5. Map screens: take baseline phone and desktop screenshots, then move the identical methods into
+   `lib/features/map/`, then the similar ones, then decide each remaining one.
+6. API service: move community, markers and artworks into part files, one domain per PR, with the public methods
+   unchanged. About 15 test and script files name the three large files by path and may need updating.
+
 ## Released 0.8.4 base (2026-10-21)
 - App: `master` `8c2c571f` (tag `v0.8.4`). `dev` gains the release merge commit through the record PR.
 - Backend: `master` `34cbb0c` (#110 integration, then #111), deployed on Oracle. Production migrations through 112.
