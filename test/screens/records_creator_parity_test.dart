@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:art_kubus/models/exhibition.dart';
 
 import '../support/product_surface_harness.dart';
 
@@ -130,6 +131,39 @@ void main() {
     await tester.pumpWidget(_app(leading));
     await tester.tap(find.text('Open'));
     expect(pressed, isTrue);
+  });
+
+  test('the stored badge never takes what was written meanwhile', () async {
+    const stored = ExhibitionPoap(
+        id: 'b', code: 'c', title: 'Stored', rewardKub8: 0, rarity: 'rare');
+    final states = <(bool, bool)>[];
+    Future<CreatorPoapConfig> read(Future<ExhibitionPoap?> Function() fetch,
+        {bool touched = false}) async {
+      final config = CreatorPoapConfig()..touched = touched;
+      addTearDown(config.dispose);
+      states.clear();
+      await config.readStored(fetch, update: (apply) {
+        apply();
+        states.add((config.readPending, config.readFailed));
+      });
+      return config;
+    }
+
+    final fresh = await read(() async => stored);
+    expect(states, [(true, false), (false, false)]);
+    expect(fresh.titleController.text, 'Stored');
+    expect(fresh.previouslyConfigured, isTrue);
+
+    final touched = await read(() async => stored, touched: true);
+    expect(touched.titleController.text, isEmpty);
+    expect(touched.previouslyConfigured, isFalse);
+
+    final none = await read(() async => throw Exception('Request failed: 404'));
+    expect(states.last, (false, false));
+    expect(none.previouslyConfigured, isFalse);
+
+    await read(() async => throw Exception('Request failed: 503'));
+    expect(states.last, (false, true));
   });
 
   testWidgets('POAP preview assignment keeps the preview and payload in sync',

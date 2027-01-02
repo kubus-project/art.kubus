@@ -45,11 +45,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
   /// Set while the page says that the earlier equal payment had arrived.
   Future<void> Function()? _acknowledgeArrived;
   (String, BigInt, String)? _arrivedPayment;
-  (String?, String, String) _payer(WalletProvider wallet) => (
-        wallet.currentWalletAddress,
-        wallet.currentSolanaNetwork,
-        AccountIdentity.accountKey,
-      );
 
   int _maxRequest = 0;
   void _invalidateMax() => _maxRequest++;
@@ -151,7 +146,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
               SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s34)),
               SliverToBoxAdapter(child: _buildTransactionSummary()),
               SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -185,7 +180,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           sliver: SliverMainAxisGroup(
             slivers: <Widget>[
               // The signer can go while the answer is on its way.
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -632,7 +627,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     var maxSendable = '';
     _invalidateMax();
     final request = _maxRequest;
-    final payer = _payer(context.read<WalletProvider>());
+    final payer = context.read<WalletProvider>().payer;
     try {
       final fee = token.isSol
           ? await context.read<WalletProvider>().solTransferNetworkFee()
@@ -645,7 +640,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
         _isLoading ||
         token != _holding ||
         request != _maxRequest ||
-        payer != _payer(context.read<WalletProvider>())) {
+        payer != context.read<WalletProvider>().payer) {
       return;
     }
     if (token.enteredUnits(maxSendable) == null) {
@@ -850,8 +845,8 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
     _invalidateMax();
-    final payer = _payer(walletProvider);
-    bool current() => payer == _payer(walletProvider);
+    final payer = walletProvider.payer;
+    bool current() => payer == walletProvider.payer;
     final token = _holding;
     final units = token?.enteredUnits(_amountController.text);
     final toAddress = _addressController.text.trim();

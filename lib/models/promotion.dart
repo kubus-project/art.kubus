@@ -18,20 +18,7 @@ enum PromotionEntityType {
 }
 
 extension PromotionEntityTypeApi on PromotionEntityType {
-  String get apiValue {
-    switch (this) {
-      case PromotionEntityType.artwork:
-        return 'artwork';
-      case PromotionEntityType.profile:
-        return 'profile';
-      case PromotionEntityType.institution:
-        return 'institution';
-      case PromotionEntityType.event:
-        return 'event';
-      case PromotionEntityType.exhibition:
-        return 'exhibition';
-    }
-  }
+  String get apiValue => name;
 
   static PromotionEntityType fromApiValue(String? value) {
     final normalized = (value ?? '').trim().toLowerCase();
@@ -246,26 +233,9 @@ enum HomeOpeningEntityType {
 }
 
 extension HomeOpeningEntityTypeApi on HomeOpeningEntityType {
-  static HomeOpeningEntityType? tryParse(dynamic value) {
-    switch (value?.toString().trim().toLowerCase()) {
-      case 'artwork':
-        return HomeOpeningEntityType.artwork;
-      case 'profile':
-        return HomeOpeningEntityType.profile;
-      case 'institution':
-        return HomeOpeningEntityType.institution;
-      case 'event':
-        return HomeOpeningEntityType.event;
-      case 'exhibition':
-        return HomeOpeningEntityType.exhibition;
-      case 'collection':
-        return HomeOpeningEntityType.collection;
-      case 'post':
-        return HomeOpeningEntityType.post;
-      default:
-        return null;
-    }
-  }
+  static HomeOpeningEntityType? tryParse(dynamic value) =>
+      HomeOpeningEntityType.values
+          .asNameMap()[value?.toString().trim().toLowerCase()];
 }
 
 class HomeOpeningRecord {
@@ -646,16 +616,7 @@ enum PromotionPlacementTier {
 }
 
 extension PromotionPlacementTierApi on PromotionPlacementTier {
-  String get apiValue {
-    switch (this) {
-      case PromotionPlacementTier.premium:
-        return 'premium';
-      case PromotionPlacementTier.featured:
-        return 'featured';
-      case PromotionPlacementTier.boost:
-        return 'boost';
-    }
-  }
+  String get apiValue => name;
 
   String get description {
     switch (this) {

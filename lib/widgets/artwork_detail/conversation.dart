@@ -523,7 +523,6 @@ extension _Conversation on _ArtworkDetailState {
     if (_sending || content.isEmpty) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
@@ -602,22 +601,7 @@ extension _Conversation on _ArtworkDetailState {
         SnackBar(
           content: Text(said, style: KubusTypography.inter()),
           action: authRequired
-              ? SnackBarAction(
-                  label: l10n.commonSignIn,
-                  onPressed: () {
-                    navigator.pushNamed(
-                      '/sign-in',
-                      arguments: {
-                        'redirectRoute': _publicReturnRoute(context),
-                        'redirectArguments': {
-                          'artworkId': artwork.id,
-                          if (widget.attendanceMarkerId != null)
-                            'attendanceMarkerId': widget.attendanceMarkerId
-                        },
-                      },
-                    );
-                  },
-                )
+              ? _signInToReturn(artwork.id, widget.attendanceMarkerId)
               : null,
           duration: const Duration(seconds: 4),
         ),

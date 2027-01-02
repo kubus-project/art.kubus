@@ -238,12 +238,15 @@ class AnalyticsPeriod extends StatelessWidget {
 }
 
 /// A change in percent with its sign; a flat period has none.
-String analyticsChangeLabel(AppLocalizations l10n, double? value) {
-  if (value == null) return l10n.commonNotAvailableShort;
+String analyticsChangeLabel(
+  AppLocalizations l10n,
+  double? value, {
+  String? missing,
+}) {
+  if (value == null) return missing ?? l10n.commonNotAvailableShort;
   final share = NumberFormat.decimalPercentPattern(
     locale: l10n.localeName,
     decimalDigits: 1,
-  ).format(value.abs() / 100);
-  if (value == 0) return share;
-  return '${value > 0 ? '+' : '-'}$share';
+  ).format(value / 100);
+  return value > 0 ? '+$share' : share;
 }

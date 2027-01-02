@@ -13,7 +13,6 @@ import '../../providers/community_subject_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
-import '../../utils/community_search_results.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -463,16 +462,9 @@ class _CommunitySubjectPickerContentState
   Future<List<Map<String, dynamic>>> _searchInstitutions(String query) {
     final normalized = query.trim().toLowerCase();
     return _institutionSearchCache.putIfAbsent(normalized, () async {
-      final response = await BackendApiService().search(
-        query: query.trim(),
-        type: 'profiles',
-        limit: 40,
-        page: 1,
-      );
-      if (response['success'] == false) {
-        throw StateError('institution search refused');
-      }
-      return communitySearchRows(response, 'profiles')
+      final people =
+          await BackendApiService().searchProfiles(query.trim(), limit: 40);
+      return people
           .where((entry) =>
               entry['isInstitution'] == true || entry['is_institution'] == true)
           .toList();

@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
-import '../../utils/community_search_results.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_date_format.dart';
@@ -1715,7 +1714,8 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     final colors = KubusFamilyColors.of(context);
     final isEmbedded = widget.presentation == ConversationPresentation.embedded;
-    final wide = isEmbedded || MediaQuery.sizeOf(context).width >= 900;
+    final wide = isEmbedded ||
+        MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom;
     final grid = KubusGrid.of(context);
     final gutter = grid.gutter;
     // On a tablet the thread keeps the page's margin, as every page does; on
@@ -3530,6 +3530,7 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   final TextEditingController _controller = TextEditingController();
   final BackendApiService _api = BackendApiService();
   final List<Map<String, dynamic>> _suggestions = [];
+  bool _searchFailed = false;
   Timer? _debounce;
 
   @override
@@ -3559,31 +3560,37 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                     onChanged: (value) {
                       _debounce?.cancel();
                       final query = value.trim();
+                      if (_searchFailed) setState(() => _searchFailed = false);
                       _debounce =
                           Timer(const Duration(milliseconds: 300), () async {
                         if (query.isEmpty) {
                           setState(() => _suggestions.clear());
                           return;
                         }
+                        final scope = AccountCacheScope.capture();
+                        List<Map<String, dynamic>>? found;
                         try {
-                          final resp = await _api.search(
-                              query: query, type: 'profiles', limit: 8);
-                          // An answer to what the field no longer says is
-                          // dropped.
-                          if (!mounted || _controller.text.trim() != query) {
-                            return;
-                          }
-                          setState(() {
-                            _suggestions
-                              ..clear()
-                              ..addAll(communitySearchRows(resp, 'profiles'));
-                          });
+                          found = await _api.searchProfiles(query, limit: 8);
                         } catch (e) {
                           debugPrint('AddMemberDialog: search failed $e');
                         }
+                        // An answer to what the field no longer says is
+                        // dropped.
+                        if (!mounted ||
+                            !scope.isCurrent ||
+                            _controller.text.trim() != query) {
+                          return;
+                        }
+                        setState(() {
+                          _searchFailed = found == null;
+                          _suggestions
+                            ..clear()
+                            ..addAll(found ?? const []);
+                        });
                       });
                     },
                   ),
+                  if (_searchFailed) KubusProblemLine(l10n.commonDidNotLoad),
                   if (_suggestions.isNotEmpty)
                     SizedBox(
                       height: 200,

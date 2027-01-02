@@ -115,11 +115,8 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final isOwner = Provider.of<ProfileProvider>(context, listen: false)
-        .isCurrentAccountActor(
-      accountId: post.authorUserId,
-      wallet: post.authorWallet,
-    );
+    final isOwner =
+        Provider.of<ProfileProvider>(context, listen: false).wrotePost(post);
 
     final action = await showCommunityPostOptionsSheet(
       context: context,

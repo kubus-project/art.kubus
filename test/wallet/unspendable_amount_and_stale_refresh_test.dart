@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/models/swap_quote.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/account_session_fixture.dart';
 
 const _address = '11111111111111111111111111111111';
 
@@ -52,6 +54,7 @@ class _Service extends SolanaWalletService {
   @override
   String get currentNetwork => network;
   int observedSlot = 101;
+  void Function()? whileReading;
 
   Future<http.Response> answer(http.Request request) async {
     if (offline) throw http.ClientException('offline');
@@ -100,8 +103,52 @@ class _Service extends SolanaWalletService {
 
   @override
   Future<List<TokenAccountHolding>> getOwnedTokenAccountsForMint(
-          {required String ownerAddress, required String mint}) async =>
-      [_account('source', loseFee ? 100000 : 50)];
+      {required String ownerAddress, required String mint}) async {
+    whileReading?.call();
+    return [_account('source', loseFee ? 100000 : 50)];
+  }
+
+  @override
+  Future<SwapQuote> fetchSwapQuote({
+    required String inputMint,
+    required String outputMint,
+    required int inputAmountRaw,
+    required int inputDecimals,
+    required int outputDecimals,
+    int slippageBps = 50,
+    int platformFeeBps = 0,
+  }) async =>
+      SwapQuote(
+        inputMint: inputMint,
+        outputMint: outputMint,
+        inputDecimals: inputDecimals,
+        outputDecimals: outputDecimals,
+        inputAmountRaw: inputAmountRaw,
+        outputAmountRaw: 1,
+        minOutputAmountRaw: 1,
+        priceImpactPct: 0,
+        slippageBps: slippageBps,
+        routePlan: const [],
+        rawRoute: const {},
+        platformFeeBps: platformFeeBps,
+      );
+
+  @override
+  Future<UnsignedSolanaTransactionRecord> buildJupiterSwapTransactionBase64({
+    required String userPublicKey,
+    required String inputMint,
+    required String outputMint,
+    required int inputAmountRaw,
+    int slippageBps = 50,
+    bool wrapAndUnwrapSol = true,
+    SwapQuote? quote,
+    int platformFeeBps = 0,
+    String? platformFeeOwnerAddress,
+    FeeSplitterProgramInstructionRecord? feeSplitterProgram,
+  }) async {
+    whileReading?.call();
+    return const UnsignedSolanaTransactionRecord(transactionBase64: 'swap');
+  }
 
   @override
   Future<SubmittedSolanaTransactionRecord> transferSplTokenRaw({
@@ -383,6 +430,42 @@ void main() {
     expect(service.submitted, [BigInt.one]);
     expect(result!.feeFailed, isFalse);
   });
+
+  for (final (what, change) in <(String, void Function(_Service))>[
+    ('account', (_) => AccountSessionFixture.start(accountId: 'next')),
+    ('network', (service) => service.network = 'another-network'),
+  ]) {
+    test('a payment stops when the $what changes before it is signed',
+        () async {
+      addTearDown(AccountSessionFixture.end);
+      final service = _Service();
+      service.whileReading = () => change(service);
+      final wallet = _Wallet(service, [_token(0, 50)]);
+
+      await expectLater(
+          wallet.sendTransaction(token: 'Mint', amount: 1, toAddress: _address),
+          throwsA(isA<MissingWalletToken>()));
+      expect(service.submitted, isEmpty);
+    });
+
+    test('a swap stops when the $what changes before it is signed', () async {
+      addTearDown(AccountSessionFixture.end);
+      final service = _Service();
+      var built = false;
+      service.whileReading = () {
+        built = true;
+        change(service);
+      };
+      final wallet =
+          _Wallet(service, [_token(0, 50), _token(0, 50, sol: true)]);
+
+      await expectLater(
+          wallet.swapTokens(
+              fromToken: 'Mint', toToken: 'native', fromAmount: 1, toAmount: 1),
+          throwsA(isA<MissingWalletToken>()));
+      expect(built, isTrue);
+    });
+  }
 
   // A lost fee response was reported as definite failure after a known send.
   test('uncertain fee does not obscure or repeat the principal', () async {

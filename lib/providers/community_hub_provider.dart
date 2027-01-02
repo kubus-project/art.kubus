@@ -114,7 +114,6 @@ class CommunityHubProvider extends CommunitySession {
   void dispose() {
     _artFeedSession.start();
     _artFeedRequest = null;
-    _artFeedRequestPage = null;
     AccountIdentity.removeAnotherAccountListener(_forgetDraft);
     super.dispose();
   }
@@ -476,20 +475,11 @@ class CommunityHubProvider extends CommunitySession {
     _threads.clear();
     _artFeedSession.start();
     _artFeedRequest = null;
-    _artFeedRequestPage = null;
     _artFeed = const <CommunityPost>[];
     _artFeedLoading = false;
     _artFeedError = null;
     _artFeedCenter = null;
     _artFeedRadiusKm = 3;
-    _artFeedProgress = const PageProgress();
-    _nextArtFeedPage = 1;
-    _artFeedPageSize = 20;
-    _requestedArtFeedCenter = null;
-    _requestedArtFeedRadiusKm = 3;
-    _requestedArtFeedPageSize = 20;
-    _requestedArtFeedSort = 'hybrid';
-    _hasRequestedArtFeedFilters = false;
   }
 
   Future<CommunityPost?> submitGroupPost(
@@ -604,24 +594,15 @@ class CommunityHubProvider extends CommunitySession {
   String? _artFeedError;
   CommunityLocation? _artFeedCenter;
   double _artFeedRadiusKm = 3;
-  PageProgress _artFeedProgress = const PageProgress();
   final PageSession _artFeedSession = PageSession();
   Future<void>? _artFeedRequest;
-  int? _artFeedRequestPage;
-  CommunityLocation? _requestedArtFeedCenter;
-  double _requestedArtFeedRadiusKm = 3;
-  int _requestedArtFeedPageSize = 20;
-  String _requestedArtFeedSort = 'hybrid';
-  bool _hasRequestedArtFeedFilters = false;
-  int _nextArtFeedPage = 1;
-  int _artFeedPageSize = 20;
+  (double, double, double, int, String)? _artFeedAsked;
 
   List<CommunityPost> get artFeedPosts => _artFeed;
   bool get artFeedLoading => _artFeedLoading;
   String? get artFeedError => _artFeedError;
   CommunityLocation? get artFeedCenter => _artFeedCenter;
   double get artFeedRadiusKm => _artFeedRadiusKm;
-  bool get artFeedHasMore => _artFeedProgress.hasMore;
 
   void removeArtFeedPost(String postId) {
     if (isDisposed) return;
@@ -632,132 +613,57 @@ class CommunityHubProvider extends CommunitySession {
     notifyListeners();
   }
 
-  /// Loads an art-feed page; [loadMore] is true only for pagination intent.
+  /// Reads the art feed round a place. A second call for the same place while
+  /// one is on its way shares it; another place replaces it.
   Future<void> loadArtFeed({
     required double latitude,
     required double longitude,
     double radiusKm = 3,
     int limit = 20,
     String sort = 'hybrid',
-    required bool loadMore,
-    bool refresh = false,
   }) {
     if (isDisposed) return Future<void>.value();
-    final pageSize = limit > 0 ? limit : _artFeedPageSize;
-    final filtersChanged = !_hasRequestedArtFeedFilters ||
-        _requestedArtFeedCenter?.lat != latitude ||
-        _requestedArtFeedCenter?.lng != longitude ||
-        _requestedArtFeedRadiusKm != radiusKm ||
-        _requestedArtFeedPageSize != pageSize ||
-        _requestedArtFeedSort != sort;
-    final shouldReset = refresh || filtersChanged;
-    final targetPage = shouldReset ? 1 : _nextArtFeedPage;
+    final asked = (latitude, longitude, radiusKm, limit, sort);
     final running = _artFeedRequest;
-    if (running != null &&
-        _artFeedRequestPage == targetPage &&
-        !filtersChanged) {
-      if (loadMore && !refresh && targetPage == 1) {
-        _artFeedSession.markLoadMorePending();
-      }
-      return running;
-    }
-    if (!shouldReset && !_artFeedProgress.hasMore) {
-      return Future<void>.value();
-    }
-    final session =
-        shouldReset ? _artFeedSession.start() : _artFeedSession.current;
-    if (shouldReset) {
-      _artFeedProgress = const PageProgress();
-      _nextArtFeedPage = 1;
-    }
-    _requestedArtFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
-    _requestedArtFeedRadiusKm = radiusKm;
-    _requestedArtFeedPageSize = pageSize;
-    _requestedArtFeedSort = sort;
-    _hasRequestedArtFeedFilters = true;
+    if (running != null && asked == _artFeedAsked) return running;
+    final session = _artFeedSession.start();
+    _artFeedAsked = asked;
     _artFeedLoading = true;
     _artFeedError = null;
     notifyListeners();
 
     late final Future<void> request;
-    request = _fetchArtFeed(
-      latitude: latitude,
-      longitude: longitude,
-      radiusKm: radiusKm,
-      pageSize: pageSize,
-      sort: sort,
-      targetPage: targetPage,
-      session: session,
-    ).then((_) async {
-      if (identical(_artFeedRequest, request)) {
-        _artFeedRequest = null;
-        _artFeedRequestPage = null;
-      }
-      if (!_artFeedSession.isCurrent(session) || targetPage != 1) return;
-      final pending = _artFeedSession.takePendingLoadMore();
-      if (pending && _artFeedError == null && _artFeedProgress.hasMore) {
-        await loadArtFeed(
-          latitude: latitude,
-          longitude: longitude,
-          radiusKm: radiusKm,
-          limit: pageSize,
-          sort: sort,
-          loadMore: true,
-        );
-      }
+    request = _fetchArtFeed(asked, session).then((_) {
+      if (identical(_artFeedRequest, request)) _artFeedRequest = null;
     });
-    _artFeedRequest = request;
-    _artFeedRequestPage = targetPage;
-    return request;
+    return _artFeedRequest = request;
   }
 
-  Future<void> _fetchArtFeed({
-    required double latitude,
-    required double longitude,
-    required double radiusKm,
-    required int pageSize,
-    required String sort,
-    required int targetPage,
-    required int session,
-  }) async {
+  Future<void> _fetchArtFeed(
+    (double, double, double, int, String) asked,
+    int session,
+  ) async {
     final epoch = _accountEpoch;
+    final (latitude, longitude, radiusKm, limit, sort) = asked;
     try {
-      var rawPageCount = -1;
       final incoming = await _apiService.getCommunityArtFeed(
         latitude: latitude,
         longitude: longitude,
         radiusKm: radiusKm,
-        limit: pageSize,
-        page: targetPage,
+        limit: limit,
         sort: sort,
-        onRawPageCount: (count) => rawPageCount = count,
       );
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
 
-      final merged =
-          targetPage == 1 ? <CommunityPost>[] : <CommunityPost>[..._artFeed];
-      final existingIds = merged.map((post) => post.id).toSet();
-      var newPostCount = 0;
-      for (final post in incoming) {
-        if (post.id.isEmpty || !existingIds.add(post.id)) continue;
-        merged.add(post);
-        newPostCount++;
-      }
-      _artFeed = merged;
+      final seen = <String>{};
+      _artFeed = [
+        for (final post in incoming)
+          if (post.id.isNotEmpty && seen.add(post.id)) post,
+      ];
       _subjectProvider?.primeFromPosts(_artFeed);
 
       _artFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
       _artFeedRadiusKm = radiusKm;
-
-      _artFeedProgress = _artFeedProgress.afterPage(
-        returnedCount: rawPageCount < 0 ? incoming.length : rawPageCount,
-        newItemCount: newPostCount,
-        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - incoming.length,
-        pageSize: pageSize,
-        shortPageEndsList: false,
-      );
-      _nextArtFeedPage = _artFeedProgress.hasMore ? targetPage + 1 : targetPage;
-      _artFeedPageSize = pageSize;
     } catch (e) {
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
       _artFeedError = e.toString();

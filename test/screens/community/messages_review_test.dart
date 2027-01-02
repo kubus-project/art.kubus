@@ -9,9 +9,12 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -561,6 +564,24 @@ void main() {
     await tester.tap(find.text(l10n.messagesLeaveGroup).last);
     await _settle(tester);
     expect(chat.askedUserId, account);
+    await _close(tester);
+  });
+
+  testWidgets('a refused people search for a new member says so',
+      (tester) async {
+    BackendApiService()
+        .setHttpClient(MockClient((_) async => http.Response('{}', 500)));
+    addTearDown(() => BackendApiService().setHttpClient(http.Client()));
+    await _pump(tester, ThreadChat(),
+        ConversationScreen(conversation: threadConversation(group: true)));
+    final l10n = _l10n(tester, ConversationScreen);
+    await tester.tap(find.byTooltip(l10n.commonMore));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.messagesMenuAddMember));
+    await _settle(tester);
+    await tester.enterText(find.byType(TextField).last, 'ana');
+    await _settle(tester);
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     await _close(tester);
   });
 

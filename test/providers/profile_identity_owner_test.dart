@@ -3,6 +3,8 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:art_kubus/models/artwork.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../support/account_session_fixture.dart';
 import '../support/forced_sign_out_fixture.dart';
@@ -102,6 +104,33 @@ void main() {
 
     expect(profile.isSignedIn, isTrue);
     expect(profile.currentUser?.walletAddress, isEmpty);
+  });
+
+  test('a work is the account\'s by the server\'s word or by its wallet',
+      () async {
+    Artwork work({String? wallet, bool? viewerIsOwner}) => Artwork(
+          id: 'work',
+          title: 'Work',
+          artist: 'Artist',
+          description: '',
+          position: const LatLng(0, 0),
+          rewards: 0,
+          createdAt: DateTime(2026),
+          walletAddress: wallet,
+          viewerIsOwner: viewerIsOwner,
+        );
+    AccountSessionFixture.start(
+        accountId: accountId, wallet: forcedSignOutWallet);
+    final profile = ProfileProvider()
+      ..setCurrentUser(profileOf(wallet: forcedSignOutWallet));
+    expect(profile.ownsArtwork(work(wallet: forcedSignOutWallet)), isTrue);
+    expect(profile.ownsArtwork(work(viewerIsOwner: true)), isTrue);
+    expect(profile.ownsArtwork(work(viewerIsOwner: false)), isFalse);
+    expect(profile.ownsArtwork(work()), isFalse);
+
+    AccountSessionFixture.end();
+    expect(profile.ownsArtwork(work(wallet: forcedSignOutWallet)), isFalse);
+    expect(profile.ownsArtwork(work(viewerIsOwner: true)), isFalse);
   });
 
   test('S6 guest: nothing held, nobody signed in', () {

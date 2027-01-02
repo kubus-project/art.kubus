@@ -246,11 +246,7 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
 
   void _handleRepostTap(CommunityPost post) {
     if (post.postType == 'repost' &&
-        Provider.of<ProfileProvider>(context, listen: false)
-            .isCurrentAccountActor(
-          accountId: post.authorUserId,
-          wallet: post.authorWallet,
-        )) {
+        context.read<ProfileProvider>().wrotePost(post)) {
       unawaited(_showUnrepostOptions(post));
       return;
     }

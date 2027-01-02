@@ -1782,6 +1782,19 @@ class WalletProvider extends ChangeNotifier {
   /// Surfaces must hide monetary totals rather than present an invented number as real value.
   bool get hasFiatValuation => false;
   String? get currentWalletAddress => _currentWalletAddress;
+
+  /// Who pays: this wallet on this network, for this account.
+  (String?, String, String) get payer =>
+      (currentWalletAddress, currentSolanaNetwork, AccountIdentity.accountKey);
+
+  /// The KUB8 this wallet holds, known by its mint (any token may call itself
+  /// "KUB8"). Null while the balance of an existing wallet has not been read.
+  double? get kub8Balance {
+    if ((currentWalletAddress ?? '').trim().isEmpty) return 0.0;
+    if (wallet == null || !holdingsAreCurrent) return null;
+    return getTokenByMint(ApiKeys.kub8MintAddress)?.balance ?? 0.0;
+  }
+
   bool get hasWalletIdentity =>
       _currentWalletAddress != null && _currentWalletAddress!.isNotEmpty;
   bool get hasLocalSigner => _localSignerMatchesCurrentWallet;
@@ -2902,6 +2915,27 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
+  /// The two checks of a signer restore: whether the session that asked for it
+  /// still stands, and the stop when it has ended.
+  (bool Function(), void Function()) _restoreSession(
+    int epoch,
+    String? walletAddress,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+  ) {
+    bool stillCurrent() =>
+        sessionStillValid?.call() ??
+        (accountScope?.isCurrent ??
+            !_isStaleAuthEpoch(epoch, forWallet: walletAddress));
+    void ensureCurrent() {
+      if (!stillCurrent()) {
+        throw StateError('Authentication request belongs to an ended session');
+      }
+    }
+
+    return (stillCurrent, ensureCurrent);
+  }
+
   Future<bool> restoreSignerFromEncryptedWalletBackupPasskey({
     String? walletAddress,
     int? expectedAuthEpoch,
@@ -2914,15 +2948,8 @@ class WalletProvider extends ChangeNotifier {
     }
 
     final restoreEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
-    bool stillCurrent() =>
-        sessionStillValid?.call() ??
-        (accountScope?.isCurrent ??
-            !_isStaleAuthEpoch(restoreEpoch, forWallet: walletAddress));
-    void ensureCurrent() {
-      if (!stillCurrent()) {
-        throw StateError('Authentication request belongs to an ended session');
-      }
-    }
+    final (stillCurrent, ensureCurrent) = _restoreSession(
+        restoreEpoch, walletAddress, accountScope, sessionStillValid);
 
     ensureCurrent();
     final targetWallet = (await _resolveBackupWalletAddress(
@@ -3316,15 +3343,8 @@ class WalletProvider extends ChangeNotifier {
   }) async {
     if (_reportWalletUnavailable()) return false;
     final restoreEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
-    bool stillCurrent() =>
-        sessionStillValid?.call() ??
-        (accountScope?.isCurrent ??
-            !_isStaleAuthEpoch(restoreEpoch, forWallet: walletAddress));
-    void ensureCurrent() {
-      if (!stillCurrent()) {
-        throw StateError('Authentication request belongs to an ended session');
-      }
-    }
+    final (stillCurrent, ensureCurrent) = _restoreSession(
+        restoreEpoch, walletAddress, accountScope, sessionStillValid);
 
     ensureCurrent();
     final targetWallet = (await _resolveBackupWalletAddress(
@@ -4894,17 +4914,13 @@ class WalletProvider extends ChangeNotifier {
       final feeTreasury = TokenAmounts.toDisplayDouble(
           legs['treasury_fee'] ?? BigInt.zero, decimals);
       final service = _solanaWalletService!;
-      final network = currentSolanaNetwork;
       final useExternalSigner = hasExternalSigner && !hasLocalSigner;
       final submittedAt = DateTime.now();
       final partialErrors = <String>[];
       var feeUnknown = false;
       late final Map<String, String> splSourceAccounts;
-      final account = AccountIdentity.accountKey;
-      bool samePayer() =>
-          currentWalletAddress == walletAddress &&
-          currentSolanaNetwork == network &&
-          AccountIdentity.accountKey == account;
+      final asked = payer;
+      bool samePayer() => payer == asked;
       bool current() =>
           samePayer() &&
           canTransact &&
@@ -5401,7 +5417,6 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       final walletAddress = _currentWalletAddress!;
-      final network = currentSolanaNetwork;
       final submittedAt = DateTime.now();
       final partialErrors = <String>[];
       final from = transactionToken(fromToken);
@@ -5422,11 +5437,8 @@ class WalletProvider extends ChangeNotifier {
           (((slippage ?? 0.005) * 10000).round()).clamp(1, 5000).toInt();
       final inputAmountRaw = TokenAmounts.checkedInt(
           TokenAmounts.fromDouble(fromAmount, inputDecimals));
-      final account = AccountIdentity.accountKey;
-      bool samePayer() =>
-          currentWalletAddress == walletAddress &&
-          currentSolanaNetwork == network &&
-          AccountIdentity.accountKey == account;
+      final asked = payer;
+      bool samePayer() => payer == asked;
       bool current() =>
           samePayer() &&
           canTransact &&

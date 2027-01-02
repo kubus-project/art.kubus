@@ -4,10 +4,10 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -69,7 +69,6 @@ Future<
       DerivedKeyPairResult derived,
       SolanaWalletService solanaWalletService,
       WalletProvider walletProvider,
-      Web3Provider web3Provider,
     })> _createBoundWalletProviders({
   bool withSigner = true,
   bool persistWalletIdentity = true,
@@ -98,16 +97,12 @@ Future<
       );
   walletProvider.setCurrentWalletAddressForTesting(derived.address);
 
-  final web3Provider = Web3Provider(solanaWalletService: solanaWalletService)
-    ..bindWalletProvider(walletProvider);
-
   return (
     walletAddress: derived.address,
     mnemonic: mnemonic,
     derived: derived,
     solanaWalletService: solanaWalletService,
     walletProvider: walletProvider,
-    web3Provider: web3Provider,
   );
 }
 
@@ -582,7 +577,9 @@ void main() {
       address: 'external-wallet-123',
       walletName: 'Phantom',
     );
-    addTearDown(signer.resetBrowserWalletService);
+    addTearDown(() {
+      signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    });
     final walletProvider = WalletProvider(deferInit: true);
 
     await walletProvider.bindExternalSigner(
@@ -632,7 +629,9 @@ void main() {
       address: 'other-wallet',
       walletName: 'Phantom',
     );
-    addTearDown(signer.resetBrowserWalletService);
+    addTearDown(() {
+      signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    });
     final walletProvider = WalletProvider(deferInit: true);
     await walletProvider.setReadOnlyWalletIdentity(
       'account-wallet',
@@ -782,25 +781,21 @@ void main() {
     expect(walletProvider.authority.state, WalletAuthorityState.noWallet);
   });
 
-  test('web3 facade mirrors wallet read-only state and network updates',
-      () async {
+  test('a read-only wallet says so and keeps the required network', () async {
     final providers = await _createBoundWalletProviders(withSigner: false);
     final walletProvider = providers.walletProvider;
-    final web3Provider = providers.web3Provider;
 
-    expect(web3Provider.hasWalletIdentity, isTrue);
-    expect(web3Provider.walletAddress, providers.walletAddress);
-    expect(web3Provider.isConnected, isFalse);
+    expect(walletProvider.hasWalletIdentity, isTrue);
+    expect(walletProvider.currentWalletAddress, providers.walletAddress);
+    expect(walletProvider.canTransact, isFalse);
 
     providers.solanaWalletService.setActiveKeyPair(providers.derived.hdKeyPair);
     walletProvider.setCurrentWalletAddressForTesting(providers.walletAddress);
 
-    expect(web3Provider.isConnected, isTrue);
-    expect(web3Provider.canTransact, isTrue);
+    expect(walletProvider.canTransact, isTrue);
 
     providers.solanaWalletService.switchNetwork('mainnet');
     expect(walletProvider.currentSolanaNetwork.toLowerCase(), 'devnet');
-    expect(web3Provider.currentNetwork.toLowerCase(), 'devnet');
   });
 
   test('web3 signing actions require canonical transaction capability',
@@ -811,10 +806,9 @@ void main() {
       loadData: false,
       syncBackend: false,
     );
-    final web3Provider = Web3Provider()..bindWalletProvider(walletProvider);
 
     expect(walletProvider.authority.canTransact, isFalse);
-    expect(web3Provider.canTransact, isFalse);
+    expect(walletProvider.canTransact, isFalse);
     await expectLater(
       walletProvider.swapTokens(
         fromToken: 'native',

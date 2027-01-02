@@ -5,6 +5,7 @@ import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/features/prepared_scan/prepared_scan_controller.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/prepared_scan.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -25,6 +26,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/qa_font_loader.dart';
@@ -184,6 +186,18 @@ class _Api implements PreparedScanApi {
     await restoreGate?.future;
   }
 }
+
+Artwork _work({String? owner, bool? viewerIsOwner}) => Artwork(
+      id: 'art-1',
+      title: 'Head of Flowers',
+      artist: 'Ana Novak',
+      description: '',
+      position: const LatLng(0, 0),
+      rewards: 0,
+      createdAt: DateTime(2026),
+      walletAddress: owner,
+      viewerIsOwner: viewerIsOwner,
+    );
 
 class _Profile extends ProfileProvider {
   String? account = 'artist-1';
@@ -1197,9 +1211,7 @@ void main() {
       await _pump(tester, api,
           home: Scaffold(
             body: PreparedScanLine(
-              artworkId: 'art-1',
-              ownerWallet: owner,
-              viewerIsOwner: viewerIsOwner,
+              artwork: _work(owner: owner, viewerIsOwner: viewerIsOwner),
               api: api,
             ),
           ));
@@ -1317,8 +1329,7 @@ void main() {
       final (_, profile) = await _pump(tester, api,
           home: Scaffold(
             body: PreparedScanLine(
-              artworkId: 'art-1',
-              ownerWallet: 'wallet-artist',
+              artwork: _work(owner: 'wallet-artist'),
               api: api,
             ),
           ));

@@ -365,7 +365,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
           widget.artworkId,
         );
     final title = artwork?.title.trim();
-    final wide = MediaQuery.sizeOf(context).width >= 761;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom;
     final draft = _draft;
     final busy = _phase != _UploadPhase.idle;
     final progress =
@@ -568,7 +568,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     return KubusPage(
       title: l10n.spatialUploadWord,
       place: KubusPlace.ar,
-      splitFrom: 761,
+      splitFrom: KubusGrid.tabletFrom,
       beside: title == null || title.isEmpty
           ? null
           : Text(title, style: type.subheading),

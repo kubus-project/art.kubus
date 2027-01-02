@@ -3,6 +3,26 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('an event names its linked venue, and a town only once', () {
+    KubusEvent event(Map<String, dynamic> place) =>
+        KubusEvent.fromJson({'id': 'e', 'title': 'E', ...place});
+    final linked = event(const {
+      'locationName': 'Upstairs',
+      'city': 'Maribor',
+      'venue': {'name': 'City Gallery Ljubljana', 'city': 'Ljubljana'},
+    });
+    expect(linked.placeName, 'City Gallery Ljubljana');
+    expect(linked.placeTown, 'Ljubljana');
+    expect(placeLine(linked.placeName, linked.placeTown),
+        'City Gallery Ljubljana');
+    final written = event(const {'locationName': ' Attic ', 'city': 'Celje'});
+    expect(placeLine(written.placeName, written.placeTown), 'Attic, Celje');
+    expect(placeLine(written.placeName, written.placeTown, separator: ' | '),
+        'Attic | Celje');
+    expect(event(const {'locationName': ' '}).placeName, isNull);
+    expect(placeLine(null, 'Celje'), 'Celje');
+  });
+
   group('Exhibition relations parsing', () {
     test('parses eventIds and merges legacy eventId', () {
       final exhibition = Exhibition.fromJson(const {

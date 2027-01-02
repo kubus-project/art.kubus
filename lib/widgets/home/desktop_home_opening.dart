@@ -817,14 +817,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final dateFact = date == null
         ? null
         : MaterialLocalizations.of(context).formatMediumDate(date);
-    String? place;
-    for (final candidate in [event.locationName, event.city]) {
-      final value = candidate?.trim() ?? '';
-      if (value.isNotEmpty) {
-        place = value;
-        break;
-      }
-    }
+    final place = event.placeName ?? event.placeTown;
     return _HomeWeekItem(
       id: 'event:${event.id}',
       kind: KubusEntityKind.event,

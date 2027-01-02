@@ -1203,6 +1203,7 @@ class NotificationProvider extends ChangeNotifier {
     super.dispose();
   }
 
+  @visibleForTesting
   Map<String, Object> get debugSnapshot => <String, Object>{
         'initialized': _initialized,
         'hasAuthContext': _hasAuthContext,

@@ -202,7 +202,7 @@ void main() {
     await tester.pump();
 
     AccountIdentity.setAccountKey('preview-other-account');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     bytesFuture.complete(<int>[1, 2, 3]);
     await tester.pumpAndSettle();
 

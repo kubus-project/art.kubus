@@ -480,11 +480,13 @@ void main() {
     expect(unknownItem.createdAt, isNull);
     expect(unknownItem.reason, ArtDiscoveryReason.forYou);
   });
-  test('haversine matches a known distance', () {
-    final km = ArtDiscoveryRanker.haversineKm(
-      const LatLng(46.0569, 14.5058),
-      const LatLng(45.8150, 15.9819),
-    );
-    expect(km, closeTo(117.3, 1));
+  test('the distance of a record matches a known one', () {
+    final zagreb = _rank(
+      ArtDiscoveryCandidates(
+          artworks: [_art('zg', lat: 45.8150, lng: 15.9819)]),
+      location: _ljubljana,
+      radiusKm: 200,
+    ).single;
+    expect(zagreb.distanceKm, closeTo(117.3, 1));
   });
 }

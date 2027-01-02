@@ -338,6 +338,8 @@ class SolanaWalletService {
   }
 
   String get currentNetwork => _network;
+
+  @visibleForTesting
   String get currentRpcUrl => _currentRpcUrl;
 
   String buildExplorerTransactionUrl(String signature) {

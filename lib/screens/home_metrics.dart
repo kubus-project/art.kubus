@@ -110,33 +110,24 @@ class HomeMetrics extends StatelessWidget {
     }
     // Counts are kept by wallet: nothing is read for an account without one.
     if (wallet.isEmpty) return HomeMessage(l10n.homeNumbersNotCounted);
-    final publicSnapshot = statsProvider.getSnapshot(
+    final publicRead = statsProvider.snapshot(
       entityType: 'user',
       entityId: wallet,
       metrics: homeActivityPublicSnapshotMetrics,
       scope: 'public',
     );
-    final publicLoading = statsProvider.isSnapshotLoading(
-          entityType: 'user',
-          entityId: wallet,
-          metrics: homeActivityPublicSnapshotMetrics,
-          scope: 'public',
-        ) &&
-        publicSnapshot == null;
+    final publicSnapshot = publicRead.value;
+    final publicLoading = publicRead.isLoading && publicSnapshot == null;
 
-    final privateSnapshot = statsProvider.getSnapshot(
+    final privateRead = statsProvider.snapshot(
       entityType: 'user',
       entityId: wallet,
       metrics: homeActivityPrivateSnapshotMetrics,
       scope: 'private',
     );
-    final privateSnapshotLoading = statsProvider.isSnapshotLoading(
-          entityType: 'user',
-          entityId: wallet,
-          metrics: homeActivityPrivateSnapshotMetrics,
-          scope: 'private',
-        ) &&
-        privateSnapshot == null;
+    final privateSnapshot = privateRead.value;
+    final privateSnapshotLoading =
+        privateRead.isLoading && privateSnapshot == null;
 
     final discoveredCount = resolveArtworksDiscoveredCount(
       statsCounterValue: privateSnapshot?.counters['artworksDiscovered'] ?? 0,
@@ -159,7 +150,7 @@ class HomeMetrics extends StatelessWidget {
                 activityProvider.activities.isEmpty);
 
     final nowUtc = DateTime.now().toUtc();
-    final programViewsSeries = statsProvider.getSeries(
+    final programViewsRead = statsProvider.series(
       entityType: 'user',
       entityId: wallet,
       metric: 'viewsReceived',
@@ -170,18 +161,10 @@ class HomeMetrics extends StatelessWidget {
       groupBy: 'targetType',
       scope: 'private',
     );
+    final programViewsSeries = programViewsRead.value;
     final programViewsLoading = statsProvider.analyticsEnabled &&
         programViewsSeries == null &&
-        statsProvider.isSeriesLoading(
-          entityId: wallet,
-          metric: 'viewsReceived',
-          bucket: 'month',
-          timeframe: 'all',
-          from: homeActivityProgramViewsFromUtc().toIso8601String(),
-          to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
-          groupBy: 'targetType',
-          scope: 'private',
-        );
+        programViewsRead.isLoading;
 
     final cards = buildHomeActivityCards(
       l10n: l10n,
@@ -244,35 +227,14 @@ class HomeMetrics extends StatelessWidget {
       numbers.add(HomeNumber(value, label,
           press: action == null ? null : () => _open(context, action)));
     }
-    final failed = statsProvider.snapshotError(
-                entityType: 'user',
-                entityId: wallet,
-                metrics: homeActivityPublicSnapshotMetrics,
-                scope: 'public') !=
-            null ||
-        statsProvider.snapshotError(
-                entityType: 'user',
-                entityId: wallet,
-                metrics: homeActivityPrivateSnapshotMetrics,
-                scope: 'private') !=
-            null ||
+    final failed = publicRead.error != null ||
+        privateRead.error != null ||
         cards.any((card) =>
             !card.isLoading &&
             switch (card.metric) {
               HomeActivityMetric.exhibitions =>
                 exhibitionsProvider.myExhibitionsError != null,
-              HomeActivityMetric.programViews => statsProvider.seriesError(
-                    entityType: 'user',
-                    entityId: wallet,
-                    metric: 'viewsReceived',
-                    bucket: 'month',
-                    timeframe: 'all',
-                    from: homeActivityProgramViewsFromUtc().toIso8601String(),
-                    to: homeActivityProgramViewsToUtc(nowUtc).toIso8601String(),
-                    groupBy: 'targetType',
-                    scope: 'private',
-                  ) !=
-                  null,
+              HomeActivityMetric.programViews => programViewsRead.error != null,
               _ => false,
             });
     final first = cards
@@ -377,7 +339,7 @@ class HomeMetrics extends StatelessWidget {
                         if (!statsProvider.analyticsEnabled) {
                           return HomeMessage(l10n.commonNotAvailable);
                         }
-                        final series = statsProvider.getSeries(
+                        final seriesRead = statsProvider.series(
                           entityType: 'user',
                           entityId: wallet,
                           metric: metric,
@@ -387,25 +349,9 @@ class HomeMetrics extends StatelessWidget {
                           to: currentTo.toIso8601String(),
                           scope: 'private',
                         );
-                        final isLoading = statsProvider.isSeriesLoading(
-                          entityId: wallet,
-                          metric: metric,
-                          bucket: bucket,
-                          timeframe: timeframe,
-                          from: currentFrom.toIso8601String(),
-                          to: currentTo.toIso8601String(),
-                          scope: 'private',
-                        );
-                        final error = statsProvider.seriesError(
-                          entityType: 'user',
-                          entityId: wallet,
-                          metric: metric,
-                          bucket: bucket,
-                          timeframe: timeframe,
-                          from: currentFrom.toIso8601String(),
-                          to: currentTo.toIso8601String(),
-                          scope: 'private',
-                        );
+                        final series = seriesRead.value;
+                        final isLoading = seriesRead.isLoading;
+                        final error = seriesRead.error;
                         final days = <DateTime, int>{};
                         if (series != null) {
                           for (final point in series.series) {

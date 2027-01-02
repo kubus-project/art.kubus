@@ -266,10 +266,6 @@ class SecurityGateProvider extends ChangeNotifier
     notifyListeners();
   }
 
-  @visibleForTesting
-  Future<void> refreshLocalAccountState({SharedPreferences? prefs}) =>
-      _refreshLocalAccountState(isCurrent: _alwaysCurrent, prefs: prefs);
-
   Future<void> _refreshLocalAccountState({
     required bool Function() isCurrent,
     SharedPreferences? prefs,

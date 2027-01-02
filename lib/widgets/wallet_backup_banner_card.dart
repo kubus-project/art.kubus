@@ -4,14 +4,12 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_backup_protection_screen.dart';
+import 'package:art_kubus/utils/wallet_backup_status.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/profile/profile_account_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class WalletBackupBannerCard extends StatefulWidget {
   const WalletBackupBannerCard({
@@ -53,26 +51,13 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
     await _load();
   }
 
-  // The wallet whose recovery phrase needs backing up: wallet custody on this
-  // device, not account identity, so it resolves without a live session.
-  Future<String?> _resolveWalletAddress() async {
-    if (!AppConfig.web3Enabled) return null;
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final fromProfile =
-        (profileProvider.currentUser?.walletAddress ?? '').trim();
-    if (fromProfile.isNotEmpty) return fromProfile;
-    final fromWallet = (walletProvider.currentWalletAddress ?? '').trim();
-    if (fromWallet.isNotEmpty) return fromWallet;
-    final fromSession =
-        (BackendApiService().getCurrentAuthWalletAddress() ?? '').trim();
-    if (fromSession.isNotEmpty) return fromSession;
-
-    final prefs = await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(
-        prefs, const <String>['wallet_address', 'walletAddress', 'wallet']);
-  }
+  Future<String?> _resolveWalletAddress() async => AppConfig.web3Enabled
+      ? backupCheckWallet(
+          profileWallet:
+              context.read<ProfileProvider>().currentUser?.walletAddress,
+          wallet: context.read<WalletProvider>(),
+        )
+      : null;
 
   Future<void> _load() async {
     try {

@@ -23,6 +23,8 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../utils/collab_role.dart';
+import '../../utils/kubus_date_format.dart';
 import 'exhibition_workspace_role.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
@@ -224,7 +226,7 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
               : l10n.commonPublish,
           onSelected: () => _togglePublish(exhibition, !exhibition.isPublished),
         ),
-      if (canManage)
+      if (exhibition.canDelete)
         SubjectOptionsAction(
           id: 'delete',
           label: l10n.commonDelete,
@@ -580,25 +582,16 @@ class _ShowRow extends StatelessWidget {
 
 List<String> _showFacts(BuildContext context, Exhibition exhibition) {
   final l10n = AppLocalizations.of(context)!;
-  final dates = MaterialLocalizations.of(context);
   final host = exhibition.host;
-  final start = exhibition.startsAt;
-  final end = exhibition.endsAt;
-  final role = switch (exhibition.myRole?.trim().toLowerCase()) {
-    'curator' => l10n.collabRoleCurator,
-    'editor' => l10n.collabRoleEditor,
-    'publisher' => l10n.collabRolePublisher,
-    'viewer' => l10n.collabRoleViewer,
-    _ => l10n.exhibitionListRoleHost,
-  };
+  final days = KubusDateFormat.range(exhibition.startWall, exhibition.endWall,
+      locale: l10n.localeName, separator: ' – ');
+  final role = (exhibition.myRole ?? '').trim();
   return [
     exhibition.isPublished ? l10n.commonPublished : l10n.commonDraft,
-    role,
-    if (start != null || end != null)
-      [
-        if (start != null) dates.formatShortDate(exhibition.startWall!),
-        if (end != null) dates.formatShortDate(exhibition.endWall!)
-      ].join(' – '),
+    const {'', 'owner', 'host'}.contains(role.toLowerCase())
+        ? l10n.exhibitionListRoleHost
+        : collabRoleLabel(l10n, role),
+    if (days != null) days,
     if (exhibition.locationName?.trim().isNotEmpty ?? false)
       exhibition.locationName!.trim(),
     if (host != null)

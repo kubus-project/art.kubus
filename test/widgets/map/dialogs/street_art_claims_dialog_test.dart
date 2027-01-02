@@ -16,8 +16,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../support/qa_font_loader.dart';
+import '../../../support/account_session_fixture.dart';
 import '../../../support/frames.dart';
+import '../../../support/qa_font_loader.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
   _FakeMarkerApi({this.claims = const [], this.pending, this.fail = false});
@@ -120,6 +121,10 @@ Future<void> _checkDialog(
     'kubus_reduce_effects': reducedMotion,
     'kubus_reduce_effects_user_touched': reducedMotion,
   });
+  AccountSessionFixture.start(
+    accountId: 'synthetic-user',
+    wallet: 'synthetic-wallet',
+  );
   final profile = ProfileProvider();
   profile.setCurrentUser(
     UserProfile(
@@ -306,6 +311,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  tearDown(AccountSessionFixture.end);
   testWidgets('the ownership claims dialog fits at each size and state',
       (tester) async {
     await _checkDialog(

@@ -26,13 +26,12 @@ import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/promotion_provider.dart';
 import '../../../providers/stats_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/media_url_resolver.dart';
+import '../../../utils/wallet_action_guard.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/common/kubus_cube.dart';
@@ -121,22 +120,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// Withdrawals on their way.
   final Set<String> _withdrawing = <String>{};
 
-  /// The wallet the account has, whatever this build offers for it.
-  String _wallet({bool listen = false}) {
-    final profile = listen
-        ? context.watch<ProfileProvider>()
-        : context.read<ProfileProvider>();
-    final wallet = Provider.of<WalletProvider?>(context, listen: listen);
-    final web3 = Provider.of<Web3Provider?>(context, listen: listen);
-    return WalletUtils.coalesce(
-      walletAddress: profile.currentUser?.walletAddress,
-      wallet: wallet?.currentWalletAddress ?? web3?.walletAddress ?? '',
-    );
-  }
-
   String _walletForActions() => AppConfig.web3Enabled &&
           AppConfig.allowsDestination(AppDestination.wallet)
-      ? _wallet()
+      ? actingWalletAddress(context)
       : '';
 
   /// Reads what the page shows for the account it now stands for.
@@ -230,7 +216,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
   void _readStats({required bool forceRefresh}) {
     final stats = context.read<StatsProvider?>();
-    final wallet = _wallet();
+    final wallet = actingWalletAddress(context);
     if (stats == null || wallet.isEmpty) return;
     unawaited(
       stats.ensureSnapshot(
@@ -455,7 +441,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_read()));
     }
 
-    final countedFor = '$readFor|${_wallet(listen: true)}';
+    final countedFor = '$readFor|${actingWalletAddress(context, listen: true)}';
     if (membership != null && countedFor != _countedFor) {
       _countedFor = countedFor;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1328,21 +1314,17 @@ class _InstitutionHubState extends State<InstitutionHub> {
   Widget? _numbers() {
     final l10n = AppLocalizations.of(context)!;
     final stats = context.watch<StatsProvider?>();
-    final wallet = _wallet(listen: true);
+    final wallet = actingWalletAddress(context, listen: true);
     if (stats == null || wallet.isEmpty) return null;
-    final snapshot = stats.getSnapshot(
+    final statsRead = stats.snapshot(
       entityType: 'user',
       entityId: wallet,
       metrics: institutionDashboardMetrics,
       scope: 'public',
     );
+    final snapshot = statsRead.value;
     if (snapshot == null) {
-      final error = stats.snapshotError(
-        entityType: 'user',
-        entityId: wallet,
-        metrics: institutionDashboardMetrics,
-        scope: 'public',
-      );
+      final error = statsRead.error;
       return error == null
           ? null
           : HubReadFailed(onRetry: () => _readStats(forceRefresh: true));

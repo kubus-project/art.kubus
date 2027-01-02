@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'exhibition.dart' show ExhibitionPoap;
 import 'institution.dart';
 import '../utils/record_values.dart';
 
@@ -367,6 +368,16 @@ class EventLocationProvenance {
       };
 }
 
+/// A place's name and its town, without a town that the name already says.
+String placeLine(String? name, String? town, {String separator = ', '}) {
+  final place = name?.trim() ?? '';
+  final city = town?.trim() ?? '';
+  return [
+    place,
+    if (!place.toLowerCase().contains(city.toLowerCase())) city,
+  ].where((part) => part.isNotEmpty).join(separator);
+}
+
 class KubusEvent {
   final String id;
   final String title;
@@ -449,6 +460,10 @@ class KubusEvent {
   }) : _responseFields = responseFields;
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
+
+  /// The place by its name: the linked venue's, or else the written one.
+  String? get placeName => venue?.name ?? _optionalText(locationName);
+  String? get placeTown => venue?.city ?? _optionalText(city);
 
   /// The place by its own name, or else the city and country.
   String get placeLabel =>
@@ -674,27 +689,19 @@ class KubusEvent {
 
 /// First-class POAP badge owned by an event (mirrors the exhibition POAP
 /// payload returned by `GET /api/events/:id/poap`).
-class EventPoap {
-  final String id;
-  final String code;
-  final String title;
-  final String? description;
-  final String? iconUrl;
-  final int rewardKub8;
-  final String rarity;
+class EventPoap extends ExhibitionPoap {
   final String eventId;
-  final String? proofType; // marker_attendance | scan_proof
 
   const EventPoap({
-    required this.id,
-    required this.code,
-    required this.title,
-    this.description,
-    this.iconUrl,
-    required this.rewardKub8,
-    required this.rarity,
+    required super.id,
+    required super.code,
+    required super.title,
+    super.description,
+    super.iconUrl,
+    required super.rewardKub8,
+    required super.rarity,
     required this.eventId,
-    this.proofType,
+    super.proofType,
   });
 
   factory EventPoap.fromJson(Map<String, dynamic> json, {String? eventId}) {

@@ -5,7 +5,6 @@ import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_governance_hub_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,14 +121,12 @@ Future<void> _pumpGovernance(
   addTearDown(tester.view.reset);
 
   final theme = ThemeProvider();
-  final web3 = Web3Provider()..bindWalletProvider(wallet);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<ThemeProvider>.value(value: theme),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-        ChangeNotifierProvider<Web3Provider>.value(value: web3),
         ChangeNotifierProvider<DAOProvider>.value(
           value: dao ?? _TestDaoProvider(),
         ),

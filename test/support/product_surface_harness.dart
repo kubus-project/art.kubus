@@ -37,7 +37,6 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -144,8 +143,6 @@ Future<List<String>> pumpProductSurface(
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
-        if (AppConfig.web3Enabled)
-          ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<TaskProvider>(create: (_) => TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
             create: (_) => ArtworkProvider()),

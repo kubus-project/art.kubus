@@ -42,7 +42,7 @@ class _PlatformStats extends StatsProvider {
 
   final Map<String, int> counters;
 
-  StatsSnapshot snapshot() => StatsSnapshot(
+  StatsSnapshot _snapshot() => StatsSnapshot(
         entityType: 'platform',
         entityId: 'global',
         scope: 'public',
@@ -57,34 +57,13 @@ class _PlatformStats extends StatsProvider {
       );
 
   @override
-  StatsSnapshot? getSnapshot({
+  StatsRead<StatsSnapshot> snapshot({
     required String entityType,
     required String entityId,
     List<String> metrics = const <String>[],
     String scope = 'public',
-    String? groupBy,
   }) =>
-      snapshot();
-
-  @override
-  bool isSnapshotLoading({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const <String>[],
-    String scope = 'public',
-    String? groupBy,
-  }) =>
-      false;
-
-  @override
-  Object? snapshotError({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const <String>[],
-    String scope = 'public',
-    String? groupBy,
-  }) =>
-      null;
+      (value: _snapshot(), isLoading: false, error: null);
 
   @override
   Future<StatsSnapshot?> ensureSnapshot({
@@ -95,7 +74,7 @@ class _PlatformStats extends StatsProvider {
     String? groupBy,
     bool forceRefresh = false,
   }) async =>
-      snapshot();
+      _snapshot();
 }
 
 void main() {

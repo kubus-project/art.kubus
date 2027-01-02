@@ -16,7 +16,8 @@ import '../services/block_list_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/web3provider.dart';
+import '../providers/wallet_provider.dart';
+import '../utils/wallet_utils.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/promotion_provider.dart';
 import '../providers/notification_provider.dart';
@@ -482,36 +483,33 @@ class _HomeScreenState extends State<HomeScreen> {
     final nowUtc = DateTime.now().toUtc();
     final from = homeActivityProgramViewsFromUtc().toIso8601String();
     final to = homeActivityProgramViewsToUtc(nowUtc).toIso8601String();
+    final publicRead = statsProvider.snapshot(
+      entityType: 'user',
+      entityId: walletAddress,
+      metrics: homeActivityPublicSnapshotMetrics,
+      scope: 'public',
+    );
+    final privateRead = statsProvider.snapshot(
+      entityType: 'user',
+      entityId: walletAddress,
+      metrics: homeActivityPrivateSnapshotMetrics,
+      scope: 'private',
+    );
+    final programViewsRead = statsProvider.series(
+      entityType: 'user',
+      entityId: walletAddress,
+      metric: 'viewsReceived',
+      bucket: 'month',
+      timeframe: 'all',
+      from: from,
+      to: to,
+      groupBy: 'targetType',
+      scope: 'private',
+    );
     final failed = <HomeMetricReadSource>{
-      if (statsProvider.snapshotError(
-            entityType: 'user',
-            entityId: walletAddress,
-            metrics: homeActivityPublicSnapshotMetrics,
-            scope: 'public',
-          ) !=
-          null)
-        HomeMetricReadSource.publicSnapshot,
-      if (statsProvider.snapshotError(
-            entityType: 'user',
-            entityId: walletAddress,
-            metrics: homeActivityPrivateSnapshotMetrics,
-            scope: 'private',
-          ) !=
-          null)
-        HomeMetricReadSource.privateSnapshot,
-      if (statsProvider.seriesError(
-            entityType: 'user',
-            entityId: walletAddress,
-            metric: 'viewsReceived',
-            bucket: 'month',
-            timeframe: 'all',
-            from: from,
-            to: to,
-            groupBy: 'targetType',
-            scope: 'private',
-          ) !=
-          null)
-        HomeMetricReadSource.programViews,
+      if (publicRead.error != null) HomeMetricReadSource.publicSnapshot,
+      if (privateRead.error != null) HomeMetricReadSource.privateSnapshot,
+      if (programViewsRead.error != null) HomeMetricReadSource.programViews,
       if (exhibitionsProvider.myExhibitionsError != null)
         HomeMetricReadSource.exhibitions,
     };
@@ -601,10 +599,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final profile = context.watch<ProfileProvider>();
     final user = profile.currentUser;
     final arriving = profile.isAccountArriving;
-    final web = AppConfig.web3Enabled ? context.watch<Web3Provider?>() : null;
-    final wallet = profile.isSignedIn &&
-            user?.walletAddress.trim() == web?.walletAddress.trim()
-        ? web?.walletAddress.trim() ?? ''
+    final web = AppConfig.web3Enabled ? context.watch<WalletProvider?>() : null;
+    final linked = web?.currentWalletAddress?.trim();
+    final wallet = profile.isSignedIn && user?.walletAddress.trim() == linked
+        ? linked ?? ''
         : '';
     final desktop = widget.desktop;
     final stories = _stories!;
@@ -813,11 +811,11 @@ class _HomeScreenState extends State<HomeScreen> {
             web.hasWalletIdentity &&
             wallet.isNotEmpty
         ? HomeWallet(
-            web.formatAddress(wallet, startChars: 4),
+            WalletUtils.shortAddress(wallet, start: 4, end: 4),
             // The block it stands in already says "Test network".
-            web.currentNetwork.toLowerCase() == 'devnet'
+            web.currentSolanaNetwork.toLowerCase() == 'devnet'
                 ? ''
-                : web.currentNetwork.toUpperCase(),
+                : web.currentSolanaNetwork.toUpperCase(),
             () => _copyWalletAddress(wallet))
         : null;
     final labs = AppConfig.web3Enabled
@@ -834,7 +832,7 @@ class _HomeScreenState extends State<HomeScreen> {
         !profile.isSignedIn &&
         context.select<StatsProvider?, bool>((stats) =>
             stats
-                ?.getSnapshot(
+                ?.snapshot(
                   entityType: 'platform',
                   entityId: 'global',
                   metrics: const [
@@ -845,6 +843,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                   scope: 'public',
                 )
+                .value
                 ?.counters
                 .values
                 .any((count) => count > 0) ??

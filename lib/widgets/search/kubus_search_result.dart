@@ -422,29 +422,6 @@ class KubusSearchResult {
 }
 
 extension KubusSearchResultKindX on KubusSearchResultKind {
-  String get wireName {
-    switch (this) {
-      case KubusSearchResultKind.artwork:
-        return 'artwork';
-      case KubusSearchResultKind.collection:
-        return 'collection';
-      case KubusSearchResultKind.profile:
-        return 'profile';
-      case KubusSearchResultKind.institution:
-        return 'institution';
-      case KubusSearchResultKind.event:
-        return 'event';
-      case KubusSearchResultKind.exhibition:
-        return 'exhibition';
-      case KubusSearchResultKind.marker:
-        return 'marker';
-      case KubusSearchResultKind.post:
-        return 'post';
-      case KubusSearchResultKind.screen:
-        return 'screen';
-    }
-  }
-
   static KubusSearchResultKind? fromRaw(String? raw) {
     switch ((raw ?? '').trim().toLowerCase()) {
       case 'artwork':

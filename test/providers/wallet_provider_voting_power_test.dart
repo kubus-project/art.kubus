@@ -1,7 +1,6 @@
 import 'package:art_kubus/config/api_keys.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,23 +50,22 @@ void main() {
 
   test('voting power is the real KUB8, and unknown until it has been read', () {
     final holdings = _Holdings();
-    final web3 = Web3Provider()..bindWalletProvider(holdings);
     addTearDown(holdings.dispose);
-    addTearDown(web3.dispose);
 
-    expect(web3.kub8Balance, 0, reason: 'no wallet holds nothing');
+    expect(holdings.kub8Balance, 0, reason: 'no wallet holds nothing');
 
     holdings.address = _address;
-    expect(web3.kub8Balance, isNull, reason: 'not read is not zero');
+    expect(holdings.kub8Balance, isNull, reason: 'not read is not zero');
 
     holdings.held =
         _wallet(<Token>[_token('ImpostorMint111111111111111111111111111', 9)]);
-    expect(web3.kub8Balance, 0, reason: 'a token only named KUB8 has no vote');
+    expect(holdings.kub8Balance, 0,
+        reason: 'a token only named KUB8 has no vote');
 
     holdings.held = _wallet(<Token>[
       _token('ImpostorMint111111111111111111111111111', 9),
       _token(ApiKeys.kub8MintAddress, 2.5),
     ]);
-    expect(web3.kub8Balance, 2.5);
+    expect(holdings.kub8Balance, 2.5);
   });
 }

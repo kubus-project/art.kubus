@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../utils/geo_bounds.dart';
+import '../../../utils/map_coordinate_rules.dart';
 
 @immutable
 class WalkingNavigationIntent {
@@ -220,7 +221,7 @@ class WalkingRoute {
   static List<LatLng> _sanitizeLine(List<LatLng> source) {
     final result = <LatLng>[];
     for (final point in source) {
-      if (!isRenderablePoint(point)) continue;
+      if (!isUsableMapCoordinate(point.latitude, point.longitude)) continue;
       final previous = result.isEmpty ? null : result.last;
       if (previous != null &&
           (previous.latitude - point.latitude).abs() < _coordinateEpsilon &&
@@ -234,15 +235,4 @@ class WalkingRoute {
 
   /// Roughly 1 cm at the equator: below MapLibre's rendering resolution.
   static const double _coordinateEpsilon = 1e-7;
-
-  static bool isRenderablePoint(LatLng point) {
-    final latitude = point.latitude;
-    final longitude = point.longitude;
-    return latitude.isFinite &&
-        longitude.isFinite &&
-        latitude >= -90 &&
-        latitude <= 90 &&
-        longitude >= -180 &&
-        longitude <= 180;
-  }
 }

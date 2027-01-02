@@ -185,7 +185,7 @@ void main() {
         isPublic: false,
       );
       AccountIdentity.setAccountKey('preview-other-account');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       descriptorFuture.complete(_privateArtwork(descriptor: descriptor));
 
       await expectLater(pending, throwsStateError);

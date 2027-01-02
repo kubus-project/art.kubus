@@ -86,7 +86,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           final recordEdge = RecordColumns.readingEdgeOf(context, width: width);
           final placedByPage = KubusPage.contains(context);
           final beside = grid.isDesktop &&
-              (width >= 900 || inShell && window >= KubusGrid.desktopFrom);
+              (width >= KubusIslandMetrics.uprightFrom ||
+                  inShell && window >= KubusGrid.desktopFrom);
 
           Widget page;
           if (placedByPage) {

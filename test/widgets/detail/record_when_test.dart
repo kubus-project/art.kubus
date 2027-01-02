@@ -25,8 +25,7 @@ void main() {
         }),
         locale: locale,
         now: now,
-        use24HourFormat: true,
-        formatTime: (value, {required use24HourFormat}) =>
+        formatTime: (value) =>
             '${value.hour}:${value.minute.toString().padLeft(2, '0')}',
         words: ProgrammeRangeWords.of(l10n),
       ),
@@ -75,8 +74,7 @@ void main() {
         }),
         locale: 'en',
         now: DateTime(2026, 12, 30),
-        use24HourFormat: true,
-        formatTime: (value, {required use24HourFormat}) =>
+        formatTime: (value) =>
             '${value.hour}:${value.minute.toString().padLeft(2, '0')}',
         words: ProgrammeRangeWords.of(l10n),
       ),
@@ -94,7 +92,7 @@ void main() {
 
   test('record schedules keep the event and exhibition venue days', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
-    String formatTime(DateTime value, {required bool use24HourFormat}) =>
+    String formatTime(DateTime value) =>
         '${value.hour}:${value.minute.toString().padLeft(2, '0')}';
     final event = KubusEvent.fromJson(const {
       'id': 'venue-event',
@@ -107,7 +105,6 @@ void main() {
         event,
         locale: 'en',
         now: DateTime.utc(2027, 1, 1),
-        use24HourFormat: true,
         formatTime: formatTime,
         words: ProgrammeRangeWords.of(l10n),
       ),
@@ -131,7 +128,6 @@ void main() {
         exhibition,
         locale: 'en',
         now: DateTime.utc(2027, 2, 1),
-        use24HourFormat: true,
         formatTime: formatTime,
         words: ProgrammeRangeWords.of(l10n),
       ),

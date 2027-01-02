@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/node/kubus_node_screen.dart';
 import 'package:art_kubus/screens/node/node_pairing_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/utils/node_state_presentation.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
 import 'package:flutter/material.dart';
@@ -148,14 +147,6 @@ void main() {
     expect(find.text('Available'), findsNothing);
     expect(find.byType(NodeSquareBar), findsNothing);
     expect(find.textContaining('0 B'), findsNothing);
-  });
-
-  test('the capture dialog draws no percentage the node did not report', () {
-    final step = NodeStatePresentation.localJob(
-        lookupAppLocalizations(const Locale('en')), 'running', null);
-    expect(step.determinate, isFalse);
-    expect(step.fraction, isNull);
-    expect(step.stageIndex, 1);
   });
 
   testWidgets('a job is named by its type', (tester) async {

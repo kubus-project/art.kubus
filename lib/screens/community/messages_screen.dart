@@ -42,7 +42,6 @@ import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../services/event_bus.dart';
-import '../../utils/community_search_results.dart';
 import '../../utils/profile_handle.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/wallet_utils.dart';
@@ -1855,6 +1854,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   final Map<String, String> _memberLabels = {};
   String? _avatarName;
   final List<Map<String, dynamic>> _memberSuggestions = [];
+  bool _searchFailed = false;
   Timer? _searchWait;
   Uint8List? _avatarBytes;
   bool _isGroup = false;
@@ -1978,24 +1978,27 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   void _search(String value) {
     _searchWait?.cancel();
     final query = value.trim();
-    if (query.isEmpty) {
-      setState(() => _memberSuggestions.clear());
-      return;
-    }
+    setState(() {
+      _searchFailed = false;
+      if (query.isEmpty) _memberSuggestions.clear();
+    });
+    if (query.isEmpty) return;
     _searchWait = Timer(const Duration(milliseconds: 300), () async {
+      final scope = AccountCacheScope.capture();
+      List<Map<String, dynamic>>? found;
       try {
-        final resp =
-            await _api.search(query: query, type: 'profiles', limit: 6);
-        // An answer to what the field no longer says is dropped.
-        if (!mounted || _members.text.trim() != query) return;
-        setState(() {
-          _memberSuggestions
-            ..clear()
-            ..addAll(communitySearchRows(resp, 'profiles'));
-        });
+        found = await _api.searchProfiles(query, limit: 6);
       } catch (e) {
         debugPrint('CreateConversationDialog: profile search error: $e');
       }
+      // An answer to what the field no longer says is dropped.
+      if (!mounted || !scope.isCurrent || _members.text.trim() != query) return;
+      setState(() {
+        _searchFailed = found == null;
+        _memberSuggestions
+          ..clear()
+          ..addAll(found ?? const []);
+      });
     });
   }
 
@@ -2151,6 +2154,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                   ],
                 ),
               ),
+            if (_searchFailed) KubusProblemLine(l10n.commonDidNotLoad),
             for (final suggestion in _memberSuggestions)
               _suggestion(suggestion),
             if (_isGroup) ...[

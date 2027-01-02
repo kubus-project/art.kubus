@@ -31,7 +31,6 @@ import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -245,20 +244,23 @@ class _SwitchedStats extends StatsProvider {
   }
 
   @override
-  StatsSnapshot? getSnapshot({
+  StatsRead<StatsSnapshot> snapshot({
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
   }) =>
-      StatsSnapshot.fromJson(<String, Object?>{
-        'entityType': entityType,
-        'entityId': entityId,
-        'scope': scope,
-        'metrics': metrics,
-        'counters': <String, Object?>{'viewsReceived': 4321},
-      });
+      (
+        value: StatsSnapshot.fromJson(<String, Object?>{
+          'entityType': entityType,
+          'entityId': entityId,
+          'scope': scope,
+          'metrics': metrics,
+          'counters': <String, Object?>{'viewsReceived': 4321},
+        }),
+        isLoading: false,
+        error: null,
+      );
 }
 
 Future<void> _pumpArtistStudio(
@@ -309,7 +311,6 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<PortfolioProvider>(
           create: (_) => PortfolioProvider(),
         ),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<ExhibitionsProvider>(
             create: (_) => ExhibitionsProvider()),

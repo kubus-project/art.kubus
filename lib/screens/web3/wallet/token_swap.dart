@@ -64,11 +64,6 @@ class _TokenSwapState extends State<TokenSwap> {
   /// Set while the page says that the earlier equal payment had arrived.
   Future<void> Function()? _acknowledgeArrived;
   (String, BigInt, String)? _arrivedPayment;
-  (String?, String, String) _payer(WalletProvider wallet) => (
-        wallet.currentWalletAddress,
-        wallet.currentSolanaNetwork,
-        AccountIdentity.accountKey,
-      );
   bool _isFetchingQuote = false;
   SwapQuote? _quote;
   String? _amountError;
@@ -195,7 +190,7 @@ class _TokenSwapState extends State<TokenSwap> {
                   ),
                 ),
               ),
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -897,8 +892,8 @@ class _TokenSwapState extends State<TokenSwap> {
     final to = walletProvider.transactionToken(_toMint);
     final quote = _quote;
     final owner = walletProvider.currentWalletAddress;
-    final payer = _payer(walletProvider);
-    bool current() => payer == _payer(walletProvider);
+    final payer = walletProvider.payer;
+    bool current() => payer == walletProvider.payer;
     final units = from?.enteredUnits(_fromController.text);
     if (from == null ||
         to == null ||

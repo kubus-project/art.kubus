@@ -139,60 +139,48 @@ class KubusNearbyArtArtworkListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _KeptWhileOpen(
         onTap: onTap,
-        builder: (context, focusNode, onTap) => _nearbyListRow(
-          context,
-          artwork: artwork,
-          distanceText: distanceText,
-          accentColor: accentColor,
-          onTap: onTap,
-          focusNode: focusNode,
-        ),
+        builder: _row,
       );
-}
 
-/// One nearby row body; [focusNode] is the row's keyboard target.
-Widget _nearbyListRow(
-  BuildContext context, {
-  required Artwork artwork,
-  required String distanceText,
-  required Color accentColor,
-  required VoidCallback onTap,
-  required FocusNode focusNode,
-}) {
-  final c = KubusFamilyColors.of(context);
-  final type = KubusFamilyType.of(context);
-  return MapResultRow(
-      title: artwork.title,
-      detail: artwork.artist,
-      byline: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(_categoryLabel(context, artwork),
-              style: type.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ArtworkCreatorByline(
-              artwork: artwork,
-              includeByPrefix: false,
-              showUsername: true,
-              linkToProfile: false,
-              maxLines: 2,
-              style: type.small),
-        ],
-      ),
-      cover: ArtworkMediaResolver.resolveCover(artwork: artwork),
-      placeholder:
-          MapRecordDrawing(type: ArtMarkerType.artwork, recordId: artwork.id),
-      distance: distanceText.isEmpty ? null : distanceText,
-      color: accentColor,
-      onTap: onTap,
-      focus: focusNode,
-      extra: artwork.spatialCaptureCount > 0
-          ? Semantics(
-              key: const ValueKey('nearby.spatial'),
-              label: AppLocalizations.of(context)!.mapSpatialAvailable,
-              child:
-                  _SpatialArchiveBadge(accentColor: c.ink, iconColor: c.ground))
-          : null);
+  /// The row's body; [focusNode] is the row's keyboard target.
+  Widget _row(BuildContext context, FocusNode focusNode, VoidCallback onTap) {
+    final c = KubusFamilyColors.of(context);
+    final type = KubusFamilyType.of(context);
+    return MapResultRow(
+        title: artwork.title,
+        detail: artwork.artist,
+        byline: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_categoryLabel(context, artwork),
+                style: type.small,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            ArtworkCreatorByline(
+                artwork: artwork,
+                includeByPrefix: false,
+                showUsername: true,
+                linkToProfile: false,
+                maxLines: 2,
+                style: type.small),
+          ],
+        ),
+        cover: ArtworkMediaResolver.resolveCover(artwork: artwork),
+        placeholder:
+            MapRecordDrawing(type: ArtMarkerType.artwork, recordId: artwork.id),
+        distance: distanceText.isEmpty ? null : distanceText,
+        color: accentColor,
+        onTap: onTap,
+        focus: focusNode,
+        extra: artwork.spatialCaptureCount > 0
+            ? Semantics(
+                key: const ValueKey('nearby.spatial'),
+                label: AppLocalizations.of(context)!.mapSpatialAvailable,
+                child: _SpatialArchiveBadge(
+                    accentColor: c.ink, iconColor: c.ground))
+            : null);
+  }
 }
 
 class KubusNearbyArtArtworkGridItem extends StatelessWidget {
@@ -212,95 +200,81 @@ class KubusNearbyArtArtworkGridItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _KeptWhileOpen(
         onTap: onTap,
-        builder: (context, focusNode, onTap) => _nearbyGridRow(
-          context,
-          artwork: artwork,
-          distanceText: distanceText,
-          accentColor: accentColor,
-          onTap: onTap,
-          focusNode: focusNode,
-        ),
+        builder: _row,
       );
-}
 
-/// One nearby row body; [focusNode] is the row's keyboard target.
-Widget _nearbyGridRow(
-  BuildContext context, {
-  required Artwork artwork,
-  required String distanceText,
-  required Color accentColor,
-  required VoidCallback onTap,
-  required FocusNode focusNode,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-  final textOnAccent =
-      ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
-          ? KubusColors.textPrimaryDark
-          : KubusColors.textPrimaryLight;
+  /// The row's body; [focusNode] is the row's keyboard target.
+  Widget _row(BuildContext context, FocusNode focusNode, VoidCallback onTap) {
+    final scheme = Theme.of(context).colorScheme;
+    final textOnAccent =
+        ThemeData.estimateBrightnessForColor(accentColor) == Brightness.dark
+            ? KubusColors.textPrimaryDark
+            : KubusColors.textPrimaryLight;
 
-  return KubusPressable(
-    label: artwork.title,
-    onPressed: onTap,
-    focusNode: focusNode,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Stack(
-          children: [
-            _ArtworkThumbnail(
-              recordId: artwork.id,
-              url: ArtworkMediaResolver.resolveCover(artwork: artwork),
-              cacheVersion: KubusCachedImage.versionTokenFromDate(
-                artwork.mediaVersionDate,
-              ),
-              width: double.infinity,
-            ),
-            if (artwork.spatialCaptureCount > 0)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: _SpatialArchiveBadge(
-                  accentColor: accentColor,
-                  iconColor: textOnAccent,
+    return KubusPressable(
+      label: artwork.title,
+      onPressed: onTap,
+      focusNode: focusNode,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
+            children: [
+              _ArtworkThumbnail(
+                recordId: artwork.id,
+                url: ArtworkMediaResolver.resolveCover(artwork: artwork),
+                cacheVersion: KubusCachedImage.versionTokenFromDate(
+                  artwork.mediaVersionDate,
                 ),
+                width: double.infinity,
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          _categoryLabel(context, artwork),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: KubusFamilyType.of(context).small,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          artwork.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: KubusHeaderMetrics.sectionSubtitle,
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-              ),
-        ),
-        const SizedBox(height: 2),
-        ArtworkCreatorByline(
-          artwork: artwork,
-          includeByPrefix: false,
-          showUsername: false,
-          linkToProfile: false,
-          maxLines: 1,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: KubusTextStyles.sectionSubtitle.fontSize,
-                color: scheme.onSurfaceVariant,
-              ),
-        ),
-        const Spacer(),
-        Text(distanceText, style: KubusFamilyType.of(context).small),
-      ],
-    ),
-  );
+              if (artwork.spatialCaptureCount > 0)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: _SpatialArchiveBadge(
+                    accentColor: accentColor,
+                    iconColor: textOnAccent,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _categoryLabel(context, artwork),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KubusFamilyType.of(context).small,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            artwork.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: KubusHeaderMetrics.sectionSubtitle,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+          ),
+          const SizedBox(height: 2),
+          ArtworkCreatorByline(
+            artwork: artwork,
+            includeByPrefix: false,
+            showUsername: false,
+            linkToProfile: false,
+            maxLines: 1,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: KubusTextStyles.sectionSubtitle.fontSize,
+                  color: scheme.onSurfaceVariant,
+                ),
+          ),
+          const Spacer(),
+          Text(distanceText, style: KubusFamilyType.of(context).small),
+        ],
+      ),
+    );
+  }
 }
 
 class _ArtworkThumbnail extends StatelessWidget {

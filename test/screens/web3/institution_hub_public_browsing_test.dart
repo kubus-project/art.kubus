@@ -11,7 +11,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -139,7 +138,6 @@ Future<List<String>> _pumpHub(
         ChangeNotifierProvider<WalletProvider>(
           create: (_) => walletProvider ?? WalletProvider(),
         ),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<NotificationProvider>(
           create: (_) => NotificationProvider(),

@@ -44,28 +44,7 @@ extension ShareEntityTypeX on ShareEntityType {
   }
 
   /// Stable string sent to backend/analytics.
-  String get analyticsTargetType {
-    switch (this) {
-      case ShareEntityType.post:
-        return 'post';
-      case ShareEntityType.artwork:
-        return 'artwork';
-      case ShareEntityType.marker:
-        return 'marker';
-      case ShareEntityType.event:
-        return 'event';
-      case ShareEntityType.exhibition:
-        return 'exhibition';
-      case ShareEntityType.profile:
-        return 'profile';
-      case ShareEntityType.nft:
-        return 'nft';
-      case ShareEntityType.collection:
-        return 'collection';
-      case ShareEntityType.institution:
-        return 'institution';
-    }
-  }
+  String get analyticsTargetType => name;
 }
 
 /// Minimal description of what is being shared.

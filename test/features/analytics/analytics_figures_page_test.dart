@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_period.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 
 import 'figures_support.dart';
 
@@ -87,6 +89,17 @@ class _PeakFiguresApi extends FiguresApi {
 }
 
 void main() {
+  test('a change has its sign as the language writes it', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    expect(analyticsChangeLabel(en, 12.5), '+12.5%');
+    expect(analyticsChangeLabel(en, -12.5), '-12.5%');
+    expect(analyticsChangeLabel(sl, -12.5), startsWith('\u221212,5'));
+    expect(analyticsChangeLabel(en, 0), '0.0%');
+    expect(analyticsChangeLabel(en, null), en.commonNotAvailableShort);
+    expect(analyticsChangeLabel(en, null, missing: 'no figure'), 'no figure');
+  });
+
   testWidgets('a row, and the sheet of every figure, choose the figure',
       (tester) async {
     await pumpFigures(tester, api: FiguresApi(filled: true));

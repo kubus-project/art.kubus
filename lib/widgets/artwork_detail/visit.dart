@@ -259,7 +259,6 @@ extension _Visit on _ArtworkDetailState {
     if (_pendingAttendanceTokens.containsKey(markerId)) return;
     final session = _capturePageSession();
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
     final route = ModalRoute.of(context);
     final shell = DesktopShellScope.of(context);
@@ -368,23 +367,7 @@ extension _Visit on _ArtworkDetailState {
           content: Text(
             authRequired ? l10n.workVisitSignIn : l10n.workVisitFailed,
           ),
-          action: authRequired
-              ? SnackBarAction(
-                  label: l10n.commonSignIn,
-                  onPressed: () {
-                    navigator.pushNamed(
-                      '/sign-in',
-                      arguments: {
-                        'redirectRoute': _publicReturnRoute(context),
-                        'redirectArguments': {
-                          'artworkId': artwork.id,
-                          'attendanceMarkerId': markerId,
-                        },
-                      },
-                    );
-                  },
-                )
-              : null,
+          action: authRequired ? _signInToReturn(artwork.id, markerId) : null,
         ),
         tone:
             authRequired ? KubusSnackBarTone.warning : KubusSnackBarTone.error,

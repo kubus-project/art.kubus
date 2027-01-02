@@ -80,7 +80,7 @@ class _ArtworkCollaboratorsExpandableCardState
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>();
-    final canManage = profile.isCurrentAccount(widget.artwork.walletAddress);
+    final canManage = profile.ownsArtwork(widget.artwork);
     final scope = _scopeKey(
       widget.artwork.id,
       widget.artwork.walletAddress,
@@ -150,7 +150,7 @@ class _ArtworkCollaboratorsExpandableCardState
                       if (!mounted) return;
                       final currentCanManage = context
                           .read<ProfileProvider>()
-                          .isCurrentAccount(widget.artwork.walletAddress);
+                          .ownsArtwork(widget.artwork);
                       final currentScope = _scopeKey(
                         widget.artwork.id,
                         widget.artwork.walletAddress,

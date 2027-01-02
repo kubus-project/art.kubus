@@ -135,7 +135,7 @@ class ProfilePageBody extends StatelessWidget {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final wide = desktopSurface && width >= 1024;
+        final wide = desktopSurface && width >= KubusGrid.desktopFrom;
         final content = _orderedSections(
           context,
           facts: facts,

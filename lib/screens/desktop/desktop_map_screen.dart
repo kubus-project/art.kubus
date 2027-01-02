@@ -3009,11 +3009,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     final dateRange = _formatPanelDates(event.startWall, event.endWall);
 
     final locationBits = <String>[
-      if ((event.locationName ?? '').trim().isNotEmpty)
-        event.locationName!.trim(),
-      if ((event.city ?? '').trim().isNotEmpty) event.city!.trim(),
-      if ((event.country ?? '').trim().isNotEmpty) event.country!.trim(),
-    ];
+      placeLine(event.placeName, event.placeTown),
+      (event.venue?.country ?? event.country ?? '').trim(),
+    ].where((part) => part.isNotEmpty).toList();
     final location = locationBits.isNotEmpty ? locationBits.join(', ') : null;
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(
       event.coverUrl,

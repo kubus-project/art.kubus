@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../models/artwork.dart';
 import '../services/account_identity.dart';
+import '../utils/map_coordinate_rules.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/telemetry/contribution_type.dart';
@@ -652,7 +653,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           draft.submitError = l10n.artworkDraftCoordinatesRequired;
           return null;
         }
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        if (!isUsableMapCoordinate(lat, lng)) {
           draft.submitError = l10n.artworkDraftCoordinatesInvalid;
           return null;
         }

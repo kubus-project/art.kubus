@@ -184,8 +184,6 @@ void main() {
     await hub.loadArtFeed(
       latitude: 46.05,
       longitude: 14.5,
-      loadMore: false,
-      refresh: true,
     );
 
     expect(api.requests, hasLength(requestCountAtDispose));

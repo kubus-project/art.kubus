@@ -13,7 +13,6 @@ import '../../../providers/collectibles_provider.dart';
 import '../../../providers/navigation_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
 import '../../../utils/creator_shell_navigation.dart';
@@ -218,13 +217,13 @@ class _MarketplaceState extends State<Marketplace>
     Web3Capabilities capabilities, {
     VoidCallback? changed,
   }) {
-    final web3 = context.read<Web3Provider>();
+    final wallet = context.read<WalletProvider>();
     return EditionFilterControls(
       filter: _filter,
       view: _view,
       canShowMine: capabilities.hasWalletIdentity,
-      network: web3.currentNetwork,
-      walletAddress: web3.walletAddress,
+      network: wallet.currentSolanaNetwork,
+      walletAddress: wallet.currentWalletAddress ?? '',
       onFilter: (next) {
         setState(() => _filter = next);
         changed?.call();

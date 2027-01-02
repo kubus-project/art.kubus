@@ -145,7 +145,7 @@ void main() {
       wallet: viewerB.walletAddress,
     );
     profileProvider.setCurrentUser(viewerB);
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await tester.pump();
     await tester.pump();
     expect(find.text('Follow account'), findsOneWidget,

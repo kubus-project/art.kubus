@@ -122,6 +122,7 @@ class CommunityPostNavigation {
     if (!signedIn || !context.mounted) return;
     final session = interactions.session;
     String words;
+    KubusSnackBarTone? tone;
     try {
       final saved = await CommunityPostSaveController.toggle(context, post);
       if (!context.mounted ||
@@ -134,10 +135,13 @@ class CommunityPostNavigation {
           : l10n.communityBookmarkRemovedToast;
     } catch (_) {
       words = l10n.communityBookmarkUpdateFailedToast;
+      tone = KubusSnackBarTone.error;
     }
     if (!context.mounted || interactions.session != session) return;
     ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(words), duration: const Duration(seconds: 2)));
+      SnackBar(content: Text(words), duration: const Duration(seconds: 2)),
+      tone: tone,
+    );
   }
 
   static void comment(BuildContext context, CommunityPost post) =>

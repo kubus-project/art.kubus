@@ -257,28 +257,9 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
   final sanitized = username.trim().replaceFirst(RegExp(r'^@+'), '');
   if (sanitized.isEmpty) return null;
   try {
-    final response = await service.search(
-      query: sanitized,
-      type: 'profiles',
-      limit: 10,
-      page: 1,
-    );
-    if (response['success'] != true) {
-      throw StateError('Profile search did not complete successfully.');
-    }
+    final profiles = await service.searchProfiles(sanitized, limit: 10);
     final normalizedTarget = sanitized.toLowerCase();
-    final resultsPayload = response['results'];
-    List<dynamic> profiles = const [];
-    if (resultsPayload is Map<String, dynamic>) {
-      profiles = (resultsPayload['profiles'] as List<dynamic>? ?? const []);
-    } else if (response['profiles'] is List) {
-      profiles = response['profiles'] as List<dynamic>;
-    }
-    if (profiles.isEmpty && response['data'] is List) {
-      profiles = response['data'] as List<dynamic>;
-    }
     for (final entry in profiles) {
-      if (entry is! Map<String, dynamic>) continue;
       final rawUsername = entry['username']?.toString() ?? '';
       if (rawUsername.isEmpty) continue;
       final normalized =

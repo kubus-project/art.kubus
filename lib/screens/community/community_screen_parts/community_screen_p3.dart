@@ -791,22 +791,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                     return;
                   }
                   setSheetState(() {
-                    suggestions = trending
-                        .map((item) {
-                          final count = item['count'] ??
-                              item['search_count'] ??
-                              item['post_count'] ??
-                              item['frequency'];
-                          return {
-                            'tag': item['term'] ??
-                                item['tag'] ??
-                                item['query'] ??
-                                '',
-                            if (count != null) 'count': count,
-                          };
-                        })
-                        .where((item) => item['tag'].toString().isNotEmpty)
-                        .toList();
+                    suggestions = trending;
                     suggestionsRequested = true;
                     isLoading = false;
                   });

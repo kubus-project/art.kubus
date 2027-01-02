@@ -8,16 +8,7 @@ enum UserPersona {
 }
 
 extension UserPersonaX on UserPersona {
-  String get storageValue {
-    switch (this) {
-      case UserPersona.lover:
-        return 'lover';
-      case UserPersona.creator:
-        return 'creator';
-      case UserPersona.institution:
-        return 'institution';
-    }
-  }
+  String get storageValue => name;
 
   static UserPersona? tryParse(String? raw) {
     final v = (raw ?? '').trim().toLowerCase();

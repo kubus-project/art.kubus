@@ -17,7 +17,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import '../support/settings_navigation.dart';
 import '../support/account_session_fixture.dart';
@@ -95,7 +94,6 @@ Widget _app(
       wallet: walletLinked ? 'wallet123' : null);
   addTearDown(AccountSessionFixture.end);
   final wallet = _Wallet(walletLinked: walletLinked);
-  final web3Provider = Web3Provider()..bindWalletProvider(wallet);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ConfigProvider>(create: (_) => ConfigProvider()),
@@ -108,7 +106,6 @@ Widget _app(
         create: (_) => NotificationProvider(),
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-      ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
       ChangeNotifierProvider<PlatformProvider>.value(
         value: qaPlatformProvider(),
       ),

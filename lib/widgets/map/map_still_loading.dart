@@ -20,7 +20,7 @@ class MapWaitingPlace extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
-          final narrow = box.maxWidth < 761;
+          final narrow = box.maxWidth < KubusGrid.tabletFrom;
           return Padding(
             padding: EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s21,
                 narrow ? toolColumn + KubusSpace.s8 : KubusSpace.s21, 21),

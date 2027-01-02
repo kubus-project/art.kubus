@@ -8,7 +8,6 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/dao/governance_hub.dart';
 import 'package:art_kubus/screens/web3/dao/propose_page.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -140,6 +139,10 @@ class _Wallet extends WalletProvider {
 
   final bool signer;
 
+  /// The wallet that may vote holds five whole KUB8.
+  @override
+  double? get kub8Balance => 5;
+
   @override
   Future<void> ensureWalletData({Duration maxAge = Duration.zero}) async {}
 
@@ -161,12 +164,6 @@ class _Wallet extends WalletProvider {
         mnemonicBackupRequired: false,
         recoveryNeeded: false,
       );
-}
-
-/// The wallet that may vote holds five whole KUB8.
-class _Web3 extends Web3Provider {
-  @override
-  double? get kub8Balance => 5;
 }
 
 ProfileProvider _profile() {
@@ -212,7 +209,6 @@ Future<List<String>> _pump(
       ChangeNotifierProvider<DAOProvider>.value(value: dao ?? _Dao()),
       ChangeNotifierProvider<WalletProvider>.value(
           value: _Wallet(signer: signer)),
-      ChangeNotifierProvider<Web3Provider>(create: (_) => _Web3()),
     ],
   );
   FlutterError.onError = prior;

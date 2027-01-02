@@ -1,7 +1,5 @@
 // The manager of a record reads it as themself; everybody else reads it as a
 // guest. The server here answers by the Authorization header.
-import 'dart:async';
-
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
@@ -91,7 +89,7 @@ Future<_Page> _open(
 
 void _signIn(_Page page, String id) {
   AccountSessionFixture.start(accountId: id);
-  unawaited(AccountIdentity.notifyChanged());
+  AccountIdentity.notifyListenersChanged();
   page.profile.setCurrentUser(_user(id));
 }
 

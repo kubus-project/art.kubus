@@ -1480,7 +1480,7 @@ void main() {
         }
 
         AccountIdentity.setAccountKey('');
-        await AccountIdentity.notifyChanged();
+        AccountIdentity.notifyListenersChanged();
         await tester.pump();
         await _settle(tester);
         if (secondAbove) {
@@ -1525,7 +1525,7 @@ void main() {
       expect(find.text('Private group words'), findsOneWidget);
 
       AccountIdentity.setAccountKey('private-post-after');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await tester.pump();
       await _settle(tester);
       expect(find.byWidget(page), findsNothing);

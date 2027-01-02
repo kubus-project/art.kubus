@@ -213,19 +213,24 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
       includeAuth: true,
       writerToken: writerToken,
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    }
-    return {
-      'success': false,
-      'status': response.statusCode,
-      'body': response.body,
-    };
+    return _backendApiUploadAnswer(response);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.uploadMessageAttachment failed: $e');
     return {'success': false, 'error': e.toString()};
   }
+}
+
+/// The decoded body of an accepted upload, or what the server refused with.
+Map<String, dynamic> _backendApiUploadAnswer(http.Response response) {
+  if (response.statusCode == 200 || response.statusCode == 201) {
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+  return {
+    'success': false,
+    'status': response.statusCode,
+    'body': response.body,
+  };
 }
 
 /// The machine-readable `errorCode` of a refused response body, or null.
@@ -325,29 +330,16 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
       return request;
     }
 
-    var response = await service._sendMultipart(
-      buildRequest,
-      includeAuth: true,
-      writerToken: writerToken,
-    );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
+    Future<http.Response> send() => service._sendMultipart(
+          buildRequest,
+          includeAuth: true,
+          writerToken: writerToken,
+        );
+    var response = await send();
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      response = await send();
     }
-
-    response = await service._sendMultipart(
-      buildRequest,
-      includeAuth: true,
-      writerToken: writerToken,
-    );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    }
-
-    return {
-      'success': false,
-      'status': response.statusCode,
-      'body': response.body,
-    };
+    return _backendApiUploadAnswer(response);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.uploadConversationAvatar failed: $e');

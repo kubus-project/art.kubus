@@ -16,7 +16,6 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
@@ -55,7 +54,6 @@ Future<
       ThemeProvider themeProvider,
       ProfileProvider profileProvider,
       WalletProvider walletProvider,
-      Web3Provider web3Provider,
       PlatformProvider platformProvider,
       NotificationProvider notificationProvider,
       NavigationProvider navigationProvider,
@@ -109,8 +107,6 @@ Future<
   );
   walletProvider.setCurrentWalletAddressForTesting(derived.address);
 
-  final web3Provider = Web3Provider(solanaWalletService: solanaWalletService)
-    ..bindWalletProvider(walletProvider);
   final platformProvider = qaPlatformProvider();
   final notificationProvider = NotificationProvider();
   final navigationProvider = NavigationProvider();
@@ -133,7 +129,6 @@ Future<
     themeProvider: themeProvider,
     profileProvider: profileProvider,
     walletProvider: walletProvider,
-    web3Provider: web3Provider,
     platformProvider: platformProvider,
     notificationProvider: notificationProvider,
     navigationProvider: navigationProvider,
@@ -150,7 +145,6 @@ Widget _wrapWithApp({
   required ThemeProvider themeProvider,
   required ProfileProvider profileProvider,
   required WalletProvider walletProvider,
-  required Web3Provider web3Provider,
   required PlatformProvider platformProvider,
   required NotificationProvider notificationProvider,
   required NavigationProvider navigationProvider,
@@ -166,7 +160,6 @@ Widget _wrapWithApp({
       ChangeNotifierProvider(create: (_) => themeProvider),
       ChangeNotifierProvider(create: (_) => profileProvider),
       ChangeNotifierProvider(create: (_) => walletProvider),
-      ChangeNotifierProvider(create: (_) => web3Provider),
       ChangeNotifierProvider<PlatformProvider>.value(
         value: platformProvider,
       ),
@@ -279,7 +272,6 @@ void main() {
         themeProvider: providers.themeProvider,
         profileProvider: providers.profileProvider,
         walletProvider: providers.walletProvider,
-        web3Provider: providers.web3Provider,
         platformProvider: providers.platformProvider,
         notificationProvider: providers.notificationProvider,
         navigationProvider: providers.navigationProvider,
@@ -292,6 +284,11 @@ void main() {
     await _pumpFrames(tester);
 
     await openWalletSettings(tester);
+    final held = providers.walletProvider.currentWalletAddress!;
+    expect(
+        find.text('${held.substring(0, 6)}...'
+            '${held.substring(held.length - 6)}'),
+        findsNWidgets(2));
     final disconnectTile =
         find.byKey(const Key('settings_tile_wallet_connection'));
     await tester.ensureVisible(disconnectTile);
@@ -328,7 +325,6 @@ void main() {
         themeProvider: providers.themeProvider,
         profileProvider: providers.profileProvider,
         walletProvider: providers.walletProvider,
-        web3Provider: providers.web3Provider,
         platformProvider: providers.platformProvider,
         notificationProvider: providers.notificationProvider,
         navigationProvider: providers.navigationProvider,
@@ -374,7 +370,6 @@ void main() {
         themeProvider: providers.themeProvider,
         profileProvider: providers.profileProvider,
         walletProvider: providers.walletProvider,
-        web3Provider: providers.web3Provider,
         platformProvider: providers.platformProvider,
         notificationProvider: providers.notificationProvider,
         navigationProvider: providers.navigationProvider,
@@ -419,7 +414,6 @@ void main() {
         themeProvider: providers.themeProvider,
         profileProvider: providers.profileProvider,
         walletProvider: providers.walletProvider,
-        web3Provider: providers.web3Provider,
         platformProvider: providers.platformProvider,
         notificationProvider: providers.notificationProvider,
         navigationProvider: providers.navigationProvider,
@@ -458,7 +452,6 @@ void main() {
           themeProvider: providers.themeProvider,
           profileProvider: providers.profileProvider,
           walletProvider: providers.walletProvider,
-          web3Provider: providers.web3Provider,
           platformProvider: providers.platformProvider,
           notificationProvider: providers.notificationProvider,
           navigationProvider: providers.navigationProvider,
@@ -500,7 +493,6 @@ void main() {
         themeProvider: providers.themeProvider,
         profileProvider: providers.profileProvider,
         walletProvider: providers.walletProvider,
-        web3Provider: providers.web3Provider,
         platformProvider: providers.platformProvider,
         notificationProvider: providers.notificationProvider,
         navigationProvider: providers.navigationProvider,

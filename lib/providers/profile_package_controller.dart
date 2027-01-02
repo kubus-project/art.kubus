@@ -918,6 +918,50 @@ class ProfilePackageController extends ChangeNotifier {
     return request;
   }
 
+  /// One page of the author's posts; [sent] counts what the server sent.
+  Future<
+      ({
+        ProfilePostAuthorFilter author,
+        List<CommunityPost> fetched,
+        int sent
+      })> _readPostsPage(int page) async {
+    final author = _postsAuthorKey;
+    var rawPageCount = -1;
+    final fetched = !author.isScoped
+        ? const <CommunityPost>[]
+        : await _backendApiService.getCommunityPosts(
+            page: page,
+            limit: _postsPageSize,
+            authorWallet: author.authorWallet,
+            authorUserId: author.authorUserId,
+            publicOnly: publicPostsOnly,
+            onRawPageCount: (count) => rawPageCount = count,
+          );
+    return (
+      author: author,
+      fetched: fetched,
+      sent: rawPageCount < 0 ? fetched.length : rawPageCount,
+    );
+  }
+
+  /// Moves the paging on and hands the posts to the cached profile. The page
+  /// length is not the total: counts come from the stats endpoint.
+  void _recordPostsPage(User? currentUser, int sent, int read, int fresh) {
+    _postsProgress = _postsProgress.afterPage(
+      returnedCount: sent,
+      newItemCount: fresh,
+      droppedCount: sent - read,
+      pageSize: _postsPageSize,
+      shortPageEndsList: false,
+    );
+    if (currentUser != null) {
+      ProfilePackageMutationTracker.postsPatched(
+        wallet: currentUser.id,
+        posts: _posts,
+      );
+    }
+  }
+
   Future<void> _fetchPosts({
     required User? currentUser,
     required int session,
@@ -926,19 +970,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) async {
     try {
-      const pageSize = _postsPageSize;
-      final author = _postsAuthorKey;
-      var rawPageCount = -1;
-      final fetched = !author.isScoped
-          ? const <CommunityPost>[]
-          : await _backendApiService.getCommunityPosts(
-              page: _currentPage,
-              limit: pageSize,
-              authorWallet: author.authorWallet,
-              authorUserId: author.authorUserId,
-              publicOnly: publicPostsOnly,
-              onRawPageCount: (count) => rawPageCount = count,
-            );
+      final (:author, :fetched, :sent) = await _readPostsPage(_currentPage);
       if (!_postsSession.isCurrent(session)) return;
       final posts = _ownPostsOnly(fetched, author: author);
       final uniquePosts = _uniquePosts(posts);
@@ -953,21 +985,8 @@ class ProfilePackageController extends ChangeNotifier {
       _postsLoading = false;
       _postsLoadFailed = false;
       _postsReadSucceeded = true;
-      _postsProgress = _postsProgress.afterPage(
-        returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
-        newItemCount: newFetchedCount,
-        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - fetched.length,
-        pageSize: pageSize,
-        shortPageEndsList: false,
-      );
       _postsError = null;
-      // The page length is not the total: counts come from the stats endpoint.
-      if (currentUser != null) {
-        ProfilePackageMutationTracker.postsPatched(
-          wallet: currentUser.id,
-          posts: _posts,
-        );
-      }
+      _recordPostsPage(currentUser, sent, fetched.length, newFetchedCount);
       _notifyListenersSafe();
     } catch (e) {
       if (!_postsSession.isCurrent(session)) return;
@@ -1031,19 +1050,7 @@ class ProfilePackageController extends ChangeNotifier {
     String? errorMessage,
   }) async {
     try {
-      const pageSize = _postsPageSize;
-      final author = _postsAuthorKey;
-      var rawPageCount = -1;
-      final fetched = !author.isScoped
-          ? const <CommunityPost>[]
-          : await _backendApiService.getCommunityPosts(
-              page: targetPage,
-              limit: pageSize,
-              authorWallet: author.authorWallet,
-              authorUserId: author.authorUserId,
-              publicOnly: publicPostsOnly,
-              onRawPageCount: (count) => rawPageCount = count,
-            );
+      final (:author, :fetched, :sent) = await _readPostsPage(targetPage);
       if (!_postsSession.isCurrent(session)) return;
       final more = _ownPostsOnly(fetched, author: author);
       final visibleIds = _posts.map((post) => post.id).toSet();
@@ -1064,19 +1071,7 @@ class ProfilePackageController extends ChangeNotifier {
         ...uniqueMore.where((post) => currentIds.add(post.id)),
       ];
       _currentPage = targetPage;
-      _postsProgress = _postsProgress.afterPage(
-        returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
-        newItemCount: recordedFetchedCount,
-        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - fetched.length,
-        pageSize: pageSize,
-        shortPageEndsList: false,
-      );
-      if (currentUser != null) {
-        ProfilePackageMutationTracker.postsPatched(
-          wallet: currentUser.id,
-          posts: _posts,
-        );
-      }
+      _recordPostsPage(currentUser, sent, fetched.length, recordedFetchedCount);
       _notifyListenersSafe();
     } catch (e) {
       if (!_postsSession.isCurrent(session)) return;

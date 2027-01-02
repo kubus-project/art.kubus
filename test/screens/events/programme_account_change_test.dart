@@ -142,7 +142,7 @@ Future<_Page> _open(
 /// announcement that empties the providers, then the account's profile.
 void _signIn(_Page page, String id) {
   AccountSessionFixture.start(accountId: id);
-  unawaited(AccountIdentity.notifyChanged());
+  AccountIdentity.notifyListenersChanged();
   page.profile.setCurrentUser(_user(id));
 }
 

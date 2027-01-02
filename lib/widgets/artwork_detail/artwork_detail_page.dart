@@ -38,7 +38,6 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/meta/meta_conversion_adapter.dart';
 import '../../services/nft_minting_service.dart';
-import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -57,6 +56,7 @@ import '../../utils/user_profile_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
 import '../artwork_author_line.dart';
 import 'artwork_comment_edit_dialog.dart';
+import 'artwork_deletion.dart';
 import '../artwork_gallery_view.dart';
 import '../artwork_private_preview_image.dart';
 import '../collaboration_panel.dart';
@@ -474,6 +474,24 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
     }
   }
 
+  /// The notice's way to sign in and come back to this artwork.
+  SnackBarAction _signInToReturn(String artworkId, String? markerId) {
+    final navigator = Navigator.of(context);
+    return SnackBarAction(
+      label: AppLocalizations.of(context)!.commonSignIn,
+      onPressed: () => navigator.pushNamed(
+        '/sign-in',
+        arguments: {
+          'redirectRoute': _publicReturnRoute(context),
+          'redirectArguments': {
+            'artworkId': artworkId,
+            if (markerId != null) 'attendanceMarkerId': markerId,
+          },
+        },
+      ),
+    );
+  }
+
   String _publicReturnRoute(BuildContext context) {
     try {
       return context.read<PublicEntityTakeoverProvider>().returnRouteFor(
@@ -677,7 +695,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       }
       _session = session;
       // Owning an artwork is an account fact: nobody owns it without a session.
-      final isOwner = profileProvider.isCurrentAccount(artwork?.walletAddress);
+      final isOwner = artwork != null && profileProvider.ownsArtwork(artwork);
       final teamScope = (
         artworkId: widget.artworkId,
         ownerWallet: artwork?.walletAddress?.trim().toLowerCase(),

@@ -1,10 +1,9 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/programme_clock.dart';
 import '../../utils/programme_schedule.dart';
 import 'record_opening.dart';
 
@@ -15,6 +14,18 @@ String programmeStatusLabel(AppLocalizations l10n, String? raw) {
   if (value == 'draft') return l10n.commonDraft;
   return value;
 }
+
+/// The kind of an event in words; another code reads [fallback], or "Event".
+String eventTypeLabel(AppLocalizations l10n, String? raw, {String? fallback}) =>
+    switch (raw?.trim().toLowerCase()) {
+      'workshop' => l10n.eventCreatorEventTypeWorkshop,
+      'talk' => l10n.eventCreatorEventTypeTalk,
+      'performance' => l10n.eventCreatorEventTypePerformance,
+      'conference' => l10n.eventCreatorEventTypeConference,
+      'gallery_opening' => l10n.eventCreatorEventTypeGalleryOpening,
+      'auction' => l10n.eventCreatorEventTypeAuction,
+      _ => fallback ?? l10n.mapMarkerSubjectTypeEvent,
+    };
 
 /// What the date square does not say about a record's time: the hours, the day
 /// it ends when that is another one, and the time zone of a foreign place.
@@ -30,21 +41,11 @@ class RecordWhen {
     KubusEvent event,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    final material = MaterialLocalizations.of(context);
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
     return ProgrammeScheduleProjection.forEvent(
       event,
       locale: l10n.localeName,
       now: DateTime.now(),
-      use24HourFormat: use24Hours,
-      formatTime: (value, {required use24HourFormat}) =>
-          material.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: use24HourFormat,
-      ),
+      formatTime: (value) => KubusDateFormat.wallClock(context, value),
       words: ProgrammeRangeWords.of(l10n),
       formatZone: l10n.eventDetailScheduleTimeZone,
     );

@@ -22,37 +22,11 @@ enum AnalyticsGroupBy {
 }
 
 extension AnalyticsEntityTypeX on AnalyticsEntityType {
-  String get apiValue {
-    switch (this) {
-      case AnalyticsEntityType.user:
-        return 'user';
-      case AnalyticsEntityType.artwork:
-        return 'artwork';
-      case AnalyticsEntityType.collection:
-        return 'collection';
-      case AnalyticsEntityType.post:
-        return 'post';
-      case AnalyticsEntityType.event:
-        return 'event';
-      case AnalyticsEntityType.exhibition:
-        return 'exhibition';
-      case AnalyticsEntityType.dao:
-        return 'dao';
-      case AnalyticsEntityType.platform:
-        return 'platform';
-    }
-  }
+  String get apiValue => name;
 }
 
 extension AnalyticsScopeX on AnalyticsScope {
-  String get apiValue {
-    switch (this) {
-      case AnalyticsScope.public:
-        return 'public';
-      case AnalyticsScope.private:
-        return 'private';
-    }
-  }
+  String get apiValue => name;
 
   String localizedLabel(AppLocalizations l10n) {
     switch (this) {
@@ -65,12 +39,5 @@ extension AnalyticsScopeX on AnalyticsScope {
 }
 
 extension AnalyticsGroupByX on AnalyticsGroupBy {
-  String get apiValue {
-    switch (this) {
-      case AnalyticsGroupBy.source:
-        return 'source';
-      case AnalyticsGroupBy.targetType:
-        return 'targetType';
-    }
-  }
+  String get apiValue => name;
 }

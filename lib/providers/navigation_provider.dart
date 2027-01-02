@@ -137,6 +137,8 @@ class NavigationProvider with ChangeNotifier {
   bool _storedVisitCountsReadFailed = false;
 
   Map<String, int> get visitCounts => _visitCounts;
+
+  @visibleForTesting
   List<String> get frequentScreens => _frequentScreens;
 
   // Screen definitions with their display names and navigation actions

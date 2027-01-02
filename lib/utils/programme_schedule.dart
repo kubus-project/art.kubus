@@ -8,8 +8,7 @@ import '../models/exhibition.dart';
 import '../models/programme_flags.dart';
 import 'kubus_date_format.dart';
 
-typedef ProgrammeTimeFormatter = String Function(DateTime value,
-    {required bool use24HourFormat});
+typedef ProgrammeTimeFormatter = String Function(DateTime value);
 
 typedef ProgrammeZoneFormatter = String Function(String zoneName);
 
@@ -92,7 +91,6 @@ class ProgrammeScheduleProjection {
     KubusEvent event, {
     required String locale,
     required DateTime now,
-    required bool use24HourFormat,
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     ProgrammeZoneFormatter? formatZone,
@@ -109,7 +107,6 @@ class ProgrammeScheduleProjection {
         isCancelled: _isCancelled(event.scheduleStatus),
         locale: locale,
         now: now,
-        use24HourFormat: use24HourFormat,
         formatTime: formatTime,
         words: words,
         formatZone: formatZone ?? (zoneName) => zoneName,
@@ -120,7 +117,6 @@ class ProgrammeScheduleProjection {
     Exhibition exhibition, {
     required String locale,
     required DateTime now,
-    required bool use24HourFormat,
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     ProgrammeZoneFormatter? formatZone,
@@ -137,7 +133,6 @@ class ProgrammeScheduleProjection {
         isCancelled: false,
         locale: locale,
         now: now,
-        use24HourFormat: use24HourFormat,
         formatTime: formatTime,
         words: words,
         formatZone: formatZone ?? (zoneName) => zoneName,
@@ -199,8 +194,7 @@ class ProgrammeScheduleProjection {
       isCancelled: false,
       locale: 'en',
       now: at,
-      use24HourFormat: true,
-      formatTime: (value, {required use24HourFormat}) => '',
+      formatTime: (_) => '',
       words: const ProgrammeRangeWords(
         fromDay: _same,
         untilDay: _same,
@@ -217,8 +211,7 @@ class ProgrammeScheduleProjection {
         exhibition,
         locale: 'en',
         now: now ?? DateTime.now(),
-        use24HourFormat: true,
-        formatTime: (value, {required use24HourFormat}) => '',
+        formatTime: (_) => '',
         words: const ProgrammeRangeWords(
           fromDay: _same,
           untilDay: _same,
@@ -240,7 +233,6 @@ class ProgrammeScheduleProjection {
     required bool isCancelled,
     required String locale,
     required DateTime now,
-    required bool use24HourFormat,
     required ProgrammeTimeFormatter formatTime,
     required ProgrammeRangeWords words,
     required ProgrammeZoneFormatter formatZone,
@@ -277,7 +269,6 @@ class ProgrammeScheduleProjection {
             endValue,
             locale,
             now,
-            use24HourFormat,
             formatTime,
             deviceOffsetAt,
           );
@@ -290,7 +281,6 @@ class ProgrammeScheduleProjection {
             startValue,
             locale,
             now,
-            use24HourFormat,
             formatTime,
             deviceOffsetAt,
           );
@@ -369,7 +359,6 @@ class ProgrammeScheduleProjection {
     DateTime? otherValue,
     String locale,
     DateTime now,
-    bool use24HourFormat,
     ProgrammeTimeFormatter formatTime,
     Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
   ) {
@@ -413,9 +402,7 @@ class ProgrammeScheduleProjection {
         displayValue,
         locale: locale,
       )!,
-      timeLabel: schedule.hasTime
-          ? formatTime(displayValue, use24HourFormat: use24HourFormat)
-          : null,
+      timeLabel: schedule.hasTime ? formatTime(displayValue) : null,
     );
   }
 

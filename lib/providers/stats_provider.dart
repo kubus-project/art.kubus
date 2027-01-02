@@ -9,6 +9,8 @@ import '../services/stats_api_service.dart';
 import 'app_refresh_provider.dart';
 import 'config_provider.dart';
 
+typedef StatsRead<T> = ({T? value, bool isLoading, Object? error});
+
 class StatsProvider extends ChangeNotifier {
   static const Duration _snapshotTtl = Duration(seconds: 60);
   static const Duration _seriesTtl = Duration(seconds: 120);
@@ -148,7 +150,13 @@ class StatsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  StatsSnapshot? getSnapshot({
+  StatsRead<T> _read<T>(_Entry<T>? entry) => (
+        value: entry?.value,
+        isLoading: entry?.isLoading ?? false,
+        error: entry?.error,
+      );
+
+  StatsRead<StatsSnapshot> snapshot({
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
@@ -161,42 +169,10 @@ class StatsProvider extends ChangeNotifier {
       scope: scope,
       groupBy: null,
     );
-    return _snapshots[key]?.value;
+    return _read(_snapshots[key]);
   }
 
-  bool isSnapshotLoading({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const [],
-    String scope = 'public',
-  }) {
-    final key = StatsQuery.snapshotKey(
-      entityType: entityType,
-      entityId: entityId,
-      metrics: metrics,
-      scope: scope,
-      groupBy: null,
-    );
-    return _snapshots[key]?.isLoading ?? false;
-  }
-
-  Object? snapshotError({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const [],
-    String scope = 'public',
-  }) {
-    final key = StatsQuery.snapshotKey(
-      entityType: entityType,
-      entityId: entityId,
-      metrics: metrics,
-      scope: scope,
-      groupBy: null,
-    );
-    return _snapshots[key]?.error;
-  }
-
-  StatsSeries? getSeries({
+  StatsRead<StatsSeries> series({
     required String entityType,
     required String entityId,
     required String metric,
@@ -218,56 +194,7 @@ class StatsProvider extends ChangeNotifier {
       scope: scope,
       groupBy: groupBy,
     );
-    return _series[key]?.value;
-  }
-
-  bool isSeriesLoading({
-    required String entityId,
-    required String metric,
-    String bucket = 'day',
-    String timeframe = '30d',
-    String? from,
-    String? to,
-    String scope = 'public',
-    String? groupBy,
-  }) {
-    final key = StatsQuery.seriesKey(
-      entityType: 'user',
-      entityId: entityId,
-      metric: metric,
-      bucket: bucket,
-      timeframe: timeframe,
-      from: from,
-      to: to,
-      scope: scope,
-      groupBy: groupBy,
-    );
-    return _series[key]?.isLoading ?? false;
-  }
-
-  Object? seriesError({
-    required String entityType,
-    required String entityId,
-    required String metric,
-    String bucket = 'day',
-    String timeframe = '30d',
-    String? from,
-    String? to,
-    String scope = 'public',
-    String? groupBy,
-  }) {
-    final key = StatsQuery.seriesKey(
-      entityType: entityType,
-      entityId: entityId,
-      metric: metric,
-      bucket: bucket,
-      timeframe: timeframe,
-      from: from,
-      to: to,
-      scope: scope,
-      groupBy: groupBy,
-    );
-    return _series[key]?.error;
+    return _read(_series[key]);
   }
 
   bool _isStale(DateTime fetchedAt, Duration ttl) {
@@ -379,20 +306,6 @@ class StatsProvider extends ChangeNotifier {
     String? groupBy,
     bool forceRefresh = false,
   }) async {
-    if (!analyticsEnabled) {
-      return getSeries(
-        entityType: entityType,
-        entityId: entityId,
-        metric: metric,
-        bucket: bucket,
-        timeframe: timeframe,
-        from: from,
-        to: to,
-        scope: scope,
-        groupBy: groupBy,
-      );
-    }
-
     final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
@@ -404,6 +317,7 @@ class StatsProvider extends ChangeNotifier {
       scope: scope,
       groupBy: groupBy,
     );
+    if (!analyticsEnabled) return _series[key]?.value;
 
     return _ensure(
       entry: _series.putIfAbsent(key, _Entry<StatsSeries>.new),

@@ -535,6 +535,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.text('luka Example'), findsNothing);
+
+      api.setHttpClient(MockClient((_) async => http.Response('{}', 500)));
+      await type('nina');
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      await type('');
+      expect(find.text(l10n.commonDidNotLoad), findsNothing);
     });
   }
 }

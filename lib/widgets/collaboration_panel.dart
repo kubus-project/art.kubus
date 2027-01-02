@@ -22,6 +22,7 @@ import 'collaboration_invite_suggestions.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_dropdown.dart';
 import 'common/kubus_icon.dart';
+import 'common/kubus_problem_line.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
@@ -79,7 +80,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   bool _reportedSuccessfulEmpty = false;
 
   bool _loadingSuggestions = false;
-  List<InviteSuggestion> _suggestions = const [];
+
+  /// Null when the search did not load.
+  List<InviteSuggestion>? _suggestions = const [];
 
   String _inviteRole = 'viewer';
 
@@ -362,22 +365,6 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     return (profile.isSignedIn == true, profile.currentUser?.id);
   }
 
-  int? _rank(String? role) {
-    final r = (role ?? '').trim().toLowerCase();
-    const ranks = <String, int>{
-      'viewer': 0,
-      'curator': 1,
-      'editor': 2,
-      'publisher': 3,
-      'admin': 4,
-      'owner': 5,
-      // Some backends use synonyms for the top role.
-      'author': 5,
-      'creator': 5,
-    };
-    return ranks[r];
-  }
-
   Widget _failedMembersRead(
     AppLocalizations l10n, {
     required bool retrying,
@@ -416,41 +403,19 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     );
   }
 
-  String? _resolveMyRole(
-    String? explicit,
-    List<CollabMember> members,
-    String viewerWallet,
-  ) {
-    final safeExplicit = (explicit ?? '').trim();
-    if (safeExplicit.isNotEmpty) return safeExplicit;
-    final viewer = WalletUtils.canonical(viewerWallet);
-    if (viewer.isEmpty) return null;
-
-    for (final m in members) {
-      final wallet = WalletUtils.canonical(m.user?.walletAddress);
-      if (wallet.isNotEmpty && WalletUtils.equals(wallet, viewer)) {
-        return m.role;
-      }
-      if (WalletUtils.equals(m.userId, viewer)) {
-        return m.role;
-      }
-    }
-    return null;
+  /// The role the page names, else the one this account has among [members].
+  String? _myRole(ProfileProvider profile, List<CollabMember> members) {
+    final named = (widget.myRole ?? '').trim();
+    return named.isNotEmpty
+        ? named
+        : collabRoleOf(members, profile.isCurrentAccount);
   }
 
-  bool _canManageMembers(String? myRole) {
-    final my = _rank(myRole);
-    if (my == null) return false;
-    return my >= (_rank('admin') ?? 4);
-  }
+  bool _canManageMembers(String? myRole) => collabRoleAtLeast(myRole, 'admin');
 
-  bool _canAssignRole(String? myRole, String targetRole) {
-    final my = _rank(myRole);
-    final target = _rank(targetRole);
-    if (my == null || target == null) return false;
-    if (targetRole.toLowerCase() == 'owner') return false;
-    return my >= target;
-  }
+  bool _canAssignRole(String? myRole, String targetRole) =>
+      targetRole.toLowerCase() != 'owner' &&
+      collabRoleAtLeast(myRole, targetRole);
 
   void _onInviteChanged(String raw) {
     _debounce?.cancel();
@@ -492,8 +457,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       return;
     }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     if (!_canManageMembers(myRole)) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -567,8 +531,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
 
     if (!_canManageMembers(myRole)) return;
     if (!_canAssignRole(myRole, newRole)) return;
@@ -599,8 +562,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     if (!_canManageMembers(myRole)) return;
 
     final messenger = ScaffoldMessenger.of(context);
@@ -656,8 +618,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       return watchAccount(const InlineLoading(height: 2));
     }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     final canManageMembers = _canManageMembers(myRole);
     final quiet = !widget.embedded && !canManageMembers;
     if (!_membersReadSucceeded) {
@@ -792,7 +753,12 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               ),
             ),
           ),
-        for (final s in _suggestions)
+        if (_suggestions == null)
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            child: KubusProblemLine(l10n.commonDidNotLoad),
+          ),
+        for (final s in _suggestions ?? const <InviteSuggestion>[])
           CreatorListRow(
             title: s.displayName ?? '@${s.username}',
             meta: '@${s.username}',

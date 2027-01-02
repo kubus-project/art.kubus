@@ -303,16 +303,12 @@ void main() {
         posts: () async => [_post(0)],
       ),
     );
-    final dates = MaterialLocalizations.of(
-      tester.element(find.byType(Scaffold)),
-    );
     expectSpokenButton(tester, 'Light study, Mira');
     expectSpokenButton(tester, 'Wall notes');
     final exhibitionNode = spokenNodes(
       tester,
     ).singleWhere((node) => node.label.contains('River rooms'));
-    expect(exhibitionNode.label, contains(dates.formatMediumDate(starts)));
-    expect(exhibitionNode.label, contains(dates.formatMediumDate(ends)));
+    expect(exhibitionNode.label, contains('5 Oct 2026 \u2013 5 Nov 2026'));
     expect(exhibitionNode.label, contains('Cukrarna'));
     final wall = tester.getRect(find.byType(ArtworkWall));
     final exhibitionRow = tester.getRect(find.text('River rooms'));

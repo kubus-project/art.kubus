@@ -671,6 +671,26 @@ class _ConnectWalletState extends State<ConnectWallet>
     _emitProfileUpdate(profileProvider);
   }
 
+  /// Signs in with the wallet that was just connected and closes the flow.
+  Future<void> _signInAfterWallet(
+    int attempt,
+    String address,
+    WalletProvider walletProvider,
+  ) async {
+    final signedIn = await _ensureBackendSessionForAuthEntry(
+      address: address,
+      walletProvider: walletProvider,
+    );
+    if (_stale(attempt)) return;
+    if (signedIn == null) {
+      _showWalletAuthNoSessionError();
+      return;
+    }
+    _trackWalletAuthSuccess();
+    _closeSuccessfulAuthFlow(
+        walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
+  }
+
   /// Hard gate for auth-entry flows: wallet sign-in/registration succeeds only
   /// when the backend issued a JWT for [address]. A connected signer or local
   /// wallet alone never counts as authentication.
@@ -1716,19 +1736,7 @@ class _ConnectWalletState extends State<ConnectWallet>
             ),
           );
         }
-        final signedIn = await _ensureBackendSessionForAuthEntry(
-          address: address,
-          walletProvider: walletProvider,
-        );
-        if (_stale(attempt)) return;
-        if (signedIn == null) {
-          _showWalletAuthNoSessionError();
-          return;
-        }
-        _trackWalletAuthSuccess();
-        _closeSuccessfulAuthFlow(
-            walletAddress: address,
-            response: signedIn.isEmpty ? null : signedIn);
+        await _signInAfterWallet(attempt, address, walletProvider);
       }
     } catch (e) {
       if (attempt != _attempt) return;
@@ -1959,18 +1967,7 @@ class _ConnectWalletState extends State<ConnectWallet>
           ),
         );
       }
-      final signedIn = await _ensureBackendSessionForAuthEntry(
-        address: address,
-        walletProvider: walletProvider,
-      );
-      if (_stale(attempt)) return;
-      if (signedIn == null) {
-        _showWalletAuthNoSessionError();
-        return;
-      }
-      _trackWalletAuthSuccess();
-      _closeSuccessfulAuthFlow(
-          walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
+      await _signInAfterWallet(attempt, address, walletProvider);
     } catch (e) {
       if (attempt != _attempt) return;
       debugPrint('connectwallet: external wallet failed (${e.runtimeType})');

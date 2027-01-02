@@ -11,7 +11,6 @@ import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -90,7 +89,6 @@ Widget _wrapWithApp({
   required Widget home,
   required ThemeProvider themeProvider,
   required ProfileProvider profileProvider,
-  required Web3Provider web3Provider,
   required WalletProvider walletProvider,
   required PlatformProvider platformProvider,
   required NotificationProvider notificationProvider,
@@ -104,7 +102,6 @@ Widget _wrapWithApp({
       ChangeNotifierProvider(create: (_) => ConfigProvider()),
       ChangeNotifierProvider.value(value: themeProvider),
       ChangeNotifierProvider.value(value: profileProvider),
-      ChangeNotifierProvider.value(value: web3Provider),
       ChangeNotifierProvider.value(value: walletProvider),
       ChangeNotifierProvider.value(value: platformProvider),
       ChangeNotifierProvider.value(value: notificationProvider),
@@ -191,7 +188,6 @@ void main() {
     addTearDown(AccountSessionFixture.end);
 
     final solana = SolanaWalletService();
-    final web3Provider = Web3Provider(solanaWalletService: solana);
     final walletProvider = WalletProvider(
       solanaWalletService: solana,
       deferInit: true,
@@ -207,7 +203,6 @@ void main() {
         home: const DesktopSettingsScreen(),
         themeProvider: themeProvider,
         profileProvider: profileProvider,
-        web3Provider: web3Provider,
         walletProvider: walletProvider,
         platformProvider: platformProvider,
         notificationProvider: notificationProvider,
@@ -262,7 +257,6 @@ void main() {
     addTearDown(AccountSessionFixture.end);
 
     final solana = SolanaWalletService();
-    final web3Provider = Web3Provider(solanaWalletService: solana);
     final walletProvider = WalletProvider(
       solanaWalletService: solana,
       deferInit: true,
@@ -288,7 +282,6 @@ void main() {
         home: const SettingsScreen(),
         themeProvider: themeProvider,
         profileProvider: profileProvider,
-        web3Provider: web3Provider,
         walletProvider: walletProvider,
         platformProvider: platformProvider,
         notificationProvider: notificationProvider,
@@ -428,7 +421,6 @@ void main() {
                 mobile ? const SettingsScreen() : const DesktopSettingsScreen(),
             themeProvider: ThemeProvider(),
             profileProvider: profileProvider,
-            web3Provider: Web3Provider(solanaWalletService: solana),
             walletProvider: WalletProvider(
               solanaWalletService: solana,
               deferInit: true,

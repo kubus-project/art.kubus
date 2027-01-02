@@ -364,7 +364,7 @@ class _ArtworkSpatialArchiveSectionState
     return canCaptureArtworkSpatialData(
       featureEnabled: AppConfig.isFeatureEnabled('availabilityNodes'),
       signedIn: profile?.isSignedIn ?? false,
-      viewerIsOwner: widget.artwork.viewerIsOwner == true,
+      viewerIsOwner: profile?.ownsArtwork(widget.artwork) ?? false,
       isArtist: currentUser?.isArtist ?? false,
       isInstitution: currentUser?.isInstitution ?? false,
     );

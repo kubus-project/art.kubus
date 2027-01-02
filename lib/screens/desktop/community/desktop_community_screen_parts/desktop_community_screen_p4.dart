@@ -273,22 +273,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                 );
                 if (!requestIsCurrent(generation)) return;
                 setSheetState(() {
-                  suggestions = trending
-                      .map((item) {
-                        final count = item['count'] ??
-                            item['search_count'] ??
-                            item['post_count'] ??
-                            item['frequency'];
-                        return <String, dynamic>{
-                          'tag': item['term'] ??
-                              item['tag'] ??
-                              item['query'] ??
-                              '',
-                          if (count != null) 'count': count,
-                        };
-                      })
-                      .where((item) => item['tag'].toString().isNotEmpty)
-                      .toList();
+                  suggestions = trending;
                   suggestionsRequested = true;
                   isLoading = false;
                 });
@@ -575,24 +560,12 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     });
   }
 
-  bool _isCurrentUserPost(CommunityPost post) {
-    try {
-      return Provider.of<ProfileProvider>(context, listen: false)
-          .isCurrentAccountActor(
-        accountId: post.authorUserId,
-        wallet: post.authorWallet,
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final isOwner = _isCurrentUserPost(post);
+    final isOwner = context.read<ProfileProvider>().wrotePost(post);
 
     final action = await showCommunityPostOptionsSheet(
       context: context,

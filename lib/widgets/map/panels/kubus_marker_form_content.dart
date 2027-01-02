@@ -11,6 +11,7 @@ import '../../../config/config.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/marker_subject_utils.dart';
+import '../../../utils/map_coordinate_rules.dart';
 import '../../../utils/map_marker_subject_loader.dart';
 import '../../creator/flat/unsaved_guard.dart';
 import '../../home/home_parts.dart';
@@ -422,8 +423,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         !_refreshing &&
         _subjectData.failed.contains(MarkerSubjectType.artwork);
     final street = _isStreetArtSelection();
-    final position = markerCoordinates(
-        _latController, _lngController, widget.initialPosition);
+    final position =
+        parseCoordinates(_latController.text, _lngController.text) ??
+            widget.initialPosition;
     final composer = MarkerComposer(
         formKey: _formKey,
         close: widget.ownsRoute ? widget.onCancel : _cancel,
@@ -630,14 +632,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       return;
     }
 
-    LatLng? manualPosition;
-    if (widget.allowManualPosition) {
-      final lat = double.tryParse(_latController.text.trim());
-      final lng = double.tryParse(_lngController.text.trim());
-      if (lat != null && lng != null) {
-        manualPosition = LatLng(lat, lng);
-      }
-    }
+    final manualPosition = widget.allowManualPosition
+        ? parseCoordinates(_latController.text, _lngController.text)
+        : null;
 
     // A stale tick (signed out or name removed since) is never sent, and only
     // the street-art form carries the declaration.

@@ -5,7 +5,6 @@ import '../common/kubus_date_picker.dart';
 import '../inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/api_keys.dart';
 import '../../models/promotion.dart';
@@ -16,6 +15,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
+import '../../utils/external_link_opener.dart';
 import '../../utils/support_links.dart';
 import 'duration_slider.dart';
 import 'price_summary_card.dart';
@@ -319,7 +319,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       }
 
       // Fiat card - open Stripe checkout
-      final launched = await _launchCheckoutUrl(submission.checkoutUrl);
+      final launched = await _openCheckout(submission.checkoutUrl);
       if (!mounted) return;
 
       if (launched) {
@@ -334,13 +334,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       } else {
         // Keep the idempotency key so retrying reuses the same request and checkout session.
         setState(() => _pendingFiatSubmission = submission);
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.promotionBuilderCheckoutOpenFailed,
-            ),
-          ),
-        );
       }
     } catch (e) {
       if (mounted) {
@@ -496,7 +489,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
     setState(() => _submitting = true);
     try {
-      final launched = await _launchCheckoutUrl(submission.checkoutUrl);
+      final launched = await _openCheckout(submission.checkoutUrl);
       if (!mounted) return;
 
       if (launched) {
@@ -507,10 +500,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         if (mounted) closeKubusRoute(context);
         return;
       }
-
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.promotionBuilderCheckoutOpenFailed)),
-      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -518,21 +507,13 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     }
   }
 
-  Future<bool> _launchCheckoutUrl(String? rawUrl) async {
-    final trimmedUrl = rawUrl?.trim() ?? '';
-    if (trimmedUrl.isEmpty || !SupportLinks.isHttpUrl(trimmedUrl)) {
-      return false;
-    }
-
-    final uri = Uri.tryParse(trimmedUrl);
-    if (uri == null) return false;
-
-    try {
-      return await launchUrl(uri, mode: SupportLinks.preferredLaunchMode);
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> _openCheckout(String? rawUrl) => openExternalLink(
+        context,
+        Uri.tryParse(rawUrl?.trim() ?? ''),
+        failure:
+            AppLocalizations.of(context)!.promotionBuilderCheckoutOpenFailed,
+        mode: SupportLinks.preferredLaunchMode,
+      );
 
   @override
   Widget build(BuildContext context) {

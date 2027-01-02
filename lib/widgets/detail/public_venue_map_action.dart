@@ -7,6 +7,30 @@ import '../../utils/map_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'place_square.dart' show placeLinkStyle;
 
+/// The written link to the map. Beside another line its words stand in the
+/// target's middle, under one they start at its top.
+Widget openOnMapLink(
+  BuildContext context, {
+  Key? key,
+  required String label,
+  required VoidCallback? onPressed,
+  required bool beside,
+}) =>
+    TextButton(
+      key: key,
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        alignment: beside
+            ? AlignmentDirectional.centerStart
+            : AlignmentDirectional.topStart,
+        minimumSize: const Size(44, 48),
+        textStyle: placeLinkStyle(context),
+        foregroundColor: KubusFamilyColors.of(context).active,
+      ),
+      child: Text(label),
+    );
+
 /// Shows a map action only after the anonymous projection proves that this
 /// exact public record is on this institution's canonical venue marker.
 class PublicVenueMapAction extends StatelessWidget {
@@ -30,8 +54,7 @@ class PublicVenueMapAction extends StatelessWidget {
   /// Shown once the read has settled without a marker for this record.
   final Widget? fallback;
 
-  /// Beside another line its words stand in the target's middle, under one they
-  /// start at its top.
+  /// See [openOnMapLink].
   final bool beside;
 
   @override
@@ -77,20 +100,13 @@ class PublicVenueMapAction extends StatelessWidget {
         },
       );
 
-  Widget _link(BuildContext context, VoidCallback? onPressed) => TextButton(
+  Widget _link(BuildContext context, VoidCallback? onPressed) => openOnMapLink(
+        context,
         key: onPressed == null
             ? null
             : ValueKey<String>('public-venue-map-$itemType'),
+        label: label,
         onPressed: onPressed,
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          alignment: beside
-              ? AlignmentDirectional.centerStart
-              : AlignmentDirectional.topStart,
-          minimumSize: const Size(44, 48),
-          textStyle: placeLinkStyle(context),
-          foregroundColor: KubusFamilyColors.of(context).active,
-        ),
-        child: Text(label),
+        beside: beside,
       );
 }

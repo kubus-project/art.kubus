@@ -53,6 +53,20 @@ void main() {
     expect(find.text('Back up now'), findsOneWidget);
   });
 
+  testWidgets('without a loaded wallet the one stored here is checked',
+      (tester) async {
+    const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'wallet_address': walletAddress,
+      '${PreferenceKeys.walletMnemonicBackupRequiredV1Prefix}:$walletAddress':
+          true,
+    });
+    await tester.pumpWidget(
+        _buildHarness(walletProvider: WalletProvider(deferInit: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Back up your recovery phrase'), findsOneWidget);
+  });
+
   testWidgets('hides wallet backup banner when backup is not required',
       (tester) async {
     const walletAddress = '4Nd1m5sP3v1bE7c9Q2w6z8YkLmNoPrStUvWxYzABcDeF';

@@ -74,9 +74,11 @@ class WalletUtils {
   }
 
   /// An address short enough for a sentence, still told apart from another.
-  static String shortAddress(String address) => address.length <= 14
-      ? address
-      : '${address.substring(0, 8)}...${address.substring(address.length - 6)}';
+  static String shortAddress(String address, {int start = 8, int end = 6}) =>
+      address.length <= start + end
+          ? address
+          : '${address.substring(0, start)}...'
+              '${address.substring(address.length - end)}';
 
   /// Returns a canonical representation for comparisons (case preserved).
   static String canonical(String? wallet) => normalize(wallet);

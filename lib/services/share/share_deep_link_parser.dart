@@ -363,30 +363,8 @@ class ShareDeepLinkCodec {
     return LocaleProvider.localeCodeFromUri(uri);
   }
 
-  ShareEntityType? _shareTypeForIntent(AppRouteIntentType type) {
-    switch (type) {
-      case AppRouteIntentType.marker:
-        return ShareEntityType.marker;
-      case AppRouteIntentType.artwork:
-        return ShareEntityType.artwork;
-      case AppRouteIntentType.event:
-        return ShareEntityType.event;
-      case AppRouteIntentType.post:
-        return ShareEntityType.post;
-      case AppRouteIntentType.profile:
-        return ShareEntityType.profile;
-      case AppRouteIntentType.exhibition:
-        return ShareEntityType.exhibition;
-      case AppRouteIntentType.collection:
-        return ShareEntityType.collection;
-      case AppRouteIntentType.nft:
-        return ShareEntityType.nft;
-      case AppRouteIntentType.institution:
-        return ShareEntityType.institution;
-      case AppRouteIntentType.map:
-        return null;
-    }
-  }
+  ShareEntityType? _shareTypeForIntent(AppRouteIntentType type) =>
+      ShareEntityType.values.asNameMap()[type.name];
 
   AppRouteIntentType? _intentTypeForHead(String headRaw) {
     final head = headRaw.trim().toLowerCase();

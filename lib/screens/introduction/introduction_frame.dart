@@ -22,6 +22,7 @@ import '../../widgets/navigation/kubus_page_corners.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import 'introduction_model_drawing.dart';
+import '../../widgets/navigation/kubus_island.dart' show KubusIslandMetrics;
 
 typedef IntroductionAsyncCallback = Future<String?> Function();
 
@@ -553,12 +554,15 @@ class IntroductionAsyncButton extends StatefulWidget {
       _IntroductionAsyncButtonState();
 }
 
-class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
+mixin _IntroductionAsyncActionState<T extends StatefulWidget> on State<T> {
   bool _busy = false;
   String? _failure;
 
-  Future<void> _run() async {
-    final action = widget.onPressed;
+  Future<void> _runAction(
+    IntroductionAsyncCallback? action,
+    String failureFallback, {
+    bool revealFailure = false,
+  }) async {
     if (_busy || action == null) return;
     setState(() {
       _busy = true;
@@ -568,14 +572,14 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
     try {
       failure = await action();
     } catch (_) {
-      failure = widget.failureFallback;
+      failure = failureFallback;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _failure = failure;
     });
-    if (failure != null) {
+    if (revealFailure && failure != null) {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       await Scrollable.ensureVisible(
@@ -585,6 +589,15 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
       );
     }
   }
+}
+
+class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton>
+    with _IntroductionAsyncActionState<IntroductionAsyncButton> {
+  Future<void> _run() => _runAction(
+        widget.onPressed,
+        widget.failureFallback,
+        revealFailure: true,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +638,8 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
           child: widget.isFullWidth
               ? LayoutBuilder(
                   builder: (context, constraints) {
-                    final desktop = MediaQuery.sizeOf(context).width >= 900;
+                    final desktop = MediaQuery.sizeOf(context).width >=
+                        KubusIslandMetrics.uprightFrom;
                     final width = desktop
                         ? math.min(400.0, constraints.maxWidth).toDouble()
                         : constraints.maxWidth;
@@ -662,29 +676,9 @@ class IntroductionAsyncTextAction extends StatefulWidget {
 }
 
 class _IntroductionAsyncTextActionState
-    extends State<IntroductionAsyncTextAction> {
-  bool _busy = false;
-  String? _failure;
-
-  Future<void> _run() async {
-    final action = widget.onPressed;
-    if (_busy || action == null) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    String? failure;
-    try {
-      failure = await action();
-    } catch (_) {
-      failure = widget.failureFallback;
-    }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _failure = failure;
-    });
-  }
+    extends State<IntroductionAsyncTextAction>
+    with _IntroductionAsyncActionState<IntroductionAsyncTextAction> {
+  Future<void> _run() => _runAction(widget.onPressed, widget.failureFallback);
 
   @override
   Widget build(BuildContext context) {

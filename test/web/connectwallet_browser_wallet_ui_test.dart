@@ -228,7 +228,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   tearDown(() {
-    ExternalWalletSignerService.instance.resetBrowserWalletService();
+    ExternalWalletSignerService.instance
+        .replaceBrowserWalletService(createBrowserSolanaWalletService());
   });
 
   testWidgets('web chooser hides dead WalletConnect URI and QR controls',

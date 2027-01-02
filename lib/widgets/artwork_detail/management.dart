@@ -1,8 +1,7 @@
 part of 'artwork_detail_page.dart';
 
 extension _Management on _ArtworkDetailState {
-  bool _owns(Artwork a) =>
-      context.read<ProfileProvider>().isCurrentAccount(a.walletAddress);
+  bool _owns(Artwork a) => context.read<ProfileProvider>().ownsArtwork(a);
   bool _editionAllowed(Artwork a) =>
       _owns(a) &&
       AppConfig.isFeatureEnabled('web3') &&
@@ -122,7 +121,6 @@ extension _Management on _ArtworkDetailState {
         return;
       }
       final l10n = AppLocalizations.of(context)!;
-      final profileProvider = context.read<ProfileProvider>();
       final messenger = ScaffoldMessenger.of(context);
       final verb = artwork.isPublic ? l10n.commonUnpublish : l10n.commonPublish;
       final confirmed = await showKubusConfirm(
@@ -136,19 +134,6 @@ extension _Management on _ArtworkDetailState {
       if (!mounted ||
           !_pageSessionStillHolds(session) ||
           !confirmed ||
-          !_owns(artwork)) {
-        return;
-      }
-
-      final walletProvider = context.read<WalletProvider>();
-      final canProceed = await WalletActionGuard.ensureSignerAccess(
-        context: context,
-        profileProvider: profileProvider,
-        walletProvider: walletProvider,
-      );
-      if (!mounted ||
-          !_pageSessionStillHolds(session) ||
-          !canProceed ||
           !_owns(artwork)) {
         return;
       }
@@ -203,11 +188,9 @@ extension _Management on _ArtworkDetailState {
         return;
       }
       final l10n = AppLocalizations.of(context)!;
-      final confirmed = await showKubusConfirm(
+      final confirmed = await confirmArtworkDeletion(
         context,
-        title: l10n.artistGalleryDeleteArtworkTitle,
-        body: l10n.artistGalleryDeleteConfirmBody(artwork.title),
-        action: l10n.commonDelete,
+        artwork.title,
         onShown: _ownedSurfaces.trackRoute,
       );
       if (!mounted ||
@@ -217,34 +200,13 @@ extension _Management on _ArtworkDetailState {
         return;
       }
 
-      final profileProvider = context.read<ProfileProvider>();
-      final walletProvider = context.read<WalletProvider>();
-      final canProceed = await WalletActionGuard.ensureSignerAccess(
-        context: context,
-        profileProvider: profileProvider,
-        walletProvider: walletProvider,
-      );
-      if (!mounted ||
-          !_pageSessionStillHolds(session) ||
-          !canProceed ||
-          !_owns(artwork)) {
-        return;
-      }
-
-      await BackendApiService().deleteArtwork(artwork.id);
+      await provider.deleteArtwork(artwork);
       if (!mounted || !_pageSessionStillHolds(session)) return;
-      ProfilePackageMutationTracker.artworkChanged(
-        artwork,
-        kind: ProfilePackageMutationKind.artworkDeleted,
-      );
-      context.read<ArtworkProvider>().removeArtwork(artwork.id);
       _exitAfterDelete();
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: KubusFamilyBrandText(
-            l10n.artistGalleryDeletedToast(artwork.title),
-          ),
-        ),
+      showArtworkDeletedNotice(
+        ScaffoldMessenger.of(context),
+        l10n,
+        artwork.title,
       );
     } catch (_) {
       if (!mounted || !_pageSessionStillHolds(session)) return;

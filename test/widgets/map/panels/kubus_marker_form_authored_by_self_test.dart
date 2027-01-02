@@ -110,6 +110,7 @@ Future<void> _open(
   VoidCallback? onOpenNearbyRecord,
   MarkerFormLeave? leave,
   VoidCallback? onCancel,
+  bool allowManualPosition = false,
 }) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
@@ -141,6 +142,7 @@ Future<void> _open(
             initialPosition: const LatLng(46.05, 14.5),
             initialSubjectType: MarkerSubjectType.streetArt,
             allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+            allowManualPosition: allowManualPosition,
             nearbyRecordTitle: nearbyRecordTitle,
             onOpenNearbyRecord: onOpenNearbyRecord,
             onSubmit: (result) async {
@@ -210,6 +212,25 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  testWidgets('a typed place takes a comma, and NaN is no place',
+      (tester) async {
+    final submitted = <MapMarkerFormResult>[];
+    await _open(tester,
+        profile: null, submitted: submitted, allowManualPosition: true);
+    await _fillRequired(tester);
+    await tester.ensureVisible(find.text(_l10n.commonDetails));
+    await tester.tap(find.text(_l10n.commonDetails));
+    await tester.pumpAndSettle();
+    final latitude = _field(_l10n.mapMarkerDialogLatitudeLabel);
+    await tester.enterText(latitude, 'NaN');
+    await _submit(tester);
+    expect(submitted, isEmpty);
+    expect(find.text(_l10n.mapMarkerDialogValidLatitudeError), findsOneWidget);
+    await tester.enterText(latitude, '46,06');
+    await _submit(tester);
+    expect(submitted.single.positionOverride, const LatLng(46.06, 14.5));
+  });
+
   testWidgets('cancelling the cover picker is silent', (tester) async {
     await _open(tester, profile: null, submitted: []);
     FilePicker.platform = _CancelledCover();

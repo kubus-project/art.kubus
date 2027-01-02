@@ -168,7 +168,8 @@ void main() {
 
     await SettingsService.logout(
         walletProvider: _Wallet(), backendApi: backend);
-    expect(cache.displayNameSnapshot, isEmpty);
+    expect(cache.getDisplayName('synthetic-wallet'), isNull);
+    expect(cache.getAvatar('synthetic-wallet'), isNull);
     expect(UserService.getCachedUser('synthetic-person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
     expect(prefs.getString('username'), isNull);
@@ -178,8 +179,8 @@ void main() {
     addTearDown(restartedCache.dispose);
     await restartedCache.initialize();
     await UserService.initialize();
-    expect(restartedCache.avatarSnapshot, isEmpty);
-    expect(restartedCache.displayNameSnapshot, isEmpty);
+    expect(restartedCache.getAvatar('synthetic-wallet'), isNull);
+    expect(restartedCache.getDisplayName('synthetic-wallet'), isNull);
     expect(UserService.getCachedUser('synthetic-person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
     for (final key in prefs
@@ -207,7 +208,7 @@ void main() {
     final next = CacheProvider();
     addTearDown(next.dispose);
     await next.initialize();
-    expect(next.displayNameSnapshot, isEmpty);
+    expect(next.getDisplayName('person'), isNull);
   });
 
   test('account takeover waits for the prior identity purge before caching B',
@@ -694,7 +695,11 @@ void main() {
         SharedPreferencesStorePlatform.instance = previousStore;
         SharedPreferences.resetStatic();
       });
-      final recordsCleanup = AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
+      final recordsCleanup = AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        AccountIdentity.purgeChangedAccount,
+      );
       await prefsStore.identityRemoveEntered.future.timeout(
         const Duration(seconds: 1),
       );
@@ -919,7 +924,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(AccountIdentity.blockedWalletsKey, '[]');
     store.holdIdentityRemove = true;
-    final recordsCleanup = AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    final recordsCleanup = AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
     await store.identityRemoveEntered.future.timeout(
       const Duration(seconds: 1),
     );
@@ -1042,14 +1051,18 @@ void main() {
     final cache = CacheProvider();
     addTearDown(cache.dispose);
     await cache.initialize();
-    expect(cache.displayNameSnapshot, isEmpty);
-    expect(cache.avatarSnapshot, isEmpty);
+    expect(cache.getDisplayName('person'), isNull);
+    expect(cache.getAvatar('person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
     await cache.mergeProfiles(displayNames: {'public-person': 'Public name'});
     expect(cache.getDisplayName('public-person'), 'Public name');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('cache_provider_display_names_v1'), isFalse);
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
     expect(prefs.containsKey('in_app_notifications'), isFalse);
   });
 

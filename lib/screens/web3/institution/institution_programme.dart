@@ -302,16 +302,13 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     PublicVenueItemProjection show, {
     bool showKind = false,
   }) {
-    final dates = MaterialLocalizations.of(context);
     final start = show.startsOn ??
         EventScheduleTime.wall(show.startsAt, timeZone: show.timeZone)!;
     final end = show.endsOn ??
         EventScheduleTime.wall(show.endsAt, timeZone: show.timeZone);
-    final range = [
-      dates.formatShortDate(start),
-      if (end != null && !DateUtils.isSameDay(start, end))
-        dates.formatShortDate(end),
-    ].join(' \u2013 ');
+    final range = KubusDateFormat.range(start, end,
+        locale: AppLocalizations.of(context)!.localeName,
+        separator: ' \u2013 ')!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

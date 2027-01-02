@@ -11,6 +11,7 @@ import '../common/kubus_icon.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
 import '../common/kubus_cached_image.dart';
+import '../navigation/kubus_island.dart' show KubusIslandMetrics;
 
 /// Shared building blocks for all creator / editor / manager screens.
 ///
@@ -173,7 +174,8 @@ class CreatorDescriptionTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isDesktop =
+        MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom;
     return CreatorTextField(
       controller: controller,
       label: label,

@@ -164,6 +164,7 @@ void main() {
       if (request.url.path != '/api/search') return http.Response('{}', 404);
       final query = request.url.queryParameters['q']!;
       asked.add(query);
+      if (query == 'nina') return http.Response('{}', 500);
       return query == 'luka' ? late.future : found(query);
     }));
     addTearDown(() => BackendApiService().setHttpClient(http.Client()));
@@ -188,10 +189,18 @@ void main() {
     await tester.enterText(field, 'luka');
     await settle();
     expect(asked, ['ana', 'luka']);
-    await tester.enterText(field, '');
+    await tester.enterText(field, 'nina');
     await settle();
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(MessagesScreen)))!;
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    expect(find.text('ana Example'), findsNothing);
+    await tester.enterText(field, 'maja');
+    await settle();
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
     late.complete(found('luka'));
     await settle();
+    expect(find.text('maja Example'), findsOneWidget);
     expect(find.text('luka Example'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());

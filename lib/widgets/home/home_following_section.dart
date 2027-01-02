@@ -852,12 +852,7 @@ class _FollowedEventRow extends StatelessWidget {
     final time = starts == null || !record.startsAtHasTime
         ? null
         : KubusDateFormat.wallClock(context, starts);
-    final venue = [record.venue?['name'] ?? event.locationName, event.city]
-        .whereType<String>()
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toSet()
-        .join(' · ');
+    final venue = placeLine(event.placeName, event.placeTown, separator: ' · ');
     final detail =
         [date, if (time != null) time, if (venue.isNotEmpty) venue].join(' · ');
     return HomeRow.programme(

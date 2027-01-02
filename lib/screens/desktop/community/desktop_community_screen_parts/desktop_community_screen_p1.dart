@@ -644,9 +644,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
 
       if (aggregated.length < 8) {
         try {
-          final response =
-              await backend.search(query: 'art', type: 'profiles', limit: 20);
-          aggregated.addAll(communitySearchRows(response, 'profiles'));
+          aggregated.addAll(await backend.searchProfiles('art'));
         } catch (e) {
           debugPrint('Profile search fallback failed: $e');
         }

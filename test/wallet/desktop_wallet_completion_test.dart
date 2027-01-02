@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../support/stored_editions.dart';
+
 class _WalletWithIdentity extends WalletProvider {
   _WalletWithIdentity() : super(deferInit: true);
 

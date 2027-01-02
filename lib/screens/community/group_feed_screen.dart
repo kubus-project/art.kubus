@@ -1100,11 +1100,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
-    final isOwner = Provider.of<ProfileProvider>(context, listen: false)
-        .isCurrentAccountActor(
-      accountId: post.authorUserId,
-      wallet: post.authorWallet,
-    );
+    final isOwner =
+        Provider.of<ProfileProvider>(context, listen: false).wrotePost(post);
 
     final action = await showCommunityPostOptionsSheet(
       context: context,

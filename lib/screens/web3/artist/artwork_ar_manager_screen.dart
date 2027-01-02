@@ -20,7 +20,7 @@ import '../../../utils/image_dimensions.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_media_resolver.dart';
-import '../../../utils/wallet_utils.dart';
+import '../../../utils/collab_role.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/artwork_cover_fallback.dart';
@@ -136,6 +136,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
 
   Future<void> _loadArtwork() async {
     final provider = context.read<ArtworkProvider>();
+    final profile = context.read<ProfileProvider>();
     final collabs = AppConfig.isFeatureEnabled('collabInvites')
         ? context.read<CollabProvider>()
         : null;
@@ -165,7 +166,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
           return;
         }
       }
-      if (collabs != null && !_ownsArtwork(artwork)) {
+      if (collabs != null && !profile.ownsArtwork(artwork)) {
         try {
           await collabs.loadCollaborators(
             'artwork',
@@ -238,49 +239,14 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     await _loadArConfig(id, keepDraft: true);
   }
 
-  bool _ownsArtwork(Artwork artwork) {
-    if (artwork.viewerIsOwner == true) return true;
-    final viewerWallet = WalletUtils.canonical(
-      context.read<ProfileProvider>().currentUser?.walletAddress,
-    );
-    return viewerWallet.isNotEmpty &&
-        WalletUtils.equals(viewerWallet, artwork.walletAddress);
-  }
-
-  int? _roleRank(String? role) => switch ((role ?? '').trim().toLowerCase()) {
-        'owner' || 'creator' || 'author' => 5,
-        'admin' => 4,
-        'publisher' => 3,
-        'editor' => 2,
-        'curator' => 1,
-        'viewer' => 0,
-        _ => null,
-      };
-
   bool _canEditArtwork(Artwork artwork) {
-    if (_ownsArtwork(artwork)) return true;
-    if (!AppConfig.isFeatureEnabled('collabInvites')) return false;
     final profile = context.read<ProfileProvider>();
-    final userId = profile.currentUser?.id.trim() ?? '';
-    final viewerWallet = WalletUtils.canonical(
-      profile.currentUser?.walletAddress,
-    );
-    final members = context.read<CollabProvider>().collaboratorsFor(
-          'artwork',
-          artwork.id,
-        );
-    for (final member in members) {
-      final matchesId = userId.isNotEmpty && member.userId == userId;
-      final memberWallet = WalletUtils.canonical(member.user?.walletAddress);
-      final matchesWallet = viewerWallet.isNotEmpty &&
-          ((memberWallet.isNotEmpty &&
-                  WalletUtils.equals(memberWallet, viewerWallet)) ||
-              WalletUtils.equals(member.userId, viewerWallet));
-      if ((matchesId || matchesWallet) && (_roleRank(member.role) ?? -1) >= 2) {
-        return true;
-      }
-    }
-    return false;
+    if (profile.ownsArtwork(artwork)) return true;
+    if (!AppConfig.isFeatureEnabled('collabInvites')) return false;
+    final members =
+        context.read<CollabProvider>().collaboratorsFor('artwork', artwork.id);
+    return collabRoleAtLeast(
+        collabRoleOf(members, profile.isCurrentAccount), 'editor');
   }
 
   Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>

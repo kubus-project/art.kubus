@@ -97,7 +97,7 @@ void main() {
 
       await firstReadStarted.future;
       AccountIdentity.setAccountKey(_accountB);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       releaseFirstRead.complete();
       await secondReadFinished.future.timeout(const Duration(seconds: 2));
       await read;

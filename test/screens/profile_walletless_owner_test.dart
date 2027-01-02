@@ -9,8 +9,10 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
-import 'package:flutter/foundation.dart' show ValueKey;
+import 'package:flutter/material.dart' show MaterialApp, ValueKey;
+import 'package:provider/provider.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart'
     as mobile_owner;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
@@ -101,6 +103,18 @@ void main() {
         isFalse,
       );
       expect(find.text('Wallet linked artwork'), findsWidgets);
+
+      // The device's wallet is named under the person, shortened.
+      const held = ProfileFixtures.wallet;
+      tester
+          .element(find.byType(MaterialApp))
+          .read<WalletProvider>()
+          .setCurrentWalletAddressForTesting(held);
+      await tester.pump();
+      expect(
+          find.text('${held.substring(0, 6)}...'
+              '${held.substring(held.length - 4)}'),
+          findsOneWidget);
     });
   }
 

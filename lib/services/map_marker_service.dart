@@ -540,9 +540,7 @@ class MapMarkerService {
     for (final raw in markers) {
       if (_deletedMarkerIds.contains(raw.id)) continue;
       final marker = _markerUpdates[raw.id] ?? raw;
-      if (!marker.isPublic ||
-          !marker.isActive ||
-          !_isValidPosition(marker.position)) {
+      if (!marker.isPublic || !marker.isActive || !marker.hasValidPosition) {
         continue;
       }
       if (bounds != null &&
@@ -1039,9 +1037,7 @@ class MapMarkerService {
   void notifyMarkerUpserted(ArtMarker marker) {
     _syncAccountCacheScope();
     if (PublicFallbackService().isIpfsFallbackMode) return;
-    if (!marker.isPublic ||
-        !marker.isActive ||
-        !_isValidPosition(marker.position)) {
+    if (!marker.isPublic || !marker.isActive || !marker.hasValidPosition) {
       notifyMarkerDeleted(marker.id);
       return;
     }
@@ -1353,12 +1349,7 @@ class MapMarkerService {
   }
 
   List<ArtMarker> _filterValidMarkers(List<ArtMarker> markers) {
-    return markers.where((m) => _isValidPosition(m.position)).toList();
-  }
-
-  bool _isValidPosition(LatLng position) {
-    return position.latitude.abs() > 0.0001 ||
-        position.longitude.abs() > 0.0001;
+    return markers.where((m) => m.hasValidPosition).toList();
   }
 
   ArtMarker? _markerFromSocketPayload(Map<String, dynamic> json) {

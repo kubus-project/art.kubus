@@ -8,10 +8,8 @@ import '../../../models/art_marker.dart';
 import 'map_marker_collision_config.dart';
 
 /// Builds a stable same-location key using rounded coordinates.
-String mapMarkerCoordinateKey(
-  LatLng position, {
-  int decimals = MapMarkerCollisionConfig.coordinateKeyDecimals,
-}) {
+String mapMarkerCoordinateKey(LatLng position) {
+  const decimals = MapMarkerCollisionConfig.coordinateKeyDecimals;
   return '${position.latitude.toStringAsFixed(decimals)},${position.longitude.toStringAsFixed(decimals)}';
 }
 

@@ -73,13 +73,8 @@ class SpatialMarkerDirectory {
 ///
 /// Not every marker is a map pin: printable AR configuration markers carry no
 /// meaningful geography, and offering "View on map" for one is a dead end.
-bool markerHasMapLocation(ArtMarker marker) {
-  if (!marker.requiresProximity && marker.type == ArtMarkerType.experience) {
-    // An experience with no proximity requirement is a configuration, not a
-    // located work.
-    return false;
-  }
-  final position = marker.position;
-  if (position.latitude == 0 && position.longitude == 0) return false;
-  return position.latitude.abs() <= 90 && position.longitude.abs() <= 180;
-}
+/// An experience with no proximity requirement is a configuration, not a
+/// located work.
+bool markerHasMapLocation(ArtMarker marker) =>
+    marker.hasValidPosition &&
+    (marker.requiresProximity || marker.type != ArtMarkerType.experience);

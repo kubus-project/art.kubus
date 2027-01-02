@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../utils/map_coordinate_rules.dart';
+
 /// One node of the low-zoom map overview: an exact count of the public, active
 /// markers in a projected grid cell, with their centroid and category mix. It
 /// carries no marker detail; the detailed markers are fetched once the visitor
@@ -70,10 +72,7 @@ class MapMarkerOverviewNode {
     if (id.isEmpty ||
         lat == null ||
         lng == null ||
-        !lat.isFinite ||
-        !lng.isFinite ||
-        lat.abs() > 90 ||
-        lng.abs() > 180 ||
+        !isUsableMapCoordinate(lat, lng) ||
         count == null ||
         count <= 0) {
       return null;

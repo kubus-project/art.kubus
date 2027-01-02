@@ -10,7 +10,6 @@ import '../../../models/dao.dart';
 import '../../../providers/dao_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../utils/dao_action_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/solana_network_label.dart';
@@ -342,8 +341,9 @@ class _GovernanceHubState extends State<GovernanceHub> {
   Widget _entry(Proposal proposal) {
     final capabilities = _capabilities(proposalAllowsVoting: proposal.isActive);
     final dao = context.read<DAOProvider>();
-    final wallet = context.read<WalletProvider>().currentWalletAddress ?? '';
-    final balance = context.watch<Web3Provider>().kub8Balance;
+    final holder = context.watch<WalletProvider>();
+    final wallet = holder.currentWalletAddress ?? '';
+    final balance = holder.kub8Balance;
     // The server counts whole tokens and refuses a vote with none.
     final canVote = capabilities.canVote && (balance == null || balance >= 1);
     final mine = capabilities.hasAccount && wallet.isNotEmpty
@@ -472,7 +472,6 @@ class _GovernanceHubState extends State<GovernanceHub> {
   Future<void> _submitProposalVote(String proposalId, bool isYes) async {
     if (_actions.voteActionId != null) return;
     final daoProvider = context.read<DAOProvider>();
-    final web3Provider = context.read<Web3Provider>();
     final walletProvider = context.read<WalletProvider>();
     final profileProvider = context.read<ProfileProvider>();
     final messenger = ScaffoldMessenger.of(context);
@@ -495,9 +494,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
     }
     if (!mounted) return;
 
-    final wallet =
-        (walletProvider.currentWalletAddress ?? web3Provider.walletAddress)
-            .trim();
+    final wallet = (walletProvider.currentWalletAddress ?? '').trim();
 
     if (wallet.isEmpty) {
       setState(() => _voteProblem =

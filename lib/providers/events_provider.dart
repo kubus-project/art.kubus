@@ -13,6 +13,7 @@ import '../services/profile_package_mutation_tracker.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
+import '../utils/record_values.dart';
 
 enum ManagedEventsState { idle, loading, ready, failed }
 
@@ -62,12 +63,7 @@ class EventsProvider extends ChangeNotifier {
     _selectedId = null;
     _initialized = false;
     _error = null;
-    _isListLoading = false;
-    _isDetailLoading = false;
-    _isMutating = false;
-    _isPoapLoading = false;
-    _isPoapClaiming = false;
-    _isRelationSyncing = false;
+    _busy.clear();
     _searchable = const <KubusEvent>[];
     // The device copy is purged on the same change: only the server is asked.
     if (_searchableLoad != null) _searchableLoad = _loadSearchable();
@@ -112,12 +108,7 @@ class EventsProvider extends ChangeNotifier {
 
   // Operation-specific flags so POAP/relation work never reads as a
   // page-level load and never blocks save buttons.
-  bool _isListLoading = false;
-  bool _isDetailLoading = false;
-  bool _isMutating = false;
-  bool _isRelationSyncing = false;
-  bool _isPoapLoading = false;
-  bool _isPoapClaiming = false;
+  final Set<_Flag> _busy = <_Flag>{};
 
   String? _error;
   bool _initialized = false;
@@ -196,18 +187,12 @@ class EventsProvider extends ChangeNotifier {
   /// Adds a public SSR presentation to the existing event cache without
   /// marking it detail-hydrated, so the detail endpoint still revalidates it.
   void seedPublicPresentation(Map<String, dynamic> presentation) {
-    final dates = presentation['dates'];
-    final dateMap = dates is Map
-        ? Map<String, dynamic>.from(dates)
-        : const <String, dynamic>{};
-    final place = presentation['place'];
-    final placeMap = place is Map
-        ? Map<String, dynamic>.from(place)
-        : const <String, dynamic>{};
-    final media = presentation['primaryMedia'];
-    final mediaMap = media is Map
-        ? Map<String, dynamic>.from(media)
-        : const <String, dynamic>{};
+    final dateMap = RecordValues.mapOrNull(presentation['dates']) ??
+        const <String, dynamic>{};
+    final placeMap = RecordValues.mapOrNull(presentation['place']) ??
+        const <String, dynamic>{};
+    final mediaMap = RecordValues.mapOrNull(presentation['primaryMedia']) ??
+        const <String, dynamic>{};
     final event = KubusEvent.fromJson(<String, dynamic>{
       'id': presentation['id']?.toString() ?? '',
       'title': presentation['title']?.toString() ?? '',
@@ -245,13 +230,14 @@ class EventsProvider extends ChangeNotifier {
         order.removedAt >= order.factsAt;
   }
 
-  bool get isDetailLoading => _isDetailLoading;
-  bool get isRelationSyncing => _isRelationSyncing;
-  bool get isPoapLoading => _isPoapLoading;
-  bool get isPoapClaiming => _isPoapClaiming;
+  bool get isDetailLoading => _busy.contains(_Flag.detail);
+  bool get isRelationSyncing => _busy.contains(_Flag.relation);
+  bool get isPoapLoading => _busy.contains(_Flag.poapLoading);
+  bool get isPoapClaiming => _busy.contains(_Flag.poapClaiming);
 
   /// Backward-compatible page-level loading (initial/detail loads only).
-  bool get isLoading => _isListLoading || _isDetailLoading;
+  bool get isLoading =>
+      _busy.contains(_Flag.list) || _busy.contains(_Flag.detail);
 
   String? get error => _error;
   bool get initialized => _initialized;
@@ -488,7 +474,6 @@ class EventsProvider extends ChangeNotifier {
   Future<KubusEvent?> createEvent(Map<String, dynamic> payload) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     _noteContributionStarted();
     try {
@@ -521,8 +506,6 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -553,7 +536,6 @@ class EventsProvider extends ChangeNotifier {
   ) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       final updated = await _api.updateEvent(id, updates);
@@ -584,14 +566,11 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
   Future<void> deleteEvent(String id) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       await _api.deleteEvent(id);
@@ -611,8 +590,6 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -812,38 +789,12 @@ class EventsProvider extends ChangeNotifier {
   }
 
   void _setFlag(_Flag flag, bool next) {
-    bool changed = false;
-    switch (flag) {
-      case _Flag.list:
-        changed = _isListLoading != next;
-        _isListLoading = next;
-        break;
-      case _Flag.detail:
-        changed = _isDetailLoading != next;
-        _isDetailLoading = next;
-        break;
-      case _Flag.mutating:
-        changed = _isMutating != next;
-        _isMutating = next;
-        break;
-      case _Flag.relation:
-        changed = _isRelationSyncing != next;
-        _isRelationSyncing = next;
-        break;
-      case _Flag.poapLoading:
-        changed = _isPoapLoading != next;
-        _isPoapLoading = next;
-        break;
-      case _Flag.poapClaiming:
-        changed = _isPoapClaiming != next;
-        _isPoapClaiming = next;
-        break;
-    }
+    final changed = next ? _busy.add(flag) : _busy.remove(flag);
     if (changed) notifyListeners();
   }
 }
 
-enum _Flag { list, detail, mutating, relation, poapLoading, poapClaiming }
+enum _Flag { list, detail, relation, poapLoading, poapClaiming }
 
 enum _EventSource { summary, detail, write }
 

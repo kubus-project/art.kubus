@@ -889,21 +889,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     CommunityPostNavigation.reposts(context, post);
   }
 
-  bool _isCurrentUserPost(CommunityPost post) {
-    // The account id decides; the wallet is the legacy fallback only.
-    return Provider.of<ProfileProvider>(
-      context,
-      listen: false,
-    ).isCurrentAccountActor(
-      accountId: post.authorUserId,
-      wallet: post.authorWallet,
-    );
-  }
-
   Future<void> _showPostOptionsMenu() async {
     final post = _post;
     if (!mounted || post == null) return;
-    final isOwner = _isCurrentUserPost(post);
+    final isOwner = context.read<ProfileProvider>().wrotePost(post);
 
     final action = await showCommunityPostOptionsSheet(
       context: context,

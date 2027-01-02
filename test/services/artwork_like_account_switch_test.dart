@@ -368,7 +368,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_secureStorageChannel, (call) async => null);
     // Every test starts as a guest with an empty block list in memory.
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
   });
 
   tearDown(() {
@@ -1023,7 +1027,11 @@ void main() {
         'theme_mode': 'dark',
       });
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
+      await AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        AccountIdentity.purgeChangedAccount,
+      );
 
       final prefs = await SharedPreferences.getInstance();
       for (final key in purgedKeys) {

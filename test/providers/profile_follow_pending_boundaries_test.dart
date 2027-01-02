@@ -54,7 +54,7 @@ void main() {
 
     final load = controller.load(includeExtended: false);
     AccountIdentity.setAccountKey('profile-pending-boundaries-viewer-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
 
     // The page asks once more for the viewer who is here now.
     BackendApiService().setHttpClient(MockClient((request) async {

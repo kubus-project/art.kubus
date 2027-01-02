@@ -1370,19 +1370,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         !AppConfig.allowsDestination(AppDestination.wallet)) {
       return null;
     }
-    final profileProvider =
-        Provider.of<ProfileProvider>(context, listen: false);
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final fromProfile =
-        (profileProvider.heldProfile?.walletAddress ?? '').trim();
-    if (fromProfile.isNotEmpty) return fromProfile;
-    final fromWallet = (walletProvider.currentWalletAddress ?? '').trim();
-    if (fromWallet.isNotEmpty) return fromWallet;
-    final fromSession = _currentSessionWalletAddress();
-    if (fromSession.isNotEmpty) return fromSession;
-    final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
-    return StoredWalletAddress.read(resolvedPrefs,
-        const <String>['wallet_address', 'walletAddress', 'wallet']);
+    return backupCheckWallet(
+      profileWallet: context.read<ProfileProvider>().heldProfile?.walletAddress,
+      wallet: context.read<WalletProvider>(),
+      prefs: prefs,
+    );
   }
 
   Future<String?> _resolveFlowScopeKey({

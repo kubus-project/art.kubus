@@ -6,6 +6,10 @@ import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
+    as desktop_owner;
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -16,6 +20,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
@@ -46,6 +51,21 @@ class _ChatInitProbe extends ChatProvider {
   @override
   Future<void> initialize({String? initialWallet}) async {
     initialWallets.add(initialWallet);
+  }
+}
+
+class _ReloadProbe extends ProfileProvider {
+  final reloads = <String>[];
+
+  @override
+  Future<void> loadProfile(String walletAddress,
+      {bool allowWalletAutoRegister = false}) async {
+    reloads.add(walletAddress);
+  }
+
+  @override
+  Future<void> loadAuthenticatedProfile() async {
+    reloads.add('session');
   }
 }
 
@@ -149,6 +169,39 @@ void main() {
           isTrue);
     });
   }
+
+  storeProfileWidgetTest(
+      'a linked wallet is neither shown nor reloaded by on the own profile',
+      (tester) async {
+    BackendApiService()
+        .setHttpClient(MockClient((request) async => http.Response('', 404)));
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    final profile = _ReloadProbe();
+    addTearDown(profile.dispose);
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.desktopOwner,
+      size: const Size(1440, 1000),
+      user: ProfileFixtures.user(id: _wallet).copyWith(userId: _account),
+      injectedProfileProvider: profile,
+    );
+    final page = find.byType(desktop_owner.ProfileScreen);
+    tester
+        .element(page)
+        .read<WalletProvider>()
+        .setCurrentWalletAddressForTesting(_wallet);
+    await tester.pump();
+    expect(find.text(WalletUtils.shortAddress(_wallet, start: 6, end: 4)),
+        findsNothing);
+
+    profile.reloads.clear();
+    unawaited((tester.state(page) as dynamic).refreshProfileAfterEdit()
+        as Future<void>);
+    await tester.pump();
+    expect(profile.reloads, ['session']);
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   storeProfileTest('a linked wallet cannot divert account chat initialization',
       () async {

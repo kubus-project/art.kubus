@@ -440,8 +440,9 @@ void main() {
         check('gallery-1', 419, 846, 313, 250.4);
         check('gallery-2', 753, 867, 313, 250.4);
         check('gallery-3', 1087, 888, 313, 250.4);
-        // Round 2: the figures are one quiet table after Talk.
-        check('figures', 419, 1731.4, 480, 166);
+        // Round 2: the figures are one quiet table after Talk, which stands
+        // under the owner's way to add a 3D view (144; phone 140).
+        check('figures', 419, 1875.4, 480, 166);
       } else {
         check('picture', 0, 0, 390, 520);
         check('name', 21, 750.5, 153.6, 38);
@@ -455,7 +456,7 @@ void main() {
         check('gallery-3', 261.66, 1280.5, 107.33, 134.17);
         // R48: the gallery no longer repeats the cover's credit (two lines).
         // 8 more: the drawn room under Talk. on a narrow window.
-        check('figures', 21, 2157.8, 348, 166);
+        check('figures', 21, 2297.8, 348, 166);
       }
       final galleryCountFinder = part('gallery-total');
       expect(galleryCountFinder, findsOneWidget);
@@ -806,6 +807,15 @@ void main() {
       await showWork(tester, size, screenIdentity: ValueNotifier<Object>(1));
       await press(tester, 'more');
       expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Report content'), findsNothing);
+    });
+    testWidgets('an owner without a wallet has the owner menu $size',
+        (tester) async {
+      await showWork(tester, size, walletlessOwner: true);
+      await press(tester, 'more');
+      for (final label in ['Edit', 'Unpublish', 'Delete']) {
+        expect(find.text(label), findsOneWidget);
+      }
       expect(find.text('Report content'), findsNothing);
     });
     testWidgets('options stand where they are drawn $size', (tester) async {
@@ -1252,7 +1262,7 @@ void main() {
         (tester) async {
       final gate = Completer<void>();
       final provider = SampleProvider()..publishBarrier = gate;
-      await showWork(tester, size, sample: provider, signerReady: true);
+      await showWork(tester, size, sample: provider);
       provider.addOrUpdateArtwork(
           provider.getArtworkById(artworkKey)!.copyWith(isPublic: false));
       await tester.pump();

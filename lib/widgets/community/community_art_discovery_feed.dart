@@ -21,6 +21,7 @@ import '../common/programme_cover_fallback.dart';
 import '../common/programme_relation_row.dart';
 import '../home/home_parts.dart' show HomeLink, HomeMessage;
 import '../inline_loading.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// The Community Art tab: ranked artworks lead in the shared family wall,
 /// followed by the remaining exhibitions and posts in their ranked order.
@@ -379,13 +380,12 @@ class _ExhibitionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final exhibition = item.exhibition!;
-    final material = MaterialLocalizations.of(context);
-    final dates = [
-      exhibition.startWall,
-      exhibition.endWall,
-    ].nonNulls.map(material.formatMediumDate).join(' \u2013 ');
+    final dates = KubusDateFormat.range(
+        exhibition.startWall, exhibition.endWall,
+        locale: AppLocalizations.of(context)!.localeName,
+        separator: ' \u2013 ');
     final place = (exhibition.locationName ?? '').trim();
-    final lines = [if (dates.isNotEmpty) dates, if (place.isNotEmpty) place];
+    final lines = [if (dates != null) dates, if (place.isNotEmpty) place];
     return ProgrammeRelationRow(
       leading: _ExhibitionCover(exhibition: exhibition),
       title: exhibition.title,

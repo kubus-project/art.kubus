@@ -1,8 +1,31 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The wallet whose recovery phrase needs backing up: wallet custody on this
+/// device, not account identity, so it resolves without a live session.
+Future<String?> backupCheckWallet({
+  required String? profileWallet,
+  required WalletProvider wallet,
+  SharedPreferences? prefs,
+}) async {
+  for (final candidate in [
+    profileWallet,
+    wallet.currentWalletAddress,
+    BackendApiService().getCurrentAuthWalletAddress(),
+  ]) {
+    final found = (candidate ?? '').trim();
+    if (found.isNotEmpty) return found;
+  }
+  return StoredWalletAddress.read(
+      prefs ?? await SharedPreferences.getInstance(),
+      const <String>['wallet_address', 'walletAddress', 'wallet']);
+}
 
 class WalletBackupStatusSnapshot {
   const WalletBackupStatusSnapshot({

@@ -35,7 +35,7 @@ class ARMarkerService {
     Map<String, double>? rotation,
   }) async {
     final LatLng location = artwork.position;
-    if (location.latitude == 0 && location.longitude == 0) {
+    if (!artwork.hasValidLocation) {
       debugPrint(
           'ARMarkerService: Artwork ${artwork.id} has invalid coordinates');
       return null;

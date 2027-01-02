@@ -228,13 +228,7 @@ extension _Composition on _ArtworkDetailState {
     final description = a.description.trim();
     final rail = columns ? ProgrammeCoverGeometry.railInsetOf(context) : 0.0;
     final credit = photos.openingCredit(l);
-    final ofOwner = owner || a.viewerIsOwner == true;
-    final scan = ofOwner
-        ? PreparedScanLine(
-            artworkId: a.id,
-            ownerWallet: a.walletAddress,
-            viewerIsOwner: a.viewerIsOwner)
-        : null;
+    final scan = owner ? PreparedScanLine(artwork: a) : null;
 
     // The photograph's credit goes with the photograph.
     Widget facts({required bool where}) => Builder(
@@ -259,10 +253,8 @@ extension _Composition on _ArtworkDetailState {
     final more = owner
         ? _action(context, 'more', KubusGlyph.more, l.commonActions,
             () => _showArtworkOptions(a))
-        : ofOwner
-            ? null
-            : _action(context, 'more', KubusGlyph.more, l.commonMore,
-                () => _showVisitorOptions(a, title));
+        : _action(context, 'more', KubusGlyph.more, l.commonMore,
+            () => _showVisitorOptions(a, title));
 
     return RecordOpening(
       artwork: true,
@@ -355,8 +347,8 @@ extension _Composition on _ArtworkDetailState {
       facts: factList(where: true),
       // Beside its square the phone has already said where.
       phoneFacts: factList(where: !position),
-      headTools: [if (more != null) more],
-      phoneHeadTools: [if (more != null) more],
+      headTools: [more],
+      phoneHeadTools: [more],
     );
   }
 

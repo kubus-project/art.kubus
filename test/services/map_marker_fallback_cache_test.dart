@@ -62,11 +62,13 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await PublicFallbackService().resetForTesting();
     BackendApiService().setAuthTokenForTesting(null);
-    MapDataController().clearMarkerByIdCache();
+    AccountSessionFixture.start(
+      accountId: 'marker-cache-${DateTime.now().microsecondsSinceEpoch}',
+    );
   });
 
   tearDown(() async {
-    MapDataController().clearMarkerByIdCache();
+    AccountSessionFixture.end();
     BackendApiService().setHttpClient(http.Client());
     await PublicFallbackService().resetForTesting();
   });

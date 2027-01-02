@@ -130,6 +130,8 @@ class RecentActivityProvider extends ChangeNotifier {
       ? _initialized
       : _currentOwnerMatches && _initialized;
   String? get error => _currentOwnerMatches ? _error : null;
+
+  @visibleForTesting
   Set<RecentActivityReadSource> get failedReadSources =>
       Set.unmodifiable(_failedReadSources);
 

@@ -124,57 +124,6 @@ void main() {
     });
   });
 
-  group('job progress', () {
-    test('local progress is determinate because the worker reports a fraction',
-        () {
-      final progress = NodeStatePresentation.localJob(en, 'running', 0.5);
-      expect(progress.determinate, isTrue);
-      expect(progress.fraction, 0.5);
-    });
-
-    test('remote progress is stage-based, never a fabricated percentage', () {
-      for (final state in ['REQUESTED', 'MATCHED', 'RUNNING', 'VERIFYING']) {
-        final progress = NodeStatePresentation.remoteJob(en, state);
-        expect(progress.determinate, isFalse);
-        expect(progress.fraction, isNull);
-      }
-    });
-
-    test('remote stages advance in order through the state machine', () {
-      int stage(String state) =>
-          NodeStatePresentation.remoteJob(en, state).stageIndex;
-      expect(stage('REQUESTED'), lessThan(stage('MATCHED')));
-      expect(stage('MATCHED'), lessThan(stage('RUNNING')));
-      expect(stage('RUNNING'), lessThan(stage('VERIFYING')));
-      expect(stage('VERIFYING'), lessThan(stage('COMPLETED')));
-    });
-
-    test('a failure is terminal and says the capture survived', () {
-      final failed = NodeStatePresentation.remoteJob(en, 'FAILED');
-      expect(failed.failed, isTrue);
-      expect(failed.terminal, isTrue);
-      expect(failed.body, en.spatialFailedRemoteBody);
-
-      // Cancelling is not a failure.
-      final cancelled = NodeStatePresentation.remoteJob(en, 'CANCELLED');
-      expect(cancelled.terminal, isTrue);
-      expect(cancelled.failed, isFalse);
-    });
-
-    test('every stage list is fully localized in both languages', () {
-      for (final l10n in [en, sl]) {
-        expect(NodeStatePresentation.remoteStages(l10n), hasLength(9));
-        expect(NodeStatePresentation.localStages(l10n), hasLength(5));
-        for (final stage in NodeStatePresentation.remoteStages(l10n)) {
-          expect(stage.trim(), isNotEmpty);
-        }
-      }
-      // The two languages must not accidentally share a string table.
-      expect(NodeStatePresentation.remoteStages(en),
-          isNot(NodeStatePresentation.remoteStages(sl)));
-    });
-  });
-
   group('formatting', () {
     test('storage reads in human units, never bytes', () {
       expect(NodeStatePresentation.formatBytes(0), '0 B');

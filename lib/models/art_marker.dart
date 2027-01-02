@@ -7,6 +7,7 @@ import 'public_work_media.g.dart';
 import 'promotion.dart';
 import '../providers/storage_provider.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/map_coordinate_rules.dart';
 import '../utils/media_url_resolver.dart';
 
 /// High-level category for an art marker shown on the map
@@ -152,26 +153,13 @@ class ArtMarker {
     return MediaUrlResolver.resolve(modelURL);
   }
 
-  /// Whether the marker has a meaningful coordinate (filters out null-island defaults).
-  bool get hasValidPosition {
-    final nearNullIsland =
-        position.latitude.abs() < 0.0001 && position.longitude.abs() < 0.0001;
-    return !nearNullIsland;
-  }
+  /// Whether the marker has a meaningful coordinate; see [isValidMapCoordinate].
+  bool get hasValidPosition => isValidMapCoordinate(position);
 
   /// Check if marker is active at given position
-  bool isActiveAt(LatLng currentPosition) {
-    if (!requiresProximity) return true;
-
-    const distance = Distance();
-    final distanceMeters = distance.as(
-      LengthUnit.Meter,
-      currentPosition,
-      position,
-    );
-
-    return distanceMeters <= activationRadius;
-  }
+  bool isActiveAt(LatLng currentPosition) =>
+      !requiresProximity ||
+      getDistanceFrom(currentPosition) <= activationRadius;
 
   /// Get distance from current position (in meters)
   double getDistanceFrom(LatLng currentPosition) {

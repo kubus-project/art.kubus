@@ -346,32 +346,22 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       );
     }
 
-    final snapshot = subjectId.isEmpty
+    final snapshotRead = subjectId.isEmpty
         ? null
-        : statsProvider.getSnapshot(
+        : statsProvider.snapshot(
             entityType: entityType,
             entityId: subjectId,
             metrics: snapshotMetricIds,
             scope: scopeValue,
           );
+    final snapshot = snapshotRead?.value;
     final snapshotLoading = subjectId.isNotEmpty &&
-        statsProvider.isSnapshotLoading(
-          entityType: entityType,
-          entityId: subjectId,
-          metrics: snapshotMetricIds,
-          scope: scopeValue,
-        ) &&
+        snapshotRead?.isLoading == true &&
         snapshot == null;
     final snapshotFailed = subjectId.isNotEmpty &&
         snapshot == null &&
         !snapshotLoading &&
-        statsProvider.snapshotError(
-              entityType: entityType,
-              entityId: subjectId,
-              metrics: snapshotMetricIds,
-              scope: scopeValue,
-            ) !=
-            null;
+        snapshotRead?.error != null;
 
     final canLoadSeries = AnalyticsMetricRegistry.supportsSeriesFor(
           metric: selectedMetric,
@@ -408,8 +398,8 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       );
     }
 
-    final series = canLoadSeries
-        ? statsProvider.getSeries(
+    final currentSeriesRead = canLoadSeries
+        ? statsProvider.series(
             entityType: entityType,
             entityId: subjectId,
             metric: selectedMetric.id,
@@ -421,8 +411,8 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             scope: scopeValue,
           )
         : null;
-    final previousSeries = canLoadSeries
-        ? statsProvider.getSeries(
+    final previousSeriesRead = canLoadSeries
+        ? statsProvider.series(
             entityType: entityType,
             entityId: subjectId,
             metric: selectedMetric.id,
@@ -434,30 +424,9 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             scope: scopeValue,
           )
         : null;
-    final seriesError = canLoadSeries
-        ? statsProvider.seriesError(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.currentFrom.toIso8601String(),
-              to: window.currentTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            ) ??
-            statsProvider.seriesError(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.previousFrom.toIso8601String(),
-              to: window.previousTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            )
-        : null;
+    final series = currentSeriesRead?.value;
+    final previousSeries = previousSeriesRead?.value;
+    final seriesError = currentSeriesRead?.error ?? previousSeriesRead?.error;
 
     final summary = AnalyticsSeriesTools.summarize(
       current: series,

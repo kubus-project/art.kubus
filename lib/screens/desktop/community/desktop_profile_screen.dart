@@ -146,7 +146,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   child: LayoutBuilder(builder: (context, constraints) {
-                    final useDesktopBoard = constraints.maxWidth >= 1024;
+                    final useDesktopBoard =
+                        constraints.maxWidth >= KubusGrid.desktopFrom;
                     return Center(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(

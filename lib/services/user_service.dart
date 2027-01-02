@@ -243,6 +243,11 @@ class UserService {
   /// wallet or any other identifier is never mistaken for an account id.
   static String? accountIdOrNull(String? value) => _verifiedAccountId(value);
 
+  static String _joinedDate(Map<String, dynamic> profile) =>
+      DateTime.tryParse('${profile['createdAt'] ?? profile['created_at']}')
+          ?.toIso8601String() ??
+      'Joined recently';
+
   static bool? _messagingPreferenceFrom(Map<String, dynamic> profile) {
     bool? read(Map<dynamic, dynamic>? values) {
       if (values == null) return null;
@@ -298,16 +303,6 @@ class UserService {
     final hasFollowing = profile.containsKey('followingCount') ||
         profile.containsKey('following_count') ||
         profile.containsKey('following');
-    final createdAtRaw = profile['createdAt'] ?? profile['created_at'];
-    var joinedDate = 'Joined recently';
-    if (createdAtRaw != null) {
-      try {
-        final date = DateTime.parse(createdAtRaw.toString());
-        joinedDate = 'Joined ${date.month}/${date.year}';
-      } catch (_) {
-        // Invalid profile dates keep the recent-join fallback.
-      }
-    }
     return User(
       id: wallet,
       userId: _verifiedAccountId(profile['userId'] ?? profile['user_id']),
@@ -344,7 +339,7 @@ class UserService {
       isInstitution: profileRoles.isInstitution,
       isInstitutionSpecified: profileRoles.isInstitutionSpecified,
       showAchievements: _extractShowAchievements(profile),
-      joinedDate: joinedDate,
+      joinedDate: _joinedDate(profile),
       achievementProgress: const [],
       profileImageUrl: _profilePicture(profile),
       coverImageUrl: _extractMediaCandidate(
@@ -704,9 +699,7 @@ class UserService {
         showAchievements: _extractShowAchievements(profile),
         fieldOfWork: fieldOfWork,
         yearsActive: yearsActive,
-        joinedDate: profile['createdAt'] != null
-            ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
-            : 'Joined recently',
+        joinedDate: _joinedDate(profile),
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
         profileImageUrl: _profilePicture(profile),

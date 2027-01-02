@@ -38,18 +38,7 @@ extension ArtworkPoapModeApi on ArtworkPoapMode {
 enum ArtworkArStatus { none, draft, ready, error }
 
 extension ArtworkArStatusApi on ArtworkArStatus {
-  String get apiValue {
-    switch (this) {
-      case ArtworkArStatus.none:
-        return 'NONE';
-      case ArtworkArStatus.draft:
-        return 'DRAFT';
-      case ArtworkArStatus.ready:
-        return 'READY';
-      case ArtworkArStatus.error:
-        return 'ERROR';
-    }
-  }
+  String get apiValue => name.toUpperCase();
 
   static ArtworkArStatus fromApiValue(String? value) {
     final normalized = (value ?? '').trim().toUpperCase();

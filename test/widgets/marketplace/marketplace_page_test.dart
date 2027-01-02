@@ -13,7 +13,6 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -27,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/qa_font_loader.dart';
 import '../../support/frames.dart';
+import '../../support/stored_editions.dart';
 
 const _owner = 'fixture-owner';
 
@@ -187,7 +187,6 @@ Future<void> _open(
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
       ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
-      ChangeNotifierProvider(create: (_) => Web3Provider()),
       ChangeNotifierProvider<WalletProvider>(
           create: (_) => _Wallet(connected: connected)),
       ChangeNotifierProvider<ProfileProvider>(create: (_) => _SignedIn()),

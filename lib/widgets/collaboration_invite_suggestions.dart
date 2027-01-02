@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/profile_identity_data.dart';
 import '../services/backend_api_service.dart';
-import '../utils/community_search_results.dart';
 
 /// A person an invitation field offers.
 typedef InviteSuggestion = ({
@@ -11,8 +12,8 @@ typedef InviteSuggestion = ({
 });
 
 /// People for what stands in an invitation field: the quick suggestions, or
-/// the full search when those know nobody.
-Future<List<InviteSuggestion>> inviteSuggestions(
+/// the full search when those know nobody. Null when that did not load.
+Future<List<InviteSuggestion>?> inviteSuggestions(
   BackendApiService api,
   String query,
 ) async {
@@ -20,10 +21,12 @@ Future<List<InviteSuggestion>> inviteSuggestions(
   final found = _people(quick.where((row) => const {'', 'profile', 'profiles'}
       .contains((row['type'] ?? '').toString().toLowerCase())));
   if (found.isNotEmpty) return found;
-  return _people(communitySearchRows(
-    await api.search(query: query, type: 'profiles', limit: 8),
-    'profiles',
-  ));
+  try {
+    return _people(await api.searchProfiles(query, limit: 8));
+  } catch (e) {
+    debugPrint('Invite search failed: $e');
+    return null;
+  }
 }
 
 List<InviteSuggestion> _people(Iterable<Map<String, dynamic>> rows) {

@@ -477,28 +477,34 @@ class ProfileScreenMethods {
     }
     final publicSnapshot = wallet.isEmpty
         ? null
-        : stats.getSnapshot(
-            entityType: 'user',
-            entityId: wallet,
-            metrics: publicMetrics,
-            scope: 'public',
-          );
+        : stats
+            .snapshot(
+              entityType: 'user',
+              entityId: wallet,
+              metrics: publicMetrics,
+              scope: 'public',
+            )
+            .value;
     final privateSnapshot = wallet.isEmpty
         ? null
-        : stats.getSnapshot(
-            entityType: 'user',
-            entityId: wallet,
-            metrics: privateMetrics,
-            scope: 'private',
-          );
+        : stats
+            .snapshot(
+              entityType: 'user',
+              entityId: wallet,
+              metrics: privateMetrics,
+              scope: 'private',
+            )
+            .value;
     final authorshipSnapshot = wallet.isEmpty
         ? null
-        : stats.getSnapshot(
-            entityType: 'user',
-            entityId: wallet,
-            metrics: authorshipMetrics,
-            scope: 'public',
-          );
+        : stats
+            .snapshot(
+              entityType: 'user',
+              entityId: wallet,
+              metrics: authorshipMetrics,
+              scope: 'public',
+            )
+            .value;
     final publicCounters = publicSnapshot?.counters ?? const <String, int>{};
     final privateCounters = privateSnapshot?.counters ?? const <String, int>{};
     final authorshipCounters =

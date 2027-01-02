@@ -847,6 +847,29 @@ void main() {
     expect(api.updateCalls, 1);
   });
 
+  testWidgets('a typed place takes a comma, and NaN is no place',
+      (tester) async {
+    final (api, _, l10n) =
+        await openEditor(tester, _marker('Door', type: ArtMarkerType.other));
+    final latitude = find.descendant(
+      of: find.byWidgetPredicate((widget) =>
+          widget is MarkerFieldFrame &&
+          widget.label == l10n.mapMarkerDialogLatitudeLabel),
+      matching: find.byType(TextFormField),
+    );
+    await tester.ensureVisible(find.text(l10n.commonDetails));
+    await tester.pump();
+    await tester.tap(find.text(l10n.commonDetails));
+    await tester.pumpAndSettle();
+    await tester.enterText(latitude, 'NaN');
+    await save(tester, l10n);
+    expect(api.updateCalls, 0);
+    expect(find.text(l10n.mapMarkerDialogValidLatitudeError), findsWidgets);
+    await tester.enterText(latitude, '46,05');
+    await save(tester, l10n);
+    expect(api.updatePayload!['latitude'], 46.05);
+  });
+
   testWidgets('an emptied street-art artist is taken off the marker',
       (tester) async {
     final (api, _, l10n) = await openEditor(

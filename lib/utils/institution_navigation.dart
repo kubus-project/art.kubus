@@ -44,7 +44,8 @@ class InstitutionNavigation {
     final resolvedInstitutionId = institutionId.trim();
     if (resolvedInstitutionId.isEmpty) return;
 
-    final isDesktop = MediaQuery.sizeOf(context).width >= 900;
+    final isDesktop =
+        MediaQuery.sizeOf(context).width >= DesktopBreakpoints.medium;
     final shellScope = isDesktop ? DesktopShellScope.of(context) : null;
     final screen = InstitutionDetailScreen(
       institutionId: resolvedInstitutionId,

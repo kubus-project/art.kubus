@@ -30,6 +30,7 @@ import '../models/account_verification.dart';
 import '../models/artist_application.dart';
 import '../models/institution_claim.dart';
 import '../models/community_subject.dart';
+import '../utils/community_search_results.dart';
 import '../models/profile_artworks_page.dart';
 import '../models/profile_identity_data.dart';
 import '../models/saved_item.dart';
@@ -516,36 +517,12 @@ abstract class MarkerBackendApi {
 
 enum AuthSignInMethod { unknown, email, google, wallet, passkey }
 
-String _authSignInMethodToStorageValue(AuthSignInMethod method) {
-  switch (method) {
-    case AuthSignInMethod.email:
-      return 'email';
-    case AuthSignInMethod.google:
-      return 'google';
-    case AuthSignInMethod.wallet:
-      return 'wallet';
-    case AuthSignInMethod.passkey:
-      return 'passkey';
-    case AuthSignInMethod.unknown:
-      return '';
-  }
-}
+String _authSignInMethodToStorageValue(AuthSignInMethod method) =>
+    method == AuthSignInMethod.unknown ? '' : method.name;
 
-AuthSignInMethod _authSignInMethodFromStorageValue(String? value) {
-  final normalized = (value ?? '').trim().toLowerCase();
-  switch (normalized) {
-    case 'email':
-      return AuthSignInMethod.email;
-    case 'google':
-      return AuthSignInMethod.google;
-    case 'wallet':
-      return AuthSignInMethod.wallet;
-    case 'passkey':
-      return AuthSignInMethod.passkey;
-    default:
-      return AuthSignInMethod.unknown;
-  }
-}
+AuthSignInMethod _authSignInMethodFromStorageValue(String? value) =>
+    AuthSignInMethod.values.asNameMap()[(value ?? '').trim().toLowerCase()] ??
+    AuthSignInMethod.unknown;
 
 /// Query key the collections list expects for a profile owner identifier:
 /// `ownerId` for a profile/account id (walletless artist), `walletAddress`
@@ -7886,16 +7863,13 @@ class BackendApiService
   }
 
   /// Load art-centric feed filtered by geolocation
-  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityArtFeed({
     required double latitude,
     required double longitude,
     double radiusKm = 3,
     int limit = 20,
-    int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
-    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final params = <String, String>{
@@ -7903,7 +7877,6 @@ class BackendApiService
         'lng': longitude.toString(),
         'radiusKm': radiusKm.toStringAsFixed(2),
         'limit': limit.toString(),
-        'page': page.toString(),
         'sort': sort.trim().toLowerCase(),
         // Also public posts that are not reviews, drops or events but sit in
         // the area. Servers that predate the flag ignore it.
@@ -7920,10 +7893,9 @@ class BackendApiService
         ),
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      onRawPageCount?.call(posts.length);
       return filterRowsWithNonEmptyStringIds(
         posts,
-        'community art feed page $page',
+        'community art feed',
       )
           .map(
             (json) =>
@@ -12206,6 +12178,20 @@ class BackendApiService
     }
   }
 
+  /// The people [query] finds. Throws when the server refuses, cannot be
+  /// reached or could not look people up, so that never reads as nobody.
+  Future<List<Map<String, dynamic>>> searchProfiles(
+    String query, {
+    int limit = 20,
+  }) async {
+    final response = await search(query: query, type: 'profiles', limit: limit);
+    if (response['success'] != true ||
+        communitySearchKindDegraded(response, 'profiles')) {
+      throw StateError('Profile search did not load.');
+    }
+    return communitySearchRows(response, 'profiles');
+  }
+
   /// Get search suggestions (autocomplete)
   /// GET /api/search/suggestions?q=xxx
   Future<List<Map<String, dynamic>>> getSearchSuggestions({
@@ -12279,7 +12265,7 @@ class BackendApiService
     }
   }
 
-  /// Get trending search terms
+  /// The tags people use most, as `{tag, count, post_count}`.
   /// GET /api/search/trending
   Future<List<Map<String, dynamic>>> getTrendingSearches({
     int limit = 10,
@@ -12300,7 +12286,16 @@ class BackendApiService
       if (response.statusCode == 200) {
         final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
         final trending = jsonData['trending'] as List<dynamic>;
-        return trending.map((e) => e as Map<String, dynamic>).toList();
+        // The answer also names artworks and artists; only tags are tags.
+        return [
+          for (final item in trending.cast<Map<String, dynamic>>())
+            if (item['type'] == 'tag')
+              {
+                'tag': item['tag'],
+                'count': item['count'] ?? item['post_count'],
+                'post_count': item['post_count'],
+              },
+        ];
       } else {
         if (throwOnFailure) {
           throw StateError('Trending searches did not load.');

@@ -110,7 +110,7 @@ void main() {
     AccountIdentity.resetForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
   });
 
   tearDown(() {
@@ -148,7 +148,7 @@ void main() {
       expect(provider.myExhibitions.map((e) => e.id),
           <String>['exhibition-draft']);
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.myExhibitions, isEmpty);
       expect(provider.exhibitionById('exhibition-draft'), isNull);
@@ -202,7 +202,7 @@ void main() {
       addTearDown(provider.dispose);
 
       final load = provider.loadExhibitions(refresh: true, mine: true);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       gate.complete();
       await load;
 
@@ -230,7 +230,7 @@ void main() {
       await provider.loadEvents(refresh: true);
       expect(provider.events.single.id, 'event-1');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.events, isEmpty);
       expect(provider.eventById('event-1'), isNull);
@@ -261,7 +261,7 @@ void main() {
       await provider.loadCollections(refresh: true);
       expect(provider.collections.single.id, 'collection-1');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.collections, isEmpty);
       expect(provider.getCollectionById('collection-1'), isNull);
@@ -293,7 +293,7 @@ void main() {
       await provider.initialize();
       expect(provider.institutions.single.id, 'inst-1');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       expect(provider.institutions, isEmpty,
           reason: 'nothing of the old list left');
 
@@ -330,7 +330,7 @@ void main() {
       await provider.refreshWalletCollectibleIndex(_walletA);
       expect(requests, hasLength(1), reason: 'cached within the session');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await provider.refreshWalletCollectibleIndex(_walletA);
       expect(requests, hasLength(2), reason: 'refetched after the switch');
     });
@@ -358,7 +358,7 @@ void main() {
       addTearDown(provider.dispose);
 
       final read = provider.refreshWalletCollectibleIndex(_walletA);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       gate.complete();
       await read;
 
@@ -400,12 +400,11 @@ void main() {
       expect(provider.achievementProgress, isNotEmpty);
       expect(provider.taskProgress, isNotEmpty);
 
-      final changed = AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       // Cleared when the change is announced, before the first await. The
       // re-request that follows refills progress only once its response lands.
       expect(provider.achievementProgress, isEmpty);
       expect(provider.taskProgress, isEmpty);
-      await changed;
       await pumpEventQueue();
     });
 
@@ -427,7 +426,7 @@ void main() {
 
       final nextToken = _tokenForWallet(_walletB);
       BackendApiService().setAuthTokenForTesting(nextToken);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await pumpEventQueue();
 
       expect(authorizations, hasLength(2));
@@ -452,7 +451,7 @@ void main() {
       expect(requests, 1);
 
       BackendApiService().setAuthTokenForTesting(null);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await pumpEventQueue();
 
       expect(requests, 1);
@@ -479,7 +478,7 @@ void main() {
       expect(requests, 1);
 
       BackendApiService().setAuthTokenForTesting(_tokenForWallet(_walletB));
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       previousRead.complete(_jsonResponse(_progressPayload(1)));
       await staleLoad;
       await pumpEventQueue();

@@ -279,7 +279,7 @@ void main() {
     final profiles = await shell(tester);
     await typeInHubNewEventPage(tester);
     AccountIdentity.setAccountKey('u2');
-    unawaited(AccountIdentity.notifyChanged());
+    AccountIdentity.notifyListenersChanged();
     profiles.setCurrentUser(_profile('u2'));
     await settleCreator(tester);
     expect(find.text('Night walk'), findsNothing);

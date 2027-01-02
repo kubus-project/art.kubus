@@ -122,7 +122,6 @@ void main() {
     expect(provider.exhibitions.map((e) => e.title), ['Second account']);
     expect(provider.exhibitionById('x')?.artworkIds, isEmpty);
     expect(provider.poapStatusFor('x'), isNull);
-    expect(provider.isMutating, isFalse);
     expect(provider.isRelationSyncing, isFalse);
     expect(provider.isPoapClaiming, isFalse);
   }
@@ -175,7 +174,6 @@ void main() {
     await _switch(provider);
     api.uploaded.complete(<String, dynamic>{'uploadedUrl': '/cover.jpg'});
     expect(await write, isNull);
-    expect(provider.isUploadingCover, isFalse);
   });
 
   test('a late exhibition claim is not kept', () async {
@@ -197,12 +195,12 @@ void main() {
   });
 
   test('a late write does not end the busy state of the next one', () async {
-    final first = provider.updateExhibition('x', <String, dynamic>{});
+    final first = provider.linkExhibitionArtworks('x', ['art']);
     provider.clearAccountScopedState();
-    provider.createExhibition(<String, dynamic>{}).ignore();
-    api.updated.complete(null);
+    provider.unlinkExhibitionArtwork('x', 'art').ignore();
+    api.linked.complete(<String, dynamic>{});
     await first;
-    expect(provider.isMutating, isTrue);
+    expect(provider.isRelationSyncing, isTrue);
   });
 
   test('a late badge read leaves the newer read loading', () async {

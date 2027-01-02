@@ -765,6 +765,23 @@ class _AppInitializerState extends State<AppInitializer> {
                 );
       final pendingAuthOnboardingStepId =
           pendingAuthOnboardingResume.nextStepId;
+      void resumeIntroduction(NavigatorState navigator, String? initialStepId) {
+        _didNavigate = true;
+        navigator.pushReplacement(
+          MaterialPageRoute(
+            builder: (context) => OnboardingFlowScreen(
+              initialStepId: initialStepId,
+              requirements: resumeScope,
+              isNewAccountJourney: resumeFullIntroduction,
+              hasKeptAction: hasKeptAction,
+              completionRoute: keptAction?.returnRoute,
+              completionArguments: keptAction?.returnArguments,
+            ),
+            settings: RouteSettings(name: _onboardingRouteName),
+          ),
+        );
+      }
+
       Future<void> offerInterruptedIntroduction({
         required String initialStepId,
         required String completionRoute,
@@ -1137,22 +1154,11 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (pending auth, no session, initialStep=${startupDecision.onboardingInitialStepId})',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                initialStepId: resumeFullIntroduction
-                    ? (pendingAuthOnboardingStepId ?? 'welcome')
-                    : startupDecision.onboardingInitialStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(
+              navigator,
+              resumeFullIntroduction
+                  ? (pendingAuthOnboardingStepId ?? 'welcome')
+                  : startupDecision.onboardingInitialStepId);
           return;
         }
 
@@ -1187,20 +1193,7 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (pending auth onboarding resume)',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                initialStepId: pendingAuthOnboardingStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(navigator, pendingAuthOnboardingStepId);
           return;
         }
       }
@@ -1249,20 +1242,7 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (Google onboarding guard resume)',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                initialStepId: pendingAuthOnboardingStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(navigator, pendingAuthOnboardingStepId);
           return;
         }
       }

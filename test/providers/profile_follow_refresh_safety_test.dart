@@ -163,7 +163,7 @@ void main() {
     final refresh = controller.refresh();
     await achievementReadStarted.future.timeout(const Duration(seconds: 2));
     AccountIdentity.setAccountKey('profile-package-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     releaseAchievementRead.complete();
     await refresh;
 
@@ -312,7 +312,7 @@ void main() {
     await statusReadStarted.future.timeout(const Duration(seconds: 2));
 
     AccountIdentity.setAccountKey('profile-follow-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     releaseStatusRead.complete(true);
     await Future<void>.delayed(Duration.zero);
 

@@ -335,7 +335,7 @@ void main() {
       ..exhibitions = const [];
     AccountSessionFixture.start(accountId: 'acc-two');
     // As a real switch does: the change is announced to the account caches.
-    unawaited(AccountIdentity.notifyChanged());
+    AccountIdentity.notifyListenersChanged();
     scene.profile.setCurrentUser(hubOwner(account: 'acc-two'));
     await tester.pump();
     expect(find.text('Rooms for listening'), findsNothing);

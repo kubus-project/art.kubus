@@ -864,7 +864,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final awaitingAreas = attempt?.maskReviewAwaitingDecision == true;
     final candidateReady =
         attempt?.state == 'ready' && attempt?.candidateDraftId != null;
-    final wide = MediaQuery.sizeOf(context).width >= 761;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom;
 
     final side = <Widget>[
       Text(l10n.spatialSourceFormats, style: type.small),
@@ -1103,7 +1103,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     return KubusPage(
       title: l10n.spatialPhotosWord,
       place: KubusPlace.ar,
-      splitFrom: 761,
+      splitFrom: KubusGrid.tabletFrom,
       beside: artwork == null || artwork.title.trim().isEmpty
           ? null
           : KubusFamilyBrandText(artwork.title.trim(), style: type.subheading),

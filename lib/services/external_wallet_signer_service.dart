@@ -169,22 +169,6 @@ class ExternalWalletSignerService extends ChangeNotifier {
   }
 
   @visibleForTesting
-  void resetBrowserWalletService() {
-    assert(() {
-      _connectionGeneration++;
-      _browserWalletService = createBrowserSolanaWalletService();
-      _isWebForTesting = null;
-      _reownAvailableForTesting = null;
-      _connectedAddress = null;
-      _connectedWalletName = null;
-      _connectedSessionIdentity = null;
-      _connectedSessionTopic = null;
-      _connectorMode = _ExternalWalletConnectorMode.none;
-      return true;
-    }());
-  }
-
-  @visibleForTesting
   void setConnectEnvironmentForTesting({
     required bool isWeb,
     required bool reownAvailable,

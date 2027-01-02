@@ -13,6 +13,7 @@ import '../../../providers/events_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../screens/auth/sign_in_screen.dart';
 import '../../../screens/desktop/desktop_shell_scope.dart';
+import '../../../screens/events/exhibition_workspace_role.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -193,19 +194,6 @@ class _EventManagerState extends State<EventManager> {
     );
   }
 
-  bool _canManageEvent(KubusEvent event) {
-    final accountId = _accountId?.toLowerCase();
-    final hostId = event.host?.id.trim().toLowerCase() ?? '';
-    if (accountId != null && hostId.isNotEmpty && hostId == accountId) {
-      return true;
-    }
-    final role = (event.myRole ?? '').trim().toLowerCase();
-    return role == 'owner' ||
-        role == 'admin' ||
-        role == 'publisher' ||
-        role == 'editor';
-  }
-
   Future<void> _showEventOptions(KubusEvent event) async {
     if (_optionsOpen) return;
     final l10n = AppLocalizations.of(context)!;
@@ -242,11 +230,9 @@ class _EventManagerState extends State<EventManager> {
     KubusEvent event,
     AppLocalizations l10n,
   ) {
-    final canManage = _canManageEvent(event);
-    final canCreateExhibition =
-        canManage && AppConfig.isFeatureEnabled('exhibitions');
+    final canEdit = event.canEdit(_accountId);
     return [
-      if (canManage)
+      if (canEdit)
         SubjectOptionsAction(
           id: 'edit',
           icon: Icons.edit_outlined,
@@ -266,14 +252,14 @@ class _EventManagerState extends State<EventManager> {
           label: l10n.commonShare,
           onSelected: () => _shareEvent(event),
         ),
-      if (canCreateExhibition)
+      if (canEdit && AppConfig.isFeatureEnabled('exhibitions'))
         SubjectOptionsAction(
           id: 'linked_exhibition',
           icon: AppColorUtils.exhibitionIcon,
           label: l10n.eventCreatorCreateExhibitionForEvent,
           onSelected: () => _createLinkedExhibition(event),
         ),
-      if (canManage)
+      if (event.canDelete(_accountId))
         SubjectOptionsAction(
           id: 'delete',
           icon: Icons.delete_outline,
@@ -285,7 +271,7 @@ class _EventManagerState extends State<EventManager> {
   }
 
   Future<void> _deleteEvent(KubusEvent event) async {
-    if (!_canManageEvent(event) ||
+    if (!event.canDelete(_accountId) ||
         _deleteDialogOpenEventIds.contains(event.id) ||
         _deleteInFlightEventIds.contains(event.id)) {
       return;
@@ -831,14 +817,13 @@ class _EventManagerState extends State<EventManager> {
     final date = event.startWall;
     final time = _startTimeLabel(event);
     final status = _statusLabel(event, l10n);
-    final place = (event.locationName ?? '').trim();
     final meta = event.status?.toLowerCase() == 'draft'
         ? [
             if (time.isNotEmpty) time,
           ].join(' \u00b7 ')
         : [
             if (time.isNotEmpty) time,
-            if (place.isNotEmpty) place,
+            if (event.placeName case final place?) place,
           ].join(' \u00b7 ');
     final dateLabel = date == null
         ? l10n.eventManagerNoDate
@@ -1030,6 +1015,7 @@ class _EventManagerState extends State<EventManager> {
     return events.where((event) {
       return event.title.toLowerCase().contains(query) ||
           (event.description ?? '').toLowerCase().contains(query) ||
+          (event.placeName ?? '').toLowerCase().contains(query) ||
           (event.locationName ?? '').toLowerCase().contains(query);
     }).toList();
   }

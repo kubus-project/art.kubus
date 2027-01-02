@@ -41,14 +41,11 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 searchFailed = false;
               });
               try {
-                final response = await _backendApi.search(
-                  query: query,
-                  type: 'profiles',
-                  limit: 12,
-                );
+                final found =
+                    await _backendApi.searchProfiles(query, limit: 12);
                 if (isLate()) return;
                 setDialogState(() {
-                  results = communitySearchRows(response, 'profiles');
+                  results = found;
                   isLoading = false;
                 });
               } catch (e) {
@@ -486,8 +483,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final normalized = <Map<String, dynamic>>[];
     final seen = <String>{};
     for (final entry in raw) {
-      final tag = _extractTrendingTag(entry);
-      if (tag == null) continue;
+      final tag = _sanitizeTagValue(entry['tag']);
+      if (tag == null || tag.startsWith('@')) continue;
       final key = tag.toLowerCase();
       if (seen.contains(key)) continue;
       // The fallback ranks searches. A search frequency isn't a post count.
@@ -500,30 +497,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       seen.add(key);
     }
     return normalized;
-  }
-
-  String? _extractTrendingTag(Map<String, dynamic> topic) {
-    final rawTerm =
-        topic['tag'] ?? topic['term'] ?? topic['query'] ?? topic['search'];
-    if (rawTerm == null) return null;
-    final type = (topic['type'] ?? topic['category'] ?? topic['kind'] ?? '')
-        .toString()
-        .toLowerCase();
-    final rawString = rawTerm.toString().trim();
-    if (rawString.isEmpty) return null;
-    if (rawString.startsWith('@')) return null;
-
-    if (type.isNotEmpty &&
-        type != 'tag' &&
-        type != 'tags' &&
-        type != 'hashtag') {
-      if (!rawString.startsWith('#') && topic['tag'] == null) {
-        return null;
-      }
-    }
-
-    final sanitized = _sanitizeTagValue(rawString);
-    return sanitized;
   }
 
   String? _sanitizeTagValue(Object? raw) {

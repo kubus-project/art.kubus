@@ -373,7 +373,7 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                       ? civilDay(date).subtract(const Duration(days: 1))
                       : civilDay(date);
                   final detail = [
-                    event.venue?.name ?? event.locationName ?? event.city,
+                    event.placeName ?? event.placeTown,
                     if (clock.hasTime && !midnight)
                       KubusDateFormat.wallClock(context, date)
                   ].whereType<String>().join(' · ');

@@ -29,7 +29,7 @@ class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) {
-    final phone = MediaQuery.sizeOf(context).width < 761;
+    final phone = MediaQuery.sizeOf(context).width < KubusGrid.tabletFrom;
     return Semantics(
         scopesRoute: true,
         namesRoute: true,

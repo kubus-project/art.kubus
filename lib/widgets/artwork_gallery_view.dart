@@ -10,6 +10,7 @@ import 'artwork_private_preview_image.dart';
 import 'common/kubus_icon.dart';
 import 'detail/artwork_provenance_section.dart';
 import 'disk_cached_artwork_image.dart';
+import 'navigation/kubus_island.dart' show KubusIslandMetrics;
 
 class ArtworkGalleryView extends StatefulWidget {
   final List<String> imageUrls;
@@ -216,7 +217,7 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
     if (urls.isEmpty) return const SizedBox.shrink();
 
     final width = MediaQuery.of(context).size.width;
-    final isWide = width >= 900;
+    final isWide = width >= KubusIslandMetrics.uprightFrom;
     final height = widget.height;
     final credit = widget.creditArtwork;
     final mainUrl = urls[_index.clamp(0, urls.length - 1)];

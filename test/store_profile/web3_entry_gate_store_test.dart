@@ -65,6 +65,7 @@ void main() {
     expect(Web3EntryGate.canOpenRoute('/wallet/?tab=home'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/wallet/home/nested'), isFalse);
     expect(Web3EntryGate.canOpenRoute('wallet/connect'), isFalse);
+    expect(Web3EntryGate.canOpenRoute('/connect-wallet/nested'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/marketplace/item/1'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/n/123?tab=nft'), isFalse);
     expect(

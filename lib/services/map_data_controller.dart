@@ -151,11 +151,4 @@ class MapDataController {
     _inFlightMarkersByArtwork[cacheKey] = future;
     return future;
   }
-
-  @visibleForTesting
-  void clearMarkerByIdCache() {
-    _markerByIdCache.clear();
-    _inFlightMarkerById.clear();
-    _inFlightMarkersByArtwork.clear();
-  }
 }

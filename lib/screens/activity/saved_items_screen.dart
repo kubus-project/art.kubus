@@ -2418,8 +2418,7 @@ class _EventSavedTile extends StatelessWidget {
     if (event == null) {
       return missing ?? '';
     }
-    final place = (event.locationName ?? '').trim();
-    return place.isEmpty && days == null ? l10n.commonEvent : place;
+    return event.placeName ?? (days == null ? l10n.commonEvent : '');
   }
 }
 

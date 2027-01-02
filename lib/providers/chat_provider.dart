@@ -3148,10 +3148,25 @@ class ChatProvider extends ChangeNotifier {
       return conversation;
     }
 
+    await _sendAddMember(conversationId, memberWallet);
+
+    if (generation != _sessionGeneration) return null;
+    await fetchMembers(conversationId);
+    await _prefetchUsersForWallets([memberWallet]);
+    await refreshConversations();
+    return conversation;
+  }
+
+  Future<void> _sendAddMember(
+    String conversationId,
+    String memberWallet, {
+    String? userId,
+  }) async {
     try {
       final resp = await _api.addConversationMember(
         conversationId,
         memberWallet,
+        userId: userId,
       );
       debugPrint(
         'ChatProvider.addMember: addConversationMember response: $resp',
@@ -3165,12 +3180,6 @@ class ChatProvider extends ChangeNotifier {
       );
       rethrow;
     }
-
-    if (generation != _sessionGeneration) return null;
-    await fetchMembers(conversationId);
-    await _prefetchUsersForWallets([memberWallet]);
-    await refreshConversations();
-    return conversation;
   }
 
   /// Adds a walletless member by account id. The wallet-keyed steps (the local
@@ -3182,24 +3191,7 @@ class ChatProvider extends ChangeNotifier {
     int generation,
   ) async {
     final conversation = _findConversationById(conversationId);
-    try {
-      final resp = await _api.addConversationMember(
-        conversationId,
-        '',
-        userId: accountId,
-      );
-      debugPrint(
-        'ChatProvider.addMember: addConversationMember response: $resp',
-      );
-      if (resp['success'] != true) {
-        throw ChatMemberFailure(resp['errorCode']?.toString());
-      }
-    } catch (e) {
-      debugPrint(
-        'ChatProvider.addMember: addConversationMember call failed: $e',
-      );
-      rethrow;
-    }
+    await _sendAddMember(conversationId, '', userId: accountId);
     if (generation != _sessionGeneration) return null;
     await fetchMembers(conversationId);
     await refreshConversations();

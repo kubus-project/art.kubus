@@ -6,6 +6,10 @@ import '../models/stats/stats_models.dart';
 import 'backend_api_service.dart';
 
 class StatsQuery {
+  static String _entityKey(String entityType, String entityId, String scope) =>
+      '${entityType.trim().toLowerCase()}|${entityId.trim()}|'
+      '${scope.trim().toLowerCase()}';
+
   static String snapshotKey({
     required String entityType,
     required String entityId,
@@ -13,16 +17,13 @@ class StatsQuery {
     required String scope,
     required String? groupBy,
   }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedScope = scope.trim().toLowerCase();
     final sortedMetrics = metrics
         .map((metric) => metric.trim())
         .where((metric) => metric.isNotEmpty)
         .toList()
       ..sort();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'snapshot|$normalizedEntityType|$normalizedEntityId|$normalizedScope|${sortedMetrics.join(",")}|$group';
+    return 'snapshot|${_entityKey(entityType, entityId, scope)}|'
+        '${sortedMetrics.join(",")}|${(groupBy ?? '').trim().toLowerCase()}';
   }
 
   static String seriesKey({
@@ -36,16 +37,10 @@ class StatsQuery {
     required String? groupBy,
     required String scope,
   }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedMetric = metric.trim();
-    final normalizedBucket = bucket.trim().toLowerCase();
-    final normalizedScope = scope.trim().toLowerCase();
-    final normalizedTimeframe = timeframe.trim().toLowerCase();
-    final normalizedFrom = (from ?? '').trim();
-    final normalizedTo = (to ?? '').trim();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'series|$normalizedEntityType|$normalizedEntityId|$normalizedScope|$normalizedMetric|$normalizedBucket|$normalizedTimeframe|$normalizedFrom|$normalizedTo|$group';
+    return 'series|${_entityKey(entityType, entityId, scope)}|${metric.trim()}|'
+        '${bucket.trim().toLowerCase()}|${timeframe.trim().toLowerCase()}|'
+        '${(from ?? '').trim()}|${(to ?? '').trim()}|'
+        '${(groupBy ?? '').trim().toLowerCase()}';
   }
 }
 
@@ -53,7 +48,7 @@ class StatsApiService {
   final BackendApiService _api;
 
   // Cross-provider cache/dedupe: multiple surfaces still call StatsApiService
-  // directly (ProfileProvider/WalletProvider/Web3Provider). Keeping a small
+  // directly (ProfileProvider/WalletProvider). Keeping a small
   // static cache avoids duplicate network calls and reduces UI jitter.
   static const Duration _snapshotTtl = Duration(seconds: 60);
   static const Duration _seriesTtl = Duration(seconds: 120);

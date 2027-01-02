@@ -226,12 +226,14 @@ void main() {
 
     expect(api.snapshotCalls, 1);
     expect(
-      provider.isSnapshotLoading(
-        entityType: 'user',
-        entityId: 'entity-a',
-        metrics: const <String>['posts', 'views'],
-        scope: 'private',
-      ),
+      provider
+          .snapshot(
+            entityType: 'user',
+            entityId: 'entity-a',
+            metrics: const <String>['posts', 'views'],
+            scope: 'private',
+          )
+          .isLoading,
       isTrue,
     );
 
@@ -249,31 +251,36 @@ void main() {
     expect(await sameQuery, isNotNull);
     expect(
       provider
-          .getSnapshot(
+          .snapshot(
             entityType: 'user',
             entityId: 'entity-a',
             metrics: const <String>['posts', 'views'],
             scope: 'private',
           )
+          .value
           ?.counters['views'],
       4,
     );
     expect(
-      provider.getSnapshot(
-        entityType: 'user',
-        entityId: 'entity-b',
-        metrics: const <String>['posts', 'views'],
-        scope: 'private',
-      ),
+      provider
+          .snapshot(
+            entityType: 'user',
+            entityId: 'entity-b',
+            metrics: const <String>['posts', 'views'],
+            scope: 'private',
+          )
+          .value,
       isNull,
     );
     expect(
-      provider.getSnapshot(
-        entityType: 'user',
-        entityId: 'entity-a',
-        metrics: const <String>['posts', 'views'],
-        scope: 'public',
-      ),
+      provider
+          .snapshot(
+            entityType: 'user',
+            entityId: 'entity-a',
+            metrics: const <String>['posts', 'views'],
+            scope: 'public',
+          )
+          .value,
       isNull,
     );
   });
@@ -437,12 +444,14 @@ void main() {
     api.snapshotCompleter!.completeError(StateError('fixture failure'));
     expect(await failed, isNull);
     expect(
-      provider.snapshotError(
-        entityType: 'user',
-        entityId: 'viewer-a',
-        metrics: const <String>['views'],
-        scope: 'private',
-      ),
+      provider
+          .snapshot(
+            entityType: 'user',
+            entityId: 'viewer-a',
+            metrics: const <String>['views'],
+            scope: 'private',
+          )
+          .error,
       isA<StateError>(),
     );
 
@@ -457,12 +466,14 @@ void main() {
     expect(retried, isNotNull);
     expect(api.snapshotCalls, 2);
     expect(
-      provider.snapshotError(
-        entityType: 'user',
-        entityId: 'viewer-a',
-        metrics: const <String>['views'],
-        scope: 'private',
-      ),
+      provider
+          .snapshot(
+            entityType: 'user',
+            entityId: 'viewer-a',
+            metrics: const <String>['views'],
+            scope: 'private',
+          )
+          .error,
       isNull,
     );
   });
@@ -525,11 +536,11 @@ void main() {
         held.responses[0].complete(_snapshotResponse(2));
         await pumpEventQueue();
         expect(
-          provider.isSnapshotLoading(
+          provider.snapshot(
             entityType: 'user',
             entityId: 'entity-7',
             metrics: const <String>['followers'],
-          ),
+          ).isLoading,
           isTrue,
         );
         held.responses[1].complete(_snapshotResponse(9));
@@ -539,11 +550,11 @@ void main() {
       expect((await second)?.countFor('followers'), 9);
       expect((await read())?.countFor('followers'), 9);
       expect(
-        provider.snapshotError(
+        provider.snapshot(
           entityType: 'user',
           entityId: 'entity-7',
           metrics: const <String>['followers'],
-        ),
+        ).error,
         isNull,
       );
     });
@@ -584,11 +595,13 @@ void main() {
         expect((await first)?.series.single.v, 9);
         expect((await second)?.series.single.v, 9);
         expect(
-          provider.seriesError(
-            entityType: 'user',
-            entityId: 'entity-7',
-            metric: 'views',
-          ),
+          provider
+              .series(
+                entityType: 'user',
+                entityId: 'entity-7',
+                metric: 'views',
+              )
+              .error,
           isNull,
         );
       },
@@ -826,12 +839,14 @@ class _BuildTimeSnapshotProbe extends StatelessWidget {
       metrics: const <String>['artworks'],
       scope: 'public',
     ));
-    final snapshot = provider.getSnapshot(
-      entityType: 'platform',
-      entityId: 'global',
-      metrics: const <String>['artworks'],
-      scope: 'public',
-    );
+    final snapshot = provider
+        .snapshot(
+          entityType: 'platform',
+          entityId: 'global',
+          metrics: const <String>['artworks'],
+          scope: 'public',
+        )
+        .value;
     return Text(snapshot == null ? 'loading' : 'ok');
   }
 }

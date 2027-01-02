@@ -59,16 +59,6 @@ class CacheProvider extends ChangeNotifier {
     return _initialized;
   }
 
-  Map<String, String> get avatarSnapshot {
-    _syncScope();
-    return Map.unmodifiable(_avatarCache);
-  }
-
-  Map<String, String> get displayNameSnapshot {
-    _syncScope();
-    return Map.unmodifiable(_displayNameCache);
-  }
-
   Future<void> initialize() async {
     _syncScope();
     if (_initialized) return;

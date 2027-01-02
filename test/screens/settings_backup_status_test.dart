@@ -19,7 +19,6 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
@@ -192,7 +191,6 @@ Widget _buildSettingsApp(
   Locale locale = const Locale('en'),
   ProfileProvider? profileProvider,
 }) {
-  final web3Provider = Web3Provider()..bindWalletProvider(walletProvider);
   final content = home ?? const SettingsScreen();
   return MultiProvider(
     providers: [
@@ -206,7 +204,6 @@ Widget _buildSettingsApp(
         create: (_) => NotificationProvider(),
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
-      ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
       ChangeNotifierProvider<PlatformProvider>.value(
         value: qaPlatformProvider(),
       ),

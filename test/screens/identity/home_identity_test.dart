@@ -400,6 +400,11 @@ void main() {
         }
         expect(copyChip, AppConfig.enableWeb3 ? findsWidgets : findsNothing,
             reason: 'wallet chip');
+        if (AppConfig.enableWeb3) {
+          final held = qaOwner().walletAddress;
+          expect(tester.widget<HomeWallet>(copyChip.first).address,
+              '${held.substring(0, 4)}...${held.substring(held.length - 4)}');
+        }
         expect(find.text(l10n.homeNoStatsAvailableDescription), findsNothing);
         expect(find.byType(HomeFollowingSection), findsOneWidget,
             reason: 'phone and desktop Home share the provider-backed section');

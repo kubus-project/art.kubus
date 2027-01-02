@@ -785,6 +785,17 @@ class ArtworkProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deletes [artwork] on the server and drops it from the cache, also when
+  /// the page that asked is gone.
+  Future<void> deleteArtwork(Artwork artwork) async {
+    await BackendApiService().deleteArtwork(artwork.id);
+    ProfilePackageMutationTracker.artworkChanged(
+      artwork,
+      kind: ProfilePackageMutationKind.artworkDeleted,
+    );
+    removeArtwork(artwork.id);
+  }
+
   /// Caches [artwork] only while [epoch] is still the account in use. Returns
   /// whether it was cached: a result that arrives after a sign-out is not
   /// written back into the next account's cache.

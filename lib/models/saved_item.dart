@@ -13,17 +13,8 @@ enum SavedItemType {
 }
 
 extension SavedItemTypeX on SavedItemType {
-  String get storageKey => switch (this) {
-        SavedItemType.artwork => 'artwork',
-        SavedItemType.communityPost => 'community_post',
-        SavedItemType.event => 'event',
-        SavedItemType.collection => 'collection',
-        SavedItemType.exhibition => 'exhibition',
-        SavedItemType.artist => 'artist',
-        SavedItemType.institution => 'institution',
-        SavedItemType.group => 'group',
-        SavedItemType.marker => 'marker',
-      };
+  String get storageKey =>
+      this == SavedItemType.communityPost ? 'community_post' : name;
 
   static SavedItemType? fromStorageKey(String? value) {
     final normalized = (value ?? '').trim().toLowerCase();

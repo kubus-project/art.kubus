@@ -16,8 +16,8 @@ import '../providers/themeprovider.dart';
 import '../providers/config_provider.dart';
 import '../providers/glass_capabilities_provider.dart';
 import '../providers/notification_provider.dart';
-import '../providers/web3provider.dart';
 import '../providers/wallet_provider.dart';
+import '../utils/wallet_utils.dart';
 import '../utils/wallet_presentation_state.dart';
 import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
@@ -194,7 +194,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final page = widget.initialPage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
+      final wide = widget.desktop &&
+          MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
       if (_cameBack) {
         if (_selected != null && !wide) _keepStep(true);
       } else if (page != null) {

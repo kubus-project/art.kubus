@@ -15,17 +15,18 @@ import '../../providers/app_refresh_provider.dart';
 import '../../providers/collab_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
-import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/artwork_editorial_hold_message.dart';
 import '../../utils/authored_by_self.dart';
+import '../../utils/collab_role.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/wallet_utils.dart';
+import '../../utils/map_coordinate_rules.dart';
+import '../../widgets/artwork_detail/artwork_deletion.dart';
 import '../../widgets/authored_by_self_toggle.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/creator/flat/creator_no_access.dart';
@@ -37,11 +38,9 @@ import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_glyph.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/artwork_private_preview_image.dart';
-import '../../widgets/glass_components.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/states/kubus_product_states.dart';
@@ -156,8 +155,6 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   /// when the field differs from this, i.e. after an explicit edit or toggle,
   /// never because the form was seeded.
   String _seededArtistText = '';
-  final Set<String> _deleteDialogOpenArtworkIds = <String>{};
-  final Set<String> _deleteInFlightArtworkIds = <String>{};
 
   void _checkSpatialUploadAccess(bool signedIn) {
     final api = BackendApiService();
@@ -317,62 +314,18 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     ];
   }
 
-  int? _roleRank(String? role) {
-    switch ((role ?? '').trim().toLowerCase()) {
-      case 'owner':
-      case 'creator':
-      case 'author':
-        return 5;
-      case 'admin':
-        return 4;
-      case 'publisher':
-        return 3;
-      case 'editor':
-        return 2;
-      case 'curator':
-        return 1;
-      case 'viewer':
-        return 0;
-      default:
-        return null;
-    }
-  }
-
   String? _resolveCurrentCollabRole(Artwork artwork) {
-    if (artwork.viewerIsOwner == true) return 'owner';
     final profile = context.read<ProfileProvider>();
-    final viewerWallet = WalletUtils.canonical(
-      profile.currentUser?.walletAddress,
+    if (profile.ownsArtwork(artwork)) return 'owner';
+    return collabRoleOf(
+      context.read<CollabProvider>().collaboratorsFor('artwork', artwork.id),
+      profile.isCurrentAccount,
     );
-    if (viewerWallet.isNotEmpty &&
-        WalletUtils.equals(viewerWallet, artwork.walletAddress)) {
-      return 'owner';
-    }
-
-    final members = context.read<CollabProvider>().collaboratorsFor(
-          'artwork',
-          artwork.id,
-        );
-    for (final member in members) {
-      final viewerId = profile.currentUser?.id.trim() ?? '';
-      if (viewerId.isNotEmpty && member.userId == viewerId) {
-        return member.role;
-      }
-      final memberWallet = WalletUtils.canonical(member.user?.walletAddress);
-      if (memberWallet.isNotEmpty &&
-          WalletUtils.equals(memberWallet, viewerWallet)) {
-        return member.role;
-      }
-      if (WalletUtils.equals(member.userId, viewerWallet)) {
-        return member.role;
-      }
-    }
-    return null;
   }
 
-  bool _canEditArtwork(String? role) => (_roleRank(role) ?? -1) >= 2;
-  bool _canPublishArtwork(String? role) => (_roleRank(role) ?? -1) >= 3;
-  bool _canDeleteArtwork(String? role) => (_roleRank(role) ?? -1) >= 4;
+  bool _canEditArtwork(String? role) => collabRoleAtLeast(role, 'editor');
+  bool _canPublishArtwork(String? role) => collabRoleAtLeast(role, 'publisher');
+  bool _canDeleteArtwork(String? role) => collabRoleAtLeast(role, 'admin');
 
   Future<void> _openArManager(Artwork artwork) async {
     final shellScope = DesktopShellScope.of(context);
@@ -457,57 +410,35 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   }
 
   Future<void> _deleteArtwork(Artwork artwork) async {
-    if (_deleteDialogOpenArtworkIds.contains(artwork.id) ||
-        _deleteInFlightArtworkIds.contains(artwork.id)) {
-      return;
-    }
-
     final l10n = AppLocalizations.of(context)!;
     final artworkProvider = context.read<ArtworkProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    _deleteDialogOpenArtworkIds.add(artwork.id);
-    final confirmed = await showKubusConfirm(
-      context,
-      title: l10n.artistGalleryDeleteArtworkTitle,
-      body: l10n.artistGalleryDeleteConfirmBody(artwork.title),
-      action: l10n.commonDelete,
-    ).whenComplete(() {
-      _deleteDialogOpenArtworkIds.remove(artwork.id);
-    });
-    if (!confirmed) return;
-    if (!mounted) return;
-    if (_deleteInFlightArtworkIds.contains(artwork.id)) return;
-    if (context.read<ProfileProvider>().isSignedIn != true) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityCommentAuthRequiredToast)),
-      );
-      return;
-    }
-    if (!_canDeleteArtwork(_resolveCurrentCollabRole(artwork))) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.activationActionUnauthorizedToast)),
-      );
-      return;
-    }
-
-    _deleteInFlightArtworkIds.add(artwork.id);
+    final reservation = artworkProvider.takeArtworkReservation(
+      artwork.id,
+      ArtworkReservationKind.deletion,
+    );
+    if (reservation == null) return;
     try {
-      await BackendApiService().deleteArtwork(artwork.id);
+      if (!await confirmArtworkDeletion(context, artwork.title) || !mounted) {
+        return;
+      }
+      if (context.read<ProfileProvider>().isSignedIn != true) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.communityCommentAuthRequiredToast)),
+        );
+        return;
+      }
+      if (!_canDeleteArtwork(_resolveCurrentCollabRole(artwork))) {
+        messenger.showKubusSnackBar(
+          SnackBar(content: Text(l10n.activationActionUnauthorizedToast)),
+        );
+        return;
+      }
+      await artworkProvider.deleteArtwork(artwork);
       if (!mounted) return;
-      ProfilePackageMutationTracker.artworkChanged(
-        artwork,
-        kind: ProfilePackageMutationKind.artworkDeleted,
-      );
-      artworkProvider.removeArtwork(artwork.id);
       navigator.maybePop();
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: KubusFamilyBrandText(
-            l10n.artistGalleryDeletedToast(artwork.title),
-          ),
-        ),
-      );
+      showArtworkDeletedNotice(messenger, l10n, artwork.title);
     } catch (error) {
       if (!mounted) return;
       messenger.showKubusSnackBar(
@@ -522,7 +453,11 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         ),
       );
     } finally {
-      _deleteInFlightArtworkIds.remove(artwork.id);
+      artworkProvider.releaseArtworkReservation(
+        artwork.id,
+        ArtworkReservationKind.deletion,
+        reservation,
+      );
     }
   }
 
@@ -690,15 +625,14 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   }
 
   Widget _place(AppLocalizations l10n) {
-    final latitude = _parseNumber(_latitudeController.text);
-    final longitude = _parseNumber(_longitudeController.text);
-    final point = latitude == null || longitude == null
-        ? null
-        : LatLng(latitude, longitude);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CreatorPlaceMap(point: point, onPick: _pickPoint),
+        CreatorPlaceMap(
+          point: parseCoordinates(
+              _latitudeController.text, _longitudeController.text),
+          onPick: _pickPoint,
+        ),
         const SizedBox(height: KubusSpace.s21),
         CreatorTextBox(
           label: l10n.exhibitionCreatorLocationLabel,
@@ -918,33 +852,26 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         artwork = refreshed;
       }
       if (!mounted || run != _loadRun) return;
-      if (collabProvider != null) {
-        final viewerWallet = WalletUtils.canonical(
-          context.read<ProfileProvider>().currentUser?.walletAddress,
-        );
-        final viewerOwnsArtwork = artwork.viewerIsOwner == true ||
-            (viewerWallet.isNotEmpty &&
-                WalletUtils.equals(viewerWallet, artwork.walletAddress));
-        if (!viewerOwnsArtwork) {
-          try {
-            await collabProvider.loadCollaborators(
-              'artwork',
-              id,
-              refresh: true,
-              showLoadingIndicator: false,
-            );
-          } catch (error) {
-            if (isEntityNotFoundError(error)) {
-              gone = true;
-            } else if (isEntityForbiddenError(error) ||
-                (mounted && context.read<ProfileProvider>().isGuest)) {
-              // A visitor without an account never edits: no Retry helps.
-              denied = true;
-            } else {
-              failed = true;
-            }
-            return;
+      if (collabProvider != null &&
+          !context.read<ProfileProvider>().ownsArtwork(artwork)) {
+        try {
+          await collabProvider.loadCollaborators(
+            'artwork',
+            id,
+            refresh: true,
+            showLoadingIndicator: false,
+          );
+        } catch (error) {
+          if (isEntityNotFoundError(error)) {
+            gone = true;
+          } else if (isEntityForbiddenError(error) ||
+              (mounted && context.read<ProfileProvider>().isGuest)) {
+            // A visitor without an account never edits: no Retry helps.
+            denied = true;
+          } else {
+            failed = true;
           }
+          return;
         }
       }
       if (!mounted || run != _loadRun) return;
@@ -1049,8 +976,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             '')
         .toString()
         .trim();
-    final lat = _parseNumber(_latitudeController.text);
-    final lng = _parseNumber(_longitudeController.text);
+    final lat = parseLatitude(_latitudeController.text);
+    final lng = parseLongitude(_longitudeController.text);
     final price = _priceController.text.trim().isEmpty
         ? null
         : _parseNumber(_priceController.text);
@@ -1246,14 +1173,14 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       updates['tags'] = <String>[];
     }
 
-    final lat = _parseNumber(_latitudeController.text);
-    final lng = _parseNumber(_longitudeController.text);
+    final lat = parseLatitude(_latitudeController.text);
+    final lng = parseLongitude(_longitudeController.text);
     final latRaw = _latitudeController.text.trim();
     final lngRaw = _longitudeController.text.trim();
     final place = _recordedPlace(artwork);
     // A recorded place can be moved, not emptied: say so instead of ignoring it.
     if ((latRaw.isNotEmpty || lngRaw.isNotEmpty || place != null) &&
-        (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180)) {
+        (lat == null || lng == null)) {
       _refuse(1, l10n.artistCreatorInvalidCoordinatesToast);
       return;
     }

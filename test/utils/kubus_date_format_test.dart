@@ -135,6 +135,16 @@ void main() {
     expect(KubusDateFormat.long(at, locale: 'en'), '2 January 2027');
   });
 
+  test('one day is written once, two with the mark that was asked for', () {
+    String? range(DateTime? start, DateTime? end) =>
+        KubusDateFormat.range(start, end, locale: 'en', separator: ' \u2013 ');
+    final first = DateTime(2027, 1, 2, 10);
+    expect(range(first, DateTime(2027, 1, 2, 18)), '2 Jan 2027');
+    expect(range(first, DateTime(2027, 2, 1)), '2 Jan 2027 \u2013 1 Feb 2027');
+    expect(range(null, first), '2 Jan 2027');
+    expect(range(null, null), isNull);
+  });
+
   testWidgets('the calendars and lists of the platform follow the same order',
       (tester) async {
     late MaterialLocalizations dates;

@@ -82,7 +82,7 @@ void main() {
           expect(find.byType(TextButton), findsOneWidget);
           await saveFrame(tester,
               'attachment-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
-          await AccountIdentity.notifyChanged();
+          AccountIdentity.notifyListenersChanged();
           await tester.pumpAndSettle();
           expect(find.byType(Image), findsNothing);
           expect(find.byType(TextButton), findsNothing);

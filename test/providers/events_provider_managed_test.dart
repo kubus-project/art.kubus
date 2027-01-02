@@ -351,7 +351,7 @@ void main() {
       final next = Completer<http.Response>();
       answer = (_) => next.future;
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(events.searchableEvents, isEmpty);
       expect(events.events, isEmpty);
@@ -388,7 +388,11 @@ void main() {
       await events.ensureSearchableLoaded();
       expect(events.searchableEvents, isEmpty);
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
+      await AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        AccountIdentity.purgeChangedAccount,
+      );
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey(InstitutionStorage.legacyEventsKey), isFalse);
       expect(prefs.containsKey(InstitutionStorage.eventsKey), isFalse);

@@ -9,6 +9,7 @@ import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
+import '../utils/record_values.dart';
 
 class ExhibitionsProvider extends ChangeNotifier {
   final BackendApiService _api;
@@ -44,14 +45,7 @@ class ExhibitionsProvider extends ChangeNotifier {
     _initialized = false;
     _error = null;
     _myExhibitionsError = null;
-    _isListLoading = false;
-    _isDetailLoading = false;
-    _isMyExhibitionsLoading = false;
-    _isMutating = false;
-    _isUploadingCover = false;
-    _isPoapLoading = false;
-    _isPoapClaiming = false;
-    _isRelationSyncing = false;
+    _busy.clear();
     notifyListeners();
   }
 
@@ -79,14 +73,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   // Operation-specific loading flags. A POAP fetch or a relation sync must
   // never look like a full-page load, and a background sync must never lock
   // the editor's save button.
-  bool _isListLoading = false;
-  bool _isDetailLoading = false;
-  bool _isMutating = false;
-  bool _isUploadingCover = false;
-  bool _isRelationSyncing = false;
-  bool _isPoapLoading = false;
-  bool _isPoapClaiming = false;
-  bool _isMyExhibitionsLoading = false;
+  final Set<_Flag> _busy = <_Flag>{};
 
   String? _error;
   String? _myExhibitionsError;
@@ -103,18 +90,12 @@ class ExhibitionsProvider extends ChangeNotifier {
   /// Adds a public SSR presentation to the existing exhibition cache without
   /// marking it detail-hydrated, so the detail endpoint still revalidates it.
   void seedPublicPresentation(Map<String, dynamic> presentation) {
-    final dates = presentation['dates'];
-    final dateMap = dates is Map
-        ? Map<String, dynamic>.from(dates)
-        : const <String, dynamic>{};
-    final place = presentation['place'];
-    final placeMap = place is Map
-        ? Map<String, dynamic>.from(place)
-        : const <String, dynamic>{};
-    final media = presentation['primaryMedia'];
-    final mediaMap = media is Map
-        ? Map<String, dynamic>.from(media)
-        : const <String, dynamic>{};
+    final dateMap = RecordValues.mapOrNull(presentation['dates']) ??
+        const <String, dynamic>{};
+    final placeMap = RecordValues.mapOrNull(presentation['place']) ??
+        const <String, dynamic>{};
+    final mediaMap = RecordValues.mapOrNull(presentation['primaryMedia']) ??
+        const <String, dynamic>{};
     final exhibition = Exhibition.fromJson(<String, dynamic>{
       'id': presentation['id']?.toString() ?? '',
       'title': presentation['title']?.toString() ?? '',
@@ -136,17 +117,16 @@ class ExhibitionsProvider extends ChangeNotifier {
   bool isExhibitionDetailHydrated(String id) =>
       _detailHydratedIds.contains(id.trim());
 
-  bool get isListLoading => _isListLoading;
-  bool get isDetailLoading => _isDetailLoading;
-  bool get isMutating => _isMutating;
-  bool get isUploadingCover => _isUploadingCover;
-  bool get isRelationSyncing => _isRelationSyncing;
-  bool get isPoapLoading => _isPoapLoading;
-  bool get isPoapClaiming => _isPoapClaiming;
-  bool get isMyExhibitionsLoading => _isMyExhibitionsLoading;
+  bool get isListLoading => _busy.contains(_Flag.list);
+  bool get isDetailLoading => _busy.contains(_Flag.detail);
+  bool get isRelationSyncing => _busy.contains(_Flag.relation);
+  bool get isPoapLoading => _busy.contains(_Flag.poapLoading);
+  bool get isPoapClaiming => _busy.contains(_Flag.poapClaiming);
+  bool get isMyExhibitionsLoading => _busy.contains(_Flag.myList);
 
   /// Backward-compatible page-level loading (initial/detail loads only).
-  bool get isLoading => _isListLoading || _isDetailLoading;
+  bool get isLoading =>
+      _busy.contains(_Flag.list) || _busy.contains(_Flag.detail);
 
   String? get error => _error;
 
@@ -173,7 +153,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   /// error. Adds to what is held: records outside the list keep their detail.
   /// Starting the provider stays with the app's own start.
   Future<void> ensurePublicList() async {
-    if (_isListLoading || (_initialized && _exhibitions.isNotEmpty)) return;
+    if (isListLoading || (_initialized && _exhibitions.isNotEmpty)) return;
     await loadExhibitions();
   }
 
@@ -347,7 +327,6 @@ class ExhibitionsProvider extends ChangeNotifier {
   /// exhibition, so none of them emits a contribution.
   Future<Exhibition?> createExhibition(Map<String, dynamic> payload) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     _noteContributionStarted();
     try {
@@ -366,8 +345,6 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -396,7 +373,6 @@ class ExhibitionsProvider extends ChangeNotifier {
     Map<String, dynamic> updates,
   ) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       final updated = await _api.updateExhibition(id, updates);
@@ -413,8 +389,6 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -423,7 +397,6 @@ class ExhibitionsProvider extends ChangeNotifier {
     required String fileName,
   }) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.uploadingCover, true);
     _error = null;
     try {
       final result = await _api.uploadFile(
@@ -441,14 +414,11 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.uploadingCover, false);
     }
   }
 
   Future<void> deleteExhibition(String id) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       await _api.deleteExhibition(id);
@@ -468,8 +438,6 @@ class ExhibitionsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -848,41 +816,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   }
 
   void _setFlag(_Flag flag, bool next) {
-    bool changed = false;
-    switch (flag) {
-      case _Flag.list:
-        changed = _isListLoading != next;
-        _isListLoading = next;
-        break;
-      case _Flag.myList:
-        changed = _isMyExhibitionsLoading != next;
-        _isMyExhibitionsLoading = next;
-        break;
-      case _Flag.detail:
-        changed = _isDetailLoading != next;
-        _isDetailLoading = next;
-        break;
-      case _Flag.mutating:
-        changed = _isMutating != next;
-        _isMutating = next;
-        break;
-      case _Flag.uploadingCover:
-        changed = _isUploadingCover != next;
-        _isUploadingCover = next;
-        break;
-      case _Flag.relation:
-        changed = _isRelationSyncing != next;
-        _isRelationSyncing = next;
-        break;
-      case _Flag.poapLoading:
-        changed = _isPoapLoading != next;
-        _isPoapLoading = next;
-        break;
-      case _Flag.poapClaiming:
-        changed = _isPoapClaiming != next;
-        _isPoapClaiming = next;
-        break;
-    }
+    final changed = next ? _busy.add(flag) : _busy.remove(flag);
     if (changed) notifyListeners();
   }
 }
@@ -891,8 +825,6 @@ enum _Flag {
   list,
   myList,
   detail,
-  mutating,
-  uploadingCover,
   relation,
   poapLoading,
   poapClaiming,

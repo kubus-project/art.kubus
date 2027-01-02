@@ -4,7 +4,6 @@ import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 
 import 'exhibition_workspace_role.dart';
@@ -42,7 +41,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/programme_schedule.dart';
-import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
 import '../../widgets/creator/creator_poap_section.dart'
     show localizedPoapRarityLabel;
@@ -54,7 +52,6 @@ import '../../widgets/common/programme_load_failure.dart';
 import '../../widgets/common/gap_above_if_any.dart';
 import '../../widgets/common/programme_host_line.dart';
 import '../../widgets/common/programme_source_credit.dart';
-import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/detail/place_with_map_link.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_island.dart';
@@ -523,7 +520,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
           label: l10n.exhibitionDetailPromoteTooltip,
           onSelected: () => _openPromotionFlow(ex),
         ),
-      if (canManage)
+      if (canManage && ex.canDelete)
         SubjectOptionsAction(
           id: 'delete',
           icon: Icons.delete_outline,
@@ -1532,21 +1529,11 @@ class _ExhibitionDetails extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final material = MaterialLocalizations.of(context);
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
     final schedule = ProgrammeScheduleProjection.forExhibition(
       exhibition,
       locale: l10n.localeName,
       now: DateTime.now(),
-      use24HourFormat: use24Hours,
-      formatTime: (value, {required use24HourFormat}) =>
-          material.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: use24HourFormat,
-      ),
+      formatTime: (value) => KubusDateFormat.wallClock(context, value),
       words: ProgrammeRangeWords.of(l10n),
       formatZone: l10n.eventDetailScheduleTimeZone,
     );
@@ -1587,16 +1574,8 @@ class _ExhibitionDetails extends StatelessWidget {
       return items;
     }
 
-    final venue = exhibition.venueInstitutionName ?? location;
-    final placeName = venue ?? '';
-    final placeCity = location != null &&
-            !placeName.toLowerCase().contains(location.toLowerCase())
-        ? location
-        : '';
-    var placeLabel = [
-      placeName,
-      placeCity,
-    ].where((part) => part.trim().isNotEmpty).join(', ');
+    final placeName = exhibition.venueInstitutionName ?? location ?? '';
+    var placeLabel = placeLine(placeName, location);
     if (placeLabel.isEmpty && mapInstitutionId != null) {
       placeLabel = l10n.commonInstitution;
     }
@@ -1604,24 +1583,15 @@ class _ExhibitionDetails extends StatelessWidget {
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
     final hasPlace =
         placeLabel.isNotEmpty || openMap != null || mapInstitutionId != null;
-    // Under a line its words start at the target's top, beside one they stand
-    // in its middle.
     Widget? openOnMap({required bool beside}) {
       final coordinates = openMap == null
           ? null
-          : TextButton(
+          : openOnMapLink(
+              context,
               key: const ValueKey<String>('exhibition-open-map'),
+              label: l10n.commonOpenOnMap,
               onPressed: openMap,
-              style: TextButton.styleFrom(
-                alignment: beside
-                    ? AlignmentDirectional.centerStart
-                    : AlignmentDirectional.topStart,
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(44, 48),
-                textStyle: placeLinkStyle(context),
-                foregroundColor: colors.active,
-              ),
-              child: Text(l10n.commonOpenOnMap),
+              beside: beside,
             );
       return mapProjection != null && mapInstitutionId != null
           ? PublicVenueMapAction(
@@ -2061,16 +2031,6 @@ class _ProgramEventCard extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final schedule = event.startSchedule;
     final date = event.startWall;
-    final location = (event.locationName ?? '').trim();
-    final statusLabel = switch (event.status?.trim().toLowerCase()) {
-      'published' => l10n.commonPublished,
-      'draft' => l10n.commonDraft,
-      _ => null,
-    };
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
     final detailStyle = type.small.copyWith(
       fontSize: 15,
       height: 21 / 15,
@@ -2083,12 +2043,10 @@ class _ProgramEventCard extends StatelessWidget {
       if (kind != l10n.eventRelationTypeProgram) kind,
       if (date != null) DateFormat.yMMM(l10n.localeName).format(date),
       if (date != null && schedule!.hasTime)
-        MaterialLocalizations.of(context).formatTimeOfDay(
-          TimeOfDay.fromDateTime(date),
-          alwaysUse24HourFormat: use24Hours,
-        ),
-      if (location.isNotEmpty) location,
-      if (canManage && statusLabel != null) statusLabel,
+        KubusDateFormat.wallClock(context, date),
+      if (event.placeName case final place?) place,
+      if (canManage && (event.isPublished || event.isDraft))
+        programmeStatusLabel(l10n, event.status),
     ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

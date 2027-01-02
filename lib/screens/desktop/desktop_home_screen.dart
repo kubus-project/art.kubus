@@ -2,13 +2,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../providers/stats_provider.dart';
 import '../../config/config.dart';
 import '../../models/artwork.dart';
 import '../../models/promotion.dart';
+import '../../models/stats/stats_models.dart';
 import '../../community/community_interactions.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/avatar_media.dart';
@@ -28,6 +29,7 @@ import '../events/event_detail_screen.dart';
 import '../events/exhibition_detail_screen.dart';
 import '../web3/institution/institution_analytics.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/walking_location_service.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/wallet_utils.dart';
@@ -101,7 +103,6 @@ class DesktopHomeScreen extends StatefulWidget implements KubusIslandAware {
 
 class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   final BackendApiService _backendApi = BackendApiService();
-  bool _isResolvingLocation = false;
   List<Map<String, dynamic>> _topArtists = const [];
   bool _topArtistsLoading = false;
   bool _topArtistsFetchFailed = false;
@@ -114,6 +115,9 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   /// How long the feed waits for the device to say where it is.
   static const Duration _placeLimit = Duration(seconds: 5);
   Timer? _placeWait;
+
+  /// Where the Art feed is read when nothing says where the visitor is.
+  static const LatLng _ljubljana = LatLng(46.05, 14.50);
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
   @override
@@ -139,12 +143,10 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       _artFeedLoadQueued = false;
       final provider = context.read<CommunityHubProvider>();
       unawaited(provider.loadArtFeed(
-        latitude: lat ?? provider.artFeedCenter?.lat ?? 46.05,
-        longitude: lng ?? provider.artFeedCenter?.lng ?? 14.50,
+        latitude: lat ?? provider.artFeedCenter?.lat ?? _ljubljana.latitude,
+        longitude: lng ?? provider.artFeedCenter?.lng ?? _ljubljana.longitude,
         radiusKm: radiusKm ?? provider.artFeedRadiusKm,
         limit: 50,
-        refresh: true,
-        loadMore: false,
       ));
     });
   }
@@ -211,12 +213,10 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         final center = await _artFeedPlace();
         if (!mounted) return;
         await communityProvider.loadArtFeed(
-          latitude: center.lat ?? 46.05,
-          longitude: center.lng ?? 14.50,
+          latitude: center.latitude,
+          longitude: center.longitude,
           radiusKm: 50,
           limit: 24,
-          refresh: true,
-          loadMore: false,
         );
       }
     } finally {
@@ -292,57 +292,27 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
 
   /// The place the first feed is read for. A device that never answers must
   /// not keep Home loading, so the wait has an end.
-  Future<CommunityLocation> _artFeedPlace() {
-    final place = Completer<CommunityLocation>();
-    void answer(CommunityLocation found) {
+  Future<LatLng> _artFeedPlace() {
+    final place = Completer<LatLng>();
+    void answer(LatLng found) {
       _placeWait?.cancel();
       if (!place.isCompleted) place.complete(found);
     }
 
     _placeWait?.cancel();
-    _placeWait = Timer(
-      _placeLimit,
-      () => answer(CommunityLocation(lat: 46.05, lng: 14.50)),
-    );
+    _placeWait = Timer(_placeLimit, () => answer(_ljubljana));
     unawaited(_resolveArtFeedLocation().then(answer));
     return place.future;
   }
 
-  Future<CommunityLocation> _resolveArtFeedLocation() async {
-    if (_isResolvingLocation) return CommunityLocation(lat: 46.05, lng: 14.50);
-    _isResolvingLocation = true;
-    try {
-      if (!AppConfig.enableLocationServices) {
-        return CommunityLocation(lat: 46.05, lng: 14.50);
-      }
-
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return CommunityLocation(lat: 46.05, lng: 14.50);
-      }
-
-      // Only use the visitor's position when they have already granted it.
-      // Opening Home must never raise an OS location prompt: location is asked
-      // for when the visitor taps my location / nearby, not by a feed loading.
-      final permission = await Geolocator.checkPermission();
-      if (permission != LocationPermission.always &&
-          permission != LocationPermission.whileInUse) {
-        return CommunityLocation(lat: 46.05, lng: 14.50);
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.lowest,
-          timeLimit: Duration(seconds: 4),
-        ),
-      );
-
-      return CommunityLocation(lat: position.latitude, lng: position.longitude);
-    } catch (_) {
-      return CommunityLocation(lat: 46.05, lng: 14.50);
-    } finally {
-      _isResolvingLocation = false;
-    }
+  /// The visitor's position when they have already allowed it. Opening Home
+  /// must never raise an OS location prompt: location is asked for when the
+  /// visitor taps my location / nearby, not by a feed loading.
+  Future<LatLng> _resolveArtFeedLocation() async {
+    if (!AppConfig.enableLocationServices) return _ljubljana;
+    final found =
+        await GeolocatorWalkingLocationService.shared.nearbyPosition();
+    return found.fix?.position ?? _ljubljana;
   }
 
   @override
@@ -561,16 +531,17 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
           'posts',
           'groups',
         ];
+        final platformRead = statsProvider.snapshot(
+          entityType: 'platform',
+          entityId: 'global',
+          metrics: platformMetrics,
+          scope: 'public',
+        );
         final firstReadsComplete = _initialPanelReadsComplete &&
             !art.isLoading('load_artworks') &&
             !feed.artFeedLoading &&
             !_topArtistsLoading &&
-            !statsProvider.isSnapshotLoading(
-              entityType: 'platform',
-              entityId: 'global',
-              metrics: platformMetrics,
-              scope: 'public',
-            );
+            !platformRead.isLoading;
         final works = [
           for (final entry in entries)
             if (entry.artworkId?.isNotEmpty == true)
@@ -608,7 +579,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
             _topArtistsFetchFailed,
             _refreshTopCreators,
             () => _handleQuickAction('community'));
-        final platform = _platform(context, retries);
+        final platform = _platform(context, retries, platformRead);
         final shared = retries.length > 1;
         Widget? resultWithFailure(
             String title, Widget? content, VoidCallback refresh) {
@@ -671,35 +642,16 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   }
 
   /// Null when there is nothing to show; a failed read joins [retries].
-  Widget? _platform(BuildContext context, List<VoidCallback> retries) {
+  Widget? _platform(
+    BuildContext context,
+    List<VoidCallback> retries,
+    StatsRead<StatsSnapshot> statsRead,
+  ) {
     final l10n = AppLocalizations.of(context)!;
 
-    final statsProvider = context.watch<StatsProvider>();
-    const metrics = <String>[
-      'artworks',
-      'arEnabledArtworks',
-      'posts',
-      'groups',
-    ];
-
-    final snapshot = statsProvider.getSnapshot(
-      entityType: 'platform',
-      entityId: 'global',
-      metrics: metrics,
-      scope: 'public',
-    );
-    final statsError = statsProvider.snapshotError(
-      entityType: 'platform',
-      entityId: 'global',
-      metrics: metrics,
-      scope: 'public',
-    );
-    final isRefreshing = statsProvider.isSnapshotLoading(
-      entityType: 'platform',
-      entityId: 'global',
-      metrics: metrics,
-      scope: 'public',
-    );
+    final snapshot = statsRead.value;
+    final statsError = statsRead.error;
+    final isRefreshing = statsRead.isLoading;
 
     final counts = snapshot?.counters;
     if (statsError != null) retries.add(_refreshPlatformStats);

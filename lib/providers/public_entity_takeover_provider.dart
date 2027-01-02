@@ -175,18 +175,9 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return false;
   }
 
-  ShareEntityType? _shareType(String type) => switch (type) {
-        'artwork' => ShareEntityType.artwork,
-        'profile' => ShareEntityType.profile,
-        'event' => ShareEntityType.event,
-        'exhibition' => ShareEntityType.exhibition,
-        'collection' => ShareEntityType.collection,
-        'post' => ShareEntityType.post,
-        'marker' => ShareEntityType.marker,
-        'collectible' => ShareEntityType.nft,
-        'institution' => ShareEntityType.institution,
-        _ => null
-      };
+  ShareEntityType? _shareType(String type) => ShareEntityType.values
+      .where((value) => wireTypeFor(value) == type)
+      .firstOrNull;
 
   void seed({
     required Uri initialUri,
@@ -470,15 +461,6 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   }
 
   /// The name the public page uses for an entity's type.
-  static String wireTypeFor(ShareEntityType type) => switch (type) {
-        ShareEntityType.artwork => 'artwork',
-        ShareEntityType.profile => 'profile',
-        ShareEntityType.event => 'event',
-        ShareEntityType.exhibition => 'exhibition',
-        ShareEntityType.collection => 'collection',
-        ShareEntityType.post => 'post',
-        ShareEntityType.marker => 'marker',
-        ShareEntityType.nft => 'collectible',
-        ShareEntityType.institution => 'institution',
-      };
+  static String wireTypeFor(ShareEntityType type) =>
+      type == ShareEntityType.nft ? 'collectible' : type.name;
 }

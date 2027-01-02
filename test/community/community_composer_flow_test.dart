@@ -727,6 +727,13 @@ void main() {
         await _settle(tester);
         expect(find.text('Ana Kos'), findsOneWidget);
 
+        api.searchFailures = 1;
+        await tester.enterText(field, 'nina');
+        await _settle(tester);
+        expect(find.text(_l10n.desktopCommunitySearchFailedTryAgain),
+            findsOneWidget);
+        expect(find.text(_l10n.desktopCommunitySearchNoResults), findsNothing);
+
         await tester.tap(find.text(_l10n.commonCancel).last);
         await _settle(tester);
         expect(tester.takeException(), isNull);

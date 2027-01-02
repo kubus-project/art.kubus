@@ -8,10 +8,9 @@ import '../../../config/config.dart';
 import '../../../models/artwork.dart';
 import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
+import '../../../providers/artwork_provider.dart';
 import '../../../providers/portfolio_provider.dart';
-import '../../../providers/profile_provider.dart';
 import '../../../providers/promotion_provider.dart';
-import '../../../providers/wallet_provider.dart';
 import '../../../screens/desktop/desktop_shell.dart';
 import '../../../services/share/share_deep_link_parser.dart';
 import '../../../services/share/share_types.dart';
@@ -23,18 +22,16 @@ import '../../../utils/artwork_editorial_hold_message.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/share_deep_link_navigation.dart';
-import '../../../utils/wallet_action_guard.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
-import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/home/home_parts.dart' show HomeLink;
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
+import '../../../widgets/artwork_detail/artwork_deletion.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
@@ -72,8 +69,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   /// A tile as the board draws it: its picture is this wide and 200 high.
   static const double _boardCardWidth = 209;
 
-  final Set<String> _deleteDialogOpenArtworkIds = <String>{};
-  final Set<String> _deleteInFlightArtworkIds = <String>{};
   String _requestedIdentity = '';
   String _syncedIdentity = '';
   String? _lastAccountId;
@@ -722,7 +717,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'publish':
-        await _runPublishActionWithGuard(
+        await _setPublished(
           context: context,
           provider: provider,
           artworkId: artwork.id,
@@ -730,7 +725,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'unpublish':
-        await _runPublishActionWithGuard(
+        await _setPublished(
           context: context,
           provider: provider,
           artworkId: artwork.id,
@@ -738,36 +733,31 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'delete':
-        if (_deleteDialogOpenArtworkIds.contains(artwork.id) ||
-            _deleteInFlightArtworkIds.contains(artwork.id)) {
-          return;
-        }
-        final confirmed = await _confirmDeleteArtwork(
-          context,
+        final artworks = context.read<ArtworkProvider>();
+        final reservation = artworks.takeArtworkReservation(
           artwork.id,
-          artwork.title,
+          ArtworkReservationKind.deletion,
         );
-        if (confirmed != true) return;
-        if (!mounted) return;
-        if (_deleteInFlightArtworkIds.contains(artwork.id)) return;
-        _deleteInFlightArtworkIds.add(artwork.id);
+        if (reservation == null) return;
         try {
+          if (!await confirmArtworkDeletion(context, artwork.title) ||
+              !mounted) {
+            return;
+          }
           await provider.deleteArtwork(artwork.id);
           if (!mounted) return;
-          messenger.showKubusSnackBar(
-            SnackBar(
-              content: KubusFamilyBrandText(
-                l10n.artistGalleryDeletedToast(artwork.title),
-              ),
-            ),
-          );
+          showArtworkDeletedNotice(messenger, l10n, artwork.title);
         } catch (_) {
           if (!mounted) return;
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.commonActionFailedToast)),
           );
         } finally {
-          _deleteInFlightArtworkIds.remove(artwork.id);
+          artworks.releaseArtworkReservation(
+            artwork.id,
+            ArtworkReservationKind.deletion,
+            reservation,
+          );
         }
         return;
       case 'promote':
@@ -881,24 +871,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  Future<bool> _confirmDeleteArtwork(
-    BuildContext context,
-    String artworkId,
-    String title,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenArtworkIds.add(artworkId);
-    return showKubusConfirm(
-      context,
-      title: l10n.artistGalleryDeleteArtworkTitle,
-      body: l10n.artistGalleryDeleteConfirmBody(title),
-      action: l10n.commonDelete,
-    ).whenComplete(() {
-      _deleteDialogOpenArtworkIds.remove(artworkId);
-    });
-  }
-
-  Future<void> _runPublishActionWithGuard({
+  Future<void> _setPublished({
     required BuildContext context,
     required PortfolioProvider provider,
     required String artworkId,
@@ -908,17 +881,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     final l10n = AppLocalizations.of(context)!;
     final savedToastMessage = l10n.commonSavedToast;
     final mutationEpoch = provider.accountEpoch;
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider>();
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: profileProvider,
-      walletProvider: walletProvider,
-    );
-    if (!mounted || !canProceed || mutationEpoch != provider.accountEpoch) {
-      return;
-    }
-
     try {
       final updated = publish
           ? await provider.publishArtwork(artworkId)

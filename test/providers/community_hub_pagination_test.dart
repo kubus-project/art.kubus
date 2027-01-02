@@ -7,7 +7,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-enum _ListKind { groups, groupPosts, artFeed }
+enum _ListKind { groups, groupPosts }
 
 class _ScriptedCommunityApi implements BackendApiService {
   _ScriptedCommunityApi(this.kind, this.pages);
@@ -63,27 +63,6 @@ class _ScriptedCommunityApi implements BackendApiService {
   }
 
   @override
-  Future<List<CommunityPost>> getCommunityArtFeed({
-    required double latitude,
-    required double longitude,
-    double radiusKm = 3,
-    int limit = 20,
-    int page = 1,
-    String sort = 'hybrid',
-    bool includeGeneral = false,
-    void Function(int rawPageCount)? onRawPageCount,
-  }) async {
-    final posts =
-        await _take<List<CommunityPost>>(_ListKind.artFeed, page, limit);
-    onRawPageCount?.call(
-      page <= rawPageCounts.length
-          ? rawPageCounts[page - 1] ?? posts.length
-          : posts.length,
-    );
-    return posts;
-  }
-
-  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -97,13 +76,11 @@ class _CommunityHarness {
   bool get hasMore => switch (kind) {
         _ListKind.groups => provider.hasMoreGroups,
         _ListKind.groupPosts => provider.groupPostsHasMore('group-1'),
-        _ListKind.artFeed => provider.artFeedHasMore,
       };
 
   String? get error => switch (kind) {
         _ListKind.groups => provider.groupsError,
         _ListKind.groupPosts => provider.groupPostsError('group-1'),
-        _ListKind.artFeed => provider.artFeedError,
       };
 
   Future<void> loadFirst() => switch (kind) {
@@ -116,34 +93,18 @@ class _CommunityHarness {
             refresh: true,
             loadMore: false,
           ),
-        _ListKind.artFeed => provider.loadArtFeed(
-            latitude: 46,
-            longitude: 14,
-            refresh: true,
-            loadMore: false,
-          ),
       };
 
   Future<void> ensureLoaded() => switch (kind) {
         _ListKind.groups => provider.loadGroups(loadMore: false),
         _ListKind.groupPosts =>
           provider.loadGroupPosts('group-1', loadMore: false),
-        _ListKind.artFeed => provider.loadArtFeed(
-            latitude: 46,
-            longitude: 14,
-            loadMore: false,
-          ),
       };
 
   Future<void> loadMore() => switch (kind) {
         _ListKind.groups => provider.loadGroups(loadMore: true),
         _ListKind.groupPosts =>
           provider.loadGroupPosts('group-1', loadMore: true),
-        _ListKind.artFeed => provider.loadArtFeed(
-            latitude: 46,
-            longitude: 14,
-            loadMore: true,
-          ),
       };
 
   void dispose() => provider.dispose();
@@ -170,15 +131,11 @@ Object _fullPage(_ListKind kind, String prefix) => switch (kind) {
           20, (index) => _group('$prefix-$index')),
       _ListKind.groupPosts =>
         List<CommunityPost>.generate(30, (index) => _post('$prefix-$index')),
-      _ListKind.artFeed =>
-        List<CommunityPost>.generate(20, (index) => _post('$prefix-$index')),
     };
 
 Object _shortPage(_ListKind kind) => switch (kind) {
       _ListKind.groups => <CommunityGroupSummary>[_group('short')],
-      _ListKind.groupPosts || _ListKind.artFeed => <CommunityPost>[
-          _post('short')
-        ],
+      _ListKind.groupPosts => <CommunityPost>[_post('short')],
     };
 
 _CommunityHarness _harness(_ListKind kind, List<Object> pages) {
@@ -328,29 +285,6 @@ void main() {
         });
       }
 
-      if (kind == _ListKind.artFeed) {
-        test('a location filter change starts a new feed session', () async {
-          final harness = _harness(kind, <Object>[
-            _fullPage(kind, 'first'),
-            _empty(kind),
-            _fullPage(kind, 'new-location'),
-          ]);
-          addTearDown(harness.dispose);
-
-          await harness.loadFirst();
-          await harness.loadMore();
-          expect(harness.hasMore, isFalse);
-          await harness.provider.loadArtFeed(
-            latitude: 47,
-            longitude: 14,
-            loadMore: false,
-          );
-
-          expect(harness.api.requestedPages, <int>[1, 2, 1]);
-          expect(harness.hasMore, isTrue);
-        });
-      }
-
       test('ensure-loaded call during a first page does not request page two',
           () async {
         final firstPage = Completer<Object>();
@@ -467,8 +401,6 @@ void main() {
           _ListKind.groups => harness.provider.groups.map((group) => group.id),
           _ListKind.groupPosts =>
             harness.provider.groupPosts('group-1').map((post) => post.id),
-          _ListKind.artFeed =>
-            harness.provider.artFeedPosts.map((post) => post.id),
         };
         final prefix = kind == _ListKind.groups ? 'refreshed' : 'refreshed';
         expect(rows, _expectedIds(kind, prefix));
@@ -590,27 +522,53 @@ void main() {
     await expectLater(read, completes);
   });
 
-  test('art feed skips a full ID-dropped page and shows page two', () async {
-    final harness = _harness(
-      _ListKind.artFeed,
-      <Object>[
-        _empty(_ListKind.artFeed),
-        <CommunityPost>[_post('art-page-two')],
-      ],
-    );
-    harness.api.rawPageCounts.addAll(<int?>[20, 1]);
-    addTearDown(harness.dispose);
+  test('the art feed keeps the answer for the place asked last', () async {
+    AccountIdentity.setAccountKey('account-a');
+    final api = _ArtApi();
+    final provider = CommunityHubProvider(apiService: api);
+    addTearDown(provider.dispose);
+    Future<void> read(double latitude) =>
+        provider.loadArtFeed(latitude: latitude, longitude: 14);
 
-    await harness.loadFirst();
-    expect(harness.provider.artFeedPosts, isEmpty);
-    expect(harness.hasMore, isTrue);
-    await harness.loadMore();
+    final first = read(46);
+    final shared = read(46);
+    final second = read(47);
+    expect(api.reads.keys, <double>[46, 47]);
+    api.reads[47]!.complete(<CommunityPost>[_post('new'), _post('new')]);
+    await second;
+    api.reads[46]!.complete(<CommunityPost>[_post('old')]);
+    await Future.wait(<Future<void>>[first, shared]);
 
-    expect(harness.api.requestedPages, <int>[1, 2]);
-    expect(harness.api.requestedPages.toSet(), hasLength(2));
-    expect(harness.provider.artFeedPosts.map((post) => post.id),
-        <String>['art-page-two']);
+    expect(provider.artFeedPosts.map((post) => post.id), <String>['new']);
+    expect(provider.artFeedLoading, isFalse);
+
+    AccountIdentity.setAccountKey('account-b');
+    api.reads.clear();
+    final next = read(47);
+    expect(provider.artFeedPosts, isEmpty);
+    api.reads[47]!.complete(<CommunityPost>[]);
+    await next;
   });
+}
+
+class _ArtApi implements BackendApiService {
+  final reads = <double, Completer<List<CommunityPost>>>{};
+
+  @override
+  Future<List<CommunityPost>> getCommunityArtFeed({
+    required double latitude,
+    required double longitude,
+    double radiusKm = 3,
+    int limit = 20,
+    String sort = 'hybrid',
+    bool includeGeneral = false,
+  }) {
+    expect(reads.containsKey(latitude), isFalse);
+    return (reads[latitude] = Completer<List<CommunityPost>>()).future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// The request is sent only once the held credentials have been read.
@@ -634,12 +592,12 @@ class _LateDispatchApi implements BackendApiService {
 
 Object _empty(_ListKind kind) => switch (kind) {
       _ListKind.groups => <CommunityGroupSummary>[],
-      _ListKind.groupPosts || _ListKind.artFeed => <CommunityPost>[],
+      _ListKind.groupPosts => <CommunityPost>[],
     };
 
 Iterable<String> _expectedIds(_ListKind kind, String prefix) => switch (kind) {
       _ListKind.groups =>
         List<String>.generate(20, (index) => '$prefix-$index'),
-      _ListKind.groupPosts || _ListKind.artFeed => List<String>.generate(
-          kind == _ListKind.groupPosts ? 30 : 20, (index) => '$prefix-$index'),
+      _ListKind.groupPosts =>
+        List<String>.generate(30, (index) => '$prefix-$index'),
     };

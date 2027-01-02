@@ -392,6 +392,18 @@ class _WalletHomeState extends State<WalletHome>
     );
   }
 
+  /// The KUB8, SOL and edition figures as the page writes them: hidden on
+  /// request, and a balance that has not been read is not zero.
+  (String, String, String?) _balanceTexts(
+    WalletProvider walletProvider,
+    List<Token> tokens,
+    String? editionCount,
+  ) {
+    if (!walletProvider.isBalanceVisible) return ('••••', '••••', '••••');
+    if (tokens.isEmpty) return ('–', '–', editionCount);
+    return (_getKub8Balance(), _getSolBalance(), editionCount);
+  }
+
   Widget _buildPhoneWalletContent({
     required String? walletAddress,
     required WalletProvider walletProvider,
@@ -422,18 +434,8 @@ class _WalletHomeState extends State<WalletHome>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              final balanceVisible = walletProvider.isBalanceVisible;
-              final kub8Balance = !balanceVisible
-                  ? '••••'
-                  : tokens.isEmpty
-                      ? '–'
-                      : _getKub8Balance();
-              final solBalance = !balanceVisible
-                  ? '••••'
-                  : tokens.isEmpty
-                      ? '–'
-                      : _getSolBalance();
-              final editionAmount = balanceVisible ? editionCount : '••••';
+              final (kub8Balance, solBalance, editionAmount) =
+                  _balanceTexts(walletProvider, tokens, editionCount);
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -813,19 +815,8 @@ class _WalletHomeState extends State<WalletHome>
           0.0,
           geometry.pageWidth - 40 * scale - geometry.personLeft,
         );
-        // A balance that has not been read is not zero.
-        final kub8Balance = !walletProvider.isBalanceVisible
-            ? '••••'
-            : tokens.isEmpty
-                ? '–'
-                : _getKub8Balance();
-        final solBalance = !walletProvider.isBalanceVisible
-            ? '••••'
-            : tokens.isEmpty
-                ? '–'
-                : _getSolBalance();
-        final editionAmount =
-            walletProvider.isBalanceVisible ? editionCount : '••••';
+        final (kub8Balance, solBalance, editionAmount) =
+            _balanceTexts(walletProvider, tokens, editionCount);
         final items =
             _walletActionItems(l10n, walletProvider, authority, swapEnabled);
         // A long word reaches past the content's edge: the balance then

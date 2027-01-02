@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/portfolio_entry.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -164,6 +165,9 @@ class _Backend {
         if (RegExp(r'^/api/artworks/[^/]+/(un)?publish$').hasMatch(path)) {
           return http.Response('{"error":"refused"}', 500);
         }
+        if (request.method == 'DELETE') {
+          return _json(<String, Object?>{'success': true});
+        }
         if (path == '/api/diagnostics/error') return http.Response('{}', 200);
         throw StateError(
             'Unexpected request: ${request.method} ${request.url}');
@@ -173,26 +177,6 @@ class _Backend {
 class _SignedIn extends ProfileProvider {
   @override
   bool get isSignedIn => true;
-}
-
-class _ReadyWallet extends WalletProvider {
-  _ReadyWallet() : super(deferInit: true);
-
-  @override
-  WalletAuthoritySnapshot get authority => const WalletAuthoritySnapshot(
-        state: WalletAuthorityState.localSignerReady,
-        signerSource: WalletSignerSource.local,
-        walletAddress: 'wallet-1',
-        hasLocalSigner: true,
-        hasExternalSigner: false,
-        externalWalletConnected: false,
-        externalWalletName: null,
-        hasEncryptedBackup: true,
-        encryptedBackupStatusKnown: true,
-        hasPasskeyProtection: false,
-        mnemonicBackupRequired: false,
-        recoveryNeeded: false,
-      );
 }
 
 _Account get _owner => _Account(
@@ -231,7 +215,11 @@ Future<PortfolioProvider> _pump(
       providers: [
         ChangeNotifierProvider<ThemeProvider>.value(value: themeProvider),
         ChangeNotifierProvider<ProfileProvider>(create: (_) => _SignedIn()),
-        ChangeNotifierProvider<WalletProvider>(create: (_) => _ReadyWallet()),
+        // No wallet: publishing and deleting a work ask for none.
+        ChangeNotifierProvider<WalletProvider>(
+            create: (_) => WalletProvider(deferInit: true)),
+        ChangeNotifierProvider<ArtworkProvider>(
+            create: (_) => ArtworkProvider()),
       ],
       child: ChangeNotifierProvider<PortfolioProvider>.value(
         value: portfolio,
@@ -305,6 +293,39 @@ void main() {
     expect(find.text('New work'), findsOneWidget);
     expect(find.text('Own work'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('deleting a work asks, writes once and says so', (tester) async {
+    final backend = _Backend(accounts: <String, _Account>{'wallet-1': _owner});
+    await _pump(tester, backend: backend);
+    final l10n = _l10n(tester);
+    final artworks = Provider.of<ArtworkProvider>(
+        tester.element(find.byType(ArtistPortfolioScreen)),
+        listen: false);
+    Iterable<http.Request> deletes() =>
+        backend.requests.where((request) => request.method == 'DELETE');
+    Future<void> chooseDelete() async {
+      final actions =
+          find.byTooltip(l10n.artistPortfolioCardActionsLabel('Own work'));
+      await _reach(tester, actions.first);
+      await tester.tap(actions.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.commonDelete).last);
+      await tester.pumpAndSettle();
+    }
+
+    await chooseDelete();
+    await tester.tap(find.text(l10n.commonCancel).last);
+    await tester.pumpAndSettle();
+    expect(deletes(), isEmpty);
+    expect(artworks.isArtworkReserved('a1'), isFalse);
+
+    await chooseDelete();
+    await tester.tap(find.text(l10n.commonDelete).last);
+    await tester.pumpAndSettle();
+    expect(deletes().single.url.path, '/api/artworks/a1');
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(artworks.isArtworkReserved('a1'), isFalse);
   });
 
   testWidgets('unhonoured relationship reads stay hidden with their reason',

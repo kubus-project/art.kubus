@@ -372,7 +372,11 @@ void main() {
 
   tearDown(() {
     signer.resetModalConnectorForTesting();
-    signer.resetBrowserWalletService();
+    signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    signer.setConnectEnvironmentForTesting(
+      isWeb: false,
+      reownAvailable: false,
+    );
   });
 
   test('Reown transactions use Devnet only when the session approves it',

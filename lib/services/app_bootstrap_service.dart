@@ -27,7 +27,6 @@ import '../providers/saved_items_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
-import '../providers/web3provider.dart';
 import '../core/startup_trace.dart';
 import '../utils/home_activity_cards.dart';
 import 'backend_api_service.dart';
@@ -87,8 +86,6 @@ class AppBootstrapService {
     final artworkProvider = context.read<ArtworkProvider>();
     final navigationProvider = context.read<NavigationProvider>();
     final walletProvider = context.read<WalletProvider>();
-    final web3Provider =
-        AppConfig.web3Enabled ? context.read<Web3Provider>() : null;
     final cacheProvider = context.read<CacheProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
     final homeFollowingProvider = context.read<HomeFollowingProvider>();
@@ -210,11 +207,11 @@ class AppBootstrapService {
       }
     }
 
-    if (shouldLoadWeb3 && web3Provider != null) {
+    if (shouldLoadWeb3) {
       p1.add(
         _runTask(
           'web3_provider',
-          () => web3Provider.initialize(attemptRestore: true),
+          walletProvider.initialize,
         ),
       );
       if (resolvedWallet != null && resolvedWallet.isNotEmpty) {

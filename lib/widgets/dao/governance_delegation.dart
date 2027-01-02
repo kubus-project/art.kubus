@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dao.dart';
 import '../../providers/dao_provider.dart';
-import '../../providers/web3provider.dart';
+import '../../providers/wallet_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/token_amount_display.dart';
 import '../common/kubus_sheet.dart';
@@ -103,7 +103,7 @@ void confirmGovernanceDelegation(
   VoidCallback onConfirm,
 ) {
   final l10n = AppLocalizations.of(context)!;
-  final balance = context.read<Web3Provider>().kub8Balance;
+  final balance = context.read<WalletProvider>().kub8Balance;
   final votingPowerDisplay =
       '${balance == null ? '–' : formatTokenAmount(balance)} KUB8';
   showKubusDialog<void>(

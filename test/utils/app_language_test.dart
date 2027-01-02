@@ -161,7 +161,7 @@ void main() {
       'another account': (_) async {
         api.setAuthTokenForTesting(
             AccountSessionFixture.jwt(accountId: 'account-b'));
-        await AccountIdentity.notifyChanged();
+        AccountIdentity.notifyListenersChanged();
       },
       'another recipient': (provider) async =>
           provider.setAuthenticatedSessionForTesting(accountId: 'account-b'),

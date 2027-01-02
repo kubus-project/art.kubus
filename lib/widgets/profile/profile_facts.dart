@@ -8,6 +8,7 @@ import '../home/home_parts.dart';
 import '../../models/user.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_count_format.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'profile_cover_field.dart';
 
@@ -83,21 +84,7 @@ abstract final class ProfileJoinedDateLabel {
       }
     }
     if (l10n.localeName.startsWith('sl')) {
-      const month = <String>[
-        'januarja',
-        'februarja',
-        'marca',
-        'aprila',
-        'maja',
-        'junija',
-        'julija',
-        'avgusta',
-        'septembra',
-        'oktobra',
-        'novembra',
-        'decembra',
-      ];
-      return 'Tu od ${month[date.month - 1]} ${date.year}';
+      return 'Tu od ${KubusDateFormat.monthGenitive(date.month)} ${date.year}';
     }
     if (l10n.localeName.startsWith('en')) {
       return 'Here since ${DateFormat.yMMMM('en').format(date)}';
@@ -112,7 +99,7 @@ abstract final class ProfileJoinedDateLabel {
 /// window, 17/24 on a phone.
 TextStyle profileBioStyle(BuildContext context) {
   final type = KubusFamilyType.of(context);
-  return MediaQuery.sizeOf(context).width >= 1024
+  return MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom
       ? type.lede.copyWith(height: 28 / 21)
       : type.body.copyWith(height: 24 / 17);
 }
@@ -281,8 +268,8 @@ class ProfileFactsStatistics extends StatelessWidget {
         : LayoutBuilder(
             builder: (context, constraints) {
               final scaler = MediaQuery.textScalerOf(context);
-              final useDesktopStyle =
-                  desktop ?? (MediaQuery.sizeOf(context).width >= 1024);
+              final useDesktopStyle = desktop ??
+                  (MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom);
               final naturalWidths = [
                 for (final fact in counts)
                   _naturalWidth(context, fact, scaler, useDesktopStyle),
@@ -466,7 +453,8 @@ class ProfileFactsStatistics extends StatelessWidget {
           overflow: TextOverflow.clip,
           style: _valueStyle(
             context,
-            desktop ?? (MediaQuery.sizeOf(context).width >= 1024),
+            desktop ??
+                (MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom),
           ).copyWith(color: colors.ink),
         ),
         Text(fact.label, style: type.small),

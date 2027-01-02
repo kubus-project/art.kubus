@@ -121,7 +121,7 @@ class ArStatusHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         wide ? 34 : 21,
@@ -806,7 +806,7 @@ class ArScreenChrome extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final wide = size.width >= 1024;
+    final wide = size.width >= KubusGrid.desktopFrom;
     final camera = cameraLabel == null
         ? cameraSurface
         : Semantics(label: cameraLabel, image: true, child: cameraSurface);

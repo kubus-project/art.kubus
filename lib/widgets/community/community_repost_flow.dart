@@ -56,10 +56,7 @@ Future<CommunityRepostChoice?> showCommunityRepostFlow(
   if (!signedIn || !context.mounted) return null;
   final undoOnly = onUndo != null &&
       post.postType == 'repost' &&
-      context.read<ProfileProvider>().isCurrentAccountActor(
-            accountId: post.authorUserId,
-            wallet: post.authorWallet,
-          );
+      context.read<ProfileProvider>().wrotePost(post);
   final choice = await showKubusSheet<CommunityRepostChoice>(
     context: context,
     title: l10n.communityRepostButtonLabel,

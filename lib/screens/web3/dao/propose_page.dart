@@ -8,7 +8,6 @@ import '../../../models/dao.dart';
 import '../../../providers/dao_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../utils/dao_action_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/wallet_action_guard.dart';
@@ -125,7 +124,6 @@ class _ProposePageState extends State<ProposePage> {
     }
 
     final daoProvider = context.read<DAOProvider>();
-    final web3Provider = context.read<Web3Provider>();
     final walletProvider = context.read<WalletProvider>();
     final profileProvider = context.read<ProfileProvider>();
 
@@ -138,9 +136,7 @@ class _ProposePageState extends State<ProposePage> {
     }
     if (!mounted) return;
 
-    final wallet =
-        (walletProvider.currentWalletAddress ?? web3Provider.walletAddress)
-            .trim();
+    final wallet = (walletProvider.currentWalletAddress ?? '').trim();
 
     if (wallet.isEmpty) {
       _say(l10n.daoProposalWalletRequiredToast);

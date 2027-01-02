@@ -257,7 +257,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_secureStorageChannel, null);
-    signer.resetBrowserWalletService();
+    signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
     signer.resetModalConnectorForTesting();
   });
 

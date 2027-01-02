@@ -16,14 +16,12 @@ import '../../../providers/artwork_drafts_provider.dart';
 import '../../../services/account_identity.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/nft_minting_service.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/image_dimensions.dart';
-import '../../../utils/wallet_utils.dart';
+import '../../../utils/wallet_action_guard.dart';
 import '../../../widgets/authored_by_self_toggle.dart';
 import '../../../widgets/collaboration_panel.dart';
 import '../../../widgets/common/kubus_family_brand.dart';
@@ -153,24 +151,18 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   // Helpers
   // ---------------------------------------------------------------------------
 
-  /// A coordinate as typed, with a comma or a dot.
-  static double? _coordinate(String text) =>
-      double.tryParse(text.trim().replaceAll(',', '.'));
-
   void _updateLocationFromFields(ArtworkDraftsProvider drafts) {
-    final lat = _coordinate(_latController.text);
-    final lng = _coordinate(_lngController.text);
-    if (lat == null || lng == null) return;
-    if (!isUsableMapCoordinate(lat, lng)) return;
-    setState(() => _location = LatLng(lat, lng));
+    final place = parseCoordinates(_latController.text, _lngController.text);
+    if (place == null) return;
+    setState(() => _location = place);
     drafts.updateLocation(
       draftId: widget.draftId,
       enabled: true,
       locationName: _locationNameController.text.trim().isEmpty
           ? null
           : _locationNameController.text.trim(),
-      latitude: lat,
-      longitude: lng,
+      latitude: place.latitude,
+      longitude: place.longitude,
     );
   }
 
@@ -178,15 +170,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (!AppConfig.web3Enabled || !AppConfig.allowsDestination('wallet')) {
       return '';
     }
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider?>();
-    final web3Provider = context.read<Web3Provider?>();
-    return WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: walletProvider?.currentWalletAddress ??
-          web3Provider?.walletAddress ??
-          '',
-    );
+    return actingWalletAddress(context);
   }
 
   Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
@@ -414,19 +398,16 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (latText.isEmpty || lngText.isEmpty) {
       return l10n.artworkDraftCoordinatesRequired;
     }
-    final lat = _coordinate(latText);
-    final lng = _coordinate(lngText);
-    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) {
-      return l10n.artworkDraftCoordinatesInvalid;
-    }
+    final place = parseCoordinates(latText, lngText);
+    if (place == null) return l10n.artworkDraftCoordinatesInvalid;
     drafts.updateLocation(
       draftId: widget.draftId,
       enabled: true,
       locationName: nameText.isEmpty ? null : nameText,
-      latitude: lat,
-      longitude: lng,
+      latitude: place.latitude,
+      longitude: place.longitude,
     );
-    _location = LatLng(lat, lng);
+    _location = place;
     return null;
   }
 
@@ -1113,8 +1094,8 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             draftId: widget.draftId,
             enabled: true,
             locationName: v.trim().isEmpty ? null : v.trim(),
-            latitude: _coordinate(_latController.text),
-            longitude: _coordinate(_lngController.text),
+            latitude: parseLatitude(_latController.text),
+            longitude: parseLongitude(_lngController.text),
           ),
         ),
         const SizedBox(height: KubusSpace.s21),

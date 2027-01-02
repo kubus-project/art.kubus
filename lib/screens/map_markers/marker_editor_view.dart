@@ -704,9 +704,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         ? context.read<ExhibitionsProvider>()
         : null;
 
-    final lat = double.tryParse(_latController.text.trim());
-    final lng = double.tryParse(_lngController.text.trim());
-    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) {
+    final place = parseCoordinates(_latController.text, _lngController.text);
+    if (place == null) {
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapMarkerDialogValidLatitudeError)));
       return;
@@ -916,8 +915,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         // The app-level semantic type (artwork/event/etc.) is stored in markerType.
         'type': 'geolocation',
         'markerType': markerType,
-        'latitude': lat,
-        'longitude': lng,
+        'latitude': place.latitude,
+        'longitude': place.longitude,
         'artworkId': (artworkId ?? '').trim().isEmpty ? null : artworkId,
         'metadata': metadata,
         'activationRadius': activationRadius,
@@ -1534,12 +1533,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
   Widget _editorForm(AppLocalizations l10n) {
     final subjectTypeLabel = markerSubjectLabel(l10n, _subjectType);
-    final lat = double.tryParse(_latController.text.trim());
-    final lng = double.tryParse(_lngController.text.trim());
     final markerPosition =
-        lat != null && lng != null && isUsableMapCoordinate(lat, lng)
-            ? LatLng(lat, lng)
-            : _position;
+        parseCoordinates(_latController.text, _lngController.text) ?? _position;
     final stem = _institutionVariantStem;
     final streetArt = _isStreetArtSelection;
     return MarkerComposer(
@@ -1591,10 +1586,8 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   }
 
   void _syncCoordinateFields() {
-    final lat = double.tryParse(_latController.text.trim());
-    final lng = double.tryParse(_lngController.text.trim());
-    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) return;
-    _position = LatLng(lat, lng);
+    _position =
+        parseCoordinates(_latController.text, _lngController.text) ?? _position;
   }
 
   @override

@@ -25,7 +25,6 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/programme_load_failure.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../services/account_identity.dart';
-import '../../services/public_entity_load_outcome.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
@@ -72,7 +71,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   final Map<String, Artwork> _worksToLink = {};
   final Set<String> _worksToUnlink = {};
   final Set<String> _persistedWorkIds = {};
-  bool _badgeTouched = false;
   bool get _mayChangeVisibility =>
       widget.initialExhibition == null || widget.initialExhibition!.canPublish;
   final _titleController = TextEditingController();
@@ -107,9 +105,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   final Set<String> _initiallyLinkedEventIds = <String>{};
 
   late final CreatorPoapConfig _poapConfig = CreatorPoapConfig();
-  bool _poapPreviouslyConfigured = false;
-  bool _poapReadPending = false;
-  bool _poapReadFailed = false;
   bool _remoteStateRequested = false;
 
   static const List<String> _relationTypeOptions = <String>[
@@ -171,13 +166,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             !_initiallyLinkedEventIds.contains(event.id) ||
             (_relationTypeByEventId[event.id] ?? 'program') !=
                 (event.relationType ?? 'program')) ||
-        _badgeTouched;
+        _poapConfig.touched;
   }
 
   @override
   void initState() {
     super.initState();
-    _poapReadPending = widget.initialExhibition != null;
+    _poapConfig.readPending = widget.initialExhibition != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadRemoteCreatorState();
@@ -228,43 +223,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   Future<void> _loadExhibitionBadge(String exhibitionId) async {
     if (!mounted) return;
-    setState(() {
-      _poapReadPending = true;
-      _poapReadFailed = false;
-    });
-    try {
-      final poap = await context
-          .read<ExhibitionsProvider>()
-          .fetchExhibitionPoap(exhibitionId);
-      if (!mounted) return;
-      final badge = poap?.poap;
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = false;
-        if (badge != null &&
-            (badge.id.isNotEmpty || badge.title.trim().isNotEmpty) &&
-            !_badgeTouched) {
-          _poapPreviouslyConfigured = true;
-          _poapConfig.applyPreview(
-            title: badge.title,
-            description: badge.description,
-            rarity: badge.rarity,
-            iconUrl: badge.iconUrl,
-            rewardKub8: badge.rewardKub8,
-          );
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final notFound = isEntityNotFoundError(error);
-      if (!notFound) {
-        debugPrint('ExhibitionCreator: POAP load failed: $error');
-      }
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = !notFound;
-      });
-    }
+    final exhibitions = context.read<ExhibitionsProvider>();
+    await _poapConfig.readStored(
+      () async => (await exhibitions.fetchExhibitionPoap(exhibitionId))?.poap,
+      update: (apply) {
+        if (mounted) setState(apply);
+      },
+    );
   }
 
   void _retryExhibitionBadgeRead() {
@@ -303,7 +268,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     final file = await pickImageFile(context, fallbackName: 'poap_icon.png');
     if (file == null || !mounted) return;
     setState(() {
-      _badgeTouched = true;
+      _poapConfig.touched = true;
       _poapConfig.iconBytes = file.bytes;
       _poapConfig.iconFileName = file.name;
     });
@@ -427,8 +392,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       }
     }
 
-    final badgeNeedsWrite = _badgeTouched || !_poapPreviouslyConfigured;
-    if ((_poapConfig.enabled || _poapPreviouslyConfigured) && badgeNeedsWrite) {
+    final badgeNeedsWrite =
+        _poapConfig.touched || !_poapConfig.previouslyConfigured;
+    if ((_poapConfig.enabled || _poapConfig.previouslyConfigured) &&
+        badgeNeedsWrite) {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
@@ -449,8 +416,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
         if (!accountIsCurrent()) return true;
-        _poapPreviouslyConfigured = _poapConfig.enabled;
-        _badgeTouched = false;
+        _poapConfig.previouslyConfigured = _poapConfig.enabled;
+        _poapConfig.touched = false;
       } catch (e) {
         if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: POAP sync failed: $e');
@@ -808,19 +775,21 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
               config: _poapConfig,
               inlineTitle: l10n.exhibitionCreatorAttendanceBadge,
               inlineSubtitle: l10n.exhibitionCreatorAttendanceHint,
-              enabled: !_submitting && !_poapReadPending && !_poapReadFailed,
+              enabled: !_submitting &&
+                  !_poapConfig.readPending &&
+                  !_poapConfig.readFailed,
               onChanged: () => setState(() {
-                _badgeTouched = true;
+                _poapConfig.touched = true;
                 _validationError = null;
               }),
               onPickIcon: _pickPoapIcon,
             ),
-            if (_poapReadPending) ...[
+            if (_poapConfig.readPending) ...[
               const CreatorFieldSpacing(),
               Text(l10n.commonLoading,
                   style: KubusFamilyType.of(context).small),
             ],
-            if (_poapReadFailed) ...[
+            if (_poapConfig.readFailed) ...[
               const CreatorFieldSpacing(),
               ProgrammeLoadFailure(
                 message: l10n.commonDidNotLoad,

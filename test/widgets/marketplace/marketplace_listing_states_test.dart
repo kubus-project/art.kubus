@@ -9,7 +9,6 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
@@ -22,6 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/stored_editions.dart';
 
 Artwork _artwork(String id, String title, String artist) => Artwork(
       id: id,
@@ -160,7 +161,6 @@ Widget _app(
       ChangeNotifierProvider.value(value: collectibles),
       ChangeNotifierProvider.value(value: theme),
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
-      ChangeNotifierProvider(create: (_) => Web3Provider()),
       ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
       // The phone's island reads these.
       ChangeNotifierProvider(create: (_) => NotificationProvider()),

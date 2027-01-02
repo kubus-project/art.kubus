@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/config.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
+import '../utils/map_coordinate_rules.dart';
 import 'http_client_factory.dart';
 import 'walking_navigation_diagnostics.dart';
 
@@ -998,12 +999,7 @@ class WalkingDirectionsService
   }
 
   static void _validateCoordinate(LatLng point) {
-    if (!point.latitude.isFinite ||
-        !point.longitude.isFinite ||
-        point.latitude < -90 ||
-        point.latitude > 90 ||
-        point.longitude < -180 ||
-        point.longitude > 180) {
+    if (!isUsableMapCoordinate(point.latitude, point.longitude)) {
       throw const WalkingDirectionsException('Invalid route coordinate.');
     }
   }

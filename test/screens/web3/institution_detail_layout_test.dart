@@ -1146,7 +1146,7 @@ void main() {
     expect(find.text('Follow account'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await switchedReadStarted.future;
     await tester.pumpAndSettle();
     expect(find.text('Unfollow account'), findsOneWidget);

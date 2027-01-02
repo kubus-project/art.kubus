@@ -497,12 +497,14 @@ class _ArtistStudioState extends State<ArtistStudio> {
     if (stats == null || !stats.analyticsEnabled) {
       return const SizedBox.shrink();
     }
-    final snapshot = stats.getSnapshot(
-      entityType: 'user',
-      entityId: accountId,
-      metrics: _studioMetrics,
-      scope: 'private',
-    );
+    final snapshot = stats
+        .snapshot(
+          entityType: 'user',
+          entityId: accountId,
+          metrics: _studioMetrics,
+          scope: 'private',
+        )
+        .value;
     final l10n = AppLocalizations.of(context)!;
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);

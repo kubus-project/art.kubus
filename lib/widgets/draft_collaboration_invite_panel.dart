@@ -10,6 +10,7 @@ import '../services/backend_api_service.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'collaboration_invite_suggestions.dart';
 import 'common/kubus_icon.dart';
+import 'common/kubus_problem_line.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
@@ -40,7 +41,9 @@ class _DraftCollaborationInvitePanelState
   int _requestSeq = 0;
   bool _loadingSuggestions = false;
   String _role = 'editor';
-  List<InviteSuggestion> _suggestions = const [];
+
+  /// Null when the search did not load.
+  List<InviteSuggestion>? _suggestions = const [];
 
   @override
   void dispose() {
@@ -136,7 +139,12 @@ class _DraftCollaborationInvitePanelState
               ),
             ),
           ),
-        for (final suggestion in _suggestions)
+        if (_suggestions == null)
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            child: KubusProblemLine(l10n.commonDidNotLoad),
+          ),
+        for (final suggestion in _suggestions ?? const <InviteSuggestion>[])
           CreatorListRow(
             title: suggestion.displayName ?? '@${suggestion.username}',
             meta: '@${suggestion.username}',

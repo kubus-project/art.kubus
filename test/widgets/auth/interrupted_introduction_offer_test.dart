@@ -222,7 +222,7 @@ void main() {
     expect(find.text('Finish your profile?'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await tester.pumpAndSettle();
     await tester.pump(InterruptedIntroductionHost.settleDelay * 2);
 

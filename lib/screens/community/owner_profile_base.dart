@@ -14,7 +14,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/stats_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../providers/themeprovider.dart';
-import '../../providers/web3provider.dart';
+import '../../providers/wallet_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -238,15 +238,15 @@ mixin OwnerProfileBase<T extends StatefulWidget> on State<T> {
 
   Future<void> refreshProfileAfterEdit() async {
     final profileProvider = context.read<ProfileProvider>();
-    final web3Provider = Provider.of<Web3Provider?>(context, listen: false);
-    final wallet = (web3Provider?.walletAddress ?? '').trim();
-    final hasWallet =
-        (web3Provider?.hasWalletIdentity ?? false) && wallet.isNotEmpty;
+    // A store build reloads by the session, never by a wallet.
+    final wallet = AppConfig.web3Enabled
+        ? (context.read<WalletProvider>().currentWalletAddress ?? '').trim()
+        : '';
     // A wallet is optional: an email/Google account reloads by its session.
-    if (!hasWallet && !profileProvider.isSignedIn) return;
+    if (wallet.isEmpty && !profileProvider.isSignedIn) return;
 
     try {
-      if (hasWallet) {
+      if (wallet.isNotEmpty) {
         await profileProvider.loadProfile(wallet);
       } else {
         await profileProvider.loadAuthenticatedProfile();
@@ -277,7 +277,7 @@ mixin OwnerProfileBase<T extends StatefulWidget> on State<T> {
     Widget Function(BuildContext context, double overhang)? below,
   }) {
     final profileProvider = Provider.of<ProfileProvider>(context);
-    final web3Provider = Provider.of<Web3Provider?>(context);
+    final walletProvider = Provider.of<WalletProvider>(context);
     final l10n = AppLocalizations.of(context)!;
     final small = KubusFamilyType.of(context).small;
     final user = profileProvider.currentUser;
@@ -346,10 +346,10 @@ mixin OwnerProfileBase<T extends StatefulWidget> on State<T> {
             textAlign: TextAlign.start,
             textStyle: small,
           ),
-          if (AppConfig.enableWeb3 &&
-              (web3Provider?.hasWalletIdentity ?? false))
+          if (AppConfig.enableWeb3 && walletProvider.hasWalletIdentity)
             Text(
-              web3Provider!.formatAddress(web3Provider.walletAddress),
+              WalletUtils.shortAddress(walletProvider.currentWalletAddress!,
+                  start: 6, end: 4),
               style: small,
             ),
         ],

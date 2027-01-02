@@ -240,7 +240,7 @@ void main() {
     final refresh = provider.refresh(force: true);
     await Future<void>.delayed(Duration.zero);
     AccountIdentity.setAccountKey('portfolio-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     pendingAuthored.complete(_page(_artworks('private-draft-a', 1), total: 1));
     await refresh;
 
@@ -270,7 +270,7 @@ void main() {
           : provider.unpublishArtwork(draft.id);
       await started.future;
       AccountIdentity.setAccountKey('portfolio-account-b');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       result.complete(draft);
 
       expect(await pending, isNull);
@@ -295,12 +295,12 @@ void main() {
       final provider = PortfolioProvider(api: api);
       addTearDown(provider.dispose);
       AccountIdentity.setAccountKey('portfolio-account-a');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       final deleting = provider.deleteArtwork('shared-id');
       await deleteStarted.future;
       AccountIdentity.setAccountKey('portfolio-account-b');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       final bArtwork = Artwork(
         id: 'shared-id',
         title: 'B work',
@@ -344,7 +344,7 @@ void main() {
     );
     await api.updateCollectionStarted!.future;
     AccountIdentity.setAccountKey('portfolio-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     api.updateCollectionAnswer!.complete(<String, dynamic>{
       'id': 'private-collection-a',
       'name': 'Private collection',

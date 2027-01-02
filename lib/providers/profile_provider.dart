@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../community/community_interactions.dart';
 import '../config/config.dart';
+import '../models/artwork.dart';
 import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
 import '../models/user_persona.dart';
@@ -398,6 +400,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     });
   }
 
+  /// Whether the signed-in account owns [artwork]: the server said so, which is
+  /// the only way for a work without a wallet, or the work's wallet is its own.
+  bool ownsArtwork(Artwork artwork) =>
+      (!isGuest && artwork.viewerIsOwner == true) ||
+      isCurrentAccount(artwork.walletAddress);
+
   /// Whether an actor named by an account id and/or a wallet (a post or
   /// comment author, a message sender, an owner field) is the signed-in
   /// account. The ids decide when both sides carry one; the wallets decide
@@ -413,6 +421,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
       otherWallet: account.walletAddress,
     );
   }
+
+  /// Whether [post] is the signed-in account's own.
+  bool wrotePost(CommunityPost post) => isCurrentAccountActor(
+        accountId: post.authorUserId,
+        wallet: post.authorWallet,
+      );
 
   static String _identityKey(String? identifier) {
     final value = WalletUtils.canonical(identifier);
@@ -1035,6 +1049,57 @@ class ProfileProvider extends foundation.ChangeNotifier {
         updatedAt: DateTime.now(),
       );
 
+  Future<void> _loadCachedOrRemoteProfile(
+    String walletAddress, {
+    required bool Function() isCurrentLoad,
+    required bool fallbackOnMalformedProfile,
+  }) async {
+    final user = await UserService.getUserById(walletAddress);
+    if (!isCurrentLoad()) return;
+    if (user != null) {
+      _currentUser = _profileFromCachedUser(user);
+      try {
+        final profileData = await _apiService.getProfileByWallet(walletAddress);
+        if (!isCurrentLoad()) return;
+        _currentUser = UserProfile.fromJson(profileData);
+        _confirmServerPrivacy(profileData);
+      } catch (_) {
+        if (!isCurrentLoad()) return;
+      }
+      return;
+    }
+
+    final profileData = await _apiService.getProfileByWallet(walletAddress);
+    if (!isCurrentLoad()) return;
+    try {
+      _currentUser = UserProfile.fromJson(profileData);
+    } catch (e, st) {
+      if (!fallbackOnMalformedProfile) rethrow;
+      debugPrint(
+        'ProfileProvider.loadProfile: UserProfile.fromJson failed: ${e.runtimeType}',
+      );
+      debugPrint('Stack trace: $st');
+      _currentUser = UserProfile(
+        id: 'profile_fallback_${walletAddress.substring(0, walletAddress.length > 8 ? 8 : walletAddress.length)}',
+        walletAddress: walletAddress,
+        username: _generateUsername(walletAddress),
+        displayName: _shortWallet(walletAddress),
+        bio: profileData['bio']?.toString() ?? '',
+        avatar: profileData['avatar']?.toString() ?? '',
+        coverImage:
+            (profileData['coverImage'] ?? profileData['cover_image_url'])
+                ?.toString(),
+        isArtist:
+            profileData['isArtist'] == true || profileData['is_artist'] == true,
+        isInstitution: profileData['isInstitution'] == true ||
+            profileData['is_institution'] == true,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+    }
+    _confirmServerPrivacy(profileData);
+  }
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1069,56 +1134,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     try {
       // Prefer cached user service profile to avoid extra backend calls
       try {
-        final user = await UserService.getUserById(walletAddress);
+        await _loadCachedOrRemoteProfile(
+          walletAddress,
+          isCurrentLoad: isCurrentLoad,
+          fallbackOnMalformedProfile: true,
+        );
         if (!isCurrentLoad()) return;
-        if (user != null) {
-          _currentUser = _profileFromCachedUser(user);
-
-          // Fetch authoritative profile fields (preferences, artistInfo, etc.)
-          // even when UserService already had a cached lightweight user record.
-          try {
-            final profileData = await _apiService.getProfileByWallet(
-              walletAddress,
-            );
-            if (!isCurrentLoad()) return;
-            _currentUser = UserProfile.fromJson(profileData);
-            _confirmServerPrivacy(profileData);
-          } catch (_) {
-            if (!isCurrentLoad()) return;
-          }
-        } else {
-          final profileData = await _apiService.getProfileByWallet(
-            walletAddress,
-          );
-          if (!isCurrentLoad()) return;
-          try {
-            _currentUser = UserProfile.fromJson(profileData);
-          } catch (e, st) {
-            debugPrint(
-              'ProfileProvider.loadProfile: UserProfile.fromJson failed: ${e.runtimeType}',
-            );
-            debugPrint('Stack trace: $st');
-            // Fallback to a minimal profile to avoid crash in the UI
-            _currentUser = UserProfile(
-              id: 'profile_fallback_${walletAddress.substring(0, walletAddress.length > 8 ? 8 : walletAddress.length)}',
-              walletAddress: walletAddress,
-              username: _generateUsername(walletAddress),
-              displayName: _shortWallet(walletAddress),
-              bio: profileData['bio']?.toString() ?? '',
-              avatar: profileData['avatar']?.toString() ?? '',
-              coverImage:
-                  (profileData['coverImage'] ?? profileData['cover_image_url'])
-                      ?.toString(),
-              isArtist: profileData['isArtist'] == true ||
-                  profileData['is_artist'] == true,
-              isInstitution: profileData['isInstitution'] == true ||
-                  profileData['is_institution'] == true,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            );
-          }
-          _confirmServerPrivacy(profileData);
-        }
         // Ensure avatar URL is rasterized and absolute
         try {
           final av = _currentUser?.avatar ?? '';
@@ -1165,30 +1186,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
           );
           if (!isCurrentLoad()) return;
           // After registration, prefer cached UserService or fetch profile
-          final user = await UserService.getUserById(walletAddress);
+          await _loadCachedOrRemoteProfile(
+            walletAddress,
+            isCurrentLoad: isCurrentLoad,
+            fallbackOnMalformedProfile: false,
+          );
           if (!isCurrentLoad()) return;
-          if (user != null) {
-            _currentUser = _profileFromCachedUser(user);
-
-            // Fetch authoritative profile fields after registration.
-            try {
-              final profileData = await _apiService.getProfileByWallet(
-                walletAddress,
-              );
-              if (!isCurrentLoad()) return;
-              _currentUser = UserProfile.fromJson(profileData);
-              _confirmServerPrivacy(profileData);
-            } catch (_) {
-              if (!isCurrentLoad()) return;
-            }
-          } else {
-            final profileData = await _apiService.getProfileByWallet(
-              walletAddress,
-            );
-            if (!isCurrentLoad()) return;
-            _currentUser = UserProfile.fromJson(profileData);
-            _confirmServerPrivacy(profileData);
-          }
           try {
             final av = _currentUser?.avatar ?? '';
             final resolved = _resolveUrl(av);

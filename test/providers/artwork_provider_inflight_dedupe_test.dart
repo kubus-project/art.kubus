@@ -344,7 +344,7 @@ void main() {
       expect(provider.getComments('art-1').last.isLikedByCurrentUser, isFalse);
 
       AccountIdentity.setAccountKey('art-account-b');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       provider.addOrUpdateArtwork(_artwork('art-1').copyWith(commentsCount: 0));
       final accountB = <ArtworkComment>[
         _comment('comment-x', 'B words X'),

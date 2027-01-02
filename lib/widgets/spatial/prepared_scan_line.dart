@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../features/prepared_scan/prepared_scan_controller.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/artwork.dart';
 import '../../providers/profile_provider.dart';
 import '../../screens/desktop/desktop_shell.dart';
 import '../../screens/spatial/prepared_scan_screen.dart';
@@ -15,16 +16,12 @@ import '../common/kubus_pressable.dart';
 /// answer in memory only.
 class PreparedScanLine extends StatefulWidget {
   const PreparedScanLine({
-    required this.artworkId,
-    required this.ownerWallet,
-    this.viewerIsOwner,
+    required this.artwork,
     this.api = const BackendPreparedScanApi(),
     super.key,
   });
 
-  final String artworkId;
-  final String? ownerWallet;
-  final bool? viewerIsOwner;
+  final Artwork artwork;
   final PreparedScanApi api;
 
   @override
@@ -60,12 +57,8 @@ class _PreparedScanLineState extends State<PreparedScanLine> {
 
   String? _keyFor(ProfileProvider? profile) {
     final account = profile?.accountKey;
-    if (account == null ||
-        (widget.viewerIsOwner != true &&
-            !profile!.isCurrentAccount(widget.ownerWallet))) {
-      return null;
-    }
-    return '$account|${widget.artworkId}';
+    if (account == null || !profile!.ownsArtwork(widget.artwork)) return null;
+    return '$account|${widget.artwork.id}';
   }
 
   Future<void> _ask(String? key) async {
@@ -74,7 +67,7 @@ class _PreparedScanLineState extends State<PreparedScanLine> {
     final read = ++_reads;
     if (key == null) return;
     try {
-      final scan = await widget.api.read(widget.artworkId);
+      final scan = await widget.api.read(widget.artwork.id);
       if (mounted && read == _reads && scan.offered) {
         setState(() => _waiting = true);
       }
@@ -85,12 +78,12 @@ class _PreparedScanLineState extends State<PreparedScanLine> {
 
   Future<void> _open() async {
     final page =
-        PreparedScanScreen(artworkId: widget.artworkId, api: widget.api);
+        PreparedScanScreen(artworkId: widget.artwork.id, api: widget.api);
     final shell = DesktopShellScope.of(context);
     if (shell != null) return shell.pushScreen(page);
     await Navigator.of(context).push<void>(MaterialPageRoute<void>(
       settings:
-          RouteSettings(name: PreparedScanScreen.pathFor(widget.artworkId)),
+          RouteSettings(name: PreparedScanScreen.pathFor(widget.artwork.id)),
       builder: (_) => page,
     ));
     if (!mounted) return;

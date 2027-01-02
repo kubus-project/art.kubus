@@ -477,7 +477,7 @@ void main() {
     });
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await readStarted.future;
     await reloaded.future;
 

@@ -33,6 +33,8 @@ import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import 'institution_hub.dart' show HubReadFailed;
 import '../../../utils/kubus_date_format.dart';
+import '../../../features/analytics/widgets/analytics_period.dart'
+    show analyticsChangeLabel;
 
 const List<String> _reachSnapshotMetrics = <String>[
   'viewsReceived',
@@ -211,32 +213,16 @@ class _InstitutionReachDataPage extends StatelessWidget {
       filters.timeframeFor(AnalyticsFiltersProvider.institutionContextKey),
     );
     final window = AnalyticsTimeWindow.resolve(timeframe: timeframe);
-    final snapshot = stats.getSnapshot(
+    final snapshotRead = stats.snapshot(
       entityType: 'user',
       entityId: accountId,
       metrics: snapshotMetrics,
       scope: AnalyticsScope.private.apiValue,
     );
+    final snapshot = snapshotRead.value;
     final snapshotLoading = snapshot == null &&
-        (stats.snapshotError(
-                  entityType: 'user',
-                  entityId: accountId,
-                  metrics: snapshotMetrics,
-                  scope: AnalyticsScope.private.apiValue,
-                ) ==
-                null ||
-            stats.isSnapshotLoading(
-              entityType: 'user',
-              entityId: accountId,
-              metrics: snapshotMetrics,
-              scope: AnalyticsScope.private.apiValue,
-            ));
-    final snapshotError = stats.snapshotError(
-      entityType: 'user',
-      entityId: accountId,
-      metrics: snapshotMetrics,
-      scope: AnalyticsScope.private.apiValue,
-    );
+        (snapshotRead.error == null || snapshotRead.isLoading);
+    final snapshotError = snapshotRead.error;
     unawaited(
       stats.ensureSnapshot(
         entityType: 'user',
@@ -246,7 +232,7 @@ class _InstitutionReachDataPage extends StatelessWidget {
       ),
     );
 
-    final allTimeProgramSeries = stats.getSeries(
+    final allTimeProgramRead = stats.series(
       entityType: 'user',
       entityId: accountId,
       metric: 'viewsReceived',
@@ -257,40 +243,10 @@ class _InstitutionReachDataPage extends StatelessWidget {
       groupBy: AnalyticsGroupBy.targetType.apiValue,
       scope: AnalyticsScope.private.apiValue,
     );
+    final allTimeProgramSeries = allTimeProgramRead.value;
     final allTimeProgramLoading = allTimeProgramSeries == null &&
-        (stats.seriesError(
-                  entityType: 'user',
-                  entityId: accountId,
-                  metric: 'viewsReceived',
-                  bucket: 'month',
-                  timeframe: 'all',
-                  from: _programViewsFrom(),
-                  to: _programViewsTo(DateTime.now().toUtc()),
-                  groupBy: AnalyticsGroupBy.targetType.apiValue,
-                  scope: AnalyticsScope.private.apiValue,
-                ) ==
-                null ||
-            stats.isSeriesLoading(
-              entityId: accountId,
-              metric: 'viewsReceived',
-              bucket: 'month',
-              timeframe: 'all',
-              from: _programViewsFrom(),
-              to: _programViewsTo(DateTime.now().toUtc()),
-              groupBy: AnalyticsGroupBy.targetType.apiValue,
-              scope: AnalyticsScope.private.apiValue,
-            ));
-    final allTimeProgramError = stats.seriesError(
-      entityType: 'user',
-      entityId: accountId,
-      metric: 'viewsReceived',
-      bucket: 'month',
-      timeframe: 'all',
-      from: _programViewsFrom(),
-      to: _programViewsTo(DateTime.now().toUtc()),
-      groupBy: AnalyticsGroupBy.targetType.apiValue,
-      scope: AnalyticsScope.private.apiValue,
-    );
+        (allTimeProgramRead.error == null || allTimeProgramRead.isLoading);
+    final allTimeProgramError = allTimeProgramRead.error;
     unawaited(
       stats.ensureSeries(
         entityType: 'user',
@@ -341,38 +297,25 @@ class _InstitutionReachDataPage extends StatelessWidget {
     ];
     final answers = [
       for (final (:from, :to) in windows)
-        (
-          series: stats.getSeries(
-            entityType: 'user',
-            entityId: accountId,
-            metric: selectedStatsMetric,
-            bucket: window.bucket,
-            timeframe: window.timeframe,
-            from: from.toIso8601String(),
-            to: to.toIso8601String(),
-            groupBy: groupBy,
-            scope: scope,
-          ),
-          error: stats.seriesError(
-            entityType: 'user',
-            entityId: accountId,
-            metric: selectedStatsMetric,
-            bucket: window.bucket,
-            timeframe: window.timeframe,
-            from: from.toIso8601String(),
-            to: to.toIso8601String(),
-            groupBy: groupBy,
-            scope: scope,
-          ),
+        stats.series(
+          entityType: 'user',
+          entityId: accountId,
+          metric: selectedStatsMetric,
+          bucket: window.bucket,
+          timeframe: window.timeframe,
+          from: from.toIso8601String(),
+          to: to.toIso8601String(),
+          groupBy: groupBy,
+          scope: scope,
         ),
     ];
-    final [
-      (series: currentSeries, error: ownError),
-      (series: previousSeries, error: previousError)
-    ] = answers;
-    final currentError = ownError ?? previousError;
+    final [currentRead, previousRead] = answers;
+    final currentSeries = currentRead.value;
+    final previousSeries = previousRead.value;
+    final currentError = currentRead.error ?? previousRead.error;
     final currentLoading = currentSeries == null && currentError == null;
-    final previousLoading = previousSeries == null && previousError == null;
+    final previousLoading =
+        previousSeries == null && previousRead.error == null;
     for (final (:from, :to) in windows) {
       unawaited(
         stats.ensureSeries(
@@ -804,7 +747,8 @@ Future<void> _openShareSheet(
                   metricLabel: subject,
                   timeframe: window.timeframe,
                   totalValue: summary.currentTotal.toStringAsFixed(0),
-                  changeValue: _formatChange(l10n, summary.changePercent),
+                  changeValue: analyticsChangeLabel(l10n, summary.changePercent,
+                      missing: l10n.reachNotAvailable),
                 ),
               );
             },
@@ -870,15 +814,6 @@ Future<void> _openPeriodSheet(
       ],
     ),
   );
-}
-
-String _formatChange(AppLocalizations l10n, double? value) {
-  if (value == null) return l10n.reachNotAvailable;
-  final percent = NumberFormat.decimalPercentPattern(
-    locale: l10n.localeName,
-    decimalDigits: 1,
-  ).format(value / 100);
-  return value > 0 ? '+$percent' : percent;
 }
 
 /// The start of every counted step, in the reader's own way of writing it.
@@ -971,7 +906,7 @@ class _ReachTotals extends StatelessWidget {
     final media = MediaQuery.of(context);
     final oneColumn =
         media.size.width < 360 || media.textScaler.scale(16) >= 30;
-    final wide = media.size.width >= 1024;
+    final wide = media.size.width >= KubusGrid.desktopFrom;
     final all = <_ReachCount>[...counts, ...secondaryCounts];
     if (all.isEmpty && isLoading) {
       return const InlineLoading(tileSize: 10);
@@ -1180,7 +1115,11 @@ class _ReachFacts extends StatelessWidget {
         l10n.reachBefore,
         _formatReachCount(summary.previousTotal.round(), l10n.localeName),
       ),
-      (l10n.reachChange, _formatChange(l10n, summary.changePercent)),
+      (
+        l10n.reachChange,
+        analyticsChangeLabel(l10n, summary.changePercent,
+            missing: l10n.reachNotAvailable),
+      ),
       (
         l10n.reachAverage,
         (NumberFormat.decimalPattern(l10n.localeName)

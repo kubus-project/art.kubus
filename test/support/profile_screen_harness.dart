@@ -33,7 +33,6 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -289,7 +288,6 @@ Future<void> pumpProfileSurface(
             create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<TaskProvider>(
             create: (_) => taskProvider ?? TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(

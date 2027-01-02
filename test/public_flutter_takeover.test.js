@@ -1818,7 +1818,7 @@ test('the app deep-link contract routes the institution URLs to the institution 
   assert.match(builder, /target\.type\.publicPath\(/);
   assert.match(provider, /target\.type\.publicPath\(/);
   // The takeover wire type and the institution screen's readiness signal.
-  assert.match(provider, /ShareEntityType\.institution => 'institution'/);
+  assert.match(provider, /type == ShareEntityType\.nft \? 'collectible' : type\.name/);
   assert.match(navigation, /case ShareEntityType\.institution:/);
   assert.match(screen, /type: ShareEntityType\.institution,/);
   // The profile route stays the only profile-shaped takeover.

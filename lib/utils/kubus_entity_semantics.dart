@@ -56,22 +56,6 @@ class KubusEntitySemantics {
   static Color of(BuildContext context, KubusEntityKind kind) =>
       accentFor(kind, KubusColorRoles.of(context));
 
-  static KubusEntityKind fromHomeOpening(HomeOpeningEntityType type) {
-    switch (type) {
-      case HomeOpeningEntityType.artwork:
-        return KubusEntityKind.artwork;
-      case HomeOpeningEntityType.profile:
-        return KubusEntityKind.profile;
-      case HomeOpeningEntityType.institution:
-        return KubusEntityKind.institution;
-      case HomeOpeningEntityType.event:
-        return KubusEntityKind.event;
-      case HomeOpeningEntityType.exhibition:
-        return KubusEntityKind.exhibition;
-      case HomeOpeningEntityType.collection:
-        return KubusEntityKind.collection;
-      case HomeOpeningEntityType.post:
-        return KubusEntityKind.post;
-    }
-  }
+  static KubusEntityKind fromHomeOpening(HomeOpeningEntityType type) =>
+      KubusEntityKind.values.byName(type.name);
 }

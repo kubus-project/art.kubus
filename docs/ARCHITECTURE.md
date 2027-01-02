@@ -280,8 +280,7 @@ actual retry contract, rather than permanently marking a failed load initialized
 | Provider | Purpose |
 |----------|---------|
 | `ProfileProvider` | Current user profile and preferences |
-| `WalletProvider` | Wallet state and balance |
-| `Web3Provider` | Wallet identity, transaction capability, balance and network; `AppConfig.allowsDestination` decides destination visibility |
+| `WalletProvider` | Wallet identity, transaction capability, balances and network; `AppConfig.allowsDestination` decides destination visibility |
 | `KubusMapController` | Map camera, selection and renderer lifecycle (controller, not a provider) |
 | `MapDeepLinkProvider` | Queues map targets for the map controller |
 | `CommunityHubProvider` | Social feed and posts |

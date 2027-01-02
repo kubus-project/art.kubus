@@ -329,7 +329,7 @@ void main() {
       await _drive(tester);
       expect(posts, 1);
       AccountSessionFixture.end();
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await tester.pump();
       response.complete(http.Response('{"success":false}', 500));
       await _drive(tester);

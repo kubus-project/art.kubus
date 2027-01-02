@@ -2,7 +2,6 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/web3_provider_composition.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/services/external_wallet_reown_connector.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
@@ -22,7 +21,6 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     SolanaWalletService.debugConstructionCount = 0;
     DAOProvider.debugConstructionCount = 0;
-    Web3Provider.debugConstructionCount = 0;
     ReownConnectorConstructionProbe.debugConstructionCount = 0;
     ExternalWalletSignerService.debugConstructionCount = 0;
   });
@@ -51,7 +49,6 @@ void main() {
               expect(wallet.walletOperationsAvailable, isFalse);
               expect(context.read<SolanaWalletService?>(), isNull);
               expect(context.read<DAOProvider?>(), isNull);
-              expect(context.read<Web3Provider?>(), isNull);
               expect(context.read<PublicActionOutboxService?>(), isNull);
               return const Scaffold(body: Text('store composition ready'));
             },
@@ -64,7 +61,6 @@ void main() {
     expect(find.text('store composition ready'), findsOneWidget);
     expect(SolanaWalletService.debugConstructionCount, 0);
     expect(DAOProvider.debugConstructionCount, 0);
-    expect(Web3Provider.debugConstructionCount, 0);
     expect(ReownConnectorConstructionProbe.debugConstructionCount, 0);
     expect(ExternalWalletSignerService.debugConstructionCount, 0);
 

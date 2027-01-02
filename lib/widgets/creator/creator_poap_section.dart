@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../models/exhibition.dart' show ExhibitionPoap;
+import '../../services/public_entity_load_outcome.dart';
 import '../common/kubus_check_square.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../detail/poap_detail_card.dart';
@@ -23,12 +25,57 @@ class CreatorPoapConfig {
   String? iconFileName;
   String? iconUrl;
 
+  /// The badge that is stored is being read, or could not be.
+  bool readPending = false;
+  bool readFailed = false;
+  bool previouslyConfigured = false;
+
+  /// Something was written into the form since it was last read or saved.
+  bool touched = false;
+
   void dispose() {
     titleController.dispose();
     descriptionController.dispose();
   }
 
   bool get hasTitle => titleController.text.trim().isNotEmpty;
+
+  /// Reads the stored badge into the form; what was written meanwhile stays.
+  Future<void> readStored(
+    Future<ExhibitionPoap?> Function() fetch, {
+    required void Function(VoidCallback apply) update,
+  }) async {
+    update(() {
+      readPending = true;
+      readFailed = false;
+    });
+    try {
+      final badge = await fetch();
+      update(() {
+        readPending = false;
+        if (badge == null ||
+            (badge.id.isEmpty && badge.title.trim().isEmpty) ||
+            touched) {
+          return;
+        }
+        previouslyConfigured = true;
+        applyPreview(
+          title: badge.title,
+          description: badge.description,
+          rarity: badge.rarity,
+          iconUrl: badge.iconUrl,
+          rewardKub8: badge.rewardKub8,
+        );
+      });
+    } catch (error) {
+      final notFound = isEntityNotFoundError(error);
+      if (!notFound) debugPrint('CreatorPoapConfig: POAP load failed: $error');
+      update(() {
+        readPending = false;
+        readFailed = !notFound;
+      });
+    }
+  }
 
   void applyPreview({
     required String title,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../services/share/share_deep_link_parser.dart';
+import '../../../utils/map_coordinate_rules.dart';
 
 /// The camera requested by a direct `/map?lat=…&lng=…&z=…` entry.
 ///
@@ -38,12 +39,7 @@ class MapEntryCamera {
     final longitude = intent?.lng;
     if (latitude == null ||
         longitude == null ||
-        !latitude.isFinite ||
-        !longitude.isFinite ||
-        latitude < -90 ||
-        latitude > 90 ||
-        longitude < -180 ||
-        longitude > 180) {
+        !isUsableMapCoordinate(latitude, longitude)) {
       return null;
     }
 
