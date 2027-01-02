@@ -11,7 +11,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/subject_options_sheet.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/wallet_mnemonic_backup_prompt.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +26,7 @@ import '../helpers/secure_storage_absent.dart';
 import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart' as qa;
 import '../support/settings_navigation.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 /// Review 5 of the shared parts and the rulings that came with it.
 class _Wallet extends WalletProvider {
@@ -55,7 +55,7 @@ Future<void> _leave(WidgetTester tester) async {
 /// R68: the square, the words at the left of the dialog, last before the
 /// actions.
 void _expectProblem(WidgetTester tester, String message, Finder leftEdge) {
-  final problem = find.widgetWithText(CreatorProblem, message);
+  final problem = find.widgetWithText(KubusProblemLine, message);
   expect(problem, findsOneWidget);
   final square =
       find.descendant(of: problem, matching: find.byType(ColoredBox)).first;
@@ -255,7 +255,7 @@ void main() {
     await tester.tap(find.text(l10n.commonSave));
     await _frames(tester, 4);
     _expectProblem(tester, l10n.settingsPinMismatchError, fields.first);
-    expect(tester.getRect(find.byType(CreatorProblem)).top,
+    expect(tester.getRect(find.byType(KubusProblemLine)).top,
         greaterThan(tester.getRect(fields.last).bottom));
     await _leave(tester);
   });

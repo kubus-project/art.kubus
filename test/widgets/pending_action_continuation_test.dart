@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -31,18 +33,38 @@ class RecordingExecutor implements PendingActionExecutor {
   }
 }
 
+class _GatedExecutor implements PendingActionExecutor {
+  final Completer<void> started = Completer<void>();
+  final Completer<PendingActionExecutionResult> result =
+      Completer<PendingActionExecutionResult>();
+
+  @override
+  Future<PendingActionExecutionResult> execute({
+    required PendingActionIntent intent,
+    required ArtworkProvider artworkProvider,
+    required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
+  }) {
+    if (!started.isCompleted) started.complete();
+    return result.future;
+  }
+}
+
 PendingActionIntent _intent({
   PendingActionType action = PendingActionType.save,
   PendingActionTargetType target = PendingActionTargetType.artwork,
+  String targetId = 'target-1',
   String? label,
+  DateTime? nowUtc,
 }) =>
     PendingActionIntent.create(
       actionType: action,
       targetType: target,
-      targetId: 'target-1',
+      targetId: targetId,
       targetLabel: label,
-      returnRoute: '/a/target-1',
+      returnRoute: '/a/$targetId',
       sourceScreen: 'map_marker',
+      nowUtc: nowUtc,
     )!;
 
 Widget _host({
@@ -234,6 +256,119 @@ void main() {
     expect(pendingActions.pending, isNull);
     expect(find.text('restored artwork'), findsOneWidget);
   });
+
+  testWidgets('the question leaves when another action takes its place', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        pendingActions: pendingActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
+    await pendingActions.capture(_intent());
+    await pendingActions.restore();
+    await pumpAndSettleConfirmation(tester);
+    expect(find.text('Not now'), findsOneWidget);
+
+    await pendingActions.capture(_intent(targetId: 'target-2'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Not now'), findsNothing);
+    expect(find.text('restored artwork'), findsOneWidget);
+    expect(pendingActions.pending!.targetId, 'target-2');
+    expect(executor.calls, 0);
+  });
+
+  testWidgets('an automatic save hides the question while it is running', (
+    tester,
+  ) async {
+    final gated = _GatedExecutor();
+    final automaticActions = PendingActionProvider(executor: gated);
+    addTearDown(automaticActions.dispose);
+    await tester.pumpWidget(
+      _host(
+        pendingActions: automaticActions,
+        artworkProvider: artworkProvider,
+        savedItemsProvider: savedItemsProvider,
+      ),
+    );
+
+    await automaticActions.capture(_intent(label: 'Blue Wall'));
+    await automaticActions.restore();
+    final running = automaticActions.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await gated.started.future;
+
+    expect(automaticActions.isAwaitingConfirmation, isFalse);
+    await tester.pump(PendingActionContinuationHost.settleDelay);
+    expect(find.text('Save this artwork?'), findsNothing);
+
+    gated.result.complete(
+      const PendingActionExecutionResult(PendingActionOutcome.completed),
+    );
+    await running;
+    await tester.pumpAndSettle();
+    expect(automaticActions.status, PendingActionStatus.done);
+    expect(find.text('Save this artwork?'), findsNothing);
+  });
+
+  for (final decision in <String>['Yes', 'Not now']) {
+    for (final nextTargetId in <String>['target-2', 'target-1']) {
+      testWidgets(
+        '$decision on a replaced question leaves the new press alone '
+        '($nextTargetId)',
+        (tester) async {
+          await tester.pumpWidget(
+            _host(
+              pendingActions: pendingActions,
+              artworkProvider: artworkProvider,
+              savedItemsProvider: savedItemsProvider,
+            ),
+          );
+          final oldPress = _intent(label: 'Old target');
+          await pendingActions.capture(oldPress);
+          await pendingActions.restore();
+          await pumpAndSettleConfirmation(tester);
+
+          final VoidCallback staleDecision = decision == 'Yes'
+              ? tester
+                  .widget<FilledButton>(
+                    find.widgetWithText(FilledButton, 'Save'),
+                  )
+                  .onPressed!
+              : tester
+                  .widget<TextButton>(
+                    find.widgetWithText(TextButton, 'Not now'),
+                  )
+                  .onPressed!;
+          final newPress = _intent(
+            targetId: nextTargetId,
+            label: 'New target',
+            nowUtc: DateTime.utc(2030, 1, 1),
+          );
+          await pendingActions.capture(newPress);
+          await pendingActions.restore();
+
+          staleDecision();
+          await tester.pumpAndSettle();
+          expect(executor.calls, 0);
+          expect(pendingActions.pending?.isSameCapture(newPress), isTrue);
+          expect(find.text('Old target'), findsNothing);
+          expect(find.byType(SnackBar), findsNothing);
+
+          await tester.pump(PendingActionContinuationHost.settleDelay);
+          await tester.pumpAndSettle();
+          expect(find.text('New target'), findsOneWidget);
+          expect(executor.calls, 0);
+          expect(pendingActions.pending?.isSameCapture(newPress), isTrue);
+        },
+      );
+    }
+  }
 
   testWidgets(
     'a route swap under the sheet keeps the action and offers it again',

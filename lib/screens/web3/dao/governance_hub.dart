@@ -329,28 +329,14 @@ class _GovernanceHubState extends State<GovernanceHub> {
   Widget _earlierRow(Proposal proposal) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const GovernanceRule(),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                KubusFamilyBrandText(proposal.title, style: type.rowTitle),
-                Text(
-                  '${governanceTypeLabel(l10n, proposal.type)} · '
-                  '${daoProposalStatusLabel(l10n, proposal.status)}',
-                  style: type.small,
-                ),
-              ],
-            ),
-          ),
-        ],
+    return governanceRuledRow([
+      KubusFamilyBrandText(proposal.title, style: type.rowTitle),
+      Text(
+        '${governanceTypeLabel(l10n, proposal.type)} · '
+        '${daoProposalStatusLabel(l10n, proposal.status)}',
+        style: type.small,
       ),
-    );
+    ]);
   }
 
   Widget _entry(Proposal proposal) {

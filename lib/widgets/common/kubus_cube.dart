@@ -523,6 +523,37 @@ class KubusCubePainter extends CustomPainter {
       old.openEdge != openEdge;
 }
 
+/// The ink edge of a cube's right face, over a picture that fills it. The cube
+/// stands in the top left corner with edges of [edge].
+class KubusCubeRightOutlinePainter extends CustomPainter {
+  const KubusCubeRightOutlinePainter({required this.edge, required this.ink});
+
+  final double edge;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = math.sqrt(3) * edge;
+    canvas.drawPath(
+      Path()
+        ..addPolygon([
+          Offset(w / 2, edge),
+          Offset(w, edge / 2),
+          Offset(w, 1.5 * edge),
+          Offset(w / 2, 2 * edge),
+        ], true),
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(KubusCubeRightOutlinePainter old) =>
+      old.edge != edge || old.ink != ink;
+}
+
 /// The columns a stair stands on.
 @immutable
 class KubusStairSteps {

@@ -9,6 +9,7 @@ import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// One entry in the mode bar.
 @immutable
@@ -188,6 +189,13 @@ class ArStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final style = type.body.copyWith(
+      color: colors.ink,
+      fontSize: 17,
+      height: 24 / 17,
+      fontWeight: FontWeight.w800,
+    );
+    final words = Text(label, softWrap: true, style: style);
     return Semantics(
       liveRegion: true,
       label: label,
@@ -200,26 +208,12 @@ class ArStatusPill extends StatelessWidget {
             horizontal: KubusSpace.s13,
             vertical: KubusSpace.s8,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              if (isError) ...[
-                Container(width: 13, height: 13, color: accent),
-                const SizedBox(width: KubusSpace.s8),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  softWrap: true,
-                  style: type.body.copyWith(
-                    color: colors.ink,
-                    fontSize: 17,
-                    height: 24 / 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: isError
+                ? KubusSquareLine(color: accent, style: style, child: words)
+                : words,
           ),
         ),
       ),

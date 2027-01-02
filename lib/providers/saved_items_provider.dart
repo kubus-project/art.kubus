@@ -700,7 +700,20 @@ class SavedItemsProvider extends ChangeNotifier {
         );
       }
     }
+    await _reconcileSavedStatus(
+      items,
+      generation: generation,
+      mutationSequence: mutationSequence,
+    );
+  }
+
+  Future<void> _reconcileSavedStatus(
+    List<SavedItemRecord> items, {
+    required int generation,
+    required int mutationSequence,
+  }) async {
     if (items.isEmpty) return;
+    // Saved state is account-scoped; guests keep their local copy.
     if (!await _repository.hasBackendSession() ||
         !_isCurrentIdentity(generation)) {
       return;
@@ -736,9 +749,8 @@ class SavedItemsProvider extends ChangeNotifier {
               : item;
           changed = true;
         }
-      } else if (existing != null) {
-        bucket.remove(item.id);
-        changed = true;
+      } else {
+        changed = bucket.remove(item.id) != null || changed;
       }
     }
 
@@ -980,127 +992,104 @@ class SavedItemsProvider extends ChangeNotifier {
   }) =>
       _trackItemMutation(
         '${type.storageKey}:$normalizedId',
-        () => _performSetSavedOperation(
-          type,
-          normalizedId,
-          isSaved,
-          timestamp: timestamp,
-          title: title,
-          subtitle: subtitle,
-          imageUrl: imageUrl,
-          authorId: authorId,
-          authorName: authorName,
-          metadata: metadata,
-        ),
-      );
+        () async {
+          final generation = _identityGeneration;
+          _throwIfIdentityChanged(generation);
 
-  Future<void> _performSetSavedOperation(
-    SavedItemType type,
-    String normalizedId,
-    bool isSaved, {
-    DateTime? timestamp,
-    String? title,
-    String? subtitle,
-    String? imageUrl,
-    String? authorId,
-    String? authorName,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
-  }) async {
-    final generation = _identityGeneration;
-    _throwIfIdentityChanged(generation);
-
-    if (isSaved) {
-      final previous = _itemsByType[type]![normalizedId];
-      try {
-        await saveItem(
-          SavedItemRecord(
-            type: type,
-            id: normalizedId,
-            savedAt: timestamp ?? DateTime.now(),
-            title: title,
-            subtitle: subtitle,
-            imageUrl: imageUrl,
-            authorId: authorId,
-            authorName: authorName,
-            metadata: metadata,
-          ),
-        );
-        if (type == SavedItemType.institution &&
-            previous == null &&
-            _isCurrentIdentity(generation)) {
-          _queueInstitutionSaveLog(
-            institutionId: normalizedId,
-            institutionName:
-                (title ?? '').trim().isEmpty ? normalizedId : title!.trim(),
-            place: subtitle,
-            scope: AccountCacheScope.capture(),
-          );
-        }
-      } catch (_) {
-        if (_isCurrentIdentity(generation)) {
-          final bucket = _itemsByType[type]!;
-          if (previous == null) {
-            bucket.remove(normalizedId);
-          } else {
-            bucket[normalizedId] = previous;
+          if (isSaved) {
+            final previous = _itemsByType[type]![normalizedId];
+            try {
+              await saveItem(
+                SavedItemRecord(
+                  type: type,
+                  id: normalizedId,
+                  savedAt: timestamp ?? DateTime.now(),
+                  title: title,
+                  subtitle: subtitle,
+                  imageUrl: imageUrl,
+                  authorId: authorId,
+                  authorName: authorName,
+                  metadata: metadata,
+                ),
+              );
+              if (type == SavedItemType.institution &&
+                  previous == null &&
+                  _isCurrentIdentity(generation)) {
+                _queueInstitutionSaveLog(
+                  institutionId: normalizedId,
+                  institutionName: (title ?? '').trim().isEmpty
+                      ? normalizedId
+                      : title!.trim(),
+                  place: subtitle,
+                  scope: AccountCacheScope.capture(),
+                );
+              }
+            } catch (_) {
+              if (_isCurrentIdentity(generation)) {
+                final bucket = _itemsByType[type]!;
+                if (previous == null) {
+                  bucket.remove(normalizedId);
+                } else {
+                  bucket[normalizedId] = previous;
+                }
+                notifyListeners();
+                try {
+                  await _persistCurrentItems(generation);
+                } catch (_) {
+                  // Preserve the original mutation error after restoring memory.
+                }
+              }
+              rethrow;
+            }
+            return;
           }
+
+          await _identityCleanup;
+          _throwIfIdentityChanged(generation);
+          final hasBackendSession = await _repository.hasBackendSession();
+          _throwIfIdentityChanged(generation);
+          if (!hasBackendSession) {
+            throw const SavedItemsAuthenticationRequired();
+          }
+
+          final bucket = _itemsByType[type]!;
+          final itemKey = '${type.storageKey}:$normalizedId';
+          _markChanged(itemKey);
+          final mutationSequence = _itemMutationSequences[itemKey];
+          final removed = bucket.remove(normalizedId);
           notifyListeners();
           try {
             await _persistCurrentItems(generation);
+            _throwIfIdentityChanged(generation);
+            await _serializePersistence<void>(() async {
+              if (_isCurrentIdentity(generation)) {
+                await _repository.unsave(type, normalizedId);
+              }
+            });
+            _throwIfIdentityChanged(generation);
+            if (_itemMutationSequences[itemKey] != mutationSequence) return;
+            _markChanged(itemKey);
+            if (type == SavedItemType.communityPost) {
+              onCommunityPostSaved?.call(normalizedId, false);
+            }
+            _throwIfIdentityChanged(generation);
+            if (removed == null) notifyListeners();
           } catch (_) {
-            // Preserve the original mutation error after restoring memory.
+            if (_isCurrentIdentity(generation) &&
+                _itemMutationSequences[itemKey] == mutationSequence &&
+                removed != null) {
+              bucket[normalizedId] = removed;
+              notifyListeners();
+              try {
+                await _persistCurrentItems(generation);
+              } catch (_) {
+                // Preserve the original mutation error after restoring memory.
+              }
+            }
+            rethrow;
           }
-        }
-        rethrow;
-      }
-      return;
-    }
-
-    await _identityCleanup;
-    _throwIfIdentityChanged(generation);
-    final hasBackendSession = await _repository.hasBackendSession();
-    _throwIfIdentityChanged(generation);
-    if (!hasBackendSession) {
-      throw const SavedItemsAuthenticationRequired();
-    }
-
-    final bucket = _itemsByType[type]!;
-    final itemKey = '${type.storageKey}:$normalizedId';
-    _markChanged(itemKey);
-    final mutationSequence = _itemMutationSequences[itemKey];
-    final removed = bucket.remove(normalizedId);
-    notifyListeners();
-    try {
-      await _persistCurrentItems(generation);
-      _throwIfIdentityChanged(generation);
-      await _serializePersistence<void>(() async {
-        if (_isCurrentIdentity(generation)) {
-          await _repository.unsave(type, normalizedId);
-        }
-      });
-      _throwIfIdentityChanged(generation);
-      if (_itemMutationSequences[itemKey] != mutationSequence) return;
-      _markChanged(itemKey);
-      if (type == SavedItemType.communityPost) {
-        onCommunityPostSaved?.call(normalizedId, false);
-      }
-      _throwIfIdentityChanged(generation);
-      if (removed == null) notifyListeners();
-    } catch (_) {
-      if (_isCurrentIdentity(generation) &&
-          _itemMutationSequences[itemKey] == mutationSequence &&
-          removed != null) {
-        bucket[normalizedId] = removed;
-        notifyListeners();
-        try {
-          await _persistCurrentItems(generation);
-        } catch (_) {
-          // Preserve the original mutation error after restoring memory.
-        }
-      }
-      rethrow;
-    }
-  }
+        },
+      );
 
   Future<void> _logInstitutionSave({
     required String institutionId,
@@ -1425,50 +1414,11 @@ class SavedItemsProvider extends ChangeNotifier {
         .where((item) => item.id.trim().isNotEmpty)
         .toList(growable: false);
     if (visibleItems.isEmpty) return;
-    // Saved state is per account: a signed-out visitor (e.g. on a public post) has none, and the
-    // endpoint would only answer 401.
-    if (!await _repository.hasBackendSession() ||
-        !_isCurrentIdentity(generation)) {
-      return;
-    }
-
-    final pendingSaves = await _repository.loadPendingSaves();
-    if (!_isCurrentIdentity(generation)) return;
-    final pendingDeleteKeys = await _repository.loadPendingDeleteKeys();
-    if (!_isCurrentIdentity(generation)) return;
-    final pendingKeys = <String>{
-      ...pendingSaves.map(_itemKey),
-      ...pendingDeleteKeys,
-    };
-    final statusMap = await _repository.getSavedBatchStatus(visibleItems);
-    if (statusMap.isEmpty || !_isCurrentIdentity(generation)) return;
-
-    var changed = false;
-    for (final item in visibleItems) {
-      final key = '${item.type.storageKey}:${item.id}';
-      if (pendingKeys.contains(key) ||
-          (_itemMutationSequences[key] ?? 0) > mutationSequence ||
-          _isItemMutationInFlight(key)) {
-        continue;
-      }
-      final isSaved = statusMap[key];
-      if (isSaved == null) continue;
-      final bucket = _itemsByType[item.type]!;
-      final existing = bucket[item.id];
-      if (isSaved) {
-        if (existing == null) {
-          bucket[item.id] = item;
-          changed = true;
-        }
-      } else {
-        changed = bucket.remove(item.id) != null || changed;
-      }
-    }
-
-    if (!changed) return;
-    notifyListeners();
-    await _persistCurrentItems(generation);
-    if (!_isCurrentIdentity(generation)) return;
+    await _reconcileSavedStatus(
+      visibleItems,
+      generation: generation,
+      mutationSequence: mutationSequence,
+    );
   }
 
   void _replaceAll(List<SavedItemRecord> records) {

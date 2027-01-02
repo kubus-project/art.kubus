@@ -6,8 +6,6 @@ import '../map_layers_manager.dart';
 /// Shared constants for mobile + desktop map screens.
 ///
 /// Intentionally contains no state, no lifecycle, and no BuildContext.
-/// This file exists to eliminate duplicated `static const` declarations
-/// across MapScreen and DesktopMapScreen.
 abstract final class MapScreenConstants {
   // ---------------------------------------------------------------------------
   // Layer / source IDs (must match MapLayersManager expectations)

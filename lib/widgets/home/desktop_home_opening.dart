@@ -404,23 +404,19 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        KubusSquareLine(
           key: const Key('desktop-home-lead-kind'),
-          children: [
-            KubusKindSquare(kind: lead.entityKind),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Text(
-                kindLine,
-                style: type.small.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: KubusFamilyColors.of(context).ink,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+          kind: lead.entityKind,
+          style: type.small,
+          child: Text(
+            kindLine,
+            style: type.small.copyWith(
+              fontWeight: FontWeight.w700,
+              color: KubusFamilyColors.of(context).ink,
             ),
-          ],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         const SizedBox(height: KubusSpace.s8),
         ProgrammeRecordName(
@@ -939,20 +935,15 @@ class _HomeWeekTile extends StatelessWidget {
           children: [
             SizedBox(width: width, height: mediaHeight, child: image),
             const SizedBox(height: KubusSpace.s13),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                KubusKindSquare(kind: item.kind),
-                const SizedBox(width: KubusSpace.s8),
-                Expanded(
-                  child: Text(
-                    item.kindLabel,
-                    style: type.smallStrong,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+            KubusSquareLine(
+              kind: item.kind,
+              style: type.smallStrong,
+              child: Text(
+                item.kindLabel,
+                style: type.smallStrong,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             const SizedBox(height: KubusSpace.s8),
             KubusFamilyBrandText(

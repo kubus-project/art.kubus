@@ -376,24 +376,11 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.only(
-                              top: KubusKindSquare.topBeside(
-                                  context, type.body)),
-                          child: ColoredBox(
-                            color: colors.ink,
-                            child: const SizedBox.square(
-                                dimension: KubusSpace.s13),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpace.s13),
-                        Expanded(
-                            child: KubusFamilyBrandText(feature,
-                                style: type.body)),
-                      ],
+                    child: KubusSquareLine(
+                      color: colors.ink,
+                      style: type.body,
+                      gap: KubusSpace.s13,
+                      child: KubusFamilyBrandText(feature, style: type.body),
                     ),
                   ),
                 const SizedBox(height: KubusSpace.s21),
@@ -856,16 +843,15 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    return Row(
-      children: [
-        ColoredBox(
-          color: color,
-          child: const SizedBox.square(dimension: KubusSpace.s13),
-        ),
-        const SizedBox(width: KubusSpace.s8),
-        Expanded(child: KubusFamilyBrandText(label, style: type.small)),
-        Text(value, style: type.smallStrong),
-      ],
+    return KubusSquareLine(
+      color: color,
+      style: type.small,
+      child: Row(
+        children: [
+          Expanded(child: KubusFamilyBrandText(label, style: type.small)),
+          Text(value, style: type.smallStrong),
+        ],
+      ),
     );
   }
 }

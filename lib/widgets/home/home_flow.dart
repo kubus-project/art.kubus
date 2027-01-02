@@ -18,6 +18,7 @@ import '../navigation/kubus_rail_ground.dart';
 import 'home_parts.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../common/kubus_ground.dart';
+import '../common/kubus_dashed_outline.dart';
 
 const _homeHeaderCompactIdentityWidth = 150.0;
 const _homeHeaderSeparateIdentityWidth = 340.0;
@@ -824,7 +825,7 @@ class _HomeFlowState extends State<HomeFlow> {
                 label: l.homeBoardArrange,
                 onPressed: () => arrange(sections, shortcuts),
                 child: CustomPaint(
-                    painter: _ArrangeOutline(
+                    painter: KubusDashedOutline(
                         KubusFamilyColors.of(context).secondary),
                     child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 55),
@@ -1047,23 +1048,4 @@ class PhoneHomeSummary extends StatelessWidget {
         ],
         metrics
       ]);
-}
-
-class _ArrangeOutline extends CustomPainter {
-  const _ArrangeOutline(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pen = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final edge = (Path()..addRect(Offset.zero & size)).computeMetrics().first;
-    for (double i = 0; i < edge.length; i += 10) {
-      canvas.drawPath(edge.extractPath(i, i + 6), pen);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ArrangeOutline old) => old.color != color;
 }

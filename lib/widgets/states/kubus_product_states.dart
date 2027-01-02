@@ -31,7 +31,6 @@ double kubusStateScrollBottomClearance(
 ///
 /// * page initial load → [KubusPageLoading] (compact indicator, stable slot)
 /// * section load → [KubusSectionLoading] (static layout blocks, no shimmer)
-/// * pagination → [KubusPaginationLoading] (one 48 px row at the list end)
 /// * button/action → `KubusButton(isLoading: true)` (keeps its width)
 /// * media → the image widget's own placeholder (`KubusCachedImage`)
 ///
@@ -503,47 +502,6 @@ class KubusSectionLoading extends StatelessWidget {
                 color: colors.panel,
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Pagination / infinite-list tail: one 48 px row, announced once.
-class KubusPaginationLoading extends StatelessWidget {
-  const KubusPaginationLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    return Semantics(
-      liveRegion: true,
-      label: l10n.stateLoadingMore,
-      child: ExcludeSemantics(
-        child: SizedBox(
-          height: 48,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: InlineLoading(
-                  expand: true,
-                  shape: BoxShape.circle,
-                  tileSize: 3,
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Text(
-                l10n.stateLoadingMore,
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

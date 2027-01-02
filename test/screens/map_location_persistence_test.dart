@@ -364,8 +364,8 @@ void main() {
     state.debugHandleLifecycleForTest(AppLifecycleState.hidden);
     location.answer();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(location.stream.hasListener, isTrue);
-    expect(location.stream.isPaused, isTrue);
+    bool follows() => location.stream.hasListener && !location.stream.isPaused;
+    expect(follows(), isFalse);
 
     // The way back, then the whole way there and back: every step pauses, one
     // resume must be enough.
@@ -383,8 +383,7 @@ void main() {
       for (final step in steps) {
         state.debugHandleLifecycleForTest(step);
         await tester.pump(const Duration(milliseconds: 100));
-        expect(location.stream.isPaused, step != AppLifecycleState.resumed,
-            reason: '$step');
+        expect(follows(), step == AppLifecycleState.resumed, reason: '$step');
       }
     }
     await tester.pumpWidget(const SizedBox.shrink());

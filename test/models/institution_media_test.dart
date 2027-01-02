@@ -119,69 +119,6 @@ void main() {
     });
   });
 
-  group('Event hero image: cover first, then the first gallery image', () {
-    Event eventWith({String? coverUrl, List<String> imageUrls = const []}) {
-      return Event(
-        id: 'event-1',
-        title: 'Opening',
-        description: '',
-        type: EventType.galleryOpening,
-        category: EventCategory.mixedMedia,
-        institutionId: 'inst-1',
-        startDate: DateTime.utc(2026, 8, 1),
-        endDate: DateTime.utc(2026, 8, 1, 2),
-        location: 'Main Hall',
-        imageUrls: imageUrls,
-        coverUrl: coverUrl,
-        createdAt: DateTime.utc(2026, 7, 1),
-        createdBy: 'host-1',
-      );
-    }
-
-    test('the cover wins even when a gallery exists', () {
-      final event = eventWith(
-        coverUrl: '/uploads/events/cover.png',
-        imageUrls: const ['/uploads/events/gallery-1.png'],
-      );
-      expect(event.heroImageRef, '/uploads/events/cover.png');
-      expect(event.imageUrls, const ['/uploads/events/gallery-1.png']);
-    });
-
-    test('a gallery image is used when there is no cover', () {
-      final event = eventWith(
-        imageUrls: const ['/uploads/events/gallery-1.png'],
-      );
-      expect(event.heroImageRef, '/uploads/events/gallery-1.png');
-    });
-
-    test('a blank cover falls back to the gallery', () {
-      final event = eventWith(
-        coverUrl: '   ',
-        imageUrls: const ['/uploads/events/gallery-1.png'],
-      );
-      expect(event.heroImageRef, '/uploads/events/gallery-1.png');
-    });
-
-    test('an unsafe cover falls through to the first valid gallery image', () {
-      final event = eventWith(
-        coverUrl: 'javascript:alert(1)',
-        imageUrls: const [
-          'placeholder://gallery-0',
-          '/uploads/events/gallery-1.png',
-        ],
-      );
-      expect(event.heroImageRef, '/uploads/events/gallery-1.png');
-    });
-
-    test('an unsafe cover and gallery yield no hero image', () {
-      final event = eventWith(
-        coverUrl: 'data:image/png;base64,AA==',
-        imageUrls: const ['javascript:x'],
-      );
-      expect(event.heroImageRef, isNull);
-    });
-  });
-
   group('Institution hero image: the cover only, never the logo', () {
     test('an unsafe cover does NOT fall through to the logo', () {
       final institution = Institution.fromJson(_institutionJson(

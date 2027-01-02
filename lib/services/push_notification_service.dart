@@ -89,6 +89,33 @@ class PushNotificationService {
     });
   }
 
+  NotificationDetails _notificationDetails({
+    required String channelId,
+    required String channelName,
+    required String channelDescription,
+    Importance importance = Importance.defaultImportance,
+    Priority priority = Priority.defaultPriority,
+  }) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          channelId,
+          channelName,
+          channelDescription: channelDescription,
+          channelAction: AndroidNotificationChannelAction.update,
+          importance: importance,
+          priority: priority,
+          showWhen: true,
+          icon: '@drawable/ic_notification',
+          enableVibration: true,
+          playSound: true,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+
   @visibleForTesting
   AppLocalizations get localizationsForTesting => _l10n;
 
@@ -367,29 +394,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'ar_proximity',
-      _l10n.pushChannelArNearbyName,
+    final details = _notificationDetails(
+      channelId: 'ar_proximity',
+      channelName: _l10n.pushChannelArNearbyName,
       channelDescription: _l10n.pushChannelArNearbyDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    final NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -461,22 +471,10 @@ class PushNotificationService {
       }
     }
 
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'messages',
-        l10n.notificationMessagesChannelName,
-        channelDescription: l10n.notificationMessagesChannelName,
-        channelAction: AndroidNotificationChannelAction.update,
-        importance: Importance.defaultImportance,
-        priority: Priority.defaultPriority,
-        showWhen: true,
-        icon: '@drawable/ic_notification',
-      ),
-      iOS: const DarwinNotificationDetails(
-        presentAlert: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
+    final details = _notificationDetails(
+      channelId: 'messages',
+      channelName: l10n.notificationMessagesChannelName,
+      channelDescription: l10n.notificationMessagesChannelName,
     );
     await _showLocalNotification(
       id: eventId.hashCode,
@@ -524,29 +522,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'artwork_discovery',
-      _l10n.pushChannelFindsName,
+    final details = _notificationDetails(
+      channelId: 'artwork_discovery',
+      channelName: _l10n.pushChannelFindsName,
       channelDescription: _l10n.pushChannelFindsDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    final NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -598,29 +579,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'rewards',
-      l10n.pushRecognitionChannelName,
+    final details = _notificationDetails(
+      channelId: 'rewards',
+      channelName: l10n.pushRecognitionChannelName,
       channelDescription: l10n.pushRecognitionChannelDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    final NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -702,29 +666,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'nft_minting',
-      l10n.pushArchiveObjectCreationChannelName,
+    final details = _notificationDetails(
+      channelId: 'nft_minting',
+      channelName: l10n.pushArchiveObjectCreationChannelName,
       channelDescription: l10n.pushArchiveObjectCreationChannelDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    final NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -796,29 +743,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'trading',
-      _l10n.pushChannelTradingName,
+    final details = _notificationDetails(
+      channelId: 'trading',
+      channelName: _l10n.pushChannelTradingName,
       channelDescription: _l10n.pushChannelTradingDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -868,29 +798,12 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'achievements',
-      _l10n.pushChannelAchievementsName,
+    final details = _notificationDetails(
+      channelId: 'achievements',
+      channelName: _l10n.pushChannelAchievementsName,
       channelDescription: _l10n.pushChannelAchievementsDescription,
-      channelAction: AndroidNotificationChannelAction.update,
       importance: Importance.high,
       priority: Priority.high,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-      enableVibration: true,
-      playSound: true,
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -917,27 +830,10 @@ class PushNotificationService {
   }) async {
     if (!_permissionGranted) return;
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'community_interactions',
-      _l10n.pushChannelReactionsName,
+    final details = _notificationDetails(
+      channelId: 'community_interactions',
+      channelName: _l10n.pushChannelReactionsName,
       channelDescription: _l10n.pushChannelReactionsDescription,
-      channelAction: AndroidNotificationChannelAction.update,
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -1424,27 +1320,10 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'followers',
-      _l10n.pushChannelFollowersName,
+    final details = _notificationDetails(
+      channelId: 'followers',
+      channelName: _l10n.pushChannelFollowersName,
       channelDescription: _l10n.pushChannelFollowersDescription,
-      channelAction: AndroidNotificationChannelAction.update,
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     final payload = jsonEncode({
@@ -1509,27 +1388,10 @@ class PushNotificationService {
       }
     }
 
-    final AndroidNotificationDetails androidDetails =
-        AndroidNotificationDetails(
-      'collab_invites',
-      _l10n.pushChannelInvitesName,
+    final details = _notificationDetails(
+      channelId: 'collab_invites',
+      channelName: _l10n.pushChannelInvitesName,
       channelDescription: _l10n.pushChannelInvitesDescription,
-      channelAction: AndroidNotificationChannelAction.update,
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      showWhen: true,
-      icon: '@drawable/ic_notification',
-    );
-
-    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-    );
-
-    NotificationDetails details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
     );
 
     await _showLocalNotification(

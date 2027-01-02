@@ -1080,6 +1080,7 @@ class ProfileScreenMethods {
   static Future<void> prefetchOtherUserProfileData(
     BuildContext context, {
     required String walletAddress,
+    bool includeProfilePackage = true,
   }) async {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return;
@@ -1117,26 +1118,27 @@ class ProfileScreenMethods {
           // Profile artwork loading has its own retry path.
         }
       })(),
-      (() async {
-        try {
-          final critical =
-              await ProfilePackageService.prefetchPublicProfileCriticalPackage(
-            canonicalWallet,
-            forceRefresh: true,
-          );
-          if (critical != null) {
-            unawaited(
-              ProfilePackageService.prefetchPublicProfileExtendedPackage(
-                critical.user.id,
-                forceRefresh: true,
-                user: critical.user,
-              ),
+      if (includeProfilePackage)
+        (() async {
+          try {
+            final critical = await ProfilePackageService
+                .prefetchPublicProfileCriticalPackage(
+              canonicalWallet,
+              forceRefresh: true,
             );
+            if (critical != null) {
+              unawaited(
+                ProfilePackageService.prefetchPublicProfileExtendedPackage(
+                  critical.user.id,
+                  forceRefresh: true,
+                  user: critical.user,
+                ),
+              );
+            }
+          } catch (_) {
+            // Critical profile prefetch may fail without blocking the other reads.
           }
-        } catch (_) {
-          // Critical profile prefetch may fail without blocking the other reads.
-        }
-      })(),
+        })(),
     ]);
   }
 

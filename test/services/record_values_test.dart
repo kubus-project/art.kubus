@@ -106,20 +106,6 @@ void main() {
     expect(entry.lastSeenAt, DateTime.utc(2026, 3, 17));
   });
 
-  test('institution event projection trims backend date fields', () {
-    final event = Event.fromBackendJson(<String, dynamic>{
-      'id': 'institution-event',
-      'title': 'A public programme',
-      'startDate': ' 2026-03-17T00:00:00Z ',
-      'endDate': ' 2026-03-18T00:00:00Z ',
-      'createdAt': ' 2026-03-16T00:00:00Z ',
-    });
-
-    expect(event.startDate, DateTime.utc(2026, 3, 17));
-    expect(event.endDate, DateTime.utc(2026, 3, 18));
-    expect(event.createdAt, DateTime.utc(2026, 3, 16));
-  });
-
   test('promotion and collectible values keep their individual coercion', () {
     expect(promotionBool(false, fallback: true), isFalse);
     expect(promotionBool(null, fallback: true), isTrue);

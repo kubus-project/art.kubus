@@ -5,6 +5,9 @@ import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/services/institution_storage.dart';
+import 'package:art_kubus/services/search_service.dart';
+import 'package:art_kubus/widgets/search/kubus_search_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -58,7 +61,7 @@ void main() {
       }
       if (request.method == 'PUT') {
         return _json({
-          'event': {..._event('created'), 'title': 'Renamed'}
+          'event': {..._event('created'), ...jsonDecode(request.body) as Map}
         });
       }
       if (request.method == 'DELETE') return _json({});
@@ -218,5 +221,177 @@ void main() {
     await pending;
 
     expect(ids(events), ['draft-1', 'created']);
+  });
+
+  group('what search can find', () {
+    Map<String, Object> open(String id, [String startsAt = '2099-01-01']) =>
+        {..._event(id, status: 'published'), 'startsAt': startsAt};
+
+    /// Suggestions are not served here, so only the events held are found.
+    Future<List<String?>> found(EventsProvider events, String query) =>
+        SearchService(backendApi: api)
+            .fetchResults(
+              snapshot: SearchContextSnapshot(events: events.searchableEvents),
+              query: query,
+              config: const KubusSearchConfig(scope: KubusSearchScope.map),
+            )
+            .then((_) => throw StateError('The suggestions were served'),
+                onError: (Object failure) => [
+                      for (final result
+                          in (failure as MapSearchFailure).localResults)
+                        result.label,
+                    ]);
+
+    test('reaches beyond the first page and into the past', () async {
+      answer = (request) {
+        final query = request.url.queryParameters;
+        final offset = int.parse(query['offset']!);
+        return _page([
+          if (query['from'] == null)
+            open('past', '2020-01-01')
+          else
+            for (var i = offset; i < offset + 100 && i < 130; i++)
+              open('now-$i'),
+        ]);
+      };
+      final events = provider();
+
+      final before = DateTime.now();
+      await events.ensureSearchableLoaded();
+      await events.ensureSearchableLoaded();
+      final after = DateTime.now();
+
+      expect(events.searchableEvents.map((event) => event.id),
+          [for (var i = 0; i < 130; i++) 'now-$i', 'past']);
+      expect(await found(events, 'now-129'), ['now-129']);
+      expect(await found(events, 'past'), ['past']);
+      expect(events.events, isEmpty, reason: 'the short list is untouched');
+      expect(reads, hasLength(3));
+      final from = reads
+          .map((request) => request.url.queryParameters['from'])
+          .nonNulls
+          .toSet()
+          .single;
+      expect([
+        for (final at in [before, after])
+          DateTime(at.year, at.month, at.day - 1).toUtc(),
+      ], contains(DateTime.parse(from)));
+    });
+
+    test('follows an edit and a deletion, also at a start without a network',
+        () async {
+      answer = (_) => _page([open('created'), open('gone'), open('stays')]);
+      final events = provider();
+      await events.ensureSearchableLoaded();
+      expect(await found(events, 'created'), ['created']);
+      answer = (_) => http.Response('offline', 503);
+      Future<List<String>> atNextStart() async {
+        await pumpEventQueue();
+        final next = provider();
+        await next.ensureSearchableLoaded();
+        return [for (final event in next.searchableEvents) event.title];
+      }
+
+      await events
+          .updateEvent('created', {'title': 'Renamed', 'status': 'published'});
+      expect(await found(events, 'renamed'), ['Renamed']);
+      expect(await found(events, 'created'), isEmpty);
+      expect(await atNextStart(), ['Renamed', 'gone', 'stays']);
+
+      await events.deleteEvent('gone');
+      expect(await found(events, 'gone'), isEmpty);
+      expect(await atNextStart(), ['Renamed', 'stays']);
+
+      await events.updateEvent('created', {'status': 'draft'});
+      expect(events.eventById('created')?.isDraft, isTrue);
+      expect(events.searchableEvents.map((event) => event.id), ['stays']);
+    });
+
+    test('a read that did not arrive whole leaves the events held', () async {
+      answer = (request) => _page([
+            open(request.url.queryParameters['from'] == null ? 'past' : 'now'),
+          ]);
+      final first = provider();
+      await first.ensureSearchableLoaded();
+      expect(first.searchableEvents.map((event) => event.id), ['now', 'past']);
+
+      answer = (request) => request.url.queryParameters['from'] == null
+          ? http.Response('{}', 400)
+          : _page([open('other')]);
+      final second = provider();
+      await second.ensureSearchableLoaded();
+      expect(second.searchableEvents.map((event) => event.id), ['now', 'past']);
+      expect(second.isSearchableLoading, isFalse);
+    });
+
+    test('a failed read is asked again, and a refreshed list asks again',
+        () async {
+      answer = (_) => http.Response('offline', 503);
+      final events = provider();
+      await events.ensureSearchableLoaded();
+      expect(events.searchableEvents, isEmpty);
+
+      answer = (_) => _page([open('first')]);
+      await events.ensureSearchableLoaded();
+      expect(events.searchableEvents.map((event) => event.id), ['first']);
+
+      answer = (_) => _page([open('first'), open('published-since')]);
+      await events.initialize(refresh: true);
+      await events.ensureSearchableLoaded();
+      expect(events.searchableEvents.map((event) => event.id),
+          ['first', 'published-since']);
+    });
+
+    test('an account change drops drafts and reads the public events again',
+        () async {
+      answer = (_) => _page([open('created'), open('stays')]);
+      final events = provider();
+      await events.ensureSearchableLoaded();
+      await events.updateEvent('created', {'title': 'Mine alone'});
+      final next = Completer<http.Response>();
+      answer = (_) => next.future;
+
+      await AccountIdentity.notifyChanged();
+
+      expect(events.searchableEvents, isEmpty);
+      expect(events.events, isEmpty);
+      expect(events.eventById('created'), isNull);
+      expect(events.isSearchableLoading, isTrue);
+
+      var told = 0;
+      events.addListener(() => told++);
+      next.complete(_page([open('created'), open('stays')]));
+      await pumpEventQueue();
+
+      expect(events.searchableEvents.map((event) => event.title),
+          ['created', 'stays']);
+      expect(told, 1);
+    });
+
+    test('a copy stored by an older app or a broken one is not read', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        InstitutionStorage.legacyEventsKey: jsonEncode([
+          {
+            'id': 'old',
+            'title': 'Old',
+            'type': 'exhibition',
+            'category': 'art',
+            'startDate': '2026-08-01T18:00:00.000Z',
+            'endDate': '2026-08-01T21:00:00.000Z',
+          }
+        ]),
+        InstitutionStorage.eventsKey: '[{"id":',
+      });
+      answer = (_) => http.Response('offline', 503);
+      final events = provider();
+
+      await events.ensureSearchableLoaded();
+      expect(events.searchableEvents, isEmpty);
+
+      await AccountIdentity.notifyChanged();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(InstitutionStorage.legacyEventsKey), isFalse);
+      expect(prefs.containsKey(InstitutionStorage.eventsKey), isFalse);
+    });
   });
 }

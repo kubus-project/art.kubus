@@ -170,6 +170,25 @@ class OnboardingStateService {
     String? priorStoredAccountScopeKey,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    Future<bool> moveLegacyDraftToGuestScope(String legacyKey) async {
+      if (!p.containsKey(legacyKey)) return true;
+      final guestKey = AccountIdentity.scopedKey(
+        legacyKey,
+        accountKey: guestDraftScopeKey,
+      )!;
+      if (!p.containsKey(guestKey)) {
+        final value = p.get(legacyKey);
+        if (value is String) {
+          await p.setString(guestKey, value);
+        } else if (value is bool) {
+          await p.setBool(guestKey, value);
+        }
+      }
+      if (isCurrent?.call() == false) return false;
+      await p.remove(legacyKey);
+      return true;
+    }
+
     if (isCurrent?.call() == false) return;
     final accountKey = AccountIdentity.accountKey.trim();
     final migrationOwner = p.getString(legacyDraftMigrationOwnerKey);
@@ -208,21 +227,7 @@ class OnboardingStateService {
                 legacyKey == pendingAccountCreationForVerificationKey)) {
           continue;
         }
-        if (!p.containsKey(legacyKey)) continue;
-        final guestKey = AccountIdentity.scopedKey(
-          legacyKey,
-          accountKey: guestDraftScopeKey,
-        )!;
-        if (!p.containsKey(guestKey)) {
-          final value = p.get(legacyKey);
-          if (value is String) {
-            await p.setString(guestKey, value);
-          } else if (value is bool) {
-            await p.setBool(guestKey, value);
-          }
-        }
-        if (isCurrent?.call() == false) return;
-        await p.remove(legacyKey);
+        if (!await moveLegacyDraftToGuestScope(legacyKey)) return;
       }
       if (legacyEmail.isNotEmpty) {
         await markAuthOnboardingPending(prefs: p, isCurrent: isCurrent);
@@ -361,21 +366,7 @@ class OnboardingStateService {
         // so only a new account created from that flow can adopt them.
         for (final legacyKey in legacyLocalDraftPreferenceKeys) {
           if (isCurrent?.call() == false) return;
-          if (!p.containsKey(legacyKey)) continue;
-          final guestKey = AccountIdentity.scopedKey(
-            legacyKey,
-            accountKey: guestDraftScopeKey,
-          )!;
-          if (!p.containsKey(guestKey)) {
-            final value = p.get(legacyKey);
-            if (value is String) {
-              await p.setString(guestKey, value);
-            } else if (value is bool) {
-              await p.setBool(guestKey, value);
-            }
-          }
-          if (isCurrent?.call() == false) return;
-          await p.remove(legacyKey);
+          if (!await moveLegacyDraftToGuestScope(legacyKey)) return;
         }
         if (isCurrent?.call() == false) return;
         await p.setString(legacyDraftEmailOnlyOwnerKey, accountKey);

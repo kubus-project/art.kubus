@@ -107,27 +107,6 @@ class _Photos {
         onFailed: onFailed);
   }
 
-  Map<String, dynamic>? _galleryMetaAt(int index) {
-    if (index < 0 || index >= artwork.galleryUrls.length) return null;
-    final key = ArtworkMediaResolver.photoKey(artwork.galleryUrls[index]);
-    if (index < artwork.galleryMeta.length) {
-      final candidate = artwork.galleryMeta[index];
-      final candidateKey =
-          ArtworkMediaResolver.photoKey(candidate['url']?.toString());
-      if (candidateKey == null || candidateKey == key) return candidate;
-    }
-    if (key == null) return null;
-    final occurrence = artwork.galleryUrls
-        .take(index)
-        .where((url) => ArtworkMediaResolver.photoKey(url) == key)
-        .length;
-    final matches = artwork.galleryMeta
-        .where((entry) =>
-            ArtworkMediaResolver.photoKey(entry['url']?.toString()) == key)
-        .toList(growable: false);
-    return occurrence < matches.length ? matches[occurrence] : null;
-  }
-
   Widget _credit(int index, {bool runOn = false}) => ArtworkProvenanceSection(
       artwork: artwork,
       galleryIndex: sources[index].galleryIndex,
@@ -154,7 +133,9 @@ class _Photos {
 
   String? _captionAt(int i) {
     final index = sources[i].galleryIndex;
-    final caption = index == null ? null : _galleryMetaAt(index)?['caption'];
+    final caption = index == null
+        ? null
+        : ArtworkMediaResolver.galleryMetaAt(artwork, index)?['caption'];
     return caption is String && caption.trim().isNotEmpty
         ? caption.trim()
         : null;
@@ -172,8 +153,9 @@ class _Photos {
     if (!private) {
       for (final photoSource in sources.skip(1)) {
         final galleryIndex = photoSource.galleryIndex;
-        final entry =
-            galleryIndex == null ? null : _galleryMetaAt(galleryIndex);
+        final entry = galleryIndex == null
+            ? null
+            : ArtworkMediaResolver.galleryMetaAt(artwork, galleryIndex);
         if (entry == null ||
             entry.keys.any((key) =>
                 !{'url', 'caption', 'author', 'sourceUrl'}.contains(key))) {

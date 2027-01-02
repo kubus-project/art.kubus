@@ -411,27 +411,13 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                               KubusFamilyBrandText(claimant,
                                   style: type.rowTitle),
                               const SizedBox(height: KubusSpace.s8),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                        top: KubusKindSquare.topBeside(
-                                            context, type.small)),
-                                    child: ColoredBox(
-                                      color: stateColor(claim.status),
-                                      child: const SizedBox.square(
-                                          dimension: KubusSpace.s13),
-                                    ),
-                                  ),
-                                  const SizedBox(width: KubusSpace.s8),
-                                  Expanded(
-                                    child: Text(
-                                      '${_statusLabel(l10n, claim.status)} · ${_stageLabel(l10n, claim.reviewStage)}',
-                                      style: type.small,
-                                    ),
-                                  ),
-                                ],
+                              KubusSquareLine(
+                                color: stateColor(claim.status),
+                                style: type.small,
+                                child: Text(
+                                  '${_statusLabel(l10n, claim.status)} · ${_stageLabel(l10n, claim.reviewStage)}',
+                                  style: type.small,
+                                ),
                               ),
                               const SizedBox(height: KubusSpace.s8),
                               KubusFamilyBrandText(claim.reason,

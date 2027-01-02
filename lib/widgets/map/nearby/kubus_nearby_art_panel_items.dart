@@ -328,7 +328,7 @@ class _ArtworkThumbnail extends StatelessWidget {
     final resolved =
         MediaUrlResolver.resolveDisplayUrl(url, maxWidth: cacheWidth);
 
-    // No picture: the work's default drawing, as in the card (R59/5).
+    // No picture: the work's default drawing, as in the card.
     final drawing =
         MapRecordDrawing(type: ArtMarkerType.artwork, recordId: recordId);
     Widget child;

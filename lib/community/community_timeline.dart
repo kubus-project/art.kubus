@@ -185,23 +185,15 @@ class CommunityTimeline {
             // A read that crossed an account transition cannot publish its
             // rows. Clear the old person's copy, settle the loading state and
             // immediately read for the current owner.
-            posts = [];
-            lastFetched = null;
-            _page = 0;
-            hasMore = true;
             loadingMore = false;
-            moreError = null;
-            error = null;
-            changed();
-            unawaited(read(
+            _reloadForCurrentSession(
               owner,
               sort: sort,
-              wallet: null,
               changed: changed,
               mounted: mounted,
               prime: prime,
               fetch: fetch,
-            ));
+            );
           } else {
             changed();
             if (runPendingRead) {
@@ -219,6 +211,32 @@ class CommunityTimeline {
         }
       }
     }
+  }
+
+  void _reloadForCurrentSession(
+    CommunityInteractionsProvider owner, {
+    required String sort,
+    required VoidCallback changed,
+    required bool Function() mounted,
+    required void Function(List<CommunityPost>) prime,
+    CommunityTimelinePageFetcher? fetch,
+  }) {
+    posts = [];
+    lastFetched = null;
+    _page = 0;
+    hasMore = true;
+    moreError = null;
+    error = null;
+    changed();
+    unawaited(read(
+      owner,
+      sort: sort,
+      wallet: null,
+      changed: changed,
+      mounted: mounted,
+      prime: prime,
+      fetch: fetch,
+    ));
   }
 
   Future<void> loadMore(
@@ -301,22 +319,14 @@ class CommunityTimeline {
         loadingMore = false;
         if (mounted()) {
           if (person != owner.session) {
-            posts = [];
-            lastFetched = null;
-            _page = 0;
-            hasMore = true;
-            moreError = null;
-            error = null;
-            changed();
-            unawaited(read(
+            _reloadForCurrentSession(
               owner,
               sort: sort,
-              wallet: null,
               changed: changed,
               mounted: mounted,
               prime: prime,
               fetch: fetch,
-            ));
+            );
           } else {
             changed();
           }

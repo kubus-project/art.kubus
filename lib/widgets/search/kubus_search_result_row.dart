@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_pressable.dart';
+import '../common/kubus_kind_square.dart';
 
 /// The one search result row: a square picture, the kind or detail over the
 /// name (a person's name first), and an optional distance.
@@ -35,26 +36,15 @@ class KubusSearchResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    // The sign belongs to the first line, also where the words need several.
-    final line = MediaQuery.textScalerOf(context).scale(15) * 21 / 15;
-    final facts = Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          if (color != null)
-            SizedBox(
-              height: line,
-              child: Center(
-                widthFactor: 1,
-                child: ColoredBox(
-                    color: color!, child: const SizedBox.square(dimension: 13)),
-              ),
-            ),
-          Flexible(
-            child: byline ?? KubusFamilyBrandText(detail, style: type.small),
-          )
-        ]);
+    final words = byline ?? KubusFamilyBrandText(detail, style: type.small);
+    final facts = color == null
+        ? words
+        : KubusSquareLine(
+            color: color,
+            style: type.small,
+            shrink: true,
+            child: words,
+          );
     final name = KubusFamilyBrandText(title, style: type.rowTitle);
     final large = MediaQuery.textScalerOf(context).scale(15) > 19;
     return KubusPressable(

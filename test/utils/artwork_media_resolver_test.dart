@@ -113,6 +113,29 @@ void main() {
     });
   });
 
+  test('a photograph keeps its own details when the entries are out of order',
+      () {
+    const a = 'https://images.example.com/a.jpg';
+    const b = 'https://images.example.com/b.jpg';
+    final artwork = _artwork().copyWith(galleryUrls: const [
+      a,
+      b,
+      a
+    ], galleryMeta: const [
+      {'url': b, 'caption': 'b'},
+      {'url': a, 'caption': 'first a'},
+      {'url': a, 'caption': 'second a'},
+    ]);
+    String? caption(int index) =>
+        ArtworkMediaResolver.galleryMetaAt(artwork, index)?['caption']
+            as String?;
+
+    expect(caption(0), 'first a');
+    expect(caption(1), 'b');
+    expect(caption(2), 'second a');
+    expect(caption(3), isNull);
+  });
+
   group('ArtworkMediaResolver.coverRefsFromMetadata', () {
     test('lists cover keys in chain order and then the CID keys', () {
       final refs = ArtworkMediaResolver.coverRefsFromMetadata(const {

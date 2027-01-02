@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import 'kubus_cube.dart';
 
 /// The work as a cube: its picture lies in the plane of the right face, once,
 /// whole and unbent, over the family's offset block.
@@ -39,7 +40,8 @@ class FoundWorkCube extends StatelessWidget {
                 : KubusProductPalette.cubeTopLight,
             left: dark ? KubusProductPalette.cubeSideDark : colors.secondary,
           ),
-          foregroundPainter: _Outline(edge: edge, ink: colors.ink),
+          foregroundPainter:
+              KubusCubeRightOutlinePainter(edge: edge, ink: colors.ink),
           child: Align(
             alignment: Alignment.topLeft,
             child: Transform(
@@ -113,31 +115,4 @@ class _Faces extends CustomPainter {
       old.block != block ||
       old.top != top ||
       old.left != left;
-}
-
-class _Outline extends CustomPainter {
-  const _Outline({required this.edge, required this.ink});
-
-  final double edge;
-  final Color ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = FoundWorkCube.sizeFor(edge).width;
-    canvas.drawPath(
-      _polygon([
-        Offset(w / 2, edge),
-        Offset(w, edge / 2),
-        Offset(w, 1.5 * edge),
-        Offset(w / 2, 2 * edge),
-      ]),
-      Paint()
-        ..color = ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Outline old) => old.edge != edge || old.ink != ink;
 }

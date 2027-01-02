@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../common/kubus_dashed_outline.dart';
 import '../../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';

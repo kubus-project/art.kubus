@@ -27,6 +27,7 @@ import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../desktop/desktop_shell_scope.dart';
+import '../../../widgets/common/kubus_kind_square.dart';
 
 /// Badges: the series one under another, each badge its own drawing on a plinth
 /// whose steps are the rarity, the newest one large at the head.
@@ -442,34 +443,26 @@ class _SeriesSection extends StatelessWidget {
               header: true,
               label: '$name, $count',
               excludeSemantics: true,
-              child: Row(
-                children: [
-                  ColoredBox(
-                    color:
-                        KubusBadgePalette.series(series.category, dark: dark),
-                    child: const SizedBox.square(dimension: KubusSpace.s13),
-                  ),
-                  const SizedBox(width: KubusSpace.s8),
-                  // With large text the number takes the next line.
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: KubusSpace.s8,
-                      children: [
-                        Text(
-                          name,
-                          style: badgeText(context, 21, 26, FontWeight.w800),
-                        ),
-                        Text(
-                          count,
-                          style: badgeText(context, 17, 21, FontWeight.w400,
-                              muted: true),
-                        ),
-                      ],
+              // With large text the number takes the next line.
+              child: KubusSquareLine(
+                color: KubusBadgePalette.series(series.category, dark: dark),
+                style: badgeText(context, 21, 26, FontWeight.w800),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: KubusSpace.s8,
+                  children: [
+                    Text(
+                      name,
+                      style: badgeText(context, 21, 26, FontWeight.w800),
                     ),
-                  ),
-                ],
+                    Text(
+                      count,
+                      style: badgeText(context, 17, 21, FontWeight.w400,
+                          muted: true),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: KubusSpace.s13),

@@ -13,6 +13,7 @@ import '../../../utils/dao_action_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/wallet_action_guard.dart';
 import '../../../widgets/common/kubus_check_square.dart';
+import '../../../widgets/common/kubus_kind_square.dart';
 import '../../../widgets/creator/flat/creator_fields.dart';
 import '../../../widgets/creator/flat/creator_frame.dart';
 import '../../../widgets/creator/flat/unsaved_guard.dart';
@@ -20,6 +21,7 @@ import '../../../widgets/dao/governance_lead.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 /// Writing a new proposal: what it says, what kind it is and how long voting
 /// stays open. Leaving with typed words asks first.
@@ -215,7 +217,7 @@ class _ProposePageState extends State<ProposePage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_problem != null) ...[
-                    CreatorProblem(_problem!),
+                    KubusProblemLine(_problem!),
                     const SizedBox(height: KubusSpace.s13),
                   ],
                   CreatorButton(
@@ -293,14 +295,21 @@ class _Requirement extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
+    final style = KubusFamilyType.of(context).body;
     return Semantics(
       container: true,
       checked: met,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8 / 2),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
+            Container(
+              width: KubusSpace.s13,
+              height: KubusSpace.s13,
+              margin: EdgeInsets.only(
+                top: KubusKindSquare.topBeside(context, style),
+              ),
               decoration: BoxDecoration(
                 color: met ? colors.ink : null,
                 border: Border.all(
@@ -308,12 +317,9 @@ class _Requirement extends StatelessWidget {
                   width: 2,
                 ),
               ),
-              child: const SizedBox.square(dimension: KubusSpace.s13),
             ),
             const SizedBox(width: KubusSpace.s13),
-            Expanded(
-              child: Text(text, style: KubusFamilyType.of(context).body),
-            ),
+            Expanded(child: Text(text, style: style)),
           ],
         ),
       ),

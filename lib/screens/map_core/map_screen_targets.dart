@@ -83,24 +83,17 @@ mixin MapScreenTargets<T extends MapScreenWidget>
   /// marker-tap path, so there is still exactly one selection owner.
   @override
   void restorePendingSelection() {
-    final marker = pendingRestoreMarker;
-    if (marker == null || !styleInitialized || !mounted) return;
-    pendingRestoreMarker = null;
-    ArtMarker? loaded;
-    for (final candidate in artMarkers) {
-      if (candidate.id == marker.id) {
-        loaded = candidate;
-        break;
-      }
-    }
-    if (loaded == null) {
-      loaded = marker;
+    if (!styleInitialized || !mounted) return;
+    final restore = pendingRestoreSelection.resolve(artMarkers);
+    if (restore == null) return;
+    final marker = restore.marker;
+    if (!restore.loaded) {
       setState(
         () => artMarkers = List<ArtMarker>.from(artMarkers)..add(marker),
       );
       applyVisibleMarkers();
     }
-    handleMarkerTap(loaded);
+    handleMarkerTap(marker);
   }
 
   void handleMapIdentityChanged() {

@@ -106,16 +106,14 @@ class MarkerInfoDetailSections extends StatelessWidget {
             key: const ValueKey<String>('marker_info_detail_identity'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: [
-                if (kindColor != null) ...[
-                  ColoredBox(
-                      color: kindColor!,
-                      child: const SizedBox.square(dimension: 13)),
-                  const SizedBox(width: KubusSpace.s8),
-                ],
-                Expanded(
-                    child: Text(detail.kicker, style: familyType.smallStrong)),
-              ]),
+              if (kindColor == null)
+                Text(detail.kicker, style: familyType.smallStrong)
+              else
+                KubusSquareLine(
+                  color: kindColor,
+                  style: familyType.smallStrong,
+                  child: Text(detail.kicker, style: familyType.smallStrong),
+                ),
               const SizedBox(height: KubusSpace.s8),
               Text(detail.title, style: familyType.heading),
               if ((detail.subjectTypeLabel ?? '').isNotEmpty) ...[
@@ -214,30 +212,17 @@ class _UnlinkedSubjectNotice extends StatelessWidget {
         : l10n.markerInfoDetailUnlinkedTypedNotice(label.toLowerCase());
 
     // A 13 px square and words: a state, not a box.
-    return Row(
+    return KubusSquareLine(
       key: const ValueKey<String>('marker_info_detail_unlinked_notice'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-              top: KubusKindSquare.topBeside(
-                  context, KubusFamilyType.of(context).small)),
-          child: ColoredBox(
-            color: KubusColorRoles.of(context).warningAction,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
-          ),
-        ),
-        const SizedBox(width: KubusSpace.s8),
-        Expanded(
-          child: Text(
-            message,
-            style: KubusFamilyType.of(context).small.copyWith(
-                  color: familyColors.secondary,
-                  height: 1.35,
-                ),
-          ),
-        ),
-      ],
+      color: KubusColorRoles.of(context).warningAction,
+      style: KubusFamilyType.of(context).small,
+      child: Text(
+        message,
+        style: KubusFamilyType.of(context).small.copyWith(
+              color: familyColors.secondary,
+              height: 1.35,
+            ),
+      ),
     );
   }
 }

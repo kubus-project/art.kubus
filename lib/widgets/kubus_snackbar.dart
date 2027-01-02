@@ -328,15 +328,8 @@ class _KubusNotice extends StatelessWidget {
               Transform.translate(offset: Offset(0, rise), child: child),
           // Over the map its action would otherwise fall through to the map.
           child: MapOverlayBlocker(
-              child: DecoratedBox(
+              child: KubusOffsetBlock(
             key: const ValueKey('kubus_notice'),
-            decoration: BoxDecoration(boxShadow: [
-              BoxShadow(
-                offset: Offset(KubusOffsetBlock.depthOf(context),
-                    KubusOffsetBlock.depthOf(context)),
-                color: colors.offset,
-              )
-            ]),
             child: ColoredBox(
               color: colors.ground,
               child: Padding(

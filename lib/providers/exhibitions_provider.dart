@@ -526,15 +526,10 @@ class ExhibitionsProvider extends ChangeNotifier {
           ...added,
         }.toList();
         final updated = current.copyWith(artworkIds: merged);
-        _upsert(updated, notify: false);
-        if (_selected?.id == exhibitionId) _selected = updated;
-        notifyListeners();
+        _publishUpdated(exhibitionId, updated);
       }
     } catch (e) {
-      if (epoch == _accountEpoch) {
-        _error = e.toString();
-        notifyListeners();
-      }
+      _recordErrorIfCurrent(epoch, e);
       rethrow;
     } finally {
       if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
@@ -558,15 +553,10 @@ class ExhibitionsProvider extends ChangeNotifier {
         final nextIds =
             current.artworkIds.where((id) => id != artworkId).toList();
         final updated = current.copyWith(artworkIds: nextIds);
-        _upsert(updated, notify: false);
-        if (_selected?.id == exhibitionId) _selected = updated;
-        notifyListeners();
+        _publishUpdated(exhibitionId, updated);
       }
     } catch (e) {
-      if (epoch == _accountEpoch) {
-        _error = e.toString();
-        notifyListeners();
-      }
+      _recordErrorIfCurrent(epoch, e);
       rethrow;
     } finally {
       if (epoch == _accountEpoch) _setFlag(_Flag.relation, false);
@@ -843,6 +833,18 @@ class ExhibitionsProvider extends ChangeNotifier {
       _myCurrent[currentIdx] = exhibition;
     }
     if (notify) notifyListeners();
+  }
+
+  void _publishUpdated(String exhibitionId, Exhibition updated) {
+    _upsert(updated, notify: false);
+    if (_selected?.id == exhibitionId) _selected = updated;
+    notifyListeners();
+  }
+
+  void _recordErrorIfCurrent(int epoch, Object error) {
+    if (epoch != _accountEpoch) return;
+    _error = error.toString();
+    notifyListeners();
   }
 
   void _setFlag(_Flag flag, bool next) {

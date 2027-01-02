@@ -8,6 +8,7 @@ import '../community/community_interactions.dart';
 import '../core/conversation_navigator.dart';
 import '../models/achievement_preview_data_state.dart';
 import '../models/profile_package.dart';
+import '../models/stats/stats_models.dart';
 import '../models/user.dart';
 import '../screens/community/messages_screen.dart';
 import '../screens/desktop/desktop_shell_scope.dart';
@@ -151,6 +152,8 @@ class ProfilePackageController extends ChangeNotifier {
   CommunityInteractionsProvider? _pendingPostsInteractionsProvider;
   String? _pendingPostsErrorMessage;
   final Set<String> _fetchedPostIds = <String>{};
+  final Set<String> _livePostIds = <String>{};
+  int _livePostScopeRevision = 0;
   bool _loadingMore = false;
   String? _postsError;
   int _publicStreetArtAddedCount = 0;
@@ -411,7 +414,10 @@ class ProfilePackageController extends ChangeNotifier {
         if (includeExtended) {
           unawaited(loadExtended(forceRefresh: false));
         }
-        unawaited(_refreshCriticalInBackground(epoch));
+        unawaited(_refreshCriticalInBackground(
+          epoch,
+          includeExtended: includeExtended,
+        ));
         return;
       }
     }
@@ -613,6 +619,8 @@ class ProfilePackageController extends ChangeNotifier {
   }
 
   void _resetPostsForProfileChange() {
+    _livePostScopeRevision++;
+    _livePostIds.clear();
     _postsSession.start();
     _loadPostsRequest = null;
     _loadMorePostsRequest = null;
@@ -941,7 +949,7 @@ class ProfilePackageController extends ChangeNotifier {
       );
       if (!_postsSession.isCurrent(session)) return;
       final newFetchedCount = _recordFetchedPosts(fetched);
-      _posts = uniquePosts;
+      _posts = _preserveLivePosts(uniquePosts);
       _postsLoading = false;
       _postsLoadFailed = false;
       _postsReadSucceeded = true;
@@ -1038,10 +1046,6 @@ class ProfilePackageController extends ChangeNotifier {
             );
       if (!_postsSession.isCurrent(session)) return;
       final more = _ownPostsOnly(fetched, author: author);
-      final newFetchedCount = fetched
-          .where((post) =>
-              post.id.trim().isNotEmpty && !_fetchedPostIds.contains(post.id))
-          .length;
       final visibleIds = _posts.map((post) => post.id).toSet();
       final uniqueMore = more
           .where((post) => post.id.isNotEmpty && visibleIds.add(post.id))
@@ -1054,13 +1058,15 @@ class ProfilePackageController extends ChangeNotifier {
       if (!_postsSession.isCurrent(session)) return;
       final recordedFetchedCount = _recordFetchedPosts(fetched);
       // A new list: the one in hand may be fixed-length or unmodifiable.
-      _posts = <CommunityPost>[..._posts, ...uniqueMore];
+      final currentIds = _posts.map((post) => post.id).toSet();
+      _posts = <CommunityPost>[
+        ..._posts,
+        ...uniqueMore.where((post) => currentIds.add(post.id)),
+      ];
       _currentPage = targetPage;
       _postsProgress = _postsProgress.afterPage(
         returnedCount: rawPageCount < 0 ? fetched.length : rawPageCount,
-        newItemCount: recordedFetchedCount == newFetchedCount
-            ? newFetchedCount
-            : recordedFetchedCount,
+        newItemCount: recordedFetchedCount,
         droppedCount: rawPageCount < 0 ? 0 : rawPageCount - fetched.length,
         pageSize: pageSize,
         shortPageEndsList: false,
@@ -1110,6 +1116,15 @@ class ProfilePackageController extends ChangeNotifier {
     return newCount;
   }
 
+  List<CommunityPost> _preserveLivePosts(List<CommunityPost> fetched) {
+    final fetchedIds = fetched.map((post) => post.id).toSet();
+    final live = _posts.where(
+      (post) => _livePostIds.contains(post.id) && !fetchedIds.contains(post.id),
+    );
+    _livePostIds.removeAll(fetchedIds);
+    return _uniquePosts(<CommunityPost>[...live, ...fetched]);
+  }
+
   List<CommunityPost> _uniquePosts(List<CommunityPost> posts) {
     final ids = <String>{};
     return posts
@@ -1133,17 +1148,21 @@ class ProfilePackageController extends ChangeNotifier {
 
     final scope = AccountCacheScope.capture();
     final sessionEpoch = BackendApiService().authSessionEpoch;
-    final session = _postsSession.current;
+    final profileIdentity = _extendedProfileIdentity(currentUser);
+    final scopeRevision = _livePostScopeRevision;
     try {
       final post = await BackendApiService().getCommunityPostById(id);
       // Closing the page, or another person taking it over, ends the session.
-      if (!_postsSession.isCurrent(session) ||
+      if (_disposed ||
           !scope.isCurrent ||
           sessionEpoch != BackendApiService().authSessionEpoch ||
+          scopeRevision != _livePostScopeRevision ||
+          profileIdentity != _extendedProfileIdentity(user) ||
           _posts.any((other) => other.id == id)) {
         return;
       }
       // A new list: the one in hand may be fixed-length.
+      _livePostIds.add(id);
       _posts = <CommunityPost>[post, ..._posts];
       patchStats(
         <String, int>{'posts': user!.postsCount + 1},
@@ -1515,22 +1534,51 @@ class ProfilePackageController extends ChangeNotifier {
       if (confirmed == null) return null;
       final shouldAdjustFollowerCount =
           _pendingFollowCountRevision == _followCounterRevision;
+      int? settledFollowersCount;
+      if (!shouldAdjustFollowerCount) {
+        final countRevision = _followCounterRevision;
+        try {
+          final snapshot = await _backendApiService.getStatsSnapshot(
+            entityType: 'user',
+            entityId: target.messagingWallet ?? target.userId ?? target.id,
+            metrics: const <String>['followers'],
+            scope: 'public',
+          );
+          if (_disposed ||
+              !scope.isCurrent ||
+              _pendingFollowMutation != pending ||
+              _pendingFollowIdentity != _followIdentity(user) ||
+              countRevision != _followCounterRevision) {
+            return null;
+          }
+          settledFollowersCount =
+              StatsSnapshot.fromJson(snapshot).countFor('followers');
+        } catch (error) {
+          if (kDebugMode) {
+            debugPrint('ProfilePackageController.followCountRead: $error');
+          }
+          return null;
+        }
+        if (settledFollowersCount == null) return null;
+      }
       _clearPendingFollow(notify: false);
       _followStateRevision++;
       _followActionRevision++;
       final currentUser = user;
-      if (currentUser == null || currentUser.isFollowing == confirmed) {
+      if (currentUser == null) {
         _notifyListenersSafe();
       } else {
         patchUser((latest) => latest.copyWith(
               isFollowing: confirmed,
               followersCount: shouldAdjustFollowerCount
-                  ? confirmed
-                      ? latest.followersCount + 1
-                      : latest.followersCount > 0
-                          ? latest.followersCount - 1
-                          : 0
-                  : latest.followersCount,
+                  ? currentUser.isFollowing == confirmed
+                      ? currentUser.followersCount
+                      : confirmed
+                          ? currentUser.followersCount + 1
+                          : currentUser.followersCount > 0
+                              ? currentUser.followersCount - 1
+                              : 0
+                  : settledFollowersCount,
             ));
       }
       return confirmed;
@@ -1947,8 +1995,12 @@ class ProfilePackageController extends ChangeNotifier {
     _notifyListenersSafe();
   }
 
-  Future<void> _refreshCriticalInBackground(int epoch) async {
+  Future<void> _refreshCriticalInBackground(
+    int epoch, {
+    required bool includeExtended,
+  }) async {
     final scope = AccountCacheScope.capture();
+    final profileIdentity = _extendedProfileIdentity(user);
     final followRevision = _followStateRevision;
     final followActionRevision = _followActionRevision;
     final targetIdentity = _followIdentity(user);
@@ -1971,6 +2023,11 @@ class ProfilePackageController extends ChangeNotifier {
         followActionRevision: followActionRevision,
         targetIdentity: targetIdentity,
       );
+      if (includeExtended &&
+          profileIdentity != _extendedProfileIdentity(user)) {
+        // The lists shown so far were dropped with the former identity.
+        unawaited(loadExtended(forceRefresh: true));
+      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('ProfilePackageController._refreshCriticalInBackground: $e');
@@ -2006,7 +2063,7 @@ class ProfilePackageController extends ChangeNotifier {
       _postsSession.start();
       _loadPostsRequest = null;
       _loadMorePostsRequest = null;
-      _posts = List<CommunityPost>.from(posts);
+      _posts = _preserveLivePosts(posts);
       _postsReadSucceeded = true;
       _postsLoading = false;
       _postsError = null;

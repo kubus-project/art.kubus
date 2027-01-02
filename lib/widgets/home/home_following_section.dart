@@ -333,39 +333,6 @@ class FollowedInstitutionEventsFeed extends StatelessWidget {
   }
 }
 
-@visibleForTesting
-class HomeFollowingContent extends StatelessWidget {
-  const HomeFollowingContent({
-    super.key,
-    required this.posts,
-    required this.events,
-    required this.onRetryPosts,
-    required this.onRetryEvents,
-    required this.onOpenCommunity,
-  });
-
-  final HomeFollowingState<CommunityPost> posts;
-  final HomeFollowingState<FollowedInstitutionEventDto> events;
-  final VoidCallback onRetryPosts;
-  final VoidCallback onRetryEvents;
-  final VoidCallback onOpenCommunity;
-
-  @override
-  Widget build(BuildContext context) {
-    if (posts.status == HomeFollowingStatus.guest &&
-        events.status == HomeFollowingStatus.guest) {
-      return const SizedBox.shrink();
-    }
-    return _HomeFollowingContent(
-      posts: posts,
-      events: events,
-      onRetryPosts: onRetryPosts,
-      onRetryEvents: onRetryEvents,
-      onOpenCommunity: onOpenCommunity,
-    );
-  }
-}
-
 class _HomeFollowingContent extends StatelessWidget {
   const _HomeFollowingContent({
     required this.posts,

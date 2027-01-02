@@ -29,7 +29,7 @@ import '../../../utils/solana_network_label.dart';
 import '../../../utils/token_amount_display.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../widgets/wallet/kubus_token_identity.dart';
+import '../../../utils/token_identity_rules.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/wallet/wallet_transaction_history_sheet.dart';
 import '../../../widgets/navigation/kubus_page.dart';
@@ -40,7 +40,6 @@ import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
-import '../../../widgets/common/kubus_tap_area.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_ink_numeral.dart';
 import '../../../widgets/common/kubus_square_title.dart';
@@ -542,93 +541,13 @@ class _WalletHomeState extends State<WalletHome>
         ],
       );
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final steps = KubusStairSteps.fit(
-          grid: KubusGrid.of(context),
-          width: constraints.maxWidth,
-          count: items.length,
-          columnWidth: 48 * math.sqrt(3),
-          step: 88,
-        );
-        final edge = KubusCube.edgeFor(steps.column);
-        final labelStyle =
-            KubusCube.labelStyle(KubusFamilyColors.of(context).ink);
-        final textScaler = MediaQuery.textScalerOf(context);
-        var height = 0.0;
-        for (final (index, item) in items.indexed) {
-          final label = TextPainter(
-            text: TextSpan(text: item.label, style: labelStyle),
-            textDirection: Directionality.of(context),
-            textScaler: textScaler,
-            maxLines: 2,
-          )..layout(maxWidth: steps.column + 2 * KubusCube.labelOverhang);
-          height = math.max(
-            height,
-            steps.rise * index + 2 * edge + KubusSpace.s13 + label.height,
-          );
-          label.dispose();
-        }
-
-        return SizedBox(
-          key: const Key('wallet_home_action_stair'),
-          width: constraints.maxWidth,
-          height: height,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              for (final (index, item) in items.indexed)
-                Positioned(
-                  // The label may be wider than its cube; the cube stands on
-                  // the step.
-                  left: steps.x(index) - KubusCube.labelOverhang,
-                  top: steps.rise * index,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      KubusCube(
-                        item: KubusCubeItem.place(
-                          id: item.id,
-                          label: item.label,
-                          semanticLabel: item.semanticLabel,
-                          glyph: item.glyph!,
-                          onPressed: item.onPressed ?? _inertRowPress,
-                          isNew: item.isNew,
-                          current: item.current,
-                          showLabel: false,
-                          drop: item.drop,
-                          onDropped: item.onDropped,
-                          labelReach: item.labelReach,
-                        ),
-                        width: steps.column,
-                        slant: KubusSlant.falling,
-                      ),
-                      // The words open the same page as their cube.
-                      ExcludeSemantics(
-                        child: KubusTapArea(
-                          onTap: item.onPressed,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: steps.column + 2 * KubusCube.labelOverhang,
-                            padding: const EdgeInsets.only(top: KubusSpace.s13),
-                            child: Text(
-                              item.label,
-                              style: labelStyle,
-                              textAlign: TextAlign.center,
-                              textScaler: textScaler,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+    return SizedBox(
+      key: const Key('wallet_home_action_stair'),
+      child: KubusCubeStair(
+        items: items,
+        columnWidth: 48 * math.sqrt(3),
+        step: 88,
+      ),
     );
   }
 
@@ -1532,7 +1451,7 @@ class _WalletHomeState extends State<WalletHome>
   String _getSolBalance() {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final solTokens = walletProvider.tokens.where(
-      (token) => KubusTokenIdentity.isCanonicalSol(token.contractAddress),
+      (token) => TokenIdentityRules.isCanonicalSol(token.contractAddress),
     );
     return _balanceText(solTokens.isEmpty ? null : solTokens.first);
   }
@@ -1597,8 +1516,8 @@ class _WalletHomeState extends State<WalletHome>
     final mint = token.contractAddress.trim();
     // Any token can call itself KUB8. The address decides, so a token that is
     // not one of the two known ones shows its own.
-    final known = KubusTokenIdentity.isCanonicalKub8(mint) ||
-        KubusTokenIdentity.isCanonicalSol(mint);
+    final known = TokenIdentityRules.isCanonicalKub8(mint) ||
+        TokenIdentityRules.isCanonicalSol(mint);
     final balance =
         walletProvider.isBalanceVisible ? _balanceText(token) : '••••';
     final symbol = token.symbol.toUpperCase();

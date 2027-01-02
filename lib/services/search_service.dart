@@ -5,8 +5,10 @@ import '../community/community_interactions.dart';
 import '../community/community_post_media.dart';
 import '../config/config.dart';
 import '../models/artwork.dart';
+import '../models/event.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
+import '../utils/media_url_resolver.dart';
 import '../utils/programme_schedule.dart';
 import '../utils/search_suggestions.dart';
 import '../utils/wallet_utils.dart';
@@ -32,14 +34,14 @@ class SearchContextSnapshot {
     this.artworks = const <Artwork>[],
     this.communityPosts = const <CommunityPost>[],
     this.institutions = const <Institution>[],
-    this.events = const <Event>[],
+    this.events = const <KubusEvent>[],
     this.screenRecords = const <SearchScreenRecord>[],
   });
 
   final List<Artwork> artworks;
   final List<CommunityPost> communityPosts;
   final List<Institution> institutions;
-  final List<Event> events;
+  final List<KubusEvent> events;
   final List<SearchScreenRecord> screenRecords;
 }
 
@@ -233,34 +235,31 @@ class SearchService {
 
   /// A tour given every week is one result: its next date, or its last one
   /// when all are over.
-  static List<Event> _nextOfEach(Iterable<Event> events) {
+  static List<KubusEvent> _nextOfEach(Iterable<KubusEvent> events) {
     final now = DateTime.now();
-    bool isOver(Event event) {
-      final schedule = event.schedule;
-      return schedule == null
-          ? !event.endDate.isAfter(now)
-          : ProgrammeScheduleProjection.eventHasEnded(schedule, now: now);
-    }
+    bool isOver(KubusEvent event) =>
+        ProgrammeScheduleProjection.eventHasEnded(event, now: now);
 
-    final kept = <(String, String), Event>{};
+    final kept = <(String, String), KubusEvent>{};
     for (final event in events) {
       final key = (
         event.title.trim().toLowerCase(),
-        event.location.trim().toLowerCase(),
+        event.placeLabel.toLowerCase(),
       );
       kept.update(
         key,
         (held) {
-          if (held.startKnown != event.startKnown) {
-            return held.startKnown ? held : event;
+          final start = event.startsAt;
+          final heldStart = held.startsAt;
+          if ((heldStart == null) != (start == null)) {
+            return heldStart == null ? event : held;
           }
           final heldIsOver = isOver(held);
           if (heldIsOver != isOver(event)) {
             return heldIsOver ? event : held;
           }
-          return event.startDate.isBefore(held.startDate) == heldIsOver
-              ? held
-              : event;
+          final earlier = start != null && start.isBefore(heldStart!);
+          return earlier == heldIsOver ? held : event;
         },
         ifAbsent: () => event,
       );
@@ -270,34 +269,30 @@ class SearchService {
 
   List<KubusSearchResult> _localEventResults(
     String query,
-    List<Event> events,
+    List<KubusEvent> events,
   ) {
     return _nextOfEach(events.where(
       (event) =>
           event.title.toLowerCase().contains(query) ||
-          event.description.toLowerCase().contains(query) ||
-          event.location.toLowerCase().contains(query),
+          (event.description ?? '').toLowerCase().contains(query) ||
+          event.placeLabel.toLowerCase().contains(query),
     ))
         .map(
           (event) => KubusSearchResult(
             label: event.title,
             kind: KubusSearchResultKind.event,
-            detail: event.location.isNotEmpty ? event.location : null,
+            detail: event.placeLabel.isNotEmpty ? event.placeLabel : null,
             id: event.id,
-            position: event.latitude != null && event.longitude != null
-                ? LatLng(event.latitude!, event.longitude!)
+            position: event.lat != null && event.lng != null
+                ? LatLng(event.lat!, event.lng!)
                 : null,
             data: <String, dynamic>{
-              'type': event.type.name,
-              'location': event.location,
-              if (event.startKnown)
-                'startsAt': event.schedule?.startsAtRaw ??
-                    event.startDate.toIso8601String(),
-              if (event.schedule?.timeZone != null)
-                'timeZone': event.schedule!.timeZone,
+              'location': event.placeLabel,
+              'startsAt': event.startsAtRaw,
+              'timeZone': event.timeZone,
               'subjectType': 'event',
               'subjectId': event.id,
-              if (event.heroImageRef != null) 'imageUrl': event.heroImageRef,
+              'imageUrl': MediaUrlResolver.firstSafeRef([event.coverUrl]),
             },
           ),
         )

@@ -19,6 +19,7 @@ import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import 'ar_sheets.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 typedef ArMarkerCreateCallback = Future<ArtMarker?> Function({
   required Artwork artwork,
@@ -449,7 +450,7 @@ class _ArArtworkLocationMarkerFormState
               ],
               if (_fileError != null) ...[
                 const SizedBox(height: KubusSpace.s13),
-                CreatorProblem(_fileError!),
+                KubusProblemLine(_fileError!),
               ],
               const SizedBox(height: KubusSpace.s21),
               CreatorLabel(
@@ -509,7 +510,7 @@ class _ArArtworkLocationMarkerFormState
               ),
               if (_saveError != null) ...[
                 const SizedBox(height: KubusSpace.s21),
-                CreatorProblem(_saveError!),
+                KubusProblemLine(_saveError!),
               ],
               const SizedBox(height: KubusSpace.s21),
               SizedBox(

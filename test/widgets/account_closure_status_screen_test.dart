@@ -13,7 +13,6 @@ import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
@@ -26,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
 import '../support/account_session_fixture.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 const _deviceId = '1234567890abcdef1234567890abcdef';
 
@@ -634,7 +634,7 @@ void main() {
 
       final problem = find.ancestor(
           of: find.text(l10n.accountClosureStatusUnavailable),
-          matching: find.byType(CreatorProblem));
+          matching: find.byType(KubusProblemLine));
       expect(problem, findsOneWidget);
       final above = tester.getRect(problem);
       expect(above.top,

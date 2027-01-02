@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../creator/flat/creator_fields.dart';
 import '../forms/kubus_form.dart';
+import '../common/kubus_problem_line.dart';
 
 /// The one ink action of a Help or account page. While it cannot be pressed it
 /// stands on the offset colour (R63).
@@ -58,7 +58,7 @@ class SupportError extends StatelessWidget {
         container: true,
         child: Padding(
           padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-          child: CreatorProblem(text),
+          child: KubusProblemLine(text),
         ),
       );
 }

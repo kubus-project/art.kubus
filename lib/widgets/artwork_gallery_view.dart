@@ -198,11 +198,12 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
         fit: fit,
       );
     }
-    return _DiskCachedArtworkImage(
+    return DiskCachedArtworkImage(
       url: url,
       fit: fit,
       showProgress: showProgress,
       errorIconColor: errorIconColor,
+      excludeFromSemantics: true,
     );
   }
 
@@ -563,35 +564,11 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
         fit: BoxFit.contain,
       );
     }
-    return _DiskCachedArtworkImage(
+    return DiskCachedArtworkImage(
       url: url,
       fit: BoxFit.contain,
       showProgress: true,
       errorIconColor: scheme.outline.withValues(alpha: 0.8),
-    );
-  }
-}
-
-class _DiskCachedArtworkImage extends StatelessWidget {
-  const _DiskCachedArtworkImage({
-    required this.url,
-    required this.fit,
-    required this.showProgress,
-    required this.errorIconColor,
-  });
-
-  final String url;
-  final BoxFit fit;
-  final bool showProgress;
-  final Color errorIconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return DiskCachedArtworkImage(
-      url: url,
-      fit: fit,
-      showProgress: showProgress,
-      errorIconColor: errorIconColor,
       excludeFromSemantics: true,
     );
   }

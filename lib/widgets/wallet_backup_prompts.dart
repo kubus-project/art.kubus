@@ -249,29 +249,14 @@ class _WalletBackupPasswordDialogState
               const SizedBox(height: KubusSpacing.sm),
               Semantics(
                 liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: KubusKindSquare.topBeside(
-                          context,
-                          KubusFamilyType.of(context).body,
-                        ),
-                      ),
-                      child: ColoredBox(
-                        color: KubusColorRoles.of(context).destructive,
-                        child: const SizedBox.square(dimension: 13),
-                      ),
-                    ),
-                    const SizedBox(width: KubusSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        widget.incorrectPasswordMessage!,
-                        style: KubusFamilyType.of(context).body,
-                      ),
-                    ),
-                  ],
+                child: KubusSquareLine(
+                  color: KubusColorRoles.of(context).destructive,
+                  style: KubusFamilyType.of(context).body,
+                  gap: KubusSpacing.sm,
+                  child: Text(
+                    widget.incorrectPasswordMessage!,
+                    style: KubusFamilyType.of(context).body,
+                  ),
                 ),
               ),
             ],

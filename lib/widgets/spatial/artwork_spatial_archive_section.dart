@@ -36,6 +36,7 @@ import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
 import 'walk/walk_around_mount.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../common/kubus_kind_square.dart';
 
 /// The upload check the archive section should be running now: the artwork and
 /// the account that asked, or null when no check may run.
@@ -478,25 +479,25 @@ class _PublicArchiveSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            SizedBox.square(
-              dimension: 13,
-              child: ColoredBox(color: roles.positiveAction),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Text(
-                l10n.spatialLibraryCurrentPublicVersion,
-                style: type.small,
+        KubusSquareLine(
+          color: roles.positiveAction,
+          // The version is the taller line beside the label.
+          style: type.body,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l10n.spatialLibraryCurrentPublicVersion,
+                  style: type.small,
+                ),
               ),
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            Text(
-              l10n.spatialLibraryVersionLabel(current.version),
-              style: type.body.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ],
+              const SizedBox(width: KubusSpacing.sm),
+              Text(
+                l10n.spatialLibraryVersionLabel(current.version),
+                style: type.body.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(

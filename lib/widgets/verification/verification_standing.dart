@@ -5,6 +5,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../dashboard/kubus_dashboard_chrome.dart';
 import '../inline_loading.dart';
+import '../common/kubus_kind_square.dart';
 
 /// Where an account stands with a review: a heading, the state as a 13 px
 /// square and words, what the server said, and what can be done now. It stands
@@ -53,20 +54,10 @@ class VerificationStanding extends StatelessWidget {
           ],
           if (statusLabel != null) ...[
             const SizedBox(height: KubusSpace.s13),
-            Row(
-              children: [
-                ExcludeSemantics(
-                  child: ColoredBox(
-                    color:
-                        kubusStatusToneColor(KubusColorRoles.of(context), tone),
-                    child: const SizedBox.square(dimension: KubusSpace.s13),
-                  ),
-                ),
-                const SizedBox(width: KubusSpace.s8),
-                Expanded(
-                  child: Text(statusLabel!, style: type.rowTitle),
-                ),
-              ],
+            KubusSquareLine(
+              color: kubusStatusToneColor(KubusColorRoles.of(context), tone),
+              style: type.rowTitle,
+              child: Text(statusLabel!, style: type.rowTitle),
             ),
           ],
           if (said(detail)) ...[

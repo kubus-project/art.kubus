@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_package.dart';
+import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
@@ -24,12 +25,14 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/profile_fixtures.dart';
 import '../../support/profile_screen_harness.dart';
@@ -37,6 +40,7 @@ import '../../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   testWidgets('departed visitor failure callbacks do not read State context',
       (tester) async {
@@ -159,6 +163,224 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
         }
       }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('visitor Works follows a readable publication on both widths',
+      (tester) async {
+    final api = BackendApiService();
+    addTearDown(() => api.setHttpClient(http.Client()));
+    const profileId = '10000000-0000-4000-8000-0000000000b1';
+    const artworkId = 'published-profile-work';
+    final user = ProfileFixtures.user(id: profileId, isArtist: true)
+        .copyWith(profileId: profileId);
+
+    for (final surface in const <ProfileSurface>[
+      ProfileSurface.mobilePublic,
+      ProfileSurface.desktopPublic,
+    ]) {
+      final galleryReply = Completer<http.Response>();
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/profiles/$profileId') {
+          return _profileResponse(profileId, isArtist: true);
+        }
+        if (request.url.path == '/api/profiles/$profileId/gallery') {
+          return galleryReply.future;
+        }
+        if (request.url.path == '/api/artworks/$artworkId') {
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'success': true,
+              'source': 'postgresql',
+              'mode': 'current-media',
+              'current': true,
+              'publicMediaAllowed': true,
+              'data': <String, Object?>{
+                'id': artworkId,
+                'title': 'Published profile work',
+                'artist': 'Profile artist',
+                'description': 'Public work.',
+                'latitude': 46.0,
+                'longitude': 14.0,
+              },
+            }),
+            200,
+            headers: const <String, String>{'cache-control': 'no-store'},
+          );
+        }
+        return _json(<String, Object?>{'data': const <Object?>[]});
+      }));
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        size: surface == ProfileSurface.mobilePublic
+            ? const Size(390, 844)
+            : const Size(1440, 900),
+        user: user,
+        publicStats: const <String, int>{'authoredArtworks': 0},
+        artistArtworks: const <Map<String, dynamic>>[],
+      );
+      final l10n = AppLocalizations.of(tester.element(find.byType(
+        surface == ProfileSurface.mobilePublic
+            ? mobile_public.UserProfileScreen
+            : desktop_public.UserProfileScreen,
+      )))!;
+      expect(_worksHeading(l10n), findsNothing,
+          reason: '$surface waits for its own published gallery');
+
+      galleryReply.complete(_galleryResponse(<String>[artworkId]));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(_worksHeading(l10n), findsOneWidget,
+          reason: '$surface shows the readable published work');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('visitor Works ignores the gallery of another page',
+      (tester) async {
+    const profileId = '10000000-0000-4000-8000-0000000000b2';
+    const outerId = '10000000-0000-4000-8000-0000000000b3';
+    final user = ProfileFixtures.user(id: profileId, isArtist: true)
+        .copyWith(profileId: profileId);
+
+    final api = BackendApiService();
+    addTearDown(() => api.setHttpClient(http.Client()));
+    for (final surface in const <ProfileSurface>[
+      ProfileSurface.mobilePublic,
+      ProfileSurface.desktopPublic,
+    ]) {
+      api.setHttpClient(MockClient((request) async {
+        return switch (request.url.path) {
+          '/api/profiles/$profileId' =>
+            _profileResponse(profileId, isArtist: true),
+          '/api/profiles/$profileId/gallery' => _galleryResponse(const []),
+          '/api/profiles/$outerId/gallery' =>
+            _galleryResponse(const ['outer-work']),
+          _ => _json(<String, Object?>{'data': const <Object?>[]}),
+        };
+      }));
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        size: surface == ProfileSurface.mobilePublic
+            ? const Size(390, 844)
+            : const Size(1440, 900),
+        user: user,
+        publicStats: const <String, int>{'authoredArtworks': 0},
+        artistArtworks: const <Map<String, dynamic>>[],
+        outerGalleryHostId: outerId,
+      );
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final pageType = surface == ProfileSurface.mobilePublic
+          ? mobile_public.UserProfileScreen
+          : desktop_public.UserProfileScreen;
+      final l10n = AppLocalizations.of(tester.element(find.byType(pageType)))!;
+      expect(find.byType(ProfilePageBody), findsOneWidget, reason: '$surface');
+      expect(_worksHeading(l10n), findsNothing, reason: '$surface');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('one pull reads each profile package part once and warms lists',
+      (tester) async {
+    final api = BackendApiService();
+    addTearDown(() => api.setHttpClient(http.Client()));
+    const wallet = ProfileFixtures.wallet;
+
+    for (final surface in const <ProfileSurface>[
+      ProfileSurface.mobilePublic,
+      ProfileSurface.desktopPublic,
+    ]) {
+      final requests = <Uri>[];
+      api.setHttpClient(MockClient((request) async {
+        requests.add(request.url);
+        final path = request.url.path;
+        if (path == '/api/profiles/$wallet') {
+          return _profileResponse(wallet);
+        }
+        if (path == '/api/stats/user/$wallet') {
+          return _json(<String, Object?>{
+            'data': <String, Object?>{
+              'entityType': 'user',
+              'entityId': wallet,
+              'scope': 'public',
+              'metrics': request.url.queryParameters['metrics']?.split(',') ??
+                  const <String>[],
+              'counters': <String, int>{
+                'posts': 4,
+                'followers': 12,
+                'following': 5,
+                'publicStreetArtAdded': 2,
+                'authoredArtworks': 0,
+                'documentedArtworks': 0,
+              },
+            },
+          });
+        }
+        if (path.startsWith('/api/achievements/users/$wallet')) {
+          return _json(<String, Object?>{
+            'success': true,
+            'definitions': const <Object?>[],
+            'progress': const <Object?>[],
+            'unlocked': const <Object?>[],
+            'totalKub8Earned': 0,
+          });
+        }
+        if (path == '/api/community/posts' ||
+            path == '/api/community/followers/$wallet' ||
+            path == '/api/community/following/$wallet' ||
+            path == '/api/artworks' ||
+            path.startsWith('/api/profiles/$wallet/artworks') ||
+            path.contains('/collections') ||
+            path.contains('/events')) {
+          return _json(<String, Object?>{'data': const <Object?>[]});
+        }
+        return http.Response('', 404);
+      }));
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        size: surface == ProfileSurface.mobilePublic
+            ? const Size(390, 844)
+            : const Size(1440, 900),
+        user: ProfileFixtures.user(),
+      );
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      requests.clear();
+
+      final refresh = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await _pumped(tester, refresh);
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      int count(String path) =>
+          requests.where((uri) => uri.path == path).length;
+      expect(count('/api/profiles/$wallet'), 1, reason: '$surface critical');
+      expect(count('/api/stats/user/$wallet'), 2, reason: '$surface stats');
+      expect(
+        requests
+            .where(
+                (uri) => uri.path.startsWith('/api/achievements/users/$wallet'))
+            .length,
+        1,
+        reason: '$surface achievements',
+      );
+      expect(count('/api/community/posts'), 1, reason: '$surface extended');
+      expect(count('/api/community/followers/$wallet'), 1,
+          reason: '$surface followers warmed');
+      expect(count('/api/community/following/$wallet'), 1,
+          reason: '$surface following warmed');
+      expect(count('/api/artworks'), 1, reason: '$surface artworks warmed');
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
@@ -922,6 +1144,13 @@ void main() {
   });
 }
 
+/// The word over the works, not the same word beside their count.
+Finder _worksHeading(AppLocalizations l10n) => find.byWidgetPredicate(
+      (widget) =>
+          widget is KubusSquareTitle &&
+          widget.title == l10n.exhibitionCreatorWorksStep,
+    );
+
 /// Awaits work that only moves while the test pumps frames.
 Future<void> _pumped(WidgetTester tester, Future<void> work) async {
   var done = false;
@@ -931,6 +1160,54 @@ Future<void> _pumped(WidgetTester tester, Future<void> work) async {
   }
   expect(done, isTrue, reason: 'the awaited work never finished');
 }
+
+http.Response _json(Map<String, Object?> payload) => http.Response(
+      jsonEncode(payload),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+
+http.Response _profileResponse(String id, {bool isArtist = false}) =>
+    _json(<String, Object?>{
+      'data': <String, Object?>{
+        'profileId': id,
+        'walletAddress': id,
+        'username': 'profile.fixture',
+        'displayName': 'Profile Fixture',
+        'bio': 'Profile fixture.',
+        'isArtist': isArtist,
+        'isInstitution': false,
+        'createdAt': '2026-05-25T00:00:00.000Z',
+      },
+    });
+
+http.Response _galleryResponse(List<String> artworkIds) => http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'source': 'postgresql',
+          'publishedRevision': 1,
+          'automatic': true,
+          'layout': GalleryLayout(
+            mode: GalleryMode.wall,
+            artworkOrder: artworkIds,
+            artworkSizes: const <String, String>{},
+            leadArtworkId: artworkIds.isEmpty ? null : artworkIds.first,
+            sectionOrder: const <String>['identity', 'work', 'activity'],
+            hiddenSections: const <String>[],
+          ).toJson(),
+          'items': <Map<String, String>>[
+            for (final id in artworkIds)
+              <String, String>{'type': 'artwork', 'id': id},
+          ],
+        },
+      }),
+      200,
+      headers: const <String, String>{
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      },
+    );
 
 http.Response _peopleResponse(String name) => http.Response(
       jsonEncode(<String, Object?>{

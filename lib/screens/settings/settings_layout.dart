@@ -549,10 +549,8 @@ extension _SettingsLayout on _SettingsScreenState {
                                     width: 56, height: 48, child: back))),
                         ]))));
           }))));
-  Widget _lift(Widget child) => DecoratedBox(
-      decoration: BoxDecoration(boxShadow: [
-        BoxShadow(offset: const Offset(8, 8), color: colors.offset)
-      ]),
+  Widget _lift(Widget child) => KubusOffsetBlock(
+      depth: KubusOffsetBlock.desktopDepth,
       child: Material(color: colors.ground, child: child));
   Widget _phone(List<_Entry> groups, double width, bool guest, Widget search,
       Widget? back) {

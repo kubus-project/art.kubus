@@ -2,7 +2,7 @@ import '../config/api_keys.dart';
 
 /// Which assets are canonical KUB8 and SOL, KUB8's bundled logo, and which
 /// image URLs count as token metadata. Shared by `SolanaWalletService` and
-/// the wallet UI (`KubusTokenIdentity`), so it carries no Flutter UI code.
+/// the wallet pages, so it carries no Flutter UI code.
 abstract final class TokenIdentityRules {
   /// The official kubus lattice mark bundled with the app, KUB8's known logo
   /// and the fallback whenever its metadata offers no usable image.

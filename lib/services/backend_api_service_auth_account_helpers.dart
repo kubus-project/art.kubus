@@ -10,6 +10,20 @@ Map<String, dynamic> _authMap(http.Response response) {
   throw const FormatException('Invalid authentication response');
 }
 
+/// The `data` of an account answer, or the refusal the server sent.
+Map<String, dynamic> _authResponseMap(http.Response response, String path) {
+  if (response.statusCode != 200 && response.statusCode != 201) {
+    throw BackendApiRequestException(
+      statusCode: response.statusCode,
+      path: path,
+      body: response.body,
+    );
+  }
+  final raw = _authMap(response);
+  final data = raw['data'];
+  return data is Map<String, dynamic> ? data : raw;
+}
+
 /// The cookie transition and the credential write have the same owner.
 /// Only a fresh email login can issue a browser session.
 Future<Map<String, dynamic>> _finishSignIn(
@@ -274,12 +288,6 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
     await attempt.ensureLiveSession();
   }
   try {
-    const path = '/api/auth/register/email';
-    final uri = service._buildApiUri(service.baseUrl, path);
-    final key = service._rateLimitKey('POST', uri);
-    // The page says how long to wait, so the wait travels with the refusal.
-    BackendApiRequestException limited() => _limitedRequest(service, key, path);
-    if (service._isRateLimited(key)) throw limited();
     const profileDisplayNameMaxLength = 100;
     final normalizedDisplayName =
         displayName?.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -298,34 +306,15 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
         'walletAddress': walletAddress,
       if (termsAccepted != null) 'termsAccepted': termsAccepted,
     };
-    final response = await service._sendAuthRequest(
-      attempt: attempt,
-      'POST',
-      path,
+    final data = await _limitedPost(
+      service,
+      '/api/auth/register/email',
+      await _backendApiSignInBody(body),
       includeAuth: includeAuth,
-      headers: service._getHeaders(includeAuth: includeAuth),
-      body: await _backendApiSignInBody(body),
+      attempt: attempt,
     );
-    // The limiter answers in plain text: read the status before the body.
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response);
-      throw limited();
-    }
-    final data = _authMap(response);
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      return await _finishSignIn(service, attempt, data, AuthSignInMethod.email,
-          registration: true, continuesSession: includeAuth);
-    }
-    if (response.statusCode == 404) {
-      throw Exception(
-        'Email registration endpoint not available on the backend (received 404). Ensure the server is updated and ENABLE_EMAIL_AUTH=true.',
-      );
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return await _finishSignIn(service, attempt, data, AuthSignInMethod.email,
+        registration: true, continuesSession: includeAuth);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.registerWithEmail failed (${e.runtimeType})');
@@ -344,6 +333,41 @@ BackendApiRequestException _limitedRequest(
       retryAfter: service._rateLimitResets[key]?.difference(DateTime.now()),
     );
 
+/// A request that the server lets through only so often. Its refusal carries
+/// the wait, so that the page can say it. The limiter answers in plain text:
+/// the status is read before the body.
+Future<Map<String, dynamic>> _limitedPost(
+  BackendApiService service,
+  String path,
+  String body, {
+  bool includeAuth = false,
+  AuthAttempt? attempt,
+}) async {
+  final uri = service._buildApiUri(service.baseUrl, path);
+  final key = service._rateLimitKey('POST', uri);
+  if (service._isRateLimited(key)) throw _limitedRequest(service, key, path);
+  final response = await service._sendAuthRequest(
+    'POST',
+    path,
+    includeAuth: includeAuth,
+    headers: service._getHeaders(includeAuth: includeAuth),
+    attempt: attempt,
+    body: body,
+  );
+  if (response.statusCode == 200 || response.statusCode == 201) {
+    return _authMap(response);
+  }
+  if (response.statusCode == 429) {
+    service._markRateLimited(key, response);
+    throw _limitedRequest(service, key, path);
+  }
+  throw BackendApiRequestException(
+    statusCode: response.statusCode,
+    path: uri.path,
+    body: response.body,
+  );
+}
+
 Future<Map<String, dynamic>> _backendApiLoginWithEmail(
   BackendApiService service, {
   required String email,
@@ -354,35 +378,13 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
     await attempt.ensureLiveSession();
   }
   try {
-    const path = '/api/auth/login/email';
-    final uri = service._buildApiUri(service.baseUrl, path);
-    final key = service._rateLimitKey('POST', uri);
-    // The page says how long to wait, so the wait travels with the refusal.
-    BackendApiRequestException limited() => _limitedRequest(service, key, path);
-    if (service._isRateLimited(key)) throw limited();
-    final response = await service._sendAuthRequest(
+    final data = await _limitedPost(
+      service,
+      '/api/auth/login/email',
+      await _backendApiSignInBody({'email': email, 'password': password}),
       attempt: attempt,
-      'POST',
-      path,
-      includeAuth: false,
-      headers: service._getHeaders(includeAuth: false),
-      body: await _backendApiSignInBody({'email': email, 'password': password}),
     );
-    // The limiter answers in plain text: read the status before the body.
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response);
-      throw limited();
-    }
-    final data = _authMap(response);
-    if (response.statusCode == 200) {
-      return await _finishSignIn(
-          service, attempt, data, AuthSignInMethod.email);
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return await _finishSignIn(service, attempt, data, AuthSignInMethod.email);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.loginWithEmail failed (${e.runtimeType})');
@@ -493,17 +495,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountPasskeyRegisterOptions(
         if ((purpose ?? '').trim().isNotEmpty) 'purpose': purpose!.trim(),
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getAccountPasskeyRegisterOptions failed (${e.runtimeType})',
@@ -534,17 +526,7 @@ Future<Map<String, dynamic>> _backendApiVerifyAccountPasskeyRegister(
         'prfSupported': prfSupported,
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.verifyAccountPasskeyRegister failed (${e.runtimeType})',
@@ -563,17 +545,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountPasskeyStatus(
       includeAuth: true,
       headers: service._getHeaders(includeAuth: true),
     );
-    if (response.statusCode == 200) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getAccountPasskeyStatus failed (${e.runtimeType})',
@@ -594,17 +566,7 @@ Future<Map<String, dynamic>> _backendApiRevokeAccountPasskey(
       includeAuth: true,
       headers: service._getHeaders(includeAuth: true),
     );
-    if (response.statusCode == 200) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.revokeAccountPasskey failed (${e.runtimeType})',
@@ -620,12 +582,6 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
 }) async {
   final sessionEpoch = service._authSessionEpoch;
   try {
-    const path = '/api/auth/resend-verification';
-    final uri = service._buildApiUri(service.baseUrl, path);
-    final key = service._rateLimitKey('POST', uri);
-    if (service._isRateLimited(key)) {
-      throw _limitedRequest(service, key, path);
-    }
     if (includeAuth) {
       await service.loadAuthToken();
       if ((service._authToken ?? '').trim().isEmpty) {
@@ -633,33 +589,18 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
       }
     }
     final normalizedEmail = email.trim();
-    final response = await service._sendAuthRequest(
-      'POST',
-      path,
+    final data = await _limitedPost(
+      service,
+      '/api/auth/resend-verification',
+      jsonEncode({if (normalizedEmail.isNotEmpty) 'email': normalizedEmail}),
       includeAuth: includeAuth,
-      headers: service._getHeaders(includeAuth: includeAuth),
-      body: normalizedEmail.isEmpty
-          ? jsonEncode(<String, dynamic>{})
-          : jsonEncode(<String, dynamic>{'email': normalizedEmail}),
     );
-    if (response.statusCode == 200) {
-      final data = _authMap(response);
-      await service.syncSecureAccountStatusFromResponse(
-        data,
-        sessionEpoch: sessionEpoch,
-        fetchIfMissing: false,
-      );
-      return data;
-    }
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response);
-      throw _limitedRequest(service, key, path);
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
+    await service.syncSecureAccountStatusFromResponse(
+      data,
+      sessionEpoch: sessionEpoch,
+      fetchIfMissing: false,
     );
+    return data;
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.resendEmailVerification failed (${e.runtimeType})',
@@ -753,7 +694,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
 Future<void> _backendApiSyncSecureAccountStatusToPrefs(
   BackendApiService service,
 ) async {
-  var sessionEpoch = service._authSessionEpoch;
+  final sessionEpoch = service._authSessionEpoch;
   try {
     if (!AppConfig.isFeatureEnabled('emailAuth')) return;
     final status = await service.getAccountSecurityStatus();
@@ -778,7 +719,7 @@ Future<Map<String, dynamic>> _backendApiAddPasswordToCurrentAccount(
   BackendApiService service, {
   required String password,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
+  final sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/account-security/password';
     final response = await service._sendAuthRequest(
@@ -858,30 +799,10 @@ Future<Map<String, dynamic>> _backendApiForgotPassword(
   required String email,
 }) async {
   try {
-    const path = '/api/auth/forgot-password';
-    final uri = service._buildApiUri(service.baseUrl, path);
-    final key = service._rateLimitKey('POST', uri);
-    // The page says how long to wait, so the wait travels with the refusal.
-    BackendApiRequestException limited() => _limitedRequest(service, key, path);
-    if (service._isRateLimited(key)) throw limited();
-    final response = await service._sendAuthRequest(
-      'POST',
-      path,
-      includeAuth: false,
-      headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({'email': email}),
-    );
-    if (response.statusCode == 200) {
-      return _authMap(response);
-    }
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response);
-      throw limited();
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
+    return await _limitedPost(
+      service,
+      '/api/auth/forgot-password',
+      jsonEncode({'email': email}),
     );
   } catch (e) {
     AppConfig.debugPrint(
@@ -896,30 +817,10 @@ Future<Map<String, dynamic>> _backendApiResetPassword(
   required String newPassword,
 }) async {
   try {
-    const path = '/api/auth/reset-password';
-    final uri = service._buildApiUri(service.baseUrl, path);
-    final key = service._rateLimitKey('POST', uri);
-    // The page says how long to wait, so the wait travels with the refusal.
-    BackendApiRequestException limited() => _limitedRequest(service, key, path);
-    if (service._isRateLimited(key)) throw limited();
-    final response = await service._sendAuthRequest(
-      'POST',
-      path,
-      includeAuth: false,
-      headers: service._getHeaders(includeAuth: false),
-      body: jsonEncode({'token': token, 'newPassword': newPassword}),
-    );
-    if (response.statusCode == 200) {
-      return _authMap(response);
-    }
-    if (response.statusCode == 429) {
-      service._markRateLimited(key, response);
-      throw limited();
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
+    return await _limitedPost(
+      service,
+      '/api/auth/reset-password',
+      jsonEncode({'token': token, 'newPassword': newPassword}),
     );
   } catch (e) {
     AppConfig.debugPrint(
@@ -1008,13 +909,6 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
     if (response.statusCode == 200 || response.statusCode == 201) {
       return await _finishSignIn(
           service, attempt, data, AuthSignInMethod.google);
-    }
-    if (response.statusCode == 404) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
     }
     throw BackendApiRequestException(
       statusCode: response.statusCode,
@@ -1258,17 +1152,7 @@ Future<Map<String, dynamic>>
         if ((nickname ?? '').trim().isNotEmpty) 'nickname': nickname!.trim(),
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getWalletBackupPasskeyRegistrationOptions failed (${e.runtimeType})',
@@ -1310,17 +1194,7 @@ Future<Map<String, dynamic>> _backendApiVerifyWalletBackupPasskeyRegistration(
         'prfSupported': prfSupported,
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.verifyWalletBackupPasskeyRegistration failed (${e.runtimeType})',
@@ -1371,11 +1245,6 @@ Future<List<WalletBackupPasskeyDefinition>>
       path: uri.path,
       body: response.body,
     );
-  } on BackendApiRequestException catch (e) {
-    if (e.statusCode == 404) {
-      return const <WalletBackupPasskeyDefinition>[];
-    }
-    rethrow;
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getWalletRecoveryPasskeys failed (${e.runtimeType})',
@@ -1444,17 +1313,7 @@ Future<Map<String, dynamic>> _backendApiGetWalletBackupPasskeyRecoverOptions(
         'walletAddress': walletAddress.trim(),
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getWalletBackupPasskeyRecoverOptions failed (${e.runtimeType})',
@@ -1480,17 +1339,7 @@ Future<Map<String, dynamic>> _backendApiVerifyWalletBackupPasskeyRecover(
         'response': responsePayload,
       }),
     );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    return _authResponseMap(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.verifyWalletBackupPasskeyRecover failed (${e.runtimeType})',

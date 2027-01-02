@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
-import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -1010,10 +1009,6 @@ void main() {
     expect(again.priceCurrency, 'EUR');
     expect(again.isFree, isFalse);
     expect(again.registrationUrl, 'https://example.org/sign-up');
-    final shown = Event.fromKubusEvent(event);
-    expect(shown.type, EventType.talk);
-    expect(shown.category, EventCategory.digital);
-    expect(shown.capacity, 30);
     expect(KubusEvent.fromJson({'id': 'e'}).isFree, isNull);
   });
 }

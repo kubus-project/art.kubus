@@ -8,9 +8,9 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
-import '../../common/kubus_kind_square.dart';
 import '../../forms/kubus_form.dart'
     show kubusCreatorFieldHeight, kubusPressedFieldPadding;
+import '../../common/kubus_problem_line.dart';
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -704,37 +704,14 @@ class CreatorFieldPair extends StatelessWidget {
       );
 }
 
-/// What went wrong, in words, beside a 13 px square in the error colour.
+/// [KubusProblemLine] under the name the creator pages use.
 class CreatorProblem extends StatelessWidget {
   const CreatorProblem(this.text, {super.key});
 
   final String text;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(
-                      context, KubusFamilyType.of(context).body)),
-              child: ColoredBox(
-                color: KubusColorRoles.of(context).destructive,
-                child: const SizedBox.square(dimension: KubusSpace.s13),
-              ),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: KubusFamilyBrandText(
-                text,
-                style: KubusFamilyType.of(context).body,
-              ),
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => KubusProblemLine(text);
 }
 
 /// A value that is picked, not typed: the label over a square ink box that

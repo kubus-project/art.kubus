@@ -53,7 +53,9 @@ class ArtworkProvenanceSection extends StatelessWidget {
   }
 
   (String?, String?, String?, String?) _identity(int? index) {
-    final photo = index == null ? null : _galleryPhotoAt(index);
+    final photo = index == null
+        ? null
+        : ArtworkMediaResolver.galleryMetaAt(artwork, index);
     final primary = index == null &&
         ArtworkMediaResolver.photoKey(
                 ArtworkMediaResolver.detailCover(artwork)) ==
@@ -116,7 +118,7 @@ class ArtworkProvenanceSection extends StatelessWidget {
               ArtworkMediaResolver.resolveCover(artwork: artwork),
             );
     final photo = galleryIndex != null
-        ? _galleryPhotoAt(galleryIndex!)
+        ? ArtworkMediaResolver.galleryMetaAt(artwork, galleryIndex!)
         : cover
             ? null
             : artwork.galleryMeta
@@ -316,27 +318,6 @@ class ArtworkProvenanceSection extends StatelessWidget {
           ),
       ],
     );
-  }
-
-  Map<String, dynamic>? _galleryPhotoAt(int index) {
-    if (index < 0 || index >= artwork.galleryUrls.length) return null;
-    final key = ArtworkMediaResolver.photoKey(artwork.galleryUrls[index]);
-    if (index < artwork.galleryMeta.length) {
-      final candidate = artwork.galleryMeta[index];
-      final candidateKey =
-          ArtworkMediaResolver.photoKey(_clean(candidate['url']));
-      if (candidateKey == null || candidateKey == key) return candidate;
-    }
-    if (key == null) return null;
-    final occurrence = artwork.galleryUrls
-        .take(index)
-        .where((url) => ArtworkMediaResolver.photoKey(url) == key)
-        .length;
-    final matches = artwork.galleryMeta
-        .where((entry) =>
-            ArtworkMediaResolver.photoKey(_clean(entry['url'])) == key)
-        .toList(growable: false);
-    return occurrence < matches.length ? matches[occurrence] : null;
   }
 
   /// The note says nothing of its own when it is the app's sentence about the

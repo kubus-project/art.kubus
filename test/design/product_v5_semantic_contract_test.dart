@@ -5,7 +5,6 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
     as desktop_profile;
-import 'package:art_kubus/screens/desktop/components/desktop_widgets.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_governance_hub_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
@@ -223,13 +222,6 @@ void main() {
       // R61.2 (packet section 4): an empty section of a profile is left out,
       // so there is no empty card to be found at all.
       expect(find.byType(EmptyStateCard), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byType(DesktopCard),
-          matching: find.byType(EmptyStateCard),
-        ),
-        findsNothing,
-      );
       await drain(tester);
     });
   });

@@ -229,9 +229,8 @@ void main() {
           isFalse);
     });
 
-    testWidgets('checkbox and radio rows select by row', (tester) async {
+    testWidgets('a checkbox row selects by row', (tester) async {
       var checked = false;
-      String? choice = 'a';
       await tester.pumpWidget(_app(StatefulBuilder(
         builder: (context, set) => Column(
           children: [
@@ -240,41 +239,13 @@ void main() {
               value: checked,
               onChanged: (v) => set(() => checked = v),
             ),
-            KubusFormRadioGroup<String>(
-              label: 'Visibility',
-              value: choice,
-              onChanged: (v) => set(() => choice = v),
-              options: const [
-                KubusRadioOption(value: 'a', title: 'Public'),
-                KubusRadioOption(value: 'b', title: 'Followers'),
-              ],
-            ),
           ],
         ),
       )));
       await tester.tap(find.text('I agree'));
-      await tester.tap(find.text('Followers'));
       await tester.pump();
       expect(checked, isTrue);
-      expect(choice, 'b');
     });
-  });
-
-  testWidgets('date fields keep persistent labels (SL)', (tester) async {
-    await tester.pumpWidget(_app(
-      Column(
-        children: [
-          KubusFormDateField(
-            label: 'Začetek',
-            value: null,
-            onChanged: (_) {},
-          ),
-        ],
-      ),
-      locale: const Locale('sl'),
-    ));
-    expect(find.text('Začetek'), findsOneWidget);
-    expect(find.text('Izberi datum'), findsOneWidget);
   });
 
   testWidgets('input formatter keeps Space Mono out of content values',

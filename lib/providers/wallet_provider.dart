@@ -174,6 +174,15 @@ enum ManagedWalletReconnectOutcome {
   failed,
 }
 
+typedef _ManagedReconnectKey = ({
+  String account,
+  int generation,
+  String walletAddress,
+  bool refreshBackendSession,
+  int? expectedAuthEpoch,
+  bool Function()? sessionStillValid,
+});
+
 void _walletLog(String message) {
   if (!kDebugMode) return;
   AppConfig.debugPrint('WalletProvider: $message');
@@ -335,7 +344,8 @@ class WalletProvider extends ChangeNotifier {
   String? _lastError;
   DerivedKeyPairResult? _cachedDerivedCandidate;
   Completer<void>? _initializeCompleter;
-  Future<ManagedWalletReconnectOutcome>? _managedReconnectInFlight;
+  final Map<_ManagedReconnectKey, Future<ManagedWalletReconnectOutcome>>
+      _managedReconnectsInFlight = {};
   EncryptedWalletBackupDefinition? _encryptedWalletBackupDefinition;
   List<WalletBackupPasskeyDefinition> _walletRecoveryPasskeys = const [];
   String? _walletRecoveryPasskeyWallet;
@@ -2242,25 +2252,39 @@ class WalletProvider extends ChangeNotifier {
     if (_reportWalletUnavailable()) {
       return ManagedWalletReconnectOutcome.manualConnectRequired;
     }
-    final inFlight = _managedReconnectInFlight;
+    final scope = accountScope ?? AccountCacheScope.capture();
+    final authEpoch = expectedAuthEpoch ?? _apiService.authSessionEpoch;
+    final targetWallet = await _resolveWalletForRecovery(
+      preferredWallet: walletAddress,
+    );
+    if (targetWallet == null || targetWallet.isEmpty) {
+      return ManagedWalletReconnectOutcome.noWalletIdentity;
+    }
+    final key = (
+      account: scope.account,
+      generation: scope.generation,
+      walletAddress: WalletUtils.canonical(targetWallet),
+      refreshBackendSession: refreshBackendSession,
+      expectedAuthEpoch: authEpoch,
+      sessionStillValid: sessionStillValid,
+    );
+    final inFlight = _managedReconnectsInFlight[key];
     if (inFlight != null) {
       return inFlight;
     }
-    // A caller that did not start from a known session is bound to the one
-    // current now: the reconnect's network awaits must not outlive it.
     final reconnectFuture = _recoverManagedWalletSessionInternal(
-      walletAddress: walletAddress,
+      targetWallet: targetWallet,
       refreshBackendSession: refreshBackendSession,
-      expectedAuthEpoch: expectedAuthEpoch ?? _apiService.authSessionEpoch,
+      expectedAuthEpoch: authEpoch,
       accountScope: accountScope,
       sessionStillValid: sessionStillValid,
     );
-    _managedReconnectInFlight = reconnectFuture;
+    _managedReconnectsInFlight[key] = reconnectFuture;
     try {
       return await reconnectFuture;
     } finally {
-      if (identical(_managedReconnectInFlight, reconnectFuture)) {
-        _managedReconnectInFlight = null;
+      if (identical(_managedReconnectsInFlight[key], reconnectFuture)) {
+        _managedReconnectsInFlight.remove(key);
       }
     }
   }
@@ -2296,7 +2320,7 @@ class WalletProvider extends ChangeNotifier {
   }
 
   Future<ManagedWalletReconnectOutcome> _recoverManagedWalletSessionInternal({
-    String? walletAddress,
+    required String targetWallet,
     bool refreshBackendSession = true,
     int? expectedAuthEpoch,
     AccountCacheScope? accountScope,
@@ -2307,13 +2331,6 @@ class WalletProvider extends ChangeNotifier {
         : accountScope != null
             ? !accountScope.isCurrent
             : _isStaleAuthEpoch(expectedAuthEpoch, forWallet: forWallet);
-
-    final targetWallet = await _resolveWalletForRecovery(
-      preferredWallet: walletAddress,
-    );
-    if (targetWallet == null || targetWallet.isEmpty) {
-      return ManagedWalletReconnectOutcome.noWalletIdentity;
-    }
 
     final eligible = await isManagedReconnectEligible();
     // An ended session asks nobody to connect by hand.
@@ -2425,13 +2442,15 @@ class WalletProvider extends ChangeNotifier {
       return ManagedWalletReconnectOutcome.readOnlyRefreshed;
     } catch (e, stackTrace) {
       _walletLog('recoverManagedWalletSession failed: $e\n$stackTrace');
-      _setLastError(e);
+      if (!sessionEnded()) _setLastError(e);
       return ManagedWalletReconnectOutcome.failed;
     } finally {
-      if (_sessionPhase == WalletSessionPhase.restoring) {
-        _sessionPhase = WalletSessionPhase.ready;
+      if (!sessionEnded()) {
+        if (_sessionPhase == WalletSessionPhase.restoring) {
+          _sessionPhase = WalletSessionPhase.ready;
+        }
+        notifyListeners();
       }
-      notifyListeners();
     }
   }
 

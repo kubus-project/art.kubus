@@ -41,6 +41,7 @@ import '../../widgets/node/node_ui.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget
     implements KubusIslandAware {
@@ -1078,7 +1079,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_validationError != null) ...[
-          CreatorProblem(_validationError!),
+          KubusProblemLine(_validationError!),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(

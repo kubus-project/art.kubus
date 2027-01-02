@@ -35,6 +35,7 @@ import 'map_marker_overlay_presentation.dart';
 import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
+import '../../../widgets/common/kubus_kind_square.dart';
 
 class KubusMapRouteAwareHelpers {
   const KubusMapRouteAwareHelpers._();
@@ -688,37 +689,33 @@ class KubusMapTaskProgressRow {
                     KubusSpace.s13 -
                     value.width));
         final stacked = beside.computeLineMetrics().length > 2;
-        final line = value.height;
         value.dispose();
         beside.dispose();
-        return Row(
-          // The square, the name and the count stand on one line, the meter
-          // under it.
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // The category's colour is its 13 px square and the meter.
-            Padding(
-              padding: EdgeInsets.only(top: math.max(0, (line - 13) / 2)),
-              child: ColoredBox(
-                  color: accent, child: const SizedBox.square(dimension: 13)),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: type.smallStrong),
-                  if (stacked) Text(count, style: type.smallStrong),
-                  const SizedBox(height: 4),
-                  meter,
-                ],
+        // The square, the name and the count stand on one line, the meter
+        // under it. The category's colour is its square and the meter.
+        return KubusSquareLine(
+          color: accent,
+          style: type.smallStrong,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: type.smallStrong),
+                    if (stacked) Text(count, style: type.smallStrong),
+                    const SizedBox(height: 4),
+                    meter,
+                  ],
+                ),
               ),
-            ),
-            if (!stacked) ...[
-              const SizedBox(width: KubusSpace.s13),
-              Text(count, style: type.smallStrong),
+              if (!stacked) ...[
+                const SizedBox(width: KubusSpace.s13),
+                Text(count, style: type.smallStrong),
+              ],
             ],
-          ],
+          ),
         );
       }),
     );

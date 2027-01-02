@@ -8,6 +8,7 @@ import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/institution_storage.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
@@ -67,16 +68,26 @@ class EventsProvider extends ChangeNotifier {
     _isPoapLoading = false;
     _isPoapClaiming = false;
     _isRelationSyncing = false;
+    _searchable = const <KubusEvent>[];
+    // The device copy is purged on the same change: only the server is asked.
+    if (_searchableLoad != null) _searchableLoad = _loadSearchable();
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _accountEpoch += 1;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     super.dispose();
   }
 
   final Set<String> _listedIds = <String>{};
+
+  // What the last wide read found. The record shown is the one in [_byId];
+  // a row read from the device stands in until the server has answered.
+  List<KubusEvent> _searchable = const <KubusEvent>[];
+  Future<void>? _searchableLoad;
+  bool _isSearchableLoading = false;
 
   // The signed-in account's own events, apart from the public list.
   final Set<String> _managedIds = <String>{};
@@ -114,6 +125,15 @@ class EventsProvider extends ChangeNotifier {
 
   List<KubusEvent> get events =>
       List.unmodifiable(_listedIds.map((id) => _byId[id]!));
+
+  /// Every public event search can find, those that are over included.
+  List<KubusEvent> get searchableEvents => List.unmodifiable([
+        for (final found in _searchable)
+          if (!isEventConfirmedAbsent(found.id))
+            if (_byId[found.id] ?? found case final event when !event.isDraft)
+              event,
+      ]);
+  bool get isSearchableLoading => _isSearchableLoading;
 
   /// The events the account hosts or may edit, drafts included. After a failed
   /// read the earlier rows stay.
@@ -247,7 +267,70 @@ class EventsProvider extends ChangeNotifier {
   Future<void> initialize({bool refresh = false}) async {
     if (_initialized && !refresh) return;
     _initialized = true;
+    if (_searchableLoad != null && !_isSearchableLoading) {
+      _searchableLoad = _loadSearchable();
+    }
     await loadEvents(refresh: true);
+  }
+
+  /// The wide read behind [searchableEvents], started now when nothing has
+  /// started it yet or the last one failed.
+  Future<void> ensureSearchableLoaded() =>
+      _searchableLoad ??= _loadSearchable(fromDevice: true);
+
+  Future<void> _loadSearchable({bool fromDevice = false}) async {
+    final epoch = _accountEpoch;
+    _isSearchableLoading = true;
+    try {
+      if (fromDevice) {
+        final stored = await InstitutionStorage().loadEvents();
+        if (epoch != _accountEpoch) return;
+        _searchable = stored;
+      }
+      // What is on now is asked for by itself, so a long past never crowds it
+      // out. Past events stay findable.
+      final now = DateTime.now();
+      final from =
+          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
+      final request = ++_requestSequence;
+      final pages = await Future.wait([
+        _api.listEventsThrough(from: from),
+        _api.listEventsThrough(to: from),
+      ]);
+      // A response for an account that has since signed out is not kept.
+      if (epoch != _accountEpoch) return;
+      final seen = <String>{};
+      final found = [
+        for (final event
+            in pages.expand((page) => page).map(KubusEvent.fromJson))
+          if (event.id.isNotEmpty && seen.add(event.id)) event,
+      ];
+      // An empty answer leaves the events held before.
+      if (found.isEmpty) return;
+      for (final event in found) {
+        _cacheSummary(event, request);
+      }
+      _searchable = found;
+      await _storeSearchable();
+    } catch (e) {
+      debugPrint('EventsProvider: reading the events for search failed: $e');
+      if (epoch == _accountEpoch) _searchableLoad = null;
+    } finally {
+      if (epoch == _accountEpoch) {
+        _isSearchableLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Keeps what search can find for a start without a network.
+  Future<void> _storeSearchable() async {
+    if (_searchable.isEmpty) return;
+    try {
+      await InstitutionStorage().saveEvents(searchableEvents);
+    } catch (e) {
+      debugPrint('EventsProvider: storing the events for search failed: $e');
+    }
   }
 
   /// The published events [accountId] hosts that have not ended before [from].
@@ -493,6 +576,7 @@ class EventsProvider extends ChangeNotifier {
         order.record(_EventSource.write, updated.updatedAt, request,
             committedAt: ++_requestSequence);
         _listedIds.add(id);
+        unawaited(_storeSearchable());
         ProfilePackageMutationTracker.eventChanged(canonical);
         notifyListeners();
         return canonical;
@@ -728,6 +812,7 @@ class EventsProvider extends ChangeNotifier {
     _exhibitionsByEventId.remove(id);
     _poapByEventId.remove(id);
     if (_selectedId == id) _selectedId = null;
+    unawaited(_storeSearchable());
   }
 
   void _setFlag(_Flag flag, bool next) {

@@ -58,12 +58,19 @@ class PasswordCooldown {
   void dispose() => _timer?.cancel();
 }
 
+void finishTwoStepCodeEntry(
+  BuildContext context,
+  VoidCallback clearCodes,
+) {
+  clearCodes();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (context.mounted) Navigator.of(context).pop(true);
+  });
+}
+
 /// A page of account entry, composed as the family's sign-in page: the square
 /// word, one column of at most 400, Back on the gutter, and on desktop a
 /// drawing beside them.
-///
-/// It is the same frame as the redrawn `AuthEntryShell` and can give way to it
-/// once that is in this branch.
 class TwoStepEntryPage extends StatefulWidget {
   const TwoStepEntryPage({
     super.key,

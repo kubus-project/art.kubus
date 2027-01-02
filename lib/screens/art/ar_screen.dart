@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:art_kubus/models/event.dart';
 import '../../models/art_marker.dart';
 import '../../utils/keep_awake.dart';
 import '../../utils/kubus_date_format.dart';
@@ -94,6 +93,7 @@ import '../desktop/desktop_shell_scope.dart';
 import 'ar_blocked_page.dart';
 import 'artwork_detail_route.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
@@ -292,22 +292,15 @@ class _SpatialProcessingProgressDialog extends StatelessWidget {
             const SizedBox(height: KubusSpacing.md),
             for (var index = 0; index < stages.length; index++) ...[
               if (index > 0) const SizedBox(height: KubusSpacing.xs),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: ColoredBox(
-                      color: index < progress.stageIndex
-                          ? KubusFamilyColors.of(context).active
-                          : index == progress.stageIndex
-                              ? KubusFamilyColors.of(context).ink
-                              : KubusFamilyColors.of(context).offset,
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Expanded(child: Text(stages[index])),
-                ],
+              KubusSquareLine(
+                color: index < progress.stageIndex
+                    ? KubusFamilyColors.of(context).active
+                    : index == progress.stageIndex
+                        ? KubusFamilyColors.of(context).ink
+                        : KubusFamilyColors.of(context).offset,
+                style: Theme.of(context).textTheme.bodyMedium!,
+                gap: KubusSpacing.sm,
+                child: Text(stages[index]),
               ),
             ],
           ],
@@ -3789,7 +3782,7 @@ class _ARScreenState extends State<ARScreen>
             artworks: artworkProvider.artworks,
             exhibitions: const [],
             institutions: institutionProvider.institutions,
-            events: institutionProvider.events.whereType<KubusEvent>().toList(),
+            events: const [],
             delegates: daoProvider?.delegates ?? const [],
             locale: language,
           ),

@@ -699,27 +699,14 @@ class HomeRow extends StatelessWidget {
                             KubusFamilyBrandText(entry.title,
                                 style: type.rowTitle),
                             if (schedule.detail.isNotEmpty)
-                              Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Padding(
-                                      padding: EdgeInsets.only(
-                                          top: KubusKindSquare.topBeside(
-                                              context, type.small)),
-                                      child: ColoredBox(
-                                        color: KubusColorRoles.of(context)
-                                            .statCoral,
-                                        child: const SizedBox.square(
-                                            dimension: KubusSpace.s13),
-                                      ),
-                                    ),
-                                    const SizedBox(width: KubusSpace.s8),
-                                    Expanded(
-                                        child: KubusFamilyBrandText(
-                                      schedule.detail,
-                                      style: type.small,
-                                    )),
-                                  ]),
+                              KubusSquareLine(
+                                color: KubusColorRoles.of(context).statCoral,
+                                style: type.small,
+                                child: KubusFamilyBrandText(
+                                  schedule.detail,
+                                  style: type.small,
+                                ),
+                              ),
                           ],
                         )),
                       ],

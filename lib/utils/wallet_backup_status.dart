@@ -20,20 +20,11 @@ class WalletBackupStatusSnapshot {
 
   /// Nothing has been resolved yet: the copy stays neutral and never reads as
   /// "no wallet" or "restore" before the account's wallet linkage is known.
-  const WalletBackupStatusSnapshot.pending()
-      : walletAddress = null,
-        isSignedIn = false,
-        hasWalletIdentity = false,
-        hasSigner = false,
-        isReadOnlySession = false,
-        mnemonicBackupRequired = false,
-        mnemonicBackupConfirmed = false,
-        hasEncryptedServerBackup = false,
-        hasPasskeyProtection = false,
-        encryptedBackupStatusKnown = true,
-        resolved = false;
+  const WalletBackupStatusSnapshot.pending() : this._(resolved: false);
 
-  const WalletBackupStatusSnapshot.noWallet()
+  const WalletBackupStatusSnapshot.noWallet() : this._(resolved: true);
+
+  const WalletBackupStatusSnapshot._({required this.resolved})
       : walletAddress = null,
         isSignedIn = false,
         hasWalletIdentity = false,
@@ -43,8 +34,7 @@ class WalletBackupStatusSnapshot {
         mnemonicBackupConfirmed = false,
         hasEncryptedServerBackup = false,
         hasPasskeyProtection = false,
-        encryptedBackupStatusKnown = true,
-        resolved = true;
+        encryptedBackupStatusKnown = true;
 
   final String? walletAddress;
 

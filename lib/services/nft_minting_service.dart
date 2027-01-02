@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
@@ -122,13 +123,16 @@ class NFTMintingService {
       );
 
       debugPrint('NFTMintingService: Starting mint for $artworkTitle');
+      // Both lists are read before anything is written: one that cannot be read
+      // stops the edition here, and stays as it is.
+      final storedSeries = await _collectiblesStorage.loadSeries();
+      await _collectiblesStorage.loadCollectibles();
 
       String finalSeriesId = seriesId ?? '';
       // Step 1: Create or get NFT series
       if (seriesId == null || seriesId.isEmpty) {
-        final localExisting = (await _collectiblesStorage.loadSeries())
-            .where((s) => s.artworkId == artworkId)
-            .toList();
+        final localExisting =
+            storedSeries.where((s) => s.artworkId == artworkId).toList();
         if (localExisting.isNotEmpty) {
           finalSeriesId = localExisting.first.id;
           debugPrint(
@@ -192,11 +196,18 @@ class NFTMintingService {
         throw Exception(l10n.archiveObjectSeriesNotFound);
       }
       final series = seriesList[seriesIndex];
-      if (series.isSoldOut) {
+      // The list is written before the counter, so after a refused write either
+      // can be behind. The larger one never gives a number out twice.
+      final mintedCount = math.max(
+        series.mintedCount,
+        collectibles.where((item) => item.seriesId == series.id).length,
+      );
+      if (series.supplyKnown && mintedCount >= series.totalSupply) {
         throw Exception(l10n.archiveObjectSeriesSoldOut);
       }
 
-      final tokenId = '${series.mintedCount + 1}';
+      final nextMintedCount = mintedCount + 1;
+      final tokenId = '$nextMintedCount';
       final collectibleId =
           'collectible_${DateTime.now().millisecondsSinceEpoch}';
       final collectible = Collectible(
@@ -216,7 +227,7 @@ class NFTMintingService {
 
       collectibles.add(collectible);
       seriesList[seriesIndex] = series.copyWith(
-        mintedCount: series.mintedCount + 1,
+        mintedCount: nextMintedCount,
       );
       await _collectiblesStorage.saveCollectibles(collectibles);
       await _collectiblesStorage.saveSeries(seriesList);
@@ -285,7 +296,12 @@ class NFTMintingService {
       'createdAt': DateTime.now().toIso8601String(),
     };
 
-    await prefs.setString('nft_metadata_$metadataId', jsonEncode(payload));
+    if (!await prefs.setString(
+      'nft_metadata_$metadataId',
+      jsonEncode(payload),
+    )) {
+      throw StateError('NFT metadata was not saved');
+    }
     debugPrint('NFTMintingService: Metadata stored locally - id: $metadataId');
     return metadataId;
   }

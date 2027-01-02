@@ -49,6 +49,7 @@ import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
 import '../../../utils/programme_schedule.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 /// The event creator in four steps. After the first save it edits the event it
 /// made (R56.3); coordinates are sent only from a chosen place (R56.2).
@@ -1185,7 +1186,7 @@ class _EventCreatorState extends State<EventCreator> {
       child: SizedBox.square(dimension: 24, child: InlineLoading(tileSize: 4)),
     );
     List<Widget> failed(VoidCallback retry) => [
-          CreatorProblem(l10n.creatorInstitutionsReadFailed),
+          KubusProblemLine(l10n.creatorInstitutionsReadFailed),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: CreatorLink(label: l10n.commonRetry, onPressed: retry),
@@ -1728,7 +1729,7 @@ class _EventCreatorState extends State<EventCreator> {
       CreatorListRow(title: event.title, meta: _when(l10n, true)),
       if (_syncFailed) ...[
         const SizedBox(height: KubusSpace.s21),
-        CreatorProblem(l10n.creatorRelationSyncFailedWarning),
+        KubusProblemLine(l10n.creatorRelationSyncFailedWarning),
       ],
       const SizedBox(height: KubusSpace.s21),
       Wrap(
@@ -1841,7 +1842,7 @@ class _EventCreatorState extends State<EventCreator> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_problem != null) ...[
-          CreatorProblem(_problem!),
+          KubusProblemLine(_problem!),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(

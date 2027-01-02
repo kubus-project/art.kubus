@@ -263,10 +263,8 @@ class _AnalyticsConsentCard extends StatelessWidget {
               label: l10n.analyticsConsentPromptSemanticsLabel,
               // The card stands over the map, which would take the tap as well.
               child: MapOverlayBlocker(
-                  child: DecoratedBox(
-                decoration: BoxDecoration(boxShadow: [
-                  BoxShadow(offset: Offset(depth, depth), color: colors.offset),
-                ]),
+                  child: KubusOffsetBlock(
+                depth: depth,
                 child: Material(
                   key: const ValueKey('analytics-consent-prompt'),
                   color: colors.ground,

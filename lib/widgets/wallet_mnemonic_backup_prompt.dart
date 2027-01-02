@@ -183,24 +183,12 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(context, type.body)),
-              child: ColoredBox(
-                key: const ValueKey('mnemonic_warning_square'),
-                color: roles.warningAction,
-                child: const SizedBox.square(dimension: KubusSpace.s13),
-              ),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Text(l10n.connectWalletMnemonicDialogWarning,
-                  style: type.body),
-            ),
-          ],
+        KubusSquareLine(
+          squareKey: const ValueKey('mnemonic_warning_square'),
+          color: roles.warningAction,
+          style: type.body,
+          child:
+              Text(l10n.connectWalletMnemonicDialogWarning, style: type.body),
         ),
         const SizedBox(height: KubusSpace.s21),
         Container(

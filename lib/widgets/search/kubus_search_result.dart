@@ -20,6 +20,19 @@ enum KubusSearchResultKind {
   screen,
 }
 
+const List<String> _sharedPreviewMediaKeys = <String>[
+  'coverUrl',
+  'cover_url',
+  'thumbnailUrl',
+  'thumbnail_url',
+  'thumbnail',
+  'previewUrl',
+  'preview_url',
+  'preview',
+  'hero',
+  'banner',
+];
+
 @immutable
 class KubusSearchResult {
   const KubusSearchResult({
@@ -234,16 +247,7 @@ class KubusSearchResult {
       'images',
       'coverImageUrl',
       'cover_image_url',
-      'coverUrl',
-      'cover_url',
-      'thumbnailUrl',
-      'thumbnail_url',
-      'thumbnail',
-      'previewUrl',
-      'preview_url',
-      'preview',
-      'hero',
-      'banner',
+      ..._sharedPreviewMediaKeys,
       'artworkImage',
       'artwork_image',
       'artworkImageUrl',
@@ -285,16 +289,7 @@ class KubusSearchResult {
       'cover_image_url',
       'coverImage',
       'cover_image',
-      'coverUrl',
-      'cover_url',
-      'thumbnailUrl',
-      'thumbnail_url',
-      'thumbnail',
-      'previewUrl',
-      'preview_url',
-      'preview',
-      'hero',
-      'banner',
+      ..._sharedPreviewMediaKeys,
       'mediaUrl',
       'media_url',
       'artworkImage',

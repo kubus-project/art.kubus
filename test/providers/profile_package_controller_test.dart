@@ -7,9 +7,11 @@ import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' as achievements;
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/providers/profile_package_controller.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
@@ -18,6 +20,7 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/services/saved_items_repository.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/utils/profile_package_prefetcher.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +30,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/follow_queue_signer.dart';
+import '../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,6 +87,39 @@ void main() {
     controller.dispose();
   });
 
+  test('a fresh answer under another identity reads the lists again', () async {
+    BackendApiService().setHttpClient(MockClient(
+      (request) async => _mockProfilePackageResponse(
+        request,
+        wallet: wallet,
+        achievementTitle: 'Backend Milestone',
+      ),
+    ));
+    final first = _critical(wallet: wallet, title: 'Backend Milestone');
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      resolveFollowState: false,
+      initialCriticalPackage: first.copyWith(
+        user: first.user.copyWith(
+          profileId: '10000000-0000-4000-8000-0000000000c1',
+        ),
+      ),
+      initialExtendedPackageFuture: Future<ProfileExtendedPackage?>.value(
+        ProfileExtendedPackage(
+          initialPosts: const <CommunityPost>[],
+          fetchedAt: DateTime.now(),
+        ),
+      ),
+    );
+
+    await controller.load();
+    await pumpEventQueue(times: 100);
+
+    expect(controller.user!.profileId, isNot(endsWith('c1')));
+    expect(controller.artistDataLoaded, isTrue);
+    controller.dispose();
+  });
+
   test('controller applies critical before extended package', () {
     final controller = ProfilePackageController(walletAddress: wallet);
     final critical = _critical(wallet: wallet, title: 'Backend Milestone');
@@ -111,6 +148,121 @@ void main() {
     expect(controller.package!.achievementDefinitions.single.title,
         'Backend Milestone');
 
+    controller.dispose();
+  });
+
+  for (final liveFirst in const <bool>[false, true]) {
+    test(
+        'a live post survives the first package read when '
+        '${liveFirst ? 'the post' : 'the package'} answers first', () async {
+      const postId = 'live-during-first-read';
+      final packageAnswer = Completer<ProfileExtendedPackage?>();
+      final postAnswer = Completer<http.Response>();
+      final postReadStarted = Completer<void>();
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/community/posts/$postId') {
+          if (!postReadStarted.isCompleted) postReadStarted.complete();
+          return postAnswer.future;
+        }
+        return http.Response('Not found', 404);
+      }));
+      final controller = ProfilePackageController(
+        walletAddress: wallet,
+        resolveFollowState: false,
+        initialExtendedPackageFuture: packageAnswer.future,
+      );
+      controller.applyCritical(_critical(wallet: wallet, title: 'Milestone'));
+
+      final packageRead = controller.loadExtended();
+      final liveRead = controller.handleIncomingPostData(
+        <String, Object?>{'walletAddress': wallet, 'id': postId},
+      );
+      await postReadStarted.future;
+      if (liveFirst) {
+        postAnswer.complete(_jsonResponse(<String, Object?>{
+          'data': _walletPostJson(id: postId, wallet: wallet),
+        }));
+        await liveRead;
+        packageAnswer.complete(
+          ProfileExtendedPackage(
+            initialPosts: const [],
+            fetchedAt: DateTime.now(),
+          ),
+        );
+        await packageRead;
+      } else {
+        packageAnswer.complete(
+          ProfileExtendedPackage(
+            initialPosts: const [],
+            fetchedAt: DateTime.now(),
+          ),
+        );
+        await packageRead;
+        postAnswer.complete(_jsonResponse(<String, Object?>{
+          'data': _walletPostJson(id: postId, wallet: wallet),
+        }));
+        await liveRead;
+      }
+
+      expect(controller.posts.map((post) => post.id), <String>[postId]);
+      controller.dispose();
+    });
+  }
+
+  test('a live read is dropped after the viewer changes', () async {
+    addTearDown(AccountSessionFixture.end);
+    AccountSessionFixture.start(
+      accountId: '10000000-0000-4000-8000-0000000000a1',
+    );
+    const postId = 'old-viewer-live-post';
+    final postAnswer = Completer<http.Response>();
+    final postReadStarted = Completer<void>();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/community/posts/$postId') {
+        if (!postReadStarted.isCompleted) postReadStarted.complete();
+        return postAnswer.future;
+      }
+      return http.Response('Not found', 404);
+    }));
+    final controller = ProfilePackageController(
+      walletAddress: wallet,
+      resolveFollowState: false,
+    );
+    controller.applyCritical(_critical(wallet: wallet, title: 'Milestone'));
+
+    final liveRead = controller.handleIncomingPostData(
+      <String, Object?>{'walletAddress': wallet, 'id': postId},
+    );
+    await postReadStarted.future;
+    AccountSessionFixture.start(
+      accountId: '10000000-0000-4000-8000-0000000000a2',
+    );
+    postAnswer.complete(_jsonResponse(<String, Object?>{
+      'data': _walletPostJson(id: postId, wallet: wallet),
+    }));
+    await liveRead;
+
+    expect(controller.posts, isEmpty);
+    controller.dispose();
+  });
+
+  test('a live post already in the first page appears once', () async {
+    final controller = ProfilePackageController(walletAddress: wallet);
+    controller.applyCritical(_critical(wallet: wallet, title: 'Milestone'));
+    final post = _post(wallet: wallet, id: 'already-in-package');
+    controller.applyExtended(
+      ProfileExtendedPackage(
+        initialPosts: <CommunityPost>[post],
+        fetchedAt: DateTime.now(),
+      ),
+    );
+
+    await controller.handleIncomingPostData(<String, Object?>{
+      'walletAddress': wallet,
+      'id': post.id,
+    });
+
+    expect(controller.posts.map((item) => item.id), <String>[post.id]);
     controller.dispose();
   });
 
@@ -534,6 +686,66 @@ void main() {
     expect(controller.user!.isFollowing, isTrue);
     controller.dispose();
   });
+
+  for (final intermediateCount in const <int>[10, 11]) {
+    test(
+        'a queued follow rereads the count after an intervening $intermediateCount',
+        () async {
+      const actorWallet = 'fake_actor_wallet';
+      bindFollowQueueSigner(actorWallet);
+      final prefs = await SharedPreferences.getInstance();
+      final queueKey = 'public_action_outbox_v1_$actorWallet';
+      await prefs.setStringList(queueKey, <String>[
+        _queuedFollowRecord(actorWallet, wallet),
+      ]);
+      var followerCountReads = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/stats/user/$wallet') {
+          followerCountReads++;
+          expect(request.url.queryParameters['metrics'], 'followers');
+          return _jsonResponse(<String, Object?>{
+            'data': <String, Object?>{
+              'entityType': 'user',
+              'entityId': wallet,
+              'scope': 'public',
+              'metrics': <String>['followers'],
+              'counters': <String, int>{'followers': 11},
+            },
+          });
+        }
+        return http.Response('Not found', 404);
+      }));
+      final controller = ProfilePackageController(
+        walletAddress: wallet,
+        followMutation: (target, shouldFollow) async =>
+            UserFollowMutationResult(
+          isFollowing: !shouldFollow,
+          targetWallet: target.id,
+          pending: true,
+          requestedIsFollowing: shouldFollow,
+        ),
+        followStateResolver: (_) async => true,
+      );
+      controller.applyCritical(_critical(wallet: wallet, title: 'Milestone'));
+
+      await controller.toggleFollow();
+      await pumpEventQueue();
+      controller.applyCritical(_critical(
+        wallet: wallet,
+        title: 'Intervening read',
+        user: controller.user!.copyWith(followersCount: intermediateCount),
+      ));
+      await prefs.remove(queueKey);
+      PublicActionOutboxService().notifyListeners();
+      await pumpEventQueue();
+
+      expect(controller.user!.isFollowing, isTrue);
+      expect(controller.user!.followersCount, 11);
+      expect(followerCountReads, 1);
+      expect(controller.isFollowPending, isFalse);
+      controller.dispose();
+    });
+  }
 
   test('stale async critical result is ignored after newer refresh', () async {
     final oldCritical =
@@ -1192,6 +1404,69 @@ void main() {
 
       controller.dispose();
     });
+
+    test(
+        'page progress and ids survive repeated rows and a live insert during hydration',
+        () async {
+      const liveId = 'live-during-hydration';
+      final savedStatusStarted = Completer<void>();
+      final savedStatusAnswer = Completer<Map<String, bool>>();
+      final repository = _HeldSavedItemsRepository(
+        started: savedStatusStarted,
+        answer: savedStatusAnswer,
+      );
+      final savedItems = SavedItemsProvider(repository: repository);
+      addTearDown(() {
+        savedItems.dispose();
+        repository.dispose();
+      });
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/community/posts') {
+          if (request.url.queryParameters['page'] == '2') {
+            return _jsonResponse(<String, Object?>{
+              'data': <Object?>[
+                _walletPostJson(id: 'page-1-0', wallet: wallet),
+                _walletPostJson(id: 'page-2-new', wallet: wallet),
+                _walletPostJson(id: 'page-2-new', wallet: wallet),
+                _walletPostJson(id: liveId, wallet: wallet),
+              ],
+            });
+          }
+          return _jsonResponse(<String, Object?>{
+            'data': <Object?>[
+              for (var index = 0; index < 20; index++)
+                _walletPostJson(id: 'page-1-$index', wallet: wallet),
+            ],
+          });
+        }
+        if (request.url.path == '/api/community/posts/$liveId') {
+          return _jsonResponse(<String, Object?>{
+            'data': _walletPostJson(id: liveId, wallet: wallet),
+          });
+        }
+        return http.Response('Not found', 404);
+      }));
+      final controller = ProfilePackageController(walletAddress: wallet);
+      controller.applyCritical(_critical(wallet: wallet, title: 'Milestone'));
+      await controller.loadPosts();
+
+      final pageTwo = controller.loadMorePosts(savedItemsProvider: savedItems);
+      await savedStatusStarted.future;
+      await controller.handleIncomingPostData(
+        <String, Object?>{'walletAddress': wallet, 'id': liveId},
+      );
+      savedStatusAnswer.complete(const <String, bool>{});
+      await pageTwo;
+
+      expect(controller.isLastPage, isFalse);
+      expect(controller.posts, hasLength(22));
+      expect(controller.posts.where((post) => post.id == liveId), hasLength(1));
+      expect(
+        controller.posts.where((post) => post.id == 'page-2-new'),
+        hasLength(1),
+      );
+      controller.dispose();
+    });
   });
   group('public profile entry under a failed lookup', () {
     test(
@@ -1781,9 +2056,9 @@ ProfileCriticalPackage _critical({
   );
 }
 
-CommunityPost _post({required String wallet}) {
+CommunityPost _post({required String wallet, String id = 'post-1'}) {
   return CommunityPost(
-    id: 'post-1',
+    id: id,
     authorIdentityData: ProfileIdentityData.fromIdentityPayload(
       {
         'author': {
@@ -1796,6 +2071,30 @@ CommunityPost _post({required String wallet}) {
     content: 'Post',
     timestamp: DateTime.now(),
   );
+}
+
+class _HeldSavedItemsRepository extends SavedItemsRepository {
+  _HeldSavedItemsRepository({required this.started, required this.answer});
+
+  final Completer<void> started;
+  final Completer<Map<String, bool>> answer;
+
+  @override
+  Future<bool> hasBackendSession() async => true;
+
+  @override
+  Future<List<SavedItemRecord>> loadPendingSaves() async => const [];
+
+  @override
+  Future<Set<String>> loadPendingDeleteKeys() async => const {};
+
+  @override
+  Future<Map<String, bool>> getSavedBatchStatus(
+    Iterable<SavedItemRecord> items,
+  ) {
+    if (!started.isCompleted) started.complete();
+    return answer.future;
+  }
 }
 
 class _DeferredStatsProvider extends StatsProvider {

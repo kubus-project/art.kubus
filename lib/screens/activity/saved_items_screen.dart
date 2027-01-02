@@ -3057,19 +3057,15 @@ class _SavedDesktopTile extends StatelessWidget {
                       style: type.rowTitle,
                     ),
                     const SizedBox(height: KubusSpace.s8),
-                    Row(
-                      children: [
-                        KubusKindSquare(kind: entityKind),
-                        const SizedBox(width: KubusSpace.s8),
-                        Expanded(
-                          child: Text(
-                            fact,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: type.small,
-                          ),
-                        ),
-                      ],
+                    KubusSquareLine(
+                      kind: entityKind,
+                      style: type.small,
+                      child: Text(
+                        fact,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: type.small,
+                      ),
                     ),
                   ],
                 ),

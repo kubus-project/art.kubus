@@ -310,13 +310,7 @@ void main() {
       ],
       child: Scaffold(
         body: SingleChildScrollView(
-          child: HomeFollowingContent(
-            posts: provider.posts,
-            events: provider.events,
-            onRetryPosts: () {},
-            onRetryEvents: () {},
-            onOpenCommunity: () {},
-          ),
+          child: HomeFollowingSection(onOpenCommunity: () {}),
         ),
       ),
     );
@@ -325,7 +319,7 @@ void main() {
     await tester.ensureVisible(find.text('Event navigation fixture'));
     await tester.tap(find.text('Event navigation fixture'));
     await tester.pump();
-    final eventContext = tester.element(find.byType(HomeFollowingContent));
+    final eventContext = tester.element(find.byType(HomeFollowingSection));
     final eventScreen =
         observer.latest!.builder(eventContext) as EventDetailScreen;
     expect(eventScreen.eventId, _eventId);
@@ -349,13 +343,7 @@ void main() {
       await startProvider(tester);
       _pushedScreen = null;
       _shellRoute = null;
-      final content = HomeFollowingContent(
-        posts: provider.posts,
-        events: provider.events,
-        onRetryPosts: () {},
-        onRetryEvents: () {},
-        onOpenCommunity: () {},
-      );
+      final content = HomeFollowingSection(onOpenCommunity: () {});
       await tester.pumpWidget(providers(content, desktop: true));
       final rowText =
           event ? 'Event navigation fixture' : 'Post navigation fixture';
@@ -381,13 +369,7 @@ void main() {
         'followed event row uses HomePhoto ${coverUrl == null ? 'fallback' : 'cover'}',
         (tester) async {
       await startProvider(tester, eventCoverUrl: coverUrl);
-      final content = HomeFollowingContent(
-        posts: provider.posts,
-        events: provider.events,
-        onRetryPosts: () {},
-        onRetryEvents: () {},
-        onOpenCommunity: () {},
-      );
+      final content = HomeFollowingSection(onOpenCommunity: () {});
       await tester.pumpWidget(providers(content, desktop: false));
 
       final photos = tester.widgetList<HomePhoto>(find.byType(HomePhoto));

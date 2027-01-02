@@ -330,22 +330,11 @@ class MapDetailContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                    top: KubusKindSquare.topBeside(context, type.smallStrong)),
-                child: ColoredBox(
-                    color: kindColor,
-                    child: const SizedBox.square(dimension: 13)),
-              ),
-              const SizedBox(width: KubusSpace.s8),
-              Expanded(
-                child: Text(kind,
-                    style: type.smallStrong.copyWith(color: colors.secondary)),
-              ),
-            ],
+          KubusSquareLine(
+            color: kindColor,
+            style: type.smallStrong,
+            child: Text(kind,
+                style: type.smallStrong.copyWith(color: colors.secondary)),
           ),
           const SizedBox(height: KubusSpace.s8),
           Semantics(

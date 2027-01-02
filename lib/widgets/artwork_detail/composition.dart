@@ -318,15 +318,14 @@ extension _Composition on _ArtworkDetailState {
       beside: closeBy,
       kindLine: kind == null || kind.isEmpty || kind == 'General'
           ? const SizedBox.shrink()
-          : Row(
+          : KubusSquareLine(
               key: const Key('work-kind'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                  const KubusKindSquare(
-                      key: Key('work-square'), kind: KubusEntityKind.artwork),
-                  const SizedBox(width: 8),
-                  Flexible(child: Text(kind, style: type.smallStrong))
-                ]),
+              squareKey: const Key('work-square'),
+              kind: KubusEntityKind.artwork,
+              style: type.smallStrong,
+              shrink: true,
+              child: Text(kind, style: type.smallStrong),
+            ),
       name: title,
       nameTextKey: const Key('work-name'),
       lineUnderName: ConstrainedBox(

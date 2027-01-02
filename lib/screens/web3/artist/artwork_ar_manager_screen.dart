@@ -39,6 +39,7 @@ import '../../../widgets/public_entity_not_found_body.dart';
 import '../../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
@@ -659,7 +660,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
           ],
           if (_problem != null) ...[
             const SizedBox(height: KubusSpace.s13),
-            CreatorProblem(_problem!),
+            KubusProblemLine(_problem!),
           ],
           if (resolvedMarkerUrl != null &&
               resolvedMarkerUrl.trim().isNotEmpty) ...[

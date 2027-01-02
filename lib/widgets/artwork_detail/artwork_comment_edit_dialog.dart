@@ -5,10 +5,10 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_account_watch.dart';
 import 'package:art_kubus/widgets/common/kubus_inputs_while_busy.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/material.dart';
+import '../common/kubus_problem_line.dart';
 
 Future<bool?> showArtworkCommentDeleteConfirmation({
   required BuildContext context,
@@ -181,7 +181,7 @@ class _ArtworkCommentEditWindowState extends State<_ArtworkCommentEditWindow> {
           ),
           if (_failureMessage != null) ...[
             const SizedBox(height: KubusSpace.s13),
-            CreatorProblem(_failureMessage!),
+            KubusProblemLine(_failureMessage!),
           ],
         ],
       ),

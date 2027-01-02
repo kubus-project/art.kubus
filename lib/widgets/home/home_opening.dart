@@ -555,23 +555,10 @@ class _HomeOpeningCaption extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(context, type.smallStrong),
-                ),
-                child: KubusKindSquare(kind: kind),
-              ),
-              const SizedBox(width: KubusSpace.s8),
-              Expanded(
-                child: Text(
-                  copy.kindLine,
-                  style: type.smallStrong,
-                ),
-              ),
-            ],
+          KubusSquareLine(
+            kind: kind,
+            style: type.smallStrong,
+            child: Text(copy.kindLine, style: type.smallStrong),
           ),
           const SizedBox(height: KubusSpace.s8),
           Text(

@@ -33,6 +33,7 @@ import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_whole_words.dart';
+import '../../../widgets/common/kubus_dashed_outline.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -1189,7 +1190,13 @@ class _EventManagerState extends State<EventManager> {
     );
     return CustomPaint(
       key: const Key('event-manager-new-event-dashed'),
-      painter: _DashedOutlinePainter(KubusFamilyColors.of(context).secondary),
+      painter: KubusDashedOutline(
+        KubusFamilyColors.of(context).secondary,
+        dash: KubusSpace.s8,
+        gap: KubusSpace.s13,
+        inset: KubusBorders.outlineWidth / 2,
+        bySide: true,
+      ),
       child: SizedBox(
         width: double.infinity,
         height: 48,
@@ -1197,40 +1204,6 @@ class _EventManagerState extends State<EventManager> {
       ),
     );
   }
-}
-
-class _DashedOutlinePainter extends CustomPainter {
-  const _DashedOutlinePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = KubusBorders.outlineWidth;
-    final inset = paint.strokeWidth / 2;
-    final right = size.width - inset;
-    final bottom = size.height - inset;
-    final dash = KubusSpace.s8;
-    final step = KubusSpace.s21;
-    for (var x = inset; x < right; x += step) {
-      final end = math.min(x + dash, right);
-      canvas.drawLine(Offset(x, inset), Offset(end, inset), paint);
-      canvas.drawLine(Offset(x, bottom), Offset(end, bottom), paint);
-    }
-    for (var y = inset; y < bottom; y += step) {
-      final end = math.min(y + dash, bottom);
-      canvas.drawLine(Offset(inset, y), Offset(inset, end), paint);
-      canvas.drawLine(Offset(right, y), Offset(right, end), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedOutlinePainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 bool _eventIsUpcoming(KubusEvent event) {

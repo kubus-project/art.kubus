@@ -752,8 +752,11 @@ class IntroductionMapGround extends StatelessWidget {
         (x + y) * 0.5 * unit,
       );
 
-  double get width => 2 * tileCount * _halfRootThree * unit;
-  double get height => (tileCount + 2) * unit;
+  static double widthFor(double unit) => 2 * tileCount * _halfRootThree * unit;
+  static double heightFor(double unit) => (tileCount + 2) * unit;
+
+  double get width => widthFor(unit);
+  double get height => heightFor(unit);
 
   @override
   Widget build(BuildContext context) {
@@ -875,8 +878,7 @@ class IntroductionModelMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width =
-        2 * IntroductionMapGround.tileCount * 0.8660254037844386 * unit;
+    final width = IntroductionMapGround.widthFor(unit);
     return IntroductionMapGround(
       unit: unit,
       child: Stack(
@@ -984,7 +986,12 @@ class _IntroductionWorkCubeState extends State<IntroductionWorkCube>
           if (widget.waiting)
             CustomPaint(
               size: Size(cubeWidth, cubeHeight),
-              painter: _IntroductionCubePaperPainter(family.ground),
+              painter: KubusCubePainter(
+                top: family.ground,
+                left: family.ground,
+                right: family.ground,
+                openEdge: family.ground,
+              ),
             ),
           CustomPaint(
             size: Size(cubeWidth, cubeHeight),
@@ -1012,7 +1019,10 @@ class _IntroductionWorkCubeState extends State<IntroductionWorkCube>
           if (!widget.waiting)
             CustomPaint(
               size: Size(cubeWidth, cubeHeight),
-              painter: _IntroductionCubeRightOutlinePainter(family.ink),
+              painter: KubusCubeRightOutlinePainter(
+                edge: edge,
+                ink: family.ink,
+              ),
             ),
         ],
       ),
@@ -1055,80 +1065,4 @@ class IntroductionWorkGroundShadow extends CustomPainter {
   @override
   bool shouldRepaint(IntroductionWorkGroundShadow oldDelegate) =>
       oldDelegate.unit != unit || oldDelegate.color != color;
-}
-
-class _IntroductionCubePaperPainter extends CustomPainter {
-  const _IntroductionCubePaperPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = size.height / 2;
-    final middle = Offset(size.width / 2, edge);
-    final fill = Paint()..color = color;
-    canvas
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            Offset(size.width / 2, 0),
-            Offset(size.width, edge / 2),
-            middle,
-            Offset(0, edge / 2),
-          ], true),
-        fill,
-      )
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            Offset(0, edge / 2),
-            middle,
-            Offset(size.width / 2, size.height),
-            Offset(0, edge * 1.5),
-          ], true),
-        fill,
-      )
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            middle,
-            Offset(size.width, edge / 2),
-            Offset(size.width, edge * 1.5),
-            Offset(size.width / 2, size.height),
-          ], true),
-        fill,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_IntroductionCubePaperPainter old) => old.color != color;
-}
-
-class _IntroductionCubeRightOutlinePainter extends CustomPainter {
-  const _IntroductionCubeRightOutlinePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = size.height / 2;
-    final path = Path()
-      ..addPolygon(<Offset>[
-        Offset(size.width / 2, edge),
-        Offset(size.width, edge / 2),
-        Offset(size.width, edge * 1.5),
-        Offset(size.width / 2, size.height),
-      ], true);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_IntroductionCubeRightOutlinePainter old) =>
-      old.color != color;
 }

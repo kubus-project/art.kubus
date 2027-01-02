@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_family_brand.dart';
+import 'kubus_kind_square.dart';
 
 /// What went wrong, said directly above the main button (R68): ink words with
 /// the 13 px destructive square in front. Read out when it appears.
@@ -23,9 +24,6 @@ class KubusProblemLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = KubusFamilyType.of(context).body;
-    // The square stands on the centre of the first line at any text size.
-    final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-        (style.height ?? 1.2);
     // On a narrow screen with large text Retry would squeeze the sentence into
     // single letters, so it stands under it. Read from the screen, not the
     // constraints: a dialog asks this line for its intrinsic width.
@@ -48,42 +46,37 @@ class KubusProblemLine extends StatelessWidget {
                   .copyWith(decoration: TextDecoration.underline),
             ),
           );
-    // Beside Retry the first line stands on the middle of Retry's 44 px target.
-    final beside = retry != null && !stacked;
-    final drop = beside ? math.max(0.0, (44 - line) / 2) : 0.0;
-    final sentence = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-              top: drop + math.max(0, (line - KubusSpace.s13) / 2)),
-          child: ColoredBox(
-            color: KubusColorRoles.of(context).destructive,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
+    final words = KubusSquareLine(
+      color: KubusColorRoles.of(context).destructive,
+      style: style,
+      child: KubusFamilyBrandText(text, style: style),
+    );
+    final Widget content;
+    if (retry == null) {
+      content = words;
+    } else if (stacked) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [words, retry],
+      );
+    } else {
+      // The first line stands on the middle of Retry's 44 px target.
+      final line = MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+          (style.height ?? 1);
+      content = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: math.max(0, (44 - line) / 2)),
+              child: words,
+            ),
           ),
-        ),
-        const SizedBox(width: KubusSpace.s8),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(top: drop),
-            child: KubusFamilyBrandText(text, style: style),
-          ),
-        ),
-        if (beside) ...[
           const SizedBox(width: KubusSpace.s8),
           retry,
         ],
-      ],
-    );
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: retry == null || !stacked
-          ? sentence
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [sentence, retry],
-            ),
-    );
+      );
+    }
+    return Semantics(container: true, liveRegion: true, child: content);
   }
 }

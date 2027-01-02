@@ -292,6 +292,7 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
       await ProfileScreenMethods.prefetchOtherUserProfileData(
         context,
         walletAddress: profile.id,
+        includeProfilePackage: false,
       );
     } catch (_) {
       // Refreshing cached profile lists is best-effort after the critical load.
@@ -575,13 +576,19 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
       requestedId: widget.userId,
     );
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final hasProfileWorks = _hasProfileWorks(context);
     return ProfilePageBody(
       facts: facts,
       sectionOrder: gallerySectionOrder(context, publicProfileSections)
           .toList(growable: false),
       sectionWidgets: {
         for (final section in publicProfileSections)
-          section: _sectionWidgets(section, themeProvider.accentColor, l10n),
+          section: _sectionWidgets(
+            section,
+            themeProvider.accentColor,
+            l10n,
+            hasProfileWorks: hasProfileWorks,
+          ),
       },
       scrollController: scrollController,
       onRefresh: _handleRefresh,
@@ -620,8 +627,9 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
   List<Widget> _sectionWidgets(
     ProfileSection section,
     Color accentColor,
-    AppLocalizations l10n,
-  ) {
+    AppLocalizations l10n, {
+    required bool hasProfileWorks,
+  }) {
     // Role flags come only from the viewed user's own server-projected profile.
     final profile = user!;
     final isArtist = profile.isArtist;
@@ -658,7 +666,7 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
         final authored = profileController.authoredArtworksTotal ??
             profileController.package?.publicStats['authoredArtworks'] ??
             0;
-        if ((isArtist && _hasProfileWorks) ||
+        if ((isArtist && hasProfileWorks) ||
             profileController.worksLoadFailed ||
             profileController.artistArtworks.isNotEmpty ||
             authored > 0) {
@@ -727,7 +735,7 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
     }
   }
 
-  bool get _hasProfileWorks {
+  bool _hasProfileWorks(BuildContext context) {
     final galleryHasWorks =
         GalleryHostScope.maybeOf(context)?.published?.artworkIds.isNotEmpty ==
             true;

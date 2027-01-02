@@ -680,6 +680,7 @@ class _AppInitializerState extends State<AppInitializer> {
             await savedItemsInitialization;
             if (!mounted) return;
             await pendingActionProvider.confirm(
+              expectedIntent: keptAction,
               artworkProvider: artworkProvider,
               savedItemsProvider: savedItemsProvider,
             );

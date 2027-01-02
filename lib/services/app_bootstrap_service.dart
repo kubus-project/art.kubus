@@ -179,7 +179,10 @@ class AppBootstrapService {
           seedMockIfEmpty: AppConfig.isDevelopment,
         ),
       ),
-      preloadList('events', () => eventsProvider.initialize(refresh: true)),
+      preloadList('events', () async {
+        await eventsProvider.initialize(refresh: true);
+        await eventsProvider.ensureSearchableLoaded();
+      }),
     ];
 
     // A restored session needs its notification state (authoritative unread

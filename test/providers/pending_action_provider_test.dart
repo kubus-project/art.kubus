@@ -131,13 +131,17 @@ class _RefusingDeclineService extends PendingActionService {
       false;
 }
 
-PendingActionIntent _saveArtwork({String targetId = 'artwork-1'}) =>
+PendingActionIntent _saveArtwork({
+  String targetId = 'artwork-1',
+  int minutesAgo = 0,
+}) =>
     PendingActionIntent.create(
       actionType: PendingActionType.save,
       targetType: PendingActionTargetType.artwork,
       targetId: targetId,
       returnRoute: '/a/$targetId',
       sourceScreen: 'map_marker',
+      nowUtc: DateTime.now().toUtc().subtract(Duration(minutes: minutesAgo)),
     )!;
 
 PendingActionIntent _likePost() => PendingActionIntent.create(
@@ -383,6 +387,7 @@ void main() {
       isNull,
     );
 
+    AccountSessionFixture.start(accountId: 'abandoned-claim-owner');
     await fresh.decline();
     expect(await service.read(), isNull, reason: 'Not now removes the draft');
   });
@@ -548,12 +553,13 @@ void main() {
     expect(stoppedWrite.status, PendingActionClaimStatus.abandoned);
   });
 
-  test('a second press cannot replace a completed action receipt', () async {
-    await provider.capture(_saveArtwork());
+  test('the same press cannot replace its completed receipt', () async {
+    final press = _saveArtwork();
+    await provider.capture(press);
     await provider.restore();
     await confirm();
 
-    await provider.capture(_saveArtwork());
+    await provider.capture(press);
     await provider.restore();
     await confirm();
 
@@ -624,8 +630,8 @@ void main() {
     final lateResult = await confirmation;
 
     expect(lateResult.outcome, PendingActionOutcome.cancelled);
-    expect(await service.isCompleted(intent!), isFalse);
-    expect((await service.read())?.status, PendingActionStatus.captured);
+    expect(await service.isCompleted(intent!), isTrue);
+    expect((await service.read())?.status, PendingActionStatus.done);
     expect(subject.lastSettled, isNull);
 
     final accountB = PendingActionProvider(service: service, executor: executor)
@@ -646,6 +652,113 @@ void main() {
     expect(gatedExecutor.calls, 1,
         reason: 'A already ran the executor before B signed in');
     expect((await service.read())?.status, PendingActionStatus.done);
+  });
+
+  test('late success proves only the exact press after a replacement',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final gatedExecutor = _GatedExecutor();
+    const service = PendingActionService();
+    final ownerA = signedInProfile(accountId: 'late-proof-owner-a');
+    addTearDown(ownerA.dispose);
+    final pressA = _saveArtwork(minutesAgo: 2).copyWith(
+      capturedByUserId: 'late-proof-owner-a',
+    );
+    final pressB = _saveArtwork(minutesAgo: 1).copyWith(
+      capturedByUserId: 'late-proof-owner-b',
+    );
+    final subject = PendingActionProvider(
+      service: service,
+      executor: gatedExecutor,
+    )..bindIdentityOwner(ownerA);
+    addTearDown(subject.dispose);
+    await subject.capture(pressA);
+    final capturedA = await subject.restore();
+    final confirmationA = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await gatedExecutor.started.future;
+
+    AccountSessionFixture.start(accountId: 'late-proof-owner-b');
+    final ownerB = signedInProfile(accountId: 'late-proof-owner-b');
+    addTearDown(ownerB.dispose);
+    final nextOwner = PendingActionProvider(
+      service: service,
+      executor: executor,
+    )..bindIdentityOwner(ownerB);
+    addTearDown(nextOwner.dispose);
+    await nextOwner.capture(pressB);
+    subject.bindIdentityOwner(ownerB);
+    gatedExecutor.result.complete(
+      const PendingActionExecutionResult(PendingActionOutcome.completed),
+    );
+
+    expect((await confirmationA).outcome, PendingActionOutcome.cancelled);
+    expect(await service.isCompleted(capturedA!), isTrue);
+    expect(await nextOwner.restore(), isNotNull);
+    expect(nextOwner.status, PendingActionStatus.captured);
+    expect(nextOwner.isAwaitingConfirmation, isTrue);
+
+    final resultB = await nextOwner.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    expect(resultB.outcome, PendingActionOutcome.completed);
+    expect(executor.calls, 1);
+    expect((await service.read())?.isSameCapture(pressB), isTrue);
+  });
+
+  test('a newer press by the same owner survives an earlier late success',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    const service = PendingActionService();
+    final gatedExecutor = _GatedExecutor();
+    final owner = signedInProfile(accountId: 'same-owner-press');
+    addTearDown(owner.dispose);
+    final pressA = _saveArtwork(minutesAgo: 2).copyWith(
+      capturedByUserId: 'same-owner-press',
+    );
+    final pressB = _saveArtwork(minutesAgo: 1).copyWith(
+      capturedByUserId: 'same-owner-press',
+    );
+    final subject = PendingActionProvider(
+      service: service,
+      executor: gatedExecutor,
+    )..bindIdentityOwner(owner);
+    addTearDown(subject.dispose);
+    await subject.capture(pressA);
+    final capturedA = await subject.restore();
+    final confirmationA = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await gatedExecutor.started.future;
+
+    await subject.capture(pressB);
+    gatedExecutor.result.complete(
+      const PendingActionExecutionResult(PendingActionOutcome.completed),
+    );
+    expect((await confirmationA).outcome, PendingActionOutcome.cancelled);
+
+    final storedB = await service.read();
+    expect(storedB?.isSameCapture(pressB), isTrue);
+    expect(storedB?.status, PendingActionStatus.captured);
+    expect(await service.isCompleted(capturedA!), isTrue);
+    expect(await service.isCompleted(pressB), isFalse);
+
+    final afterRestart = PendingActionProvider(
+      service: service,
+      executor: executor,
+    )..bindIdentityOwner(owner);
+    addTearDown(afterRestart.dispose);
+    expect((await afterRestart.restore())?.isSameCapture(pressB), isTrue);
+    final resultB = await afterRestart.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    expect(resultB.outcome, PendingActionOutcome.completed);
+    expect(executor.calls, 1);
   });
 
   test('a post like read cannot write after another account signs in',
@@ -1294,6 +1407,67 @@ void main() {
 
     expect(result.outcome, PendingActionOutcome.cancelled);
     expect(executor.calls, 0);
+  });
+
+  test('concurrent confirmations share one failed result through its receipt',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final service = _GatedCompletionService();
+    final gatedExecutor = _GatedExecutor();
+    final subject = PendingActionProvider(
+      service: service,
+      executor: gatedExecutor,
+    );
+    addTearDown(subject.dispose);
+    await subject.capture(_saveArtwork());
+    await subject.restore();
+
+    final checkStarted = Completer<void>();
+    final checkResult = Completer<bool>();
+    service
+      ..completionCheckStarted = checkStarted
+      ..completionResult = checkResult;
+    final first = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await checkStarted.future;
+    final second = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+
+    expect(subject.isAwaitingConfirmation, isFalse);
+    checkResult.complete(false);
+    await gatedExecutor.started.future;
+    gatedExecutor.result.complete(
+      const PendingActionExecutionResult(PendingActionOutcome.failed),
+    );
+    final results = await Future.wait(<Future<PendingActionExecutionResult>>[
+      first,
+      second,
+    ]);
+
+    expect(identical(first, second), isTrue);
+    expect(gatedExecutor.calls, 1);
+    expect(
+      results.map((result) => result.outcome),
+      everyElement(PendingActionOutcome.failed),
+    );
+    expect(
+      (await const PendingActionService().read())?.status,
+      PendingActionStatus.failed,
+    );
+    expect(
+      await const PendingActionService().isCompleted(subject.pending!),
+      isFalse,
+    );
+
+    final fresh = PendingActionProvider(executor: executor);
+    addTearDown(fresh.dispose);
+    await fresh.restore();
+    expect(fresh.status, PendingActionStatus.failed);
+    expect(fresh.isAwaitingConfirmation, isFalse);
   });
 
   test('confirm stops when a credential without an account id is replaced',

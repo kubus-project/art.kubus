@@ -1081,7 +1081,7 @@ mixin MapScreenReads<T extends MapScreenWidget> on State<T>, MapScreenBase<T> {
       lastMarkerFetchTime = null;
       loadedViewportBounds = null;
       loadedViewportZoomBucket = null;
-      pendingRestoreMarker = null;
+      clearPendingRestoreSelection();
       overviewController.deactivate();
       artMarkers = const <ArtMarker>[];
       kubusMapController.dismissSelection();

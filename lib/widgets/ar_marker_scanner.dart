@@ -13,6 +13,7 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'common/kubus_square_button.dart';
 import 'common/kubus_family_brand.dart';
+import 'common/kubus_scan_corners.dart';
 
 /// Professional QR/Marker Scanner for AR Artwork Discovery
 class ARMarkerScanner extends StatefulWidget {
@@ -352,9 +353,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                   width: KubusSizes.sidebarActionIconBox * 7,
                   height: KubusSizes.sidebarActionIconBox * 7,
                   child: CustomPaint(
-                    painter: ScannerOverlayPainter(
-                      accentColor: colors.primary,
-                    ),
+                    painter: KubusScanCorners(colors.primary),
                   ),
                 ),
               ),
@@ -384,60 +383,4 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
       ],
     );
   }
-}
-
-/// Custom painter for scanner overlay with corner brackets
-class ScannerOverlayPainter extends CustomPainter {
-  final Color accentColor;
-
-  ScannerOverlayPainter({required this.accentColor});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = accentColor
-      ..strokeWidth = 3.0
-      ..style = PaintingStyle.stroke;
-
-    final cornerLength = 30.0;
-
-    // Top-left corner
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, cornerLength)
-        ..lineTo(0, 0)
-        ..lineTo(cornerLength, 0),
-      paint,
-    );
-
-    // Top-right corner
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width - cornerLength, 0)
-        ..lineTo(size.width, 0)
-        ..lineTo(size.width, cornerLength),
-      paint,
-    );
-
-    // Bottom-right corner
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width, size.height - cornerLength)
-        ..lineTo(size.width, size.height)
-        ..lineTo(size.width - cornerLength, size.height),
-      paint,
-    );
-
-    // Bottom-left corner
-    canvas.drawPath(
-      Path()
-        ..moveTo(cornerLength, size.height)
-        ..lineTo(0, size.height)
-        ..lineTo(0, size.height - cornerLength),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

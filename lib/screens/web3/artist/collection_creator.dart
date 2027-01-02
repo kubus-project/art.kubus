@@ -29,6 +29,7 @@ import '../../../widgets/creator/flat/unsaved_guard.dart';
 import '../../../widgets/disk_cached_artwork_image.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../art/collection_settings_screen.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 /// Making a collection. After the first save on desktop the same page goes on
 /// as the collection's own, so a second save changes it.
@@ -478,7 +479,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
           ),
           foot: [
             if (_partialSuccessWithoutId) ...[
-              CreatorProblem(
+              KubusProblemLine(
                 _selectedArtworkIds.isEmpty
                     ? l10n.collectionCreatorPartialSuccessInfoBox
                     : '${l10n.collectionCreatorPartialSuccessInfoBox} '

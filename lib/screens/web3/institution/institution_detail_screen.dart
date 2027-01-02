@@ -1110,19 +1110,16 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
         key: const ValueKey<String>('venue-cover-drawing'),
         child: square,
       ),
-      kindLine: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: KubusSpace.s8,
-        children: [
-          const KubusKindSquare(kind: KubusEntityKind.institution),
-          Text(
-            [
-              if (kindText.isNotEmpty) kindText,
-              if (institution.isVerified) l10n.institutionDetailVerifiedChip,
-            ].join(' \u00b7 '),
-            style: type.smallStrong,
-          ),
-        ],
+      kindLine: KubusSquareLine(
+        kind: KubusEntityKind.institution,
+        style: type.smallStrong,
+        child: Text(
+          [
+            if (kindText.isNotEmpty) kindText,
+            if (institution.isVerified) l10n.institutionDetailVerifiedChip,
+          ].join(' \u00b7 '),
+          style: type.smallStrong,
+        ),
       ),
       name: name,
       nameTextKey: const ValueKey<String>('venue-name'),
@@ -1705,14 +1702,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
                 type: ArtMarkerType.institution,
                 recordId: widget.institutionId.trim(),
               ),
-              kindLine: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: KubusSpace.s8,
-                children: [
-                  const KubusKindSquare(kind: KubusEntityKind.institution),
-                  // The name below says the kind until the record is here.
-                  Text('', style: KubusFamilyType.of(context).smallStrong),
-                ],
+              // The name below says the kind until the record is here.
+              kindLine: KubusSquareLine(
+                kind: KubusEntityKind.institution,
+                style: KubusFamilyType.of(context).smallStrong,
+                child: Text('', style: KubusFamilyType.of(context).smallStrong),
               ),
               name: l10n.mapMarkerSubjectTypeInstitution,
               nameTextKey: const ValueKey<String>('institution-state-title'),

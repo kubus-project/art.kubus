@@ -1,6 +1,8 @@
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -185,6 +187,7 @@ Future<void> pumpProfileSurface(
   bool ownerWalletless = false,
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
   Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
+  String? outerGalleryHostId,
 }) async {
   final resolvedUser = user ?? ProfileFixtures.user();
 
@@ -256,6 +259,13 @@ Future<void> pumpProfileSurface(
   final capturedChild = captureBoundaryKey == null
       ? paintedChild
       : RepaintBoundary(key: captureBoundaryKey, child: paintedChild);
+  final scopedChild = outerGalleryHostId == null
+      ? capturedChild
+      : GalleryHostScope(
+          type: GalleryHostType.profile,
+          hostId: outerGalleryHostId,
+          builder: (_) => capturedChild,
+        );
 
   await tester.pumpWidget(
     MultiProvider(
@@ -335,7 +345,7 @@ Future<void> pumpProfileSurface(
             padding: systemBars,
             viewPadding: systemBars,
           ),
-          child: capturedChild,
+          child: scopedChild,
         ),
       ),
     ),

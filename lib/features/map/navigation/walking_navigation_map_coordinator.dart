@@ -330,40 +330,62 @@ class _WalkingRouteRenderRequest {
   final int styleEpoch;
 }
 
-/// Owns the continuous desktop walking-location subscription. Mobile reuses
-/// its existing map location stream, so only desktop starts this coordinator.
+/// The map's one subscription to the visitor's position. It listens while the
+/// map is shown: hidden it pauses, and one that ended starts again with the map.
 class WalkingNavigationLocationCoordinator {
-  WalkingNavigationLocationCoordinator(this.locationApi);
+  WalkingNavigationLocationCoordinator(
+    this.locationApi, {
+    required this.isShown,
+    required this.onFix,
+    required this.onError,
+    this.onEnded,
+  });
 
   final WalkingLocationApi locationApi;
+  final bool Function() isShown;
+  final void Function(WalkingLocationFix fix) onFix;
+  final void Function(Object error) onError;
+  final void Function()? onEnded;
   StreamSubscription<WalkingLocationFix>? _subscription;
+  bool _wanted = false;
 
-  bool get isRunning => _subscription != null;
+  bool get isRunning => _subscription?.isPaused == false;
 
-  void start({
-    required void Function(WalkingLocationFix fix) onPosition,
-    required void Function(Object error) onError,
-  }) {
+  void start() {
+    _wanted = true;
+    resume();
+  }
+
+  void resume() {
+    if (!_wanted || !isShown()) return;
+    if (_subscription?.isPaused == true) _subscription!.resume();
     if (_subscription != null) return;
-    _subscription = locationApi.liveFixes().listen(
-      onPosition,
-      onError: (Object error, StackTrace stack) {
-        final failed = _subscription;
-        _subscription = null;
-        unawaited(failed?.cancel());
+    late final StreamSubscription<WalkingLocationFix> subscription;
+    void ended() {
+      unawaited(subscription.cancel());
+      if (!identical(_subscription, subscription)) return;
+      _subscription = null;
+      onEnded?.call();
+    }
+
+    subscription = locationApi.liveFixes().listen(
+      onFix,
+      onError: (Object error) {
         onError(error);
+        ended();
       },
+      onDone: ended,
     );
+    _subscription = subscription;
   }
 
   /// Once only: a stream counts its pauses.
   void pause() {
-    if (_subscription?.isPaused == false) _subscription!.pause();
+    if (isRunning) _subscription!.pause();
   }
 
-  void resume() => _subscription?.resume();
-
   Future<void> stop() async {
+    _wanted = false;
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();

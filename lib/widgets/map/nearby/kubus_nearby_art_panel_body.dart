@@ -459,7 +459,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                           : expandedHeaderKey,
                       artworkCount: shownCount,
                       // No "0" while the read has not said so. On the desktop
-                      // the empty state says it once (R59/8).
+                      // the empty state says it once.
                       countKnown: knownCount,
                       // Discovery applies only to artworks, never event rows.
                       discoveryProgress:

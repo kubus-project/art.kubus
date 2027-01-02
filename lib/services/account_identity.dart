@@ -118,7 +118,8 @@ abstract final class AccountIdentity {
     'collectible_series_v1',
     InstitutionStorage.legacyInstitutionsKey,
     InstitutionStorage.institutionsKey,
-    'institution_events_v1',
+    InstitutionStorage.legacyEventsKey,
+    InstitutionStorage.eventsKey,
     // Profile preferences have one unscoped compatibility mirror. It belongs
     // to the account that just left and must not hydrate the next session.
     'private_profile',

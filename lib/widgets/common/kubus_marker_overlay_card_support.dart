@@ -81,29 +81,24 @@ class _OverlayMetaBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // A square only where there is a colour to carry.
-        if (accent != null) ...[
-          ColoredBox(
-              color: accent!, child: const SizedBox.square(dimension: 13)),
-          const SizedBox(width: KubusSpace.s8),
-        ],
-        Flexible(
-          child: Tooltip(
-            message: label,
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: KubusFamilyType.of(context)
-                  .smallStrong
-                  .copyWith(color: KubusFamilyColors.of(context).secondary),
-            ),
-          ),
-        ),
-      ],
+    final words = Tooltip(
+      message: label,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: KubusFamilyType.of(context)
+            .smallStrong
+            .copyWith(color: KubusFamilyColors.of(context).secondary),
+      ),
+    );
+    // A square only where there is a colour to carry.
+    if (accent == null) return words;
+    return KubusSquareLine(
+      color: accent,
+      style: KubusFamilyType.of(context).smallStrong,
+      shrink: true,
+      child: words,
     );
   }
 }

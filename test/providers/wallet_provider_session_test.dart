@@ -5,6 +5,7 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
@@ -128,6 +129,44 @@ class _PendingEncryptedBackupProvider extends WalletProvider {
   }) {
     verificationStarted.complete();
     return mnemonicAnswer.future;
+  }
+}
+
+class _ManagedReconnectTestProvider extends WalletProvider {
+  _ManagedReconnectTestProvider() : super(deferInit: true);
+
+  final List<Completer<bool>> eligibilityAnswers = <Completer<bool>>[];
+  final Completer<void> firstMnemonicRead = Completer<void>();
+  final Completer<String?> heldMnemonic = Completer<String?>();
+  int mnemonicReads = 0;
+
+  @override
+  Future<bool> isManagedReconnectEligible() {
+    final answer = Completer<bool>();
+    eligibilityAnswers.add(answer);
+    return answer.future;
+  }
+
+  @override
+  Future<void> setReadOnlyWalletIdentity(
+    String address, {
+    bool persist = true,
+    bool loadData = true,
+    bool syncBackend = false,
+    int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
+  }) async {}
+
+  @override
+  Future<String?> readCachedMnemonic() {
+    mnemonicReads++;
+    if (mnemonicReads == 1) {
+      firstMnemonicRead.complete();
+      return heldMnemonic.future;
+    }
+    return Future<String?>.value(null);
   }
 }
 
@@ -853,6 +892,99 @@ void main() {
   });
 
   _registerReview9Tests();
+  _registerR24ReconnectTests();
+}
+
+void _registerR24ReconnectTests() {
+  test('managed reconnect shares only the same owner wallet and refresh',
+      () async {
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(() => AccountIdentity.resetForTesting(startupDone: true));
+    final scope = AccountCacheScope.capture();
+    final provider = _ManagedReconnectTestProvider()
+      ..setCurrentWalletAddressForTesting('wallet-a');
+    addTearDown(provider.dispose);
+
+    final first = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(1));
+
+    final same = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    final otherWallet = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-b',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    final otherRefresh = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: true,
+      accountScope: scope,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.eligibilityAnswers, hasLength(3));
+    for (final answer in provider.eligibilityAnswers) {
+      answer.complete(false);
+    }
+    expect(await first, ManagedWalletReconnectOutcome.manualConnectRequired);
+    expect(await same, ManagedWalletReconnectOutcome.manualConnectRequired);
+    expect(
+      await otherWallet,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+    expect(
+      await otherRefresh,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+  });
+
+  test('a late reconnect cannot publish into the next account', () async {
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(() => AccountIdentity.resetForTesting(startupDone: true));
+    final provider = _ManagedReconnectTestProvider()
+      ..setCurrentWalletAddressForTesting('wallet-a');
+    addTearDown(provider.dispose);
+
+    final oldAttempt = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: AccountCacheScope.capture(),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(1));
+    provider.eligibilityAnswers.first.complete(true);
+    await provider.firstMnemonicRead.future;
+
+    AccountIdentity.setAccountKey('account-b');
+    final newAttempt = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: AccountCacheScope.capture(),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(2));
+    provider.eligibilityAnswers[1].complete(true);
+    expect(
+      await newAttempt,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.heldMnemonic.completeError(StateError('old attempt failed'));
+    expect(await oldAttempt, ManagedWalletReconnectOutcome.failed);
+    expect(provider.lastError, isNull);
+    expect(provider.sessionPhase, WalletSessionPhase.ready);
+    expect(notifications, 0);
+  });
 }
 
 void _registerReview9Tests() {

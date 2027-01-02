@@ -157,6 +157,18 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
     );
   }
 
+  BuildContext? _immediateNavigationContext(bool allowed) {
+    final navigator = appNavigatorKey.currentState;
+    final desktopShellContext = DesktopShellRegistry.instance.context;
+    final mobileShellContext = MobileShellRegistry.instance.context;
+    final canNavigateNow = allowed &&
+        (desktopShellContext != null ||
+            mobileShellContext != null ||
+            (navigator != null && navigator.mounted));
+    if (!canNavigateNow) return null;
+    return desktopShellContext ?? mobileShellContext ?? navigator!.context;
+  }
+
   void _processUri(Uri uri, {required bool allowImmediateNavigation}) {
     StartupTrace.publicEntry(
         allowImmediateNavigation
@@ -199,17 +211,8 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
       _lastHandledSignature = signature;
       _lastHandledAt = now;
 
-      final navigator = appNavigatorKey.currentState;
-      final desktopShellContext = DesktopShellRegistry.instance.context;
-      final mobileShellContext = MobileShellRegistry.instance.context;
-      final canNavigateNow = allowImmediateNavigation &&
-          (desktopShellContext != null ||
-              mobileShellContext != null ||
-              (navigator != null && navigator.mounted));
-
-      if (canNavigateNow) {
-        final ctx =
-            desktopShellContext ?? mobileShellContext ?? navigator!.context;
+      final ctx = _immediateNavigationContext(allowImmediateNavigation);
+      if (ctx != null) {
         switch (authTarget.type) {
           case AuthDeepLinkType.signIn:
             Navigator.of(ctx).pushNamed('/sign-in');
@@ -265,18 +268,9 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
 
     final deepLinkProvider = _deepLinkProvider;
 
-    final navigator = appNavigatorKey.currentState;
-    final desktopShellContext = DesktopShellRegistry.instance.context;
-    final mobileShellContext = MobileShellRegistry.instance.context;
-    final canNavigateNow = allowImmediateNavigation &&
-        (desktopShellContext != null ||
-            mobileShellContext != null ||
-            (navigator != null && navigator.mounted));
-
-    if (canNavigateNow) {
+    final ctx = _immediateNavigationContext(allowImmediateNavigation);
+    if (ctx != null) {
       // Navigate immediately if the app is already running.
-      final ctx =
-          desktopShellContext ?? mobileShellContext ?? navigator!.context;
       unawaited(ShareDeepLinkNavigation.open(ctx, target, fromOutside: true));
       return;
     }

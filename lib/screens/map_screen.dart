@@ -28,6 +28,8 @@ import '../features/map/shared/marker_overlay_card_metrics.dart';
 import '../features/map/shared/map_passive_chrome_visibility.dart';
 import '../features/map/shared/map_recenter_controller.dart';
 import '../features/map/shared/map_recenter_feedback.dart';
+import '../features/map/navigation/walking_navigation_map_coordinator.dart'
+    show WalkingNavigationLocationCoordinator;
 import '../widgets/map/map_result_rows.dart';
 import '../widgets/map/map_holiday_snow.dart';
 import '../widgets/common/kubus_arrival.dart';
@@ -182,8 +184,25 @@ class _MapScreenState extends State<MapScreen>
       _getLocation(promptForPermission: promptForPermission);
   Timer? _timer;
   int _lastHeadingUpdateMs = 0;
-  StreamSubscription<WalkingLocationFix>? _mobileLocationSubscription;
-  StreamSubscription<WalkingLocationFix>? _webPositionSubscription;
+  late final WalkingNavigationLocationCoordinator _livePosition =
+      WalkingNavigationLocationCoordinator(
+    walkingLocationApi,
+    isShown: () => mounted && pollingEnabled,
+    onFix: (fix) => _updateCurrentPosition(
+      fix.position,
+      accuracyMeters: fix.accuracyMeters,
+      timestampMs: fix.timestamp.millisecondsSinceEpoch,
+      allowCamera: recenter.allowsPassiveCamera,
+    ),
+    onError: (error) {
+      AppConfig.debugPrint('MapScreen: location stream error: $error');
+      hasLiveLocationFix = false;
+      walkingNavigationProvider?.reportLocationUnavailable(
+        lease: walkingNavigationLease,
+      );
+    },
+    onEnded: _startLocationTimer,
+  );
   bool _cameraIsMoving = false;
   bool _walkingLocationPromptScheduled = false;
   double _lastWebAttributionBottomPx = -1;
@@ -543,6 +562,7 @@ class _MapScreenState extends State<MapScreen>
         if (mapUiStateCoordinator.value.contextSurface ==
                 MapContextSurface.createMarker &&
             state.selectedMarker != null) {
+          updatePendingRestoreSelection(state.selectedMarkerId);
           kubusMapController.dismissSelection();
           return;
         }
@@ -552,6 +572,9 @@ class _MapScreenState extends State<MapScreen>
         final prevId = prevSelection.selectedMarkerId;
         final tokenChanged = state.selectionToken != prevToken;
         final idChanged = state.selectedMarkerId != prevId;
+        if (tokenChanged || idChanged) {
+          updatePendingRestoreSelection(state.selectedMarkerId);
+        }
         final prevStack = prevSelection.stackedMarkers;
         final nextStack = state.stackedMarkers;
         final stackChanged = prevStack.length != nextStack.length ||
@@ -843,6 +866,7 @@ class _MapScreenState extends State<MapScreen>
   }
 
   void _dismissMapContext() {
+    clearPendingRestoreSelection();
     if (mapSearchController.state.isOverlayVisible) {
       mapSearchController.dismissOverlay();
     }
@@ -1188,8 +1212,7 @@ class _MapScreenState extends State<MapScreen>
     radiusChangeDebouncer.cancel();
 
     renderCoordinator.updateAmbientTicker();
-    pauseStream(_mobileLocationSubscription, 'mobile_location_stream');
-    pauseStream(_webPositionSubscription, 'web_location_stream');
+    _livePosition.pause();
     pauseStream(compassSubscription, 'compass');
     pauseStream(_markerSocketSubscription, 'marker_socket_created');
     pauseStream(_markerDeletedSubscription, 'marker_socket_deleted');
@@ -1197,8 +1220,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _resumePolling() {
     if (styleInitialized) unawaited(syncUserLocation());
-    resumeStream(_mobileLocationSubscription, 'mobile_location_stream');
-    resumeStream(_webPositionSubscription, 'web_location_stream');
+    _livePosition.resume();
     resumeStream(compassSubscription, 'compass');
     resumeStream(_markerSocketSubscription, 'marker_socket_created');
     resumeStream(_markerDeletedSubscription, 'marker_socket_deleted');
@@ -1381,26 +1403,7 @@ class _MapScreenState extends State<MapScreen>
         }),
       );
     }
-    final mobileLocationSubscription = _mobileLocationSubscription;
-    _mobileLocationSubscription = null;
-    if (mobileLocationSubscription != null) {
-      perf.subscriptionStopped('mobile_location_stream');
-      unawaited(
-        mobileLocationSubscription.cancel().catchError((_) {
-          /* ignore */
-        }),
-      );
-    }
-    final webPositionSubscription = _webPositionSubscription;
-    _webPositionSubscription = null;
-    if (webPositionSubscription != null) {
-      perf.subscriptionStopped('web_location_stream');
-      unawaited(
-        webPositionSubscription.cancel().catchError((_) {
-          /* ignore */
-        }),
-      );
-    }
+    unawaited(_livePosition.stop());
     _proximityCheckTimer?.cancel();
     perf.timerStopped('proximity_timer');
     _arIntegrationService.dispose();
@@ -1486,16 +1489,14 @@ class _MapScreenState extends State<MapScreen>
           compassSubscription?.cancel();
           perf.subscriptionStopped('compass');
           compassSubscription = compassStream.listen((CompassEvent event) {
-            if (mounted) {
-              _updateDirection(
-                KubusMapSourceSyncHelpers.reliableHeading(
-                  event.heading,
-                  event.accuracy,
-                ),
-              );
-            }
+            _updateDirection(
+              KubusMapSourceSyncHelpers.reliableHeading(
+                event.heading,
+                event.accuracy,
+              ),
+            );
           });
-          perf.subscriptionStarted('compass');
+          streamOpened(compassSubscription, 'compass');
         }
       } catch (e) {
         AppConfig.debugPrint('MapScreen: compass unavailable: $e');
@@ -1523,13 +1524,13 @@ class _MapScreenState extends State<MapScreen>
       _markerSocketSubscription = mapMarkerService.onMarkerCreated.listen(
         _handleMarkerCreated,
       );
-      perf.subscriptionStarted('marker_socket_created');
+      streamOpened(_markerSocketSubscription, 'marker_socket_created');
     }
     if (_markerDeletedSubscription == null) {
       _markerDeletedSubscription = mapMarkerService.onMarkerDeleted.listen(
         handleMarkerDeleted,
       );
-      perf.subscriptionStarted('marker_socket_deleted');
+      streamOpened(_markerDeletedSubscription, 'marker_socket_deleted');
     }
   }
 
@@ -1666,6 +1667,7 @@ class _MapScreenState extends State<MapScreen>
 
   @override
   void handleMarkerDeleted(String markerId) {
+    deletePendingRestoreSelection(markerId);
     try {
       if (artMarkers.indexWhere((m) => m.id == markerId) < 0) {
         applyVisibleMarkers(
@@ -2343,11 +2345,7 @@ class _MapScreenState extends State<MapScreen>
       allowCamera: cameraAllowed(),
     );
     WalkingNavigationDiagnostics.record('live_fix_acquired');
-    if (kIsWeb) {
-      if (_webPositionSubscription == null) _startWebLocationStream();
-    } else if (_mobileLocationSubscription == null) {
-      _subscribeToMobileLocationStream();
-    }
+    _followPosition();
     if (!fromTimer || artMarkers.isEmpty) {
       mapDataCoordinator.refreshNearMeForLocation(fix.position);
     }
@@ -2362,124 +2360,21 @@ class _MapScreenState extends State<MapScreen>
         _lastLifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    if (!pollingEnabled) return;
-    if (_isLocationStreamActive) return;
+    if (!mounted || !pollingEnabled) return;
+    if (_livePosition.isRunning) return;
     _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
       _getLocation(fromTimer: true, promptForPermission: false);
     });
     perf.timerStarted('location_timer');
   }
 
-  bool get _isLocationStreamActive {
-    if (kIsWeb) {
-      return _webPositionSubscription != null &&
-          !(_webPositionSubscription?.isPaused ?? false);
-    }
-    return _mobileLocationSubscription != null &&
-        !(_mobileLocationSubscription?.isPaused ?? false);
-  }
-
-  void _subscribeToMobileLocationStream() {
-    if (kIsWeb || _mobileLocationSubscription != null) return;
+  void _followPosition() {
     try {
-      _mobileLocationSubscription = walkingLocationApi.liveFixes().listen(
-        (fix) {
-          _updateCurrentPosition(
-            fix.position,
-            accuracyMeters: fix.accuracyMeters,
-            timestampMs: fix.timestamp.millisecondsSinceEpoch,
-            allowCamera: recenter.allowsPassiveCamera,
-          );
-        },
-        onError: (Object error, StackTrace st) {
-          AppConfig.debugPrint(
-            'MapScreen: mobile location stream error: $error',
-          );
-          hasLiveLocationFix = false;
-          walkingNavigationProvider?.reportLocationUnavailable(
-            lease: walkingNavigationLease,
-          );
-          final failedSubscription = _mobileLocationSubscription;
-          _mobileLocationSubscription = null;
-          try {
-            if (failedSubscription != null) {
-              perf.subscriptionStopped('mobile_location_stream');
-              unawaited(
-                failedSubscription.cancel().catchError((_) {
-                  /* ignore */
-                }),
-              );
-            }
-          } catch (_) {
-            // The failed location subscription may already be cancelled.
-          }
-          _startLocationTimer();
-        },
-      );
-      perf.subscriptionStarted('mobile_location_stream');
-      if (!pollingEnabled) {
-        pauseStream(_mobileLocationSubscription, 'mobile_location_stream');
-      }
-      _timer?.cancel();
-      _timer = null;
-      perf.timerStopped('location_timer');
+      _livePosition.start();
     } catch (e) {
-      AppConfig.debugPrint(
-        'MapScreen: failed to subscribe to mobile location stream: $e',
-      );
+      AppConfig.debugPrint('MapScreen: unable to follow the position: $e');
     }
-  }
-
-  void _startWebLocationStream() {
-    if (!kIsWeb) {
-      return;
-    }
-    _webPositionSubscription?.cancel();
-    perf.subscriptionStopped('web_location_stream');
-    try {
-      final stream = walkingLocationApi.liveFixes();
-      _webPositionSubscription = stream.listen(
-        (fix) {
-          _updateCurrentPosition(
-            fix.position,
-            accuracyMeters: fix.accuracyMeters,
-            timestampMs: fix.timestamp.millisecondsSinceEpoch,
-            allowCamera: recenter.allowsPassiveCamera,
-          );
-        },
-        onError: (Object error, StackTrace stack) {
-          AppConfig.debugPrint('MapScreen: web location stream error: $error');
-          hasLiveLocationFix = false;
-          walkingNavigationProvider?.reportLocationUnavailable(
-            lease: walkingNavigationLease,
-          );
-          final failedSubscription = _webPositionSubscription;
-          _webPositionSubscription = null;
-          if (failedSubscription != null) {
-            perf.subscriptionStopped('web_location_stream');
-            unawaited(
-              failedSubscription.cancel().catchError((_) {
-                /* ignore */
-              }),
-            );
-          }
-          _startLocationTimer();
-        },
-      );
-      perf.subscriptionStarted('web_location_stream');
-      if (!pollingEnabled) {
-        pauseStream(_webPositionSubscription, 'web_location_stream');
-      }
-      _timer?.cancel();
-      _timer = null;
-      perf.timerStopped('location_timer');
-    } catch (e) {
-      AppConfig.debugPrint(
-        'MapScreen: unable to start web location stream: $e',
-      );
-      _webPositionSubscription = null;
-      _startLocationTimer();
-    }
+    _startLocationTimer();
   }
 
   Future<void> _animateMapTo(

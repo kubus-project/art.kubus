@@ -12,6 +12,12 @@ import 'shared/map_marker_lod.dart';
 import '../../utils/maplibre_style_utils.dart';
 import '../../widgets/map_marker_style_config.dart';
 
+const Object _markerEntryScaleMultiplier = <Object>[
+  'coalesce',
+  <Object>['get', 'entryScale'],
+  1.0,
+];
+
 /// Minimal controller surface used by [MapLayersManager].
 ///
 /// This keeps [MapLayersManager] unit-testable without requiring the concrete
@@ -269,16 +275,6 @@ class KubusMarkerLayerStyleState {
   final double rasterPixelRatio;
 }
 
-/// Centralizes marker/cube icon layer styling updates.
-///
-/// Both mobile and desktop map screens were previously maintaining duplicated
-/// logic to:
-/// - build interaction expressions (hover/press/selection)
-/// - throttle style updates
-/// - queue updates when MapLibre rejects concurrent calls
-///
-/// This helper keeps behavior stable while making styling a single source of
-/// truth.
 /// The SDK otherwise serializes every absent property as null, resetting
 /// unrelated layout/paint. A patch must contain only the supplied properties.
 class _KubusLayerPropertyPatch implements ml.LayerProperties {
@@ -397,18 +393,12 @@ class KubusMarkerLayerStyler {
     double constantScale = 1.0,
     bool cover = false,
   }) {
-    final entryScale = <Object>[
-      'coalesce',
-      <Object>['get', 'entryScale'],
-      1.0,
-    ];
-
     return MapMarkerStyleConfig.iconSizeExpression(
       constantScale: constantScale,
       rasterPixelRatio: cover
           ? MapMarkerStyleConfig.coverRasterPixelRatio(state.rasterPixelRatio)
           : state.rasterPixelRatio,
-      multiplier: entryScale,
+      multiplier: _markerEntryScaleMultiplier,
       largeImageScaleProperty: cover ? 'coverRasterScale' : 'iconRasterScale',
     );
   }
@@ -867,9 +857,6 @@ class _MarkerSourceWriteQueue {
 /// - Runtime errors are prevented by design:
 ///   - missing layer/source operations are best-effort no-ops
 ///   - all MapLibre calls are wrapped in try/catch
-///
-/// Note: This manager currently installs the same set of layers/sources that
-/// were previously duplicated in `MapScreen` and `DesktopMapScreen`.
 class MapLayersManager {
   static const String gangPresenceSourceId = 'kubus_gang_presence_source';
   static const String gangPresenceLayerId = 'kubus_gang_presence_layer';
@@ -1717,11 +1704,7 @@ class MapLayersManager {
         iconImage: _isometricPedestalImageId,
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1784,11 +1767,7 @@ class MapLayersManager {
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           rasterPixelRatio: symbolRasterPixelRatio,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1811,11 +1790,7 @@ class MapLayersManager {
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           rasterPixelRatio: symbolRasterPixelRatio,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1845,11 +1820,7 @@ class MapLayersManager {
           rasterPixelRatio: MapMarkerStyleConfig.coverRasterPixelRatio(
               symbolRasterPixelRatio),
           largeImageScaleProperty: 'coverRasterScale',
-          multiplier: const <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _coverOpacity(),
         iconAllowOverlap: true,

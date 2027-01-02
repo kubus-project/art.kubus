@@ -749,6 +749,7 @@ class PostAuthCoordinator {
                 final artworkProvider = pendingActionArtworkProvider;
                 if (artworkProvider != null) {
                   await pendingActionProvider.confirm(
+                    expectedIntent: action,
                     artworkProvider: artworkProvider,
                     savedItemsProvider: savedItemsProvider,
                   );

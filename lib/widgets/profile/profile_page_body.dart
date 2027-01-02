@@ -866,22 +866,10 @@ class ProfilePublicArtworkRelationRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        // The middle of the first line, however large.
-                        top: KubusKindSquare.topBeside(context, type.small),
-                      ),
-                      child: ColoredBox(
-                        color: kindColor,
-                        child: const SizedBox.square(dimension: 13),
-                      ),
-                    ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Expanded(child: Text(kind, style: type.small)),
-                  ],
+                KubusSquareLine(
+                  color: kindColor,
+                  style: type.small,
+                  child: Text(kind, style: type.small),
                 ),
                 Text(title, style: type.rowTitle),
                 Text(detail, style: type.small),
@@ -1015,19 +1003,10 @@ class ProfileEventRelationRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        // The middle of the first line, however large.
-                        top: KubusKindSquare.topBeside(context, type.small),
-                      ),
-                      child: const KubusKindSquare(kind: KubusEntityKind.event),
-                    ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Expanded(child: Text(kindLine, style: type.small)),
-                  ],
+                KubusSquareLine(
+                  kind: KubusEntityKind.event,
+                  style: type.small,
+                  child: Text(kindLine, style: type.small),
                 ),
                 Text(title, style: type.rowTitle),
                 if (place.isNotEmpty) Text(place, style: type.small),

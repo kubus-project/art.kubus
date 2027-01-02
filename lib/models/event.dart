@@ -450,6 +450,11 @@ class KubusEvent {
 
   bool get isPublished => (status ?? '').toLowerCase() == 'published';
 
+  /// The place by its own name, or else the city and country.
+  String get placeLabel =>
+      _optionalText(locationName) ??
+      [_optionalText(city), _optionalText(country)].nonNulls.join(', ');
+
   /// Known to be unpublished: nobody else can open its page yet. A record
   /// that came without a status is not taken for a draft.
   bool get isDraft => (status ?? '').trim().toLowerCase() == 'draft';

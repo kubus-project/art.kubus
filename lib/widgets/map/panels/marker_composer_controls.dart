@@ -221,7 +221,8 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
           selected: open,
           onPressed: () => setState(() => open = !open),
           child: CustomPaint(
-              painter: framed ? _LinkBorder(c.secondary) : null,
+              painter:
+                  framed ? KubusDashedOutline(c.secondary, inset: 1) : null,
               child: Container(
                   constraints: const BoxConstraints(minHeight: 55),
                   padding: EdgeInsetsDirectional.fromSTEB(framed ? 13 : 0, 5,
@@ -241,27 +242,6 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
               child: ExcludeFocus(excluding: !open, child: widget.child)))
     ]);
   }
-}
-
-class _LinkBorder extends CustomPainter {
-  const _LinkBorder(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final edge = Path()..addRect((Offset.zero & size).deflate(1));
-    for (final m in edge.computeMetrics()) {
-      for (double d = 0; d < m.length; d += 10) {
-        canvas.drawPath(m.extractPath(d, d + 6), p);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_LinkBorder oldDelegate) => oldDelegate.color != color;
 }
 
 class MarkerCoverSelection {

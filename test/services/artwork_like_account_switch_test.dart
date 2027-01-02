@@ -1004,7 +1004,8 @@ void main() {
       'collectible_series_v1',
       InstitutionStorage.legacyInstitutionsKey,
       InstitutionStorage.institutionsKey,
-      'institution_events_v1',
+      InstitutionStorage.legacyEventsKey,
+      InstitutionStorage.eventsKey,
       'event_registrations_v1_event-1',
     ];
 
@@ -1016,7 +1017,8 @@ void main() {
         'collectible_series_v1': '[]',
         InstitutionStorage.legacyInstitutionsKey: '[]',
         InstitutionStorage.institutionsKey: '[]',
-        'institution_events_v1': '[]',
+        InstitutionStorage.legacyEventsKey: '[]',
+        InstitutionStorage.eventsKey: '[]',
         'event_registrations_v1_event-1': '[]',
         'theme_mode': 'dark',
       });

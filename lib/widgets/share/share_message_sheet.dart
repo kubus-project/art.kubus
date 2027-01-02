@@ -16,6 +16,7 @@ import '../common/programme_load_failure.dart';
 import '../creator/flat/creator_fields.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../inline_loading.dart';
+import '../common/kubus_problem_line.dart';
 
 class ShareMessageSheet extends StatefulWidget {
   const ShareMessageSheet({
@@ -308,7 +309,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
             ),
             if (_sendError != null) ...[
               const SizedBox(height: KubusSpace.s13),
-              CreatorProblem(_sendError!),
+              KubusProblemLine(_sendError!),
             ],
             const SizedBox(height: KubusSpace.s13),
             if (_isSearching)

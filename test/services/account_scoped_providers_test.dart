@@ -269,30 +269,20 @@ void main() {
     });
   });
 
-  group('institutions and events held in memory', () {
+  group('institutions held in memory', () {
     test(
-        'institutions and events are cleared when the account changes, and '
-        'the public list is requested again', () async {
-      // Every load asks for the institutions once.
+        'institutions are cleared when the account changes, and the public '
+        'list is requested again', () async {
       var loads = 0;
       final reloadGate = Completer<void>();
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path == '/api/institutions') {
-          loads += 1;
-          return _jsonResponse(<String, Object?>{
-            'institutions': <Object?>[_institutionPayload(id: 'inst-1')],
-          });
-        }
-        if (request.url.path == '/api/events') {
-          final load = loads;
+          final load = ++loads;
           // The first load is the previous account's list. The reload waits
           // until the test has checked that nothing of that list is left.
           if (load > 1) await reloadGate.future;
-          final id = load == 1 ? 'event-1' : 'event-2';
           return _jsonResponse(<String, Object?>{
-            'data': <String, Object?>{
-              'events': <Object?>[_eventPayload(id: id)],
-            },
+            'institutions': <Object?>[_institutionPayload(id: 'inst-$load')],
           });
         }
         return http.Response('Unexpected request ${request.url}', 500);
@@ -301,20 +291,21 @@ void main() {
       addTearDown(provider.dispose);
 
       await provider.initialize();
-      expect(provider.events.single.id, 'event-1');
+      expect(provider.institutions.single.id, 'inst-1');
 
       await AccountIdentity.notifyChanged();
-      expect(provider.events, isEmpty, reason: 'nothing of the old list left');
+      expect(provider.institutions, isEmpty,
+          reason: 'nothing of the old list left');
 
       // Screens already open are told when the list is there again.
       final shown = <String>[];
-      provider
-          .addListener(() => shown.addAll(provider.events.map((e) => e.id)));
+      provider.addListener(
+          () => shown.addAll(provider.institutions.map((i) => i.id)));
       reloadGate.complete();
       for (var i = 0; i < 400 && shown.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      expect(shown, ['event-2']);
+      expect(shown, ['inst-2']);
     });
   });
 

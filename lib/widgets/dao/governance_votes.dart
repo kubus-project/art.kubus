@@ -50,39 +50,23 @@ class GovernanceVotes extends StatelessWidget {
       VoteChoice.no => l10n.governanceVotedNo,
       VoteChoice.abstain => l10n.governanceVotedAbstain,
     };
-    return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const GovernanceRule(),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                KubusFamilyBrandText(
-                  proposal?.title ?? l10n.daoVotingHistoryUnknownProposal,
-                  style: type.rowTitle,
-                ),
-                const SizedBox(height: KubusSpace.s8),
-                Text(
-                  '$date · $choice',
-                  style: type.body,
-                ),
-                Text(
-                  [
-                    l10n.daoVotingHistoryYourPowerLabel(
-                        '${vote.votingPower} KUB8'),
-                    if (proposal != null)
-                      l10n.governanceVotesCast(proposal.totalVotes),
-                  ].join(' · '),
-                  style: type.small,
-                ),
-              ],
-            ),
-          ),
-        ],
+    return governanceRuledRow([
+      KubusFamilyBrandText(
+        proposal?.title ?? l10n.daoVotingHistoryUnknownProposal,
+        style: type.rowTitle,
       ),
-    );
+      const SizedBox(height: KubusSpace.s8),
+      Text(
+        '$date · $choice',
+        style: type.body,
+      ),
+      Text(
+        [
+          l10n.daoVotingHistoryYourPowerLabel('${vote.votingPower} KUB8'),
+          if (proposal != null) l10n.governanceVotesCast(proposal.totalVotes),
+        ].join(' · '),
+        style: type.small,
+      ),
+    ]);
   }
 }

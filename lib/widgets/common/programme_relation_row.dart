@@ -70,25 +70,15 @@ class ProgrammeRelationRow extends StatelessWidget {
       children: [
         KubusFamilyBrandText(title, style: type.rowTitle),
         const SizedBox(height: KubusSpace.s8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(context, type.small)),
-              child: KubusKindSquare(kind: kind),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final line in displayLines)
-                    Text(line, style: type.small),
-                ],
-              ),
-            ),
-          ],
+        KubusSquareLine(
+          kind: kind,
+          style: type.small,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final line in displayLines) Text(line, style: type.small),
+            ],
+          ),
         ),
       ],
     );

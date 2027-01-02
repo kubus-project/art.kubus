@@ -546,25 +546,11 @@ class _FormNotice extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.only(
-                top: KubusKindSquare.topBeside(
-                    context, KubusFamilyType.of(context).body)),
-            child: ExcludeSemantics(
-              child: ColoredBox(
-                color: KubusColorRoles.of(context).destructive,
-                child: const SizedBox.square(dimension: KubusSpace.s13),
-              ),
-            ),
-          ),
-          const SizedBox(width: KubusSpace.s13),
-          Expanded(
-            child: Text(message, style: KubusFamilyType.of(context).body),
-          ),
-        ],
+      child: KubusSquareLine(
+        color: KubusColorRoles.of(context).destructive,
+        style: KubusFamilyType.of(context).body,
+        gap: KubusSpace.s13,
+        child: Text(message, style: KubusFamilyType.of(context).body),
       ),
     );
   }

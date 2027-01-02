@@ -40,6 +40,7 @@ import '../../features/map/shared/map_screen_shared_helpers.dart';
 import '../../features/map/shared/map_target_marker_read_state.dart';
 import '../../features/map/telemetry/map_engagement_tracker.dart';
 import '../../features/map/tutorial/map_tutorial_coordinator.dart';
+import 'map_pending_selection_restore.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../models/event.dart';
@@ -301,7 +302,8 @@ mixin MapScreenBase<T extends MapScreenWidget>
   bool initialLocaleViewportApplied = false;
   bool openingLocationPending = true;
   KubusMapSessionMemory? sessionMemory;
-  ArtMarker? pendingRestoreMarker;
+  final MapPendingSelectionRestore pendingRestoreSelection =
+      MapPendingSelectionRestore();
   bool _initialLocaleResolved = false;
   LatLng? pendingTargetMarkerLoad;
   int? pendingTargetMarkerLoadRequest;
@@ -569,7 +571,7 @@ mixin MapScreenBase<T extends MapScreenWidget>
       initialLocaleViewportApplied = true;
       filterState = memory.filters;
       kubusMapController.setMarkerTypeVisibility(markerLayerVisibility);
-      pendingRestoreMarker = memory.selectedMarker;
+      pendingRestoreSelection.remember(memory.selectedMarker);
       final query = memory.query;
       if (query.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -610,6 +612,28 @@ mixin MapScreenBase<T extends MapScreenWidget>
     if (stream == null || !stream.isPaused) return;
     stream.resume();
     perf.subscriptionStarted(name);
+  }
+
+  /// A stream opened while the page is hidden waits like the others.
+  void streamOpened(StreamSubscription<dynamic>? stream, String name) {
+    perf.subscriptionStarted(name);
+    if (!pollingEnabled) pauseStream(stream, name);
+  }
+
+  void clearPendingRestoreSelection() =>
+      _forgetPendingRestore(pendingRestoreSelection.clear());
+
+  void updatePendingRestoreSelection(String? markerId) => _forgetPendingRestore(
+        pendingRestoreSelection.selectionChanged(markerId),
+      );
+
+  void deletePendingRestoreSelection(String markerId) =>
+      _forgetPendingRestore(pendingRestoreSelection.delete(markerId));
+
+  void _forgetPendingRestore(ArtMarker? marker) {
+    if (marker != null && sessionMemory?.selectedMarker?.id == marker.id) {
+      sessionMemory?.rememberSelection(null);
+    }
   }
 
   bool get screenLeft => !isRouteVisible || !shellShowsScreen;
@@ -1034,6 +1058,7 @@ mixin MapScreenBase<T extends MapScreenWidget>
   void viewWalkingDestination(WalkingNavigationProvider navigation) {
     final destination = navigation.intent?.destination;
     if (destination == null) return;
+    clearPendingRestoreSelection();
     kubusMapController.dismissSelection();
     unawaited(moveMapTo(destination, math.max(cameraZoom, 17)));
   }

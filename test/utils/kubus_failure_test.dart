@@ -116,18 +116,15 @@ void main() {
       }
     });
 
-    testWidgets('page/section/pagination loading are labelled', (tester) async {
+    testWidgets('page and section loading are labelled', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(_app(const Column(
         children: [
           SizedBox(height: 120, child: KubusPageLoading()),
           KubusSectionLoading(rows: 2),
-          KubusPaginationLoading(),
         ],
       )));
       expect(find.bySemanticsLabel('Loading'), findsNWidgets(2));
-      expect(find.bySemanticsLabel('Loading more'), findsOneWidget);
-      expect(tester.getSize(find.byType(KubusPaginationLoading)).height, 48);
       handle.dispose();
     });
   });

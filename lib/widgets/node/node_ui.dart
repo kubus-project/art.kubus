@@ -11,6 +11,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../kubus_snackbar.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_kind_square.dart';
 
 /// Shared parts of the kubus Node screens: flat on the family ground, no glass
 /// and no cards. Severity is always a 13 px square with its words.
@@ -47,25 +48,16 @@ class NodeStatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = nodeSeverityColor(context, severity);
+    final style = dense
+        ? KubusFamilyType.of(context).small
+        : KubusFamilyType.of(context).smallStrong;
     return Semantics(
       liveRegion: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ColoredBox(
-            color: color,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
-          ),
-          const SizedBox(width: KubusSpace.s8),
-          Flexible(
-            child: KubusFamilyBrandText(
-              label,
-              style: dense
-                  ? KubusFamilyType.of(context).small
-                  : KubusFamilyType.of(context).smallStrong,
-            ),
-          ),
-        ],
+      child: KubusSquareLine(
+        color: color,
+        style: style,
+        shrink: true,
+        child: KubusFamilyBrandText(label, style: style),
       ),
     );
   }

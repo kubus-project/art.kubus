@@ -55,6 +55,29 @@ class ArtworkMediaResolver {
     }
   }
 
+  /// The stored details of the gallery photograph at [index]: the entry at the
+  /// same place, else the entry of the same occurrence of its address.
+  static Map<String, dynamic>? galleryMetaAt(Artwork artwork, int index) {
+    if (index < 0 || index >= artwork.galleryUrls.length) return null;
+    final key = photoKey(artwork.galleryUrls[index]);
+    String? keyOf(Map<String, dynamic> entry) =>
+        photoKey(entry['url']?.toString());
+    if (index < artwork.galleryMeta.length) {
+      final candidate = artwork.galleryMeta[index];
+      final candidateKey = keyOf(candidate);
+      if (candidateKey == null || candidateKey == key) return candidate;
+    }
+    if (key == null) return null;
+    final occurrence = artwork.galleryUrls
+        .take(index)
+        .where((url) => photoKey(url) == key)
+        .length;
+    final matches = artwork.galleryMeta
+        .where((entry) => keyOf(entry) == key)
+        .toList(growable: false);
+    return occurrence < matches.length ? matches[occurrence] : null;
+  }
+
   static List<String> detailGallery(Artwork artwork) {
     final seen = {photoKey(detailCover(artwork))};
     return [

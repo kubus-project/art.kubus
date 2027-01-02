@@ -346,6 +346,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
       ArtworkCommentsPanelController();
 
   void _dismissMapContext() {
+    clearPendingRestoreSelection();
     mapUiStateCoordinator.dismissToMap();
     kubusMapController.dismissSelection();
     safeSetState(() {
@@ -457,6 +458,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         deviceHeading = heading;
         unawaited(syncUserLocation());
       });
+      if (compassSubscription != null) {
+        streamOpened(compassSubscription, 'compass');
+      }
     }
     KeyboardActivationTracker.install();
     cameraCenter =
@@ -466,6 +470,9 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         widget.walkingLocationApi ?? GeolocatorWalkingLocationService.shared;
     _walkingLocationCoordinator = WalkingNavigationLocationCoordinator(
       walkingLocationApi,
+      isShown: () => mounted && pollingEnabled,
+      onFix: _walkedTo,
+      onError: _walkingPositionLost,
     );
     WidgetsBinding.instance.addObserver(this);
 
@@ -538,6 +545,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         final creating = mapUiStateCoordinator.value.contextSurface ==
             MapContextSurface.createMarker;
         if (creating && state.selectedMarker != null) {
+          updatePendingRestoreSelection(state.selectedMarkerId);
           // A place found late, after somebody began adding one, does not take
           // their form.
           scheduleMicrotask(() {
@@ -549,6 +557,11 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         final prevSelection = mapUiStateCoordinator.value.markerSelection;
         final prevToken = prevSelection.selectionToken;
         final tokenChanged = state.selectionToken != prevToken;
+        final idChanged =
+            state.selectedMarkerId != prevSelection.selectedMarkerId;
+        if (tokenChanged || idChanged) {
+          updatePendingRestoreSelection(state.selectedMarkerId);
+        }
         final prevStack = prevSelection.stackedMarkers;
         final nextStack = state.stackedMarkers;
         final stackChanged = prevStack.length != nextStack.length ||
@@ -730,8 +743,8 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     _markerDeletedSub = mapMarkerService.onMarkerDeleted.listen(
       handleMarkerDeleted,
     );
-    perf.subscriptionStarted('marker_socket_created');
-    perf.subscriptionStarted('marker_socket_deleted');
+    streamOpened(_markerStreamSub, 'marker_socket_created');
+    streamOpened(_markerDeletedSub, 'marker_socket_deleted');
 
     unawaited(mapViewPreferencesController.restore());
 
@@ -2242,7 +2255,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
         lease: lease,
       );
       if (!mounted) return result;
-      _startWalkingPositionStream();
+      if (walkingIntent != null) _walkingLocationCoordinator.start();
     }
     WalkingNavigationDiagnostics.record('live_fix_acquired');
     // Records of another view are replaced now, however near it was read.
@@ -2266,45 +2279,38 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     return result;
   }
 
-  void _startWalkingPositionStream() {
-    if (_walkingLocationCoordinator.isRunning || walkingIntent == null) {
-      return;
-    }
-    _walkingLocationCoordinator.start(
-      onPosition: (fix) {
-        if (!mounted) return;
-        final current = fix.position;
-        setState(() {
-          userLocation = current;
-          userLocationAccuracyMeters = fix.accuracyMeters;
-          userLocationTimestampMs = fix.timestamp.millisecondsSinceEpoch;
-        });
-        unawaited(syncUserLocation());
-        mapDataCoordinator.refreshNearMeForLocation(current);
-        final navigation = walkingNavigationProvider;
-        if (navigation != null && navigation.isVisible) {
-          unawaited(
-            navigation.updatePosition(
-              current,
-              accuracyMeters: fix.accuracyMeters,
-              lease: walkingNavigationLease,
-            ),
-          );
-        }
-      },
-      onError: (error) {
-        AppConfig.debugPrint(
-          'DesktopMapScreen: walking location stream failed: $error',
-        );
-        if (mounted) {
-          setState(() => userLocation = null);
-        }
-        walkingNavigationProvider?.reportLocationUnavailable(
+  void _walkedTo(WalkingLocationFix fix) {
+    if (!mounted) return;
+    final current = fix.position;
+    setState(() {
+      userLocation = current;
+      userLocationAccuracyMeters = fix.accuracyMeters;
+      userLocationTimestampMs = fix.timestamp.millisecondsSinceEpoch;
+    });
+    unawaited(syncUserLocation());
+    mapDataCoordinator.refreshNearMeForLocation(current);
+    final navigation = walkingNavigationProvider;
+    if (navigation != null && navigation.isVisible) {
+      unawaited(
+        navigation.updatePosition(
+          current,
+          accuracyMeters: fix.accuracyMeters,
           lease: walkingNavigationLease,
-        );
-      },
+        ),
+      );
+    }
+  }
+
+  void _walkingPositionLost(Object error) {
+    AppConfig.debugPrint(
+      'DesktopMapScreen: walking location stream failed: $error',
     );
-    if (!pollingEnabled) _walkingLocationCoordinator.pause();
+    if (mounted) {
+      setState(() => userLocation = null);
+    }
+    walkingNavigationProvider?.reportLocationUnavailable(
+      lease: walkingNavigationLease,
+    );
   }
 
   Widget _buildSearchOverlayScaffold(MapDesktopFrame frame, bool search) =>
@@ -3964,6 +3970,7 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
   @override
   void handleMarkerDeleted(String markerId) {
     if (!mounted) return;
+    deletePendingRestoreSelection(markerId);
     if (artMarkers.indexWhere((m) => m.id == markerId) < 0) {
       applyVisibleMarkers(
         removedCrowdPagerMemberIds: <String>{markerId},

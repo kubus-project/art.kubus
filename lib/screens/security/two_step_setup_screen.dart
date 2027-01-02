@@ -214,13 +214,10 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
         busy: _busy,
         codes: codes,
         share: widget.share,
-        onCodesDone: () {
-          // Leaving is decided: let the page go.
-          setState(() => _codes = null);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) Navigator.of(context).pop(true);
-          });
-        },
+        onCodesDone: () => finishTwoStepCodeEntry(
+          context,
+          () => setState(() => _codes = null),
+        ),
         // Read on the press: an answer can be out before the next frame.
         onBack: () {
           if (!_busy && _codes == null) Navigator.of(context).pop();

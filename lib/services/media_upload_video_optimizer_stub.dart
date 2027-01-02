@@ -1,18 +1,7 @@
 import 'dart:typed_data';
 
 import 'media_upload_optimizer.dart';
-
-class PlatformVideoCompressionResultDto {
-  final Uint8List bytes;
-  final String fileName;
-  final String contentType;
-
-  const PlatformVideoCompressionResultDto({
-    required this.bytes,
-    required this.fileName,
-    required this.contentType,
-  });
-}
+import 'media_upload_video_compression_result.dart';
 
 class PlatformVideoUploadOptimizer {
   const PlatformVideoUploadOptimizer();

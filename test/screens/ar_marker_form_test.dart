@@ -26,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 const _markerLocation = LatLng(46.05, 14.5);
 final _modelBytes = Uint8List.fromList(<int>[0x67, 0x6c, 0x62, 0]);
@@ -211,13 +212,13 @@ void main() {
       refusal.complete(_json(<String, Object>{'error': 'forbidden'}, 403));
       await _frames(tester, 16);
 
-      expect(find.byType(CreatorProblem), findsOneWidget);
+      expect(find.byType(KubusProblemLine), findsOneWidget);
       expect(find.text(l10n.arCreateMarkerFailedToast), findsOneWidget);
       expect(l10n.arCreateMarkerFailedToast, isNot(contains('server')),
           reason: 'a refusal and a lost connection read the same here');
       expect(find.byType(SnackBar), findsNothing);
       expect(
-        tester.getRect(find.byType(CreatorProblem)).bottom,
+        tester.getRect(find.byType(KubusProblemLine)).bottom,
         lessThanOrEqualTo(tester.getRect(find.byType(CreatorButton).last).top),
       );
       expect(

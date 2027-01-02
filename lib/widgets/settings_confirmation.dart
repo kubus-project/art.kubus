@@ -6,6 +6,7 @@ import '../utils/kubus_family_tokens.dart';
 import '../utils/kubus_color_roles.dart';
 import 'common/kubus_family_brand.dart';
 import 'common/kubus_icon.dart';
+import 'common/kubus_offset_block.dart';
 import 'common/kubus_whole_words.dart';
 import 'glass_components.dart';
 
@@ -28,7 +29,6 @@ class _SettingsCard extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) {
-    final colors = KubusFamilyColors.of(context);
     final phone = MediaQuery.sizeOf(context).width < 761;
     return Semantics(
         scopesRoute: true,
@@ -39,23 +39,22 @@ class _SettingsCard extends StatelessWidget {
             alignment: phone ? Alignment.bottomCenter : Alignment.center,
             child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(21, 21, 21, phone ? 55 : 21),
-                child: Container(
+                child: SizedBox(
                     key: cardKey,
                     width: 532,
-                    decoration: BoxDecoration(boxShadow: [
-                      BoxShadow(
-                          offset:
-                              phone ? const Offset(6, 6) : const Offset(8, 8),
-                          color: colors.offset)
-                    ]),
-                    child: Material(
-                        color: colors.ground,
-                        child: Padding(
-                            padding: EdgeInsets.all(phone ? 21 : 34),
-                            child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: children)))))));
+                    child: KubusOffsetBlock(
+                        depth: phone
+                            ? KubusOffsetBlock.phoneDepth
+                            : KubusOffsetBlock.desktopDepth,
+                        child: Material(
+                            color: KubusFamilyColors.of(context).ground,
+                            child: Padding(
+                                padding: EdgeInsets.all(phone ? 21 : 34),
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: children))))))));
   }
 }
 

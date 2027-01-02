@@ -85,14 +85,13 @@ class SolanaWalletService {
 
   late String _currentRpcUrl;
   late RpcClient _rpcClient;
-  String _network = ApiKeys.defaultSolanaNetwork; // Use default from API keys
+  String _network = ApiKeys.defaultSolanaNetwork;
 
   SolanaWalletService() {
     assert(() {
       debugConstructionCount += 1;
       return true;
     }());
-    // Initialize with the configured default network
     switchNetwork(ApiKeys.defaultSolanaNetwork);
   }
 
@@ -548,11 +547,6 @@ class SolanaWalletService {
         lastValidBlockHeight: lastValidBlockHeight);
   }
 
-  // Get balance for a public key
-
-  // Request airdrops on Devnet only.
-
-  // RPC Methods
   /// Throws when the balance cannot be read: an unread balance is not zero.
   Future<double> getBalance(String publicKey) async {
     try {
@@ -609,7 +603,6 @@ class SolanaWalletService {
             double.tryParse(tokenAmount['amount']?.toString() ?? '0') ?? 0.0;
         final balance =
             decimals > 0 ? amountRaw / pow(10, decimals) : amountRaw;
-        final uiAmount = tokenAmount['uiAmount'];
         final aggregated = aggregatedByMint.putIfAbsent(
           mint,
           () => _OwnedMintBalanceAggregationRecord(
@@ -617,8 +610,6 @@ class SolanaWalletService {
           ),
         );
         aggregated.totalBalance += balance;
-        aggregated.totalUiAmount +=
-            uiAmount is num ? uiAmount.toDouble() : balance;
         aggregated.decimals = decimals;
         aggregated.ownedTokenAccounts.add(
           TokenAccountHolding(
@@ -846,8 +837,6 @@ class SolanaWalletService {
       instructions: [ix],
     );
   }
-
-  // Transfer SPL token (KUB8 or others)
 
   /// Transfer an exact number of raw base units.
   ///
@@ -1102,7 +1091,7 @@ class SolanaWalletService {
     return null;
   }
 
-  Future<_ResolvedSplSourceAccountRecord> _resolveSplSourceAccount({
+  Future<Ed25519HDPublicKey> _resolveSplSourceAccount({
     required String ownerAddress,
     required String mint,
     required BigInt rawAmount,
@@ -1164,10 +1153,7 @@ class SolanaWalletService {
           'Selected source token account does not have enough $mint balance for this send.',
         );
       }
-      return _ResolvedSplSourceAccountRecord(
-        address: matchedSource.address,
-        publicKey: Ed25519HDPublicKey.fromBase58(matchedSource.address),
-      );
+      return Ed25519HDPublicKey.fromBase58(matchedSource.address);
     }
 
     final selected = _selectOwnedTokenAccountForAmount(
@@ -1191,10 +1177,7 @@ class SolanaWalletService {
       );
     }
 
-    return _ResolvedSplSourceAccountRecord(
-      address: selected.address,
-      publicKey: Ed25519HDPublicKey.fromBase58(selected.address),
-    );
+    return Ed25519HDPublicKey.fromBase58(selected.address);
   }
 
   Ed25519HDPublicKey _parsePublicKeyOrThrow(
@@ -1727,12 +1710,9 @@ class SolanaWalletService {
       recentBlockhash: latest.value.blockhash,
       feePayer: Ed25519HDPublicKey.fromBase58(feePayerAddress),
     );
-    final signatures = List<Signature>.generate(
+    final signatures = _unsignedSignatures(
       compiledMessage.requiredSignatureCount,
-      (index) => Signature(
-        List<int>.filled(64, 0),
-        publicKey: compiledMessage.accountKeys[index],
-      ),
+      compiledMessage.accountKeys,
     );
     return UnsignedSolanaTransactionRecord(
       transactionBase64: SignedTx(
@@ -1756,12 +1736,9 @@ class SolanaWalletService {
       feePayer: Ed25519HDPublicKey.fromBase58(feePayerAddress),
       addressLookupTableAccounts: addressLookupTableAccounts,
     );
-    final signatures = List<Signature>.generate(
+    final signatures = _unsignedSignatures(
       compiledMessage.requiredSignatureCount,
-      (index) => Signature(
-        List<int>.filled(64, 0),
-        publicKey: compiledMessage.accountKeys[index],
-      ),
+      compiledMessage.accountKeys,
     );
     return UnsignedSolanaTransactionRecord(
       transactionBase64: SignedTx(
@@ -1772,6 +1749,18 @@ class SolanaWalletService {
       metadata: metadata,
     );
   }
+
+  List<Signature> _unsignedSignatures(
+    int requiredSignatureCount,
+    List<Ed25519HDPublicKey> accountKeys,
+  ) =>
+      List<Signature>.generate(
+        requiredSignatureCount,
+        (index) => Signature(
+          List<int>.filled(64, 0),
+          publicKey: accountKeys[index],
+        ),
+      );
 
   Future<List<Instruction>> _buildSplTokenTransferInstructions({
     required String fromAddress,
@@ -1818,7 +1807,7 @@ class SolanaWalletService {
 
     instructions.add(
       TokenInstruction.transferChecked(
-        source: resolvedSource.publicKey,
+        source: resolvedSource,
         mint: mintPub,
         destination: toAta,
         owner: fromPub,
@@ -2784,7 +2773,6 @@ class SolanaWalletService {
     return 0.0;
   }
 
-  // Private helper methods
   Future<Map<String, dynamic>> _makeRpcCall(
       String method, List<dynamic> params) async {
     final response = await http.post(
@@ -2968,7 +2956,6 @@ class _TokenMetadataCacheEntry {
   bool isExpired(Duration ttl) => DateTime.now().difference(timestamp) > ttl;
 }
 
-// Data Models
 class SolanaKeyPair {
   final String publicKey;
 
@@ -3074,18 +3061,7 @@ class _OwnedMintBalanceAggregationRecord {
 
   int decimals;
   double totalBalance = 0;
-  double totalUiAmount = 0;
   final List<TokenAccountHolding> ownedTokenAccounts = <TokenAccountHolding>[];
-}
-
-class _ResolvedSplSourceAccountRecord {
-  const _ResolvedSplSourceAccountRecord({
-    required this.address,
-    required this.publicKey,
-  });
-
-  final String address;
-  final Ed25519HDPublicKey publicKey;
 }
 
 class _RecipientAtaResolutionRecord {

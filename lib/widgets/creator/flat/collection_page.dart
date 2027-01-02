@@ -15,6 +15,7 @@ import '../../navigation/kubus_page.dart';
 import '../../navigation/kubus_place.dart';
 import 'collection_works.dart';
 import 'creator_fields.dart';
+import '../../common/kubus_problem_line.dart';
 
 /// The one page of a collection, for making one and for changing it: the
 /// cover under the word, the fields and the works in the reading column, and
@@ -128,7 +129,7 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
               if (widget.nameProblem != null) ...[
                 const SizedBox(height: KubusSpace.s8),
-                CreatorProblem(widget.nameProblem!),
+                KubusProblemLine(widget.nameProblem!),
               ],
               const SizedBox(height: KubusSpace.s21),
               CreatorTextBox(
@@ -141,7 +142,7 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
               if (widget.aboutProblem != null) ...[
                 const SizedBox(height: KubusSpace.s8),
-                CreatorProblem(widget.aboutProblem!),
+                KubusProblemLine(widget.aboutProblem!),
               ],
               const SizedBox(height: KubusSpace.s13),
               KubusCheckRow(

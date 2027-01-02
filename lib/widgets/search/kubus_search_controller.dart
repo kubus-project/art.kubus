@@ -7,9 +7,11 @@ import 'package:provider/provider.dart';
 import '../../community/community_interactions.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
+import '../../models/event.dart';
 import '../../models/institution.dart';
 import '../../providers/artwork_provider.dart';
 import '../../providers/community_hub_provider.dart';
+import '../../providers/events_provider.dart';
 import '../../providers/institution_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../services/account_identity.dart';
@@ -78,7 +80,8 @@ class KubusSearchController extends ChangeNotifier {
   // The query the shown results (or failure) answer, and what to ask with.
   String? _answered;
   SearchContextSnapshot? _snapshot;
-  InstitutionProvider? _programme;
+  InstitutionProvider? _institutions;
+  EventsProvider? _events;
 
   KubusSearchState _state = const KubusSearchState(
     query: '',
@@ -110,7 +113,7 @@ class KubusSearchController extends ChangeNotifier {
     var artworks = const <Artwork>[];
     var communityPosts = const <CommunityPost>[];
     var institutions = const <Institution>[];
-    var events = const <Event>[];
+    var events = const <KubusEvent>[];
     var screenRecords = const <SearchScreenRecord>[];
 
     try {
@@ -123,9 +126,14 @@ class KubusSearchController extends ChangeNotifier {
       institutions = List<Institution>.of(
         context.read<InstitutionProvider>().institutions,
       );
-      events = List<Event>.of(context.read<InstitutionProvider>().events);
     } catch (_) {
       // Missing institution data leaves the other captured sources available.
+    }
+
+    try {
+      events = context.read<EventsProvider>().searchableEvents;
+    } catch (_) {
+      // Missing events leave the other captured sources available.
     }
 
     try {
@@ -166,32 +174,29 @@ class KubusSearchController extends ChangeNotifier {
   /// Places and events are not read at start for a guest: the first search
   /// asks for them, and is not held up by them.
   void _readProgramme(BuildContext context) {
+    if (_institutions != null || _events != null || !context.mounted) return;
     final kinds = config.effectiveKinds;
-    if (_programme != null ||
-        !context.mounted ||
-        !(kinds.contains(KubusSearchResultKind.event) ||
-            kinds.contains(KubusSearchResultKind.institution))) {
-      return;
+    if (kinds.contains(KubusSearchResultKind.institution)) {
+      _institutions = context.read<InstitutionProvider?>()
+        ?..addListener(_askForNewProgramme);
+      unawaited(_institutions?.ensureLoaded());
     }
-    try {
-      final programme = _programme = context.read<InstitutionProvider>();
-      programme.addListener(_askForNewProgramme);
-      unawaited(programme.ensureLoaded());
-    } on ProviderNotFoundException {
-      return;
+    if (kinds.contains(KubusSearchResultKind.event)) {
+      _events = context.read<EventsProvider?>()
+        ?..addListener(_askForNewProgramme);
+      unawaited(_events?.ensureSearchableLoaded());
     }
   }
 
-  /// Asks the open query once more when places or events came in after it was
-  /// asked. A read still under way delivers its own answer first.
+  /// Asks the open query once more when places or events came in or changed
+  /// after it was asked. A read still under way delivers its own answer first.
   void _askForNewProgramme() {
-    final programme = _programme;
     final asked = _snapshot;
     final context = _latestContext;
     final query = _state.query.trim();
     if (_disposed ||
-        programme == null ||
-        programme.isLoading ||
+        (_institutions?.isLoading ?? false) ||
+        (_events?.isSearchableLoading ?? false) ||
         asked == null ||
         context == null ||
         !context.mounted ||
@@ -200,13 +205,14 @@ class KubusSearchController extends ChangeNotifier {
         query.length < config.minChars) {
       return;
     }
-    if (listEquals([for (final e in asked.events) e.id],
-            [for (final e in programme.events) e.id]) &&
+    final snapshot = _captureSnapshot(context);
+    if (listEquals([for (final e in asked.events) (e.id, e.updatedAt)],
+            [for (final e in snapshot.events) (e.id, e.updatedAt)]) &&
         listEquals([for (final i in asked.institutions) i.id],
-            [for (final i in programme.institutions) i.id])) {
+            [for (final i in snapshot.institutions) i.id])) {
       return;
     }
-    final snapshot = _snapshot = _captureSnapshot(context);
+    _snapshot = snapshot;
     unawaited(_fetchResults(snapshot, query, token: ++_requestToken));
   }
 
@@ -472,7 +478,8 @@ class KubusSearchController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _programme?.removeListener(_askForNewProgramme);
+    _institutions?.removeListener(_askForNewProgramme);
+    _events?.removeListener(_askForNewProgramme);
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _debounce?.cancel();

@@ -33,26 +33,22 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
         kindMeasure?.dispose();
         distanceMeasure?.dispose();
 
-        final kindRow = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(context, style)),
-              child: ColoredBox(
-                  color: baseColor,
-                  child: const SizedBox.square(dimension: 13)),
-            ),
-            const SizedBox(width: 8),
-            if (kind != null)
-              Flexible(
-                child: Text(kind, style: style, softWrap: true),
-              )
-            else if (distanceMeasure != null && !stackDistance)
-              Text(distance!, maxLines: 1, style: style),
-            if (distanceMeasure != null && !stackDistance && kind != null)
-              Text(' · $distance', maxLines: 1, style: style),
-          ],
+        final kindRow = KubusSquareLine(
+          color: baseColor,
+          style: style,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (kind != null)
+                Flexible(
+                  child: Text(kind, style: style, softWrap: true),
+                )
+              else if (distanceMeasure != null && !stackDistance)
+                Text(distance!, maxLines: 1, style: style),
+              if (distanceMeasure != null && !stackDistance && kind != null)
+                Text(' · $distance', maxLines: 1, style: style),
+            ],
+          ),
         );
         if (stackDistance) {
           return Column(

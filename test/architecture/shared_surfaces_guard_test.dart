@@ -214,10 +214,6 @@ void main() {
         1,
         'character count over the limit'
       ),
-      'lib/widgets/detail/detail_shell_header.dart': (
-        1,
-        'default accent of a pressed action, not a destructive one'
-      ),
     };
     final error = RegExp(r'\b(colorScheme|scheme|cs)\s*\.\s*(error|onError)\b');
     expect({

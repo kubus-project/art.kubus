@@ -106,7 +106,7 @@ class SharedSettingsRowTile extends StatelessWidget {
 /// Settings is a utility surface, so the destination carries the structural
 /// family colour ([KubusColorRoles.active]) rather than a contextual one.
 /// Switches, dropdowns and read-only facts are not destinations: use
-/// [SharedSettingsToggleRow] or [SharedSettingsRowTile] for those.
+/// `SettingsCheck` or [SharedSettingsRowTile] for those.
 class SharedSettingsDestinationTile extends StatelessWidget {
   const SharedSettingsDestinationTile({
     super.key,
@@ -133,93 +133,6 @@ class SharedSettingsDestinationTile extends StatelessWidget {
         icon: icon,
         accent: roles.active,
         onTap: onTap,
-      ),
-    );
-  }
-}
-
-/// A settings toggle: Sofia Sans title and subtitle beside a platform-native
-/// switch ([Switch.adaptive]). ON is the structural family teal
-/// ([KubusColorRoles.active]), never the personal accent.
-///
-/// [mandatory] rows (essential account/wallet/transactional mail) always show
-/// ON and cannot be changed; their [subtitle] or group note says why.
-class SharedSettingsToggleRow extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final bool enabled;
-  final bool mandatory;
-  final Key? switchKey;
-  final EdgeInsetsGeometry padding;
-  final TextStyle? titleStyle;
-  final TextStyle? subtitleStyle;
-  final double spacing;
-
-  const SharedSettingsToggleRow({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    this.onChanged,
-    this.enabled = true,
-    this.mandatory = false,
-    this.switchKey,
-    this.padding = EdgeInsets.zero,
-    this.titleStyle,
-    this.subtitleStyle,
-    this.spacing = KubusSpacing.md,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    // A disabled optional toggle reads as off (for example a category under
-    // a master switch that is off); a mandatory one is always on.
-    final effectiveValue = mandatory ? true : (enabled ? value : false);
-    final interactive = enabled && !mandatory;
-    final resolvedTitleStyle = titleStyle ??
-        KubusTextStyles.sectionTitle.copyWith(color: roles.foreground);
-    final resolvedSubtitleStyle = subtitleStyle ??
-        KubusTextStyles.sectionSubtitle.copyWith(color: roles.foregroundMuted);
-
-    // One semantics node: the switch is announced with its title and subtitle
-    // ("Analytics, Help improve the app, switch, off"). Without this every
-    // settings switch was a nameless "switch" to screen readers.
-    return MergeSemantics(
-      child: Padding(
-        padding: padding,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title, style: resolvedTitleStyle),
-                  Text(subtitle, style: resolvedSubtitleStyle),
-                ],
-              ),
-            ),
-            SizedBox(width: spacing),
-            // Adaptive: platform-native toggle on iOS/macOS, Material elsewhere.
-            Switch.adaptive(
-              key: switchKey,
-              value: effectiveValue,
-              onChanged: interactive ? onChanged : null,
-              activeTrackColor: roles.active,
-              activeThumbColor: roles.onActive,
-              inactiveTrackColor: roles.surfaceRaised,
-              inactiveThumbColor: roles.foregroundMuted,
-              trackOutlineColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? roles.active
-                    : roles.ruleStrong,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
