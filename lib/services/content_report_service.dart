@@ -1,3 +1,5 @@
+import '../utils/auth_password_policy.dart';
+
 import 'backend_api_service.dart';
 
 /// Categories a report can be filed under. [wire] is the value the backend
@@ -41,10 +43,6 @@ class ContentReportDraft {
   final bool goodFaithStatement;
   final String? contactEmail;
 
-  static final RegExp _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
-  static bool isValidEmail(String value) => _email.hasMatch(value.trim());
-
   /// The draft is complete when the backend would accept it: notice-type reports
   /// need the statement and an explanation, and a contact address must parse.
   bool get isComplete {
@@ -53,7 +51,7 @@ class ContentReportDraft {
       if ((details ?? '').trim().isEmpty) return false;
     }
     final email = (contactEmail ?? '').trim();
-    return email.isEmpty || isValidEmail(email);
+    return email.isEmpty || AuthPasswordPolicy.isValidEmail(email);
   }
 }
 

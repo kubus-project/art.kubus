@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -13,13 +11,13 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/map/dialogs/street_art_claims_dialog.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../support/qa_font_loader.dart';
+import '../../../support/frames.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
   _FakeMarkerApi({this.claims = const [], this.pending, this.fail = false});
@@ -83,8 +81,6 @@ final _marker = ArtMarker(
   ownerWalletAddress: 'synthetic-owner',
 );
 
-late Directory _captureDirectory;
-
 StreetArtClaim _claim(
   String id, {
   String? name,
@@ -101,7 +97,7 @@ StreetArtClaim _claim(
       reviewStage: StreetArtClaimStage.ownerReview,
     );
 
-Future<void> _capture(
+Future<void> _checkDialog(
   WidgetTester tester, {
   required String name,
   required Size size,
@@ -279,24 +275,7 @@ Future<void> _capture(
       lessThanOrEqualTo(size.height - 300),
     );
   }
-  // Print actual laid-out dialog dimensions to preserve reproducible visual
-  // evidence alongside the rendered PNGs.
-  // ignore: avoid_print
-  print('R17 $name panel=$dialogSize');
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  late final List<int> bytes;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    bytes = data!.buffer.asUint8List();
-    image.dispose();
-  });
-  final screenshotPath =
-      '${_captureDirectory.path}${Platform.pathSeparator}$name.png';
-  File(screenshotPath).writeAsBytesSync(bytes);
-  // ignore: avoid_print
-  print('R17 screenshot=$screenshotPath');
+  await saveFrame(tester, name);
   if (nestedReview) {
     await tester.tap(find.text(l10n.commonCancel).last);
     await tester.pump();
@@ -316,22 +295,18 @@ Future<void> _capture(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    await QaFontLoader.ensureLoaded();
-    _captureDirectory = await Directory.systemTemp.createTemp(
-      'street-art-claims-r17-',
-    );
-  });
+  setUpAll(QaFontLoader.ensureLoaded);
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  testWidgets('capture responsive ownership dialog states', (tester) async {
-    await _capture(
+  testWidgets('the ownership claims dialog fits at each size and state',
+      (tester) async {
+    await _checkDialog(
       tester,
       name: '390-light-request-empty',
       size: const Size(390, 844),
       brightness: Brightness.light,
       owner: false,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-dark-request-keyboard-reduced',
       size: const Size(390, 844),
@@ -340,7 +315,7 @@ void main() {
       keyboard: true,
       reducedMotion: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '1440-light-request-keyboard-reduced',
       size: const Size(1440, 900),
@@ -349,7 +324,7 @@ void main() {
       keyboard: true,
       reducedMotion: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '1440-light-owner-populated',
       size: const Size(1440, 900),
@@ -364,7 +339,7 @@ void main() {
         ),
       ],
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '1440-dark-owner-error',
       size: const Size(1440, 900),
@@ -372,7 +347,7 @@ void main() {
       owner: true,
       fail: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-light-owner-review-note-keyboard',
       size: const Size(390, 844),
@@ -384,7 +359,7 @@ void main() {
       nestedReview: true,
     );
     final pending = Completer<List<StreetArtClaim>>();
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-dark-request-loading',
       size: const Size(390, 844),

@@ -279,9 +279,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     showKubusDialog<void>(
       context: context,
       builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
         return KubusAlertDialog(
-          backgroundColor: scheme.surface,
           title: Text(l10n.navigationScreenAnalytics),
           content: Column(
             mainAxisSize: MainAxisSize.min,

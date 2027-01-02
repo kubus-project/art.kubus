@@ -1,10 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/event.dart';
 import '../models/institution.dart';
+import 'json_list_storage.dart';
 
 /// Local persistence for institutions and events.
 ///
@@ -20,51 +18,37 @@ class InstitutionStorage {
   static const String legacyEventsKey = 'institution_events_v1';
   static const String eventsKey = 'institution_events_v2';
 
-  Future<List<Institution>> loadInstitutions() async {
+  Future<List<Institution>> loadInstitutions() =>
+      _copy(institutionsKey, Institution.fromJson, (e) => e.id);
+
+  Future<List<KubusEvent>> loadEvents() =>
+      _copy(eventsKey, KubusEvent.fromJson, (e) => e.id);
+
+  Future<void> saveInstitutions(List<Institution> institutions) =>
+      _keep(institutionsKey, institutions);
+
+  Future<void> saveEvents(List<KubusEvent> events) => _keep(eventsKey, events);
+
+  // Copies of what the server holds: one that cannot be written is not missed,
+  // one that cannot be read counts as none.
+  Future<void> _keep(String key, List<Object> items) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(institutionsKey);
-      if (raw == null || raw.trim().isEmpty) return const [];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      return decoded
-          .whereType<Map>()
-          .map((e) => Institution.fromJson(Map<String, dynamic>.from(e)))
-          .where((e) => e.id.isNotEmpty)
-          .toList();
+      await saveJsonList(key, items);
     } catch (e) {
-      debugPrint('InstitutionStorage.loadInstitutions failed: $e');
-      return const [];
+      debugPrint('InstitutionStorage: $e');
     }
   }
 
-  Future<List<KubusEvent>> loadEvents() async {
+  Future<List<T>> _copy<T>(
+    String key,
+    T Function(Map<String, dynamic> json) fromJson,
+    String Function(T item) idOf,
+  ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(eventsKey);
-      if (raw == null || raw.trim().isEmpty) return const [];
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      return decoded
-          .whereType<Map>()
-          .map((e) => KubusEvent.fromJson(Map<String, dynamic>.from(e)))
-          .where((e) => e.id.isNotEmpty)
-          .toList();
+      return await loadJsonList(key, fromJson, idOf);
     } catch (e) {
-      debugPrint('InstitutionStorage.loadEvents failed: $e');
-      return const [];
+      debugPrint('InstitutionStorage: $e');
+      return <T>[];
     }
-  }
-
-  Future<void> saveInstitutions(List<Institution> institutions) async {
-    final prefs = await SharedPreferences.getInstance();
-    final payload = jsonEncode(institutions.map((e) => e.toJson()).toList());
-    await prefs.setString(institutionsKey, payload);
-  }
-
-  Future<void> saveEvents(List<KubusEvent> events) async {
-    final prefs = await SharedPreferences.getInstance();
-    final payload = jsonEncode(events.map((e) => e.toJson()).toList());
-    await prefs.setString(eventsKey, payload);
   }
 }

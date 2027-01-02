@@ -471,9 +471,13 @@ void main() {
     await unmount(tester);
   });
 
-  for (final switchAccount in [false, true]) {
+  for (final (switchAccount, drawn) in [
+    (false, true),
+    (true, true),
+    (true, false)
+  ]) {
     testWidgets(
-        'the source filename disappears on ${switchAccount ? 'account switch' : 'sign-out'} during delete confirmation',
+        'the source filename disappears on ${switchAccount ? 'account switch' : 'sign-out'} ${drawn ? 'during' : 'just before'} delete confirmation',
         (tester) async {
       installEmptySecureStorage();
       var deletions = 0;
@@ -485,9 +489,11 @@ void main() {
       await mount(tester);
       await tapSpatialControl(
           tester, find.text('Delete this source file').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.widgetWithText(Dialog, 'front.jpg'), findsOneWidget);
+      if (drawn) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(find.widgetWithText(Dialog, 'front.jpg'), findsOneWidget);
+      }
 
       if (switchAccount) {
         api.setAuthTokenForTesting(
@@ -497,6 +503,7 @@ void main() {
         await tester.runAsync(() => api.clearAuth());
       }
       await tester.pump();
+      if (!drawn) await tester.pump();
       expect(find.text('front.jpg'), findsNothing);
       expect(find.byType(Dialog), findsNothing);
       expect(

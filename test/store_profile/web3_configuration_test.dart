@@ -34,9 +34,6 @@ void main() {
     expect(kExternalWalletCallbackUri, isEmpty);
     expect(ApiKeys.kubusTeamFeePct, 0);
     expect(ApiKeys.kubusTreasuryFeePct, 0);
-
-    expect(AppConfig.defaultNetwork, isEmpty);
-    expect(AppConfig.rpcUrls, isEmpty);
   });
 
   // Web3 is devnet only in every build, so these settings do not exist at all.

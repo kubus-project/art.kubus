@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -28,6 +30,22 @@ class GeoBounds {
       north: north,
       east: east,
     );
+  }
+
+  /// The smallest box that holds every one of [points], which must not be
+  /// empty. It does not look for a shorter way across the dateline.
+  factory GeoBounds.around(Iterable<LatLng> points) {
+    var south = points.first.latitude;
+    var north = south;
+    var west = points.first.longitude;
+    var east = west;
+    for (final point in points) {
+      south = math.min(south, point.latitude);
+      north = math.max(north, point.latitude);
+      west = math.min(west, point.longitude);
+      east = math.max(east, point.longitude);
+    }
+    return GeoBounds(south: south, west: west, north: north, east: east);
   }
 
   /// Everything MapLibre can show, with the Web Mercator latitude limit.

@@ -1078,40 +1078,12 @@ class NotificationProvider extends ChangeNotifier {
           return;
         }
         switch (normalizedType) {
-          case 'comment':
+          case 'comment' || 'like' || 'share' || 'repost' || 'mention':
             await _pushService.showCommunityInteractionNotification(
               postId: postId ?? '',
-              type: 'comment',
+              type: normalizedType,
               userName: userName ?? '',
-              comment: comment,
-            );
-            break;
-          case 'like':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'like',
-              userName: userName ?? '',
-            );
-            break;
-          case 'share':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'share',
-              userName: userName ?? '',
-            );
-            break;
-          case 'repost':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'repost',
-              userName: userName ?? '',
-            );
-            break;
-          case 'mention':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'mention',
-              userName: userName ?? '',
+              comment: normalizedType == 'comment' ? comment : null,
             );
             break;
           case 'follow':

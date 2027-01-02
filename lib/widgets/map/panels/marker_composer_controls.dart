@@ -263,27 +263,8 @@ class MarkerCover extends StatelessWidget {
   final Uint8List? bytes;
   final VoidCallback pick, remove;
 
-  static String mime(String fileName) {
-    final lower = fileName.trim().toLowerCase();
-    final dot = lower.lastIndexOf('.');
-    final ext = dot >= 0 ? lower.substring(dot + 1) : '';
-    switch (ext) {
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'gif':
-        return 'image/gif';
-      case 'bmp':
-        return 'image/bmp';
-      case 'svg':
-        return 'image/svg+xml';
-      case 'jpg':
-      case 'jpeg':
-      default:
-        return 'image/jpeg';
-    }
-  }
+  static String mime(String fileName) =>
+      mimeTypeForFileName(fileName) ?? 'image/jpeg';
 
   @override
   Widget build(BuildContext context) {

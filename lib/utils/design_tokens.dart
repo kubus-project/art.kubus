@@ -224,9 +224,6 @@ class KubusRadius {
   static const double control = 0;
   static const double surface = 0;
   static const double pill = 0;
-
-  /// Returns a circular border radius for a given value
-  static BorderRadius circular(double radius) => BorderRadius.circular(radius);
 }
 
 /// Shared layout constants that need to stay consistent across screens.
@@ -334,7 +331,6 @@ class KubusHeaderMetrics {
   static const double actionHitArea = 44.0;
   static const double searchBarHeight = 48.0;
   static const double compactHeaderMinHeight = 48.0;
-  static const double sectionSubtitleGap = 2.0;
   static const double appBarVerticalPadding = KubusSpacing.sm;
   static const double appBarHorizontalPadding = KubusSpacing.md;
 }
@@ -382,14 +378,12 @@ class KubusTypography {
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
-    double? height,
   }) =>
       TextStyle(
         fontFamily: structuralFamily,
         fontSize: fontSize,
         fontWeight: fontWeight,
         color: color,
-        height: height,
       );
 
   static TextStyle machine({
@@ -713,11 +707,10 @@ class KubusBorders {
         width: KubusSizes.hairline,
       );
 
-  static BorderSide focusSide(BuildContext context, {Color? accent}) =>
-      BorderSide(
-        color: (accent ?? Theme.of(context).colorScheme.primary).withValues(
-          alpha: 0.70,
-        ),
+  static BorderSide focusSide(BuildContext context) => BorderSide(
+        color: Theme.of(context).colorScheme.primary.withValues(
+              alpha: 0.70,
+            ),
         width: emphasisWidth,
       );
 

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
@@ -9,9 +8,9 @@ import '../inline_loading.dart';
 import '../navigation/kubus_family_header.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
-import '../kubus_snackbar.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_kind_square.dart';
+import '../common/kubus_copy.dart';
 
 /// Shared parts of the kubus Node screens: flat on the family ground, no glass
 /// and no cards. Severity is always a 13 px square with its words.
@@ -93,13 +92,8 @@ class NodeIdentifierRow extends StatelessWidget {
           tooltip: MaterialLocalizations.of(context).copyButtonLabel,
           icon: KubusIcon(KubusGlyph.copy,
               color: KubusFamilyColors.of(context).ink),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: value));
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showKubusSnackBar(
-              SnackBar(content: Text(l10n.kubusNodeCopiedToast)),
-            );
-          },
+          onPressed: () =>
+              copyOrShow(context, value, copied: l10n.kubusNodeCopiedToast),
         ),
       ],
     );

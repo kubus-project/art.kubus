@@ -390,6 +390,16 @@ class AppLocalizationsSl extends AppLocalizations {
   }
 
   @override
+  String recentActivityLikedTitle(Object title) {
+    return 'Všeč ti je: $title';
+  }
+
+  @override
+  String recentActivityFollowedTitle(Object name) {
+    return 'Slediš: $name';
+  }
+
+  @override
   String get recentActivityFallbackItemTitle => 'vsebina';
 
   @override

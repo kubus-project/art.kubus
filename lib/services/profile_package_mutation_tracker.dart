@@ -19,8 +19,6 @@ enum ProfilePackageMutationKind {
   artworkCreated,
   artworkUpdated,
   artworkDeleted,
-  artworkPublished,
-  artworkUnpublished,
   collectionCreated,
   collectionUpdated,
   collectionDeleted,
@@ -28,8 +26,6 @@ enum ProfilePackageMutationKind {
   eventCreated,
   eventUpdated,
   eventDeleted,
-  eventPublished,
-  eventUnpublished,
   showcaseChanged,
   publicStatsChanged,
 }

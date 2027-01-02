@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../community/community_interactions.dart';
 import '../../config/config.dart';
@@ -31,7 +30,6 @@ import '../../widgets/common/kubus_sheet.dart';
 import '../../widgets/detail/gallery_presentation.dart';
 import '../../widgets/email_verification_status_badge.dart';
 import '../../widgets/home/home_parts.dart';
-import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/profile/profile_account_rows.dart';
 import '../../widgets/profile/profile_badges_verification_section.dart';
 import '../../widgets/profile/profile_cover_field.dart';
@@ -45,6 +43,7 @@ import '../support_center_screen.dart';
 import 'post_detail_screen.dart';
 import 'profile_posts_screen.dart';
 import 'profile_screen_methods.dart';
+import '../../utils/external_link_opener.dart';
 
 /// What the phone page and the desktop page of one's own profile do alike:
 /// their state, and the members each page gives in its own way.
@@ -722,18 +721,6 @@ mixin OwnerProfileBase<T extends StatefulWidget> on State<T> {
     );
   }
 
-  Future<void> _openSocialUrl(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!mounted) return;
-    if (!opened) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
-        ),
-      );
-    }
-  }
+  Future<void> _openSocialUrl(String url) =>
+      openExternalLink(context, Uri.tryParse(url));
 }

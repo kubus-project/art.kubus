@@ -1,8 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
-import 'package:flutter/rendering.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
@@ -51,8 +48,8 @@ import '../helpers/secure_storage_absent.dart';
 import '../support/verification_fixtures.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
+import '../support/frames.dart';
 
-final GlobalKey _studioEvidenceKey = GlobalKey();
 const _longArtworkTitle =
     'River notes from an archive of weather, water and places that keep changing';
 
@@ -356,18 +353,15 @@ Future<void> _pumpArtistStudio(
             ),
             child: child!,
           ),
-          home: RepaintBoundary(
-            key: _studioEvidenceKey,
-            child: ColoredBox(
-              color: themeMode == ThemeMode.dark
-                  ? KubusProductPalette.groundDark
-                  : KubusProductPalette.groundLight,
-              child: outerShell
-                  ? const DesktopShell(initialIndex: 3)
-                  : desktopEntry
-                      ? const DesktopArtistStudioScreen()
-                      : const ArtistStudio(),
-            ),
+          home: ColoredBox(
+            color: themeMode == ThemeMode.dark
+                ? KubusProductPalette.groundDark
+                : KubusProductPalette.groundLight,
+            child: outerShell
+                ? const DesktopShell(initialIndex: 3)
+                : desktopEntry
+                    ? const DesktopArtistStudioScreen()
+                    : const ArtistStudio(),
           ),
         ),
       ),
@@ -391,21 +385,6 @@ Future<ProfileImageHttpFixture> _installStudioImageFixture(
   PaintingBinding.instance.imageCache.clear();
   PaintingBinding.instance.imageCache.clearLiveImages();
   return fixture;
-}
-
-Future<void> capture(WidgetTester tester, String name) async {
-  final directory = Platform.environment['STUDIO_EVIDENCE_DIR'];
-  if (directory == null) return;
-  Directory(directory).createSync(recursive: true);
-  final frame = tester
-      .renderObject<RenderRepaintBoundary>(find.byKey(_studioEvidenceKey));
-  final bytes = await tester.runAsync(() async {
-    final image = await frame.toImage();
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return data!.buffer.asUint8List();
-  });
-  File('$directory/$name.png').writeAsBytesSync(bytes!);
 }
 
 Finder _pageTitle(String title) => find.byWidgetPredicate(
@@ -523,7 +502,7 @@ void main() {
           // The hosted Studio leaves the only Back on the upright rail.
           expect(find.byKey(const Key('page_back')), findsOneWidget);
         }
-        await capture(tester, '$label-${locale.languageCode}');
+        await saveFrame(tester, '$label-${locale.languageCode}');
         expect(tester.takeException(), isNull);
         debugNetworkImageHttpClientProvider = previousHttpClientProvider;
       });

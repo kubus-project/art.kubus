@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
@@ -36,6 +35,8 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/map/marker_model.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/uuid.dart';
+import '../../utils/pick_image_file.dart';
+import '../../widgets/common/kubus_cached_image.dart';
 
 class MarkerEditorView extends StatefulWidget {
   const MarkerEditorView({
@@ -296,33 +297,14 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   }
 
   Future<void> _pickCoverImage() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker without a choice is no failure.
-    if (!mounted || picked == null) return;
-
-    final file = picked.files.single;
-    final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
-
-    final fileName =
-        file.name.trim().isEmpty ? 'street-art-cover.png' : file.name.trim();
-
+    final file =
+        await pickImageFile(context, fallbackName: 'street-art-cover.png');
+    if (file == null || !mounted) return;
     setState(() {
       _coverImage = MarkerCoverSelection(
-        bytes: bytes,
-        fileName: fileName,
-        mimeType: MarkerCover.mime(fileName),
+        bytes: file.bytes,
+        fileName: file.name,
+        mimeType: MarkerCover.mime(file.name),
       );
     });
   }
@@ -1112,25 +1094,16 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
     final l10n = AppLocalizations.of(context)!;
     _deleteDialogOpenMarkerIds.add(marker.id);
-    final confirm = await showAccountDialog<bool>(
-      context: context,
-      builder: (dialog) => KubusAlertDialog(
-          title: Text(l10n.manageMarkersDeleteConfirmTitle),
-          content: Text(l10n.manageMarkersDeleteConfirmBody),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: Text(l10n.manageMarkersCancelButton)),
-            FilledButton(
-                style: kubusDestructiveStyle(dialog),
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(l10n.manageMarkersDeleteButton)),
-          ]),
+    final confirm = await showKubusConfirm(
+      context,
+      title: l10n.manageMarkersDeleteConfirmTitle,
+      body: l10n.manageMarkersDeleteConfirmBody,
+      action: l10n.manageMarkersDeleteButton,
     ).whenComplete(() {
       _deleteDialogOpenMarkerIds.remove(marker.id);
     });
     if (!mounted) return;
-    if (confirm != true) return;
+    if (!confirm) return;
     if (_deleteInFlightMarkerIds.contains(marker.id)) return;
 
     _deleteInFlightMarkerIds.add(marker.id);
@@ -1479,12 +1452,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       );
     } else if (_existingCoverImageUrl != null) {
-      final url = StorageConfig.resolveUrl(_existingCoverImageUrl!) ??
-          _existingCoverImageUrl!;
-      existing = Image.network(
-        url,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      existing = KubusCachedImage(
+        imageUrl: _existingCoverImageUrl,
+        placeholderBuilder: (_) => const SizedBox.shrink(),
       );
     }
 

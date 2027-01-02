@@ -17,6 +17,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -104,7 +105,23 @@ Future<void> _frames(WidgetTester tester, [int count = 12]) async {
   }
 }
 
-Future<AppLocalizations> _openForm(WidgetTester tester) async {
+class _RefusedLocation extends GeolocatorPlatform {
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.denied;
+
+  @override
+  Future<LocationPermission> requestPermission() async =>
+      LocationPermission.denied;
+}
+
+Future<AppLocalizations> _openForm(
+  WidgetTester tester, {
+  LatLng? location = _markerLocation,
+}) async {
   FilePicker.platform = _PickedModel();
   tester.binding.defaultBinaryMessenger.setMockMessageHandler(
     'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
@@ -133,7 +150,7 @@ Future<AppLocalizations> _openForm(WidgetTester tester) async {
   final screen = tester.state(find.byType(ARScreen));
   // The shared test seam opens the same form action without requiring camera
   // hardware or a location permission prompt.
-  (screen as dynamic).createMarkerForTesting(_markerLocation);
+  (screen as dynamic).createMarkerForTesting(location);
   await _frames(tester, 8);
   return AppLocalizations.of(tester.element(find.byType(ARScreen)))!;
 }
@@ -233,6 +250,19 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a refused location says why and offers to allow it',
+      (tester) async {
+    final real = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = _RefusedLocation();
+    addTearDown(() => GeolocatorPlatform.instance = real);
+
+    final l10n = await _openForm(tester, location: null);
+
+    expect(find.text(l10n.communityLocationPermissionRequiredToast),
+        findsOneWidget);
+    expect(find.text(l10n.walkingNavigationAllowLocation), findsOneWidget);
+  });
 
   testWidgets('typed input asks once before the form is left', (tester) async {
     BackendApiService().setHttpClient(

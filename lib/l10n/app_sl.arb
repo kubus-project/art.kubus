@@ -140,6 +140,18 @@
       "title": {}
     }
   },
+  "recentActivityLikedTitle": "Všeč ti je: {title}",
+  "@recentActivityLikedTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityFollowedTitle": "Slediš: {name}",
+  "@recentActivityFollowedTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "recentActivityFallbackItemTitle": "vsebina",
   "recentActivityAchievementUnlockedTitle": "Nova značka",
   "recentActivitySystemTitle": "Obvestilo",

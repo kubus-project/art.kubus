@@ -11,6 +11,7 @@ import '../utils/wallet_utils.dart';
 import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
+import 'stored_wallet_address.dart';
 
 /// Raised when the account-wallet link transaction cannot start because the
 /// caller is missing required authenticated-account state.
@@ -150,10 +151,7 @@ class AccountWalletLinkService {
   /// Account-scoped preference keys written by the verified commit. They are
   /// written and rolled back only inside the auth-session lease.
   static const List<String> _accountPrefKeys = <String>[
-    'wallet_address',
-    'walletAddress',
-    'wallet',
-    'has_wallet',
+    ...StoredWalletAddress.identityKeys,
     'user_id',
   ];
 

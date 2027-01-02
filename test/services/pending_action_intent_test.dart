@@ -497,15 +497,16 @@ void main() {
       expect(restored?.targetId, intent.targetId);
     });
 
-    test('saving a fresh intent clears a previous completion marker', () async {
-      final intent = _intent();
-      await service.markCompleted(intent);
-      expect(await service.isCompleted(intent), isTrue);
+    test('a new press runs again, the press that already ran does not',
+        () async {
+      final ran = _intent(createdAt: DateTime.utc(2027, 1, 2, 10));
+      await service.markCompleted(ran);
+      await service.save(ran);
+      expect(await service.isCompleted(ran), isTrue);
 
-      await service.save(intent);
-
-      // A deliberately re-captured intent must be actionable again.
-      expect(await service.isCompleted(intent), isFalse);
+      final pressedAgain = _intent(createdAt: DateTime.utc(2027, 1, 2, 11));
+      await service.save(pressedAgain);
+      expect(await service.isCompleted(pressedAgain), isFalse);
     });
 
     test('refuses to store an invalid intent', () async {

@@ -153,14 +153,13 @@ class StatsProvider extends ChangeNotifier {
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
   }) {
     final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
       scope: scope,
-      groupBy: groupBy,
+      groupBy: null,
     );
     return _snapshots[key]?.value;
   }
@@ -170,14 +169,13 @@ class StatsProvider extends ChangeNotifier {
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
   }) {
     final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
       scope: scope,
-      groupBy: groupBy,
+      groupBy: null,
     );
     return _snapshots[key]?.isLoading ?? false;
   }
@@ -187,14 +185,13 @@ class StatsProvider extends ChangeNotifier {
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
   }) {
     final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
       scope: scope,
-      groupBy: groupBy,
+      groupBy: null,
     );
     return _snapshots[key]?.error;
   }
@@ -225,7 +222,6 @@ class StatsProvider extends ChangeNotifier {
   }
 
   bool isSeriesLoading({
-    required String entityType,
     required String entityId,
     required String metric,
     String bucket = 'day',
@@ -236,7 +232,7 @@ class StatsProvider extends ChangeNotifier {
     String? groupBy,
   }) {
     final key = StatsQuery.seriesKey(
-      entityType: entityType,
+      entityType: 'user',
       entityId: entityId,
       metric: metric,
       bucket: bucket,
@@ -345,7 +341,6 @@ class StatsProvider extends ChangeNotifier {
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
     bool forceRefresh = false,
   }) async {
     final key = StatsQuery.snapshotKey(
@@ -353,7 +348,7 @@ class StatsProvider extends ChangeNotifier {
       entityId: entityId,
       metrics: metrics,
       scope: scope,
-      groupBy: groupBy,
+      groupBy: null,
     );
 
     return _ensure(
@@ -367,7 +362,6 @@ class StatsProvider extends ChangeNotifier {
         entityId: entityId,
         metrics: metrics,
         scope: scope,
-        groupBy: groupBy,
         forceRefresh: forceRefresh,
       ),
     );

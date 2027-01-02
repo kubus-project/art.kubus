@@ -5,12 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
-import '../../providers/community_hub_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/share/share_types.dart';
-import '../../services/account_cache_store.dart';
-import '../../services/account_identity.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_package_prefetcher.dart';
 import '../../utils/profile_identity_navigation.dart';
@@ -63,7 +60,8 @@ class ProfilePeopleScreen extends StatefulWidget
   State<ProfilePeopleScreen> createState() => _ProfilePeopleScreenState();
 }
 
-class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
+class _ProfilePeopleScreenState extends State<ProfilePeopleScreen>
+    with PeopleViewer {
   List<Map<String, dynamic>>? _rows;
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -77,39 +75,15 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
   int _notPublicCount = 0;
   final Set<String> _notPublicMoments = <String>{};
   int _requestEpoch = 0;
-  CommunityHubProvider? _owner;
-  int? _ownerSession;
-  AccountCacheScope? _accountScope;
-  bool _didResolveOwner = false;
 
   @override
   void initState() {
     super.initState();
     _rows = _copyRows(widget.initialRows);
     _isLoading = _rows == null || _rows!.isEmpty;
-    AccountIdentity.addListener(_identityChanged);
-    AccountIdentity.addSessionStartListener(_identityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_loadFirst());
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    CommunityHubProvider? owner;
-    try {
-      owner = context.read<CommunityHubProvider>();
-    } on ProviderNotFoundException {
-      owner = null;
-    }
-    if (_didResolveOwner && identical(_owner, owner)) return;
-    _owner?.removeListener(_ownerChanged);
-    _owner = owner;
-    _ownerSession = owner?.session;
-    _accountScope = AccountCacheScope.capture();
-    _didResolveOwner = true;
-    owner?.addListener(_ownerChanged);
   }
 
   @override
@@ -120,14 +94,11 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
         oldWidget.kind == widget.kind) {
       return;
     }
-    _resetForAccount();
+    onViewerChanged();
   }
 
   @override
   void dispose() {
-    _owner?.removeListener(_ownerChanged);
-    AccountIdentity.removeListener(_identityChanged);
-    AccountIdentity.removeSessionStartListener(_identityChanged);
     _requestEpoch++;
     super.dispose();
   }
@@ -137,28 +108,8 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
   ) =>
       rows?.map((row) => Map<String, dynamic>.from(row)).toList();
 
-  void _identityChanged() {
-    if (!mounted || _owner != null) return;
-    final nextScope = AccountCacheScope.capture();
-    final previous = _accountScope;
-    if (previous != null &&
-        previous.account == nextScope.account &&
-        previous.generation == nextScope.generation) {
-      return;
-    }
-    _accountScope = nextScope;
-    _resetForAccount();
-  }
-
-  void _ownerChanged() {
-    final owner = _owner;
-    if (!mounted || owner == null || owner.session == _ownerSession) return;
-    _ownerSession = owner.session;
-    _accountScope = AccountCacheScope.capture();
-    _resetForAccount();
-  }
-
-  void _resetForAccount() {
+  @override
+  void onViewerChanged() {
     _requestEpoch++;
     setState(() {
       _rows = null;
@@ -173,21 +124,12 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
     unawaited(_loadFirst());
   }
 
-  _ProfilePeopleRequestFence _captureFence() => _ProfilePeopleRequestFence(
-        owner: _owner,
-        ownerSession: _ownerSession,
-        accountScope: AccountCacheScope.capture(),
-      );
-
-  bool _isCurrent(int request, _ProfilePeopleRequestFence fence) =>
-      mounted &&
-      request == _requestEpoch &&
-      fence.accountScope.isCurrent &&
-      (fence.owner == null || fence.owner!.session == fence.ownerSession);
+  bool _isCurrent(int request, ViewerFence fence) =>
+      mounted && request == _requestEpoch && fence.isCurrent;
 
   Future<void> _loadFirst() async {
     final request = ++_requestEpoch;
-    final fence = _captureFence();
+    final fence = captureViewer();
     setState(() {
       _isLoading = _rows == null || _rows!.isEmpty;
       _isLoadingMore = false;
@@ -226,7 +168,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
     if (pageNumber != _nextPage && pageNumber != _failedPage) return;
     final previousRows = _rows ?? const <Map<String, dynamic>>[];
     final request = ++_requestEpoch;
-    final fence = _captureFence();
+    final fence = captureViewer();
     setState(() {
       _isLoadingMore = true;
       _error = null;
@@ -427,16 +369,4 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
         liveRegion: true,
         child: HomeMessage(l10n.commonDidNotLoad, retry: _retry),
       );
-}
-
-class _ProfilePeopleRequestFence {
-  const _ProfilePeopleRequestFence({
-    required this.owner,
-    required this.ownerSession,
-    required this.accountScope,
-  });
-
-  final CommunityHubProvider? owner;
-  final int? ownerSession;
-  final AccountCacheScope accountScope;
 }

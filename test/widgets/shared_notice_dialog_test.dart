@@ -51,13 +51,12 @@ Future<void> _openDialog(WidgetTester tester) async {
   await tester.tap(find.text('open'));
 }
 
-Widget _opener({VoidCallback? onConfirm, Color? background}) => Scaffold(
+Widget _opener({VoidCallback? onConfirm}) => Scaffold(
       body: Builder(
         builder: (context) => TextButton(
           onPressed: () => showKubusDialog<void>(
             context: context,
             builder: (ctx) => KubusAlertDialog(
-              backgroundColor: background,
               title: const Text('Title'),
               content: const Text('Body'),
               actions: [
@@ -385,11 +384,10 @@ void main() {
           greaterThanOrEqualTo(48));
     });
 
-    testWidgets(
-        'is 532 wide and centred on a desktop, whatever the caller '
-        'passes as background', (tester) async {
+    testWidgets('is 532 wide and centred on a desktop, on the family ground',
+        (tester) async {
       _view(tester, const Size(1440, 900));
-      await tester.pumpWidget(_app(_opener(background: Colors.red)));
+      await tester.pumpWidget(_app(_opener()));
       await _openDialog(tester);
       await tester.pumpAndSettle();
       final box = tester.getRect(find.byKey(_dialog));

@@ -102,7 +102,8 @@ class SpatialCaptureQuality extends StatelessWidget {
         SpatialDetailMetric(
           label: l10n.spatialLibraryRawSource,
           value: record.rawPresent
-              ? NodeStatePresentation.formatBytes(record.sourceBytes)
+              ? NodeStatePresentation.formatBytes(record.sourceBytes,
+                  locale: l10n.localeName)
               : l10n.spatialLibraryRawSourceDeleted,
         ),
         SpatialDetailMetric(

@@ -147,19 +147,15 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: KubusHeaderText(
-          title: 'Friends of kubus',
-          subtitle: 'Write to hello@kubus.site about kubus',
+          title: 'Write to hello@kubus.site about kubus',
         ),
       ),
     ));
     final lines = tester.widgetList<RichText>(find.byType(RichText)).toList();
-    final title =
-        lines.singleWhere((r) => r.text.toPlainText() == 'Friends of kubus');
-    final subtitle = lines.singleWhere(
+    final title = lines.singleWhere(
         (r) => r.text.toPlainText() == 'Write to hello@kubus.site about kubus');
-    expect(brandRuns(title.text), hasLength(1));
     // The address keeps its own letters.
-    expect(brandRuns(subtitle.text), hasLength(1));
+    expect(brandRuns(title.text), hasLength(1));
   });
 
   testWidgets(

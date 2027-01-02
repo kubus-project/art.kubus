@@ -340,14 +340,14 @@ class ArtworkProvider extends ChangeNotifier {
 
   Future<T> releaseArtworkReservationWhenSettled<T>(
     String artworkId,
-    ArtworkReservationKind kind,
     Object reservation,
     Future<T> submittedOperation,
   ) async {
     try {
       return await submittedOperation;
     } finally {
-      releaseArtworkReservation(artworkId, kind, reservation);
+      releaseArtworkReservation(
+          artworkId, ArtworkReservationKind.edition, reservation);
     }
   }
 
@@ -1194,8 +1194,6 @@ class ArtworkProvider extends ChangeNotifier {
     try {
       final fetched = await _backendApi.getArtworkComments(
         artworkId: artworkId,
-        page: 1,
-        limit: 100,
       );
       // Comments fetched for an account that has since changed are dropped.
       if (epoch != _accountEpoch ||

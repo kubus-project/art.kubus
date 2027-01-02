@@ -1,4 +1,3 @@
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/features/map/controller/map_view_preferences_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,7 +11,7 @@ void main() {
       () async {
         SharedPreferences.setMockInitialValues(<String, Object>{
           'map_travel_mode_enabled_v1': true,
-          PreferenceKeys.mapIsometricViewEnabledV1: false,
+          'map_isometric_view_enabled_v1': false,
         });
 
         final controller = MapViewPreferencesController();

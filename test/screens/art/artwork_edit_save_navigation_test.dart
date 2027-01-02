@@ -1108,6 +1108,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the Save row of the last step lines up with its fields',
+        (tester) async {
+      await _openWorkspaceEditor(tester, _Rig());
+      final reviewStep = find.byKey(const Key('creator_step_2'));
+      await tester.ensureVisible(reviewStep);
+      await tester.pump();
+      await tester.tap(reviewStep);
+      await _settle(tester);
+      final footer =
+          find.ancestor(of: _saveButton, matching: find.byType(Wrap));
+      final field = _field(AppLocalizationsEn().mapMarkerDialogCategoryLabel);
+      expect(tester.getTopLeft(footer).dx, tester.getTopLeft(field).dx);
+      expect(tester.getSize(footer).width, tester.getSize(field).width);
+    });
+
     testWidgets(
         'words that are no coordinate are not lost without a question on a '
         'work that has no place', (tester) async {

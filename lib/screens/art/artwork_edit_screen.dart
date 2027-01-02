@@ -39,7 +39,6 @@ import '../../widgets/common/artwork_cover_fallback.dart';
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_glyph.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../widgets/artwork_private_preview_image.dart';
 import '../../widgets/glass_components.dart';
@@ -52,6 +51,7 @@ import '../spatial/artwork_spatial_upload_screen.dart';
 import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../utils/pick_image_file.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
 /// title and the top-level actions.
@@ -462,37 +462,19 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final artworkProvider = context.read<ArtworkProvider>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     _deleteDialogOpenArtworkIds.add(artwork.id);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surfaceContainerHighest,
-        title: Text(l10n.artistGalleryDeleteArtworkTitle),
-        content: KubusFamilyBrandText(
-          l10n.artistGalleryDeleteConfirmBody(artwork.title),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: KubusColorRoles.of(context).destructive),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.artistGalleryDeleteArtworkTitle,
+      body: l10n.artistGalleryDeleteConfirmBody(artwork.title),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenArtworkIds.remove(artwork.id);
     });
-    if (confirmed != true) return;
+    if (!confirmed) return;
     if (!mounted) return;
     if (_deleteInFlightArtworkIds.contains(artwork.id)) return;
     if (context.read<ProfileProvider>().isSignedIn != true) {
@@ -602,7 +584,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
         imageUrl: coverUrl,
         fit: BoxFit.cover,
         semanticLabel: l10n.commonCoverImage,
-        errorBuilder: (_, __, ___) => fallback,
+        placeholderBuilder: (_) => fallback,
       );
     } else {
       image = fallback;
@@ -1124,29 +1106,13 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
   }
 
   Future<void> _pickCover() async {
-    final l10n = AppLocalizations.of(context)!;
     final change = _identityChanges;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      final file = (result != null && result.files.isNotEmpty)
-          ? result.files.first
-          : null;
-      final bytes = file?.bytes;
-      if (!mounted || change != _identityChanges) return;
-      if (file == null || bytes == null) return;
-      setState(() {
-        _nextCoverBytes = Uint8List.fromList(bytes);
-        _nextCoverName = file.name;
-      });
-    } catch (_) {
-      if (!mounted || change != _identityChanges) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'cover.png');
+    if (file == null || !mounted || change != _identityChanges) return;
+    setState(() {
+      _nextCoverBytes = file.bytes;
+      _nextCoverName = file.name;
+    });
   }
 
   Future<void> _pickModel() async {
@@ -1373,8 +1339,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             'source': 'artwork_edit',
           },
         );
-        final coverUrl = (upload['uploadedUrl'] as String?) ??
-            (upload['data']?['url'] as String?);
+        final coverUrl = upload['uploadedUrl'] as String?;
         final coverCid =
             (upload['cid'] as String?) ?? (upload['data']?['cid'] as String?);
         if (coverUrl != null && coverUrl.isNotEmpty) {
@@ -1397,8 +1362,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
             'source': 'artwork_edit',
           },
         );
-        final modelUrl = (upload['uploadedUrl'] as String?) ??
-            (upload['data']?['url'] as String?);
+        final modelUrl = upload['uploadedUrl'] as String?;
         final modelCid =
             (upload['cid'] as String?) ?? (upload['data']?['cid'] as String?);
         if (modelUrl != null && modelUrl.isNotEmpty) {

@@ -20,7 +20,6 @@ import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../artwork_detail/artwork_comment_edit_dialog.dart';
 import '../collaboration_panel.dart';
-import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
 import '../common/kubus_account_watch.dart';
@@ -611,55 +610,20 @@ class _ArtworkCommentsExpandableCardState
     final canModify =
         context.read<ProfileProvider>().isCurrentAccount(comment.userId);
 
-    Future<void> showHistory() async {
-      if (!comment.isEdited || comment.originalContent == null) return;
-      await showKubusDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          return KubusAlertDialog(
-            title: Text(l10n.commentHistoryTitle),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.commentHistoryCurrentLabel,
-                    style: KubusTextStyles.sectionTitle,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    comment.content,
-                    style: KubusTextStyles.detailBody,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.commentHistoryOriginalLabel,
-                    style: KubusTextStyles.sectionTitle,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    comment.originalContent ?? '',
-                    style: KubusTextStyles.detailBody,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(l10n.commonClose),
-              ),
-            ],
-          );
-        },
-      );
-    }
-
-    Future<void> promptEdit() => showArtworkCommentEditDialog(
+    Future<void> showHistory() => showCommentHistoryDialog(
           context: context,
-          artworkId: widget.artwork.id,
-          comment: comment,
-          provider: provider,
+          current: comment.content,
+          original: comment.originalContent ?? '',
+        );
+
+    Future<void> promptEdit() => showCommentEditDialog(
+          context: context,
+          content: comment.content,
+          onSave: (content) => provider.editArtworkComment(
+            artworkId: widget.artwork.id,
+            commentId: comment.id,
+            content: content,
+          ),
           sessionStillHeld: kubusAccountHeld(context),
         );
 
@@ -672,7 +636,7 @@ class _ArtworkCommentsExpandableCardState
       final messenger = ScaffoldMessenger.of(context);
       final accountStillHeld = kubusAccountHeld(context);
       _deleteDialogOpenCommentIds.add(comment.id);
-      final confirmed = await showArtworkCommentDeleteConfirmation(
+      final confirmed = await showCommentDeleteConfirmation(
         context: context,
       ).whenComplete(() {
         _deleteDialogOpenCommentIds.remove(comment.id);

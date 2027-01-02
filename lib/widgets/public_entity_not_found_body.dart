@@ -45,16 +45,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
   /// Off when a real enclosing scroll view owns vertical movement.
   final bool scrolls;
 
-  /// Inside the desktop shell there are no tabs to go back to: the shell
-  /// opens the map itself.
-  static void openMap(BuildContext context) {
-    final shell = DesktopShellScope.of(context)?.openPlace;
-    if (shell != null) {
-      shell(KubusPlace.map);
-    } else {
-      unawaited(openPlaceOnPhone(context, KubusPlace.map));
-    }
-  }
+  static void openMap(BuildContext context) =>
+      unawaited(openPlaceOverShell(context, KubusPlace.map));
 
   @override
   Widget build(BuildContext context) {

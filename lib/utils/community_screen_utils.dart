@@ -88,6 +88,8 @@ String communitySubjectTypeLabel(
       return l10n.commonCollection;
     case 'institution':
       return l10n.commonInstitution;
+    case 'event':
+      return l10n.commonEvent;
     default:
       return fallback ?? l10n.commonDetails;
   }

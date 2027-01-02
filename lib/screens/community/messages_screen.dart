@@ -41,12 +41,13 @@ import '../../providers/collab_provider.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
-import 'package:file_picker/file_picker.dart';
 import '../../services/event_bus.dart';
+import '../../utils/community_search_results.dart';
 import '../../utils/profile_handle.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../../utils/media_mime.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
@@ -55,6 +56,7 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_inputs_while_busy.dart';
+import '../../utils/pick_image_file.dart';
 
 Future<bool> uploadCreatedConversationAvatarWithRetry({
   required ChatProvider chatProvider,
@@ -778,16 +780,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  String? _normalizeAvatarUrl(String? raw) {
-    return MediaUrlResolver.resolve(raw);
-  }
-
   bool _storeConversationAvatar(
     String conversationId,
     String? avatarUrl, {
     String? walletHint,
   }) {
-    final normalized = _normalizeAvatarUrl(avatarUrl);
+    final normalized = MediaUrlResolver.resolve(avatarUrl);
     if (normalized == null || normalized.isEmpty) {
       _conversationAvatars.remove(conversationId);
       return false;
@@ -1539,7 +1537,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         // Invalid preloaded avatars leave the safe widget fallback in place.
       }
     }
-    avatar = _normalizeAvatarUrl(avatar);
+    avatar = MediaUrlResolver.resolve(avatar);
     if (_isFabricatedAvatar(avatar, widgetWallet)) {
       avatar = null;
     }
@@ -1599,7 +1597,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
         }
         // Prefer any explicit avatar; do not fabricate a placeholder
         // here; AvatarWidget will render a safe fallback.
-        final effectiveFallbackAvatar = _normalizeAvatarUrl(fallbackAvatar);
+        final effectiveFallbackAvatar =
+            MediaUrlResolver.resolve(fallbackAvatar);
         final sanitizedFallback = _isFabricatedAvatar(
           effectiveFallbackAvatar,
           otherWallet,
@@ -2064,6 +2063,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   final Map<String, String> _memberLabels = {};
   String? _avatarName;
   final List<Map<String, dynamic>> _memberSuggestions = [];
+  Timer? _searchWait;
   Uint8List? _avatarBytes;
   bool _isGroup = false;
   bool _isCreating = false;
@@ -2078,6 +2078,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
 
   @override
   void dispose() {
+    _searchWait?.cancel();
     _members.dispose();
     _title.dispose();
     super.dispose();
@@ -2098,6 +2099,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         .toList();
     final members = <String>[..._memberList, ...manualMembers];
     final avatarBytes = isGroup ? _avatarBytes : null;
+    final avatarName = _avatarName ?? '';
     _createGeneration++;
     final cacheScope = AccountCacheScope.capture();
     final navigator = Navigator.of(context);
@@ -2151,8 +2153,8 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           chatProvider: cp,
           conversationId: res.id,
           bytes: avatarBytes,
-          filename: 'group_avatar.png',
-          contentType: 'image/png',
+          filename: avatarName,
+          contentType: mimeTypeForFileName(avatarName) ?? 'image/png',
         );
         if (!mounted || !cacheScope.isCurrent) return;
         if (!uploaded) {
@@ -2181,79 +2183,43 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       _memberList.isNotEmpty ||
       _members.text.split(',').any((entry) => entry.trim().isNotEmpty);
 
-  Future<void> _search(String v) async {
-    if (v.trim().isEmpty) {
+  void _search(String value) {
+    _searchWait?.cancel();
+    final query = value.trim();
+    if (query.isEmpty) {
       setState(() => _memberSuggestions.clear());
       return;
     }
-    try {
-      final resp = await _api.search(
-        query: v.trim(),
-        type: 'profiles',
-        limit: 6,
-      );
-      final list = <Map<String, dynamic>>[];
-      if (resp['success'] == true) {
-        // search may return results in different shapes; handle both
-        if (resp['results'] is Map<String, dynamic>) {
-          final data = resp['results'] as Map<String, dynamic>;
-          final profiles = (data['profiles'] as List<dynamic>?) ??
-              (data['results'] as List<dynamic>?) ??
-              [];
-          for (final d in profiles) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {
-              // Skip malformed profile rows and retain the other results.
-            }
-          }
-        } else if (resp['data'] is List) {
-          for (final d in resp['data']) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {
-              // Skip malformed profile rows and retain the other results.
-            }
-          }
-        } else if (resp['data'] is Map<String, dynamic>) {
-          final data = resp['data'] as Map<String, dynamic>;
-          final profiles = (data['profiles'] as List<dynamic>?) ?? [];
-          for (final d in profiles) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {
-              // Skip malformed profile rows and retain the other results.
-            }
-          }
-        }
+    _searchWait = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final resp =
+            await _api.search(query: query, type: 'profiles', limit: 6);
+        // An answer to what the field no longer says is dropped.
+        if (!mounted || _members.text.trim() != query) return;
+        setState(() {
+          _memberSuggestions
+            ..clear()
+            ..addAll(communitySearchRows(resp, 'profiles'));
+        });
+      } catch (e) {
+        debugPrint('CreateConversationDialog: profile search error: $e');
       }
-      if (!mounted) return;
-      setState(() {
-        _memberSuggestions.clear();
-        _memberSuggestions.addAll(list);
-      });
-    } catch (e) {
-      debugPrint(
-        'CreateConversationDialog: profile search error: $e',
-      );
-    }
+    });
   }
 
   Future<void> _pickAvatar() async {
     final generation = _createGeneration;
-    try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
-      if (!mounted || generation != _createGeneration || _isCreating) return;
-      if (result?.files.isNotEmpty ?? false) {
-        final file = result!.files.first;
-        setState(() {
-          _avatarBytes = file.bytes;
-          _avatarName = file.name;
-        });
-      }
-    } catch (e) {
-      debugPrint('CreateConversationDialog: avatar pick error: $e');
+    final file = await pickImageFile(context, fallbackName: 'group.png');
+    if (file == null ||
+        !mounted ||
+        generation != _createGeneration ||
+        _isCreating) {
+      return;
     }
+    setState(() {
+      _avatarBytes = file.bytes;
+      _avatarName = file.name;
+    });
   }
 
   Widget _suggestion(Map<String, dynamic> s) {
@@ -2359,7 +2325,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                   hintMaxLines: 2,
                 ),
                 style: type.body,
-                onChanged: (v) => unawaited(_search(v)),
+                onChanged: _search,
               ),
             ),
             if (_memberList.isNotEmpty)

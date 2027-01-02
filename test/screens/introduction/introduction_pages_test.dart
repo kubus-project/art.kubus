@@ -314,6 +314,24 @@ void main() {
     );
   });
 
+  testWidgets('artist approval names a web address it cannot send',
+      (tester) async {
+    await _pump(tester, introductionPageFixtures('en')[7]);
+    final sentence = find.text(lookupAppLocalizations(const Locale('en'))
+        .artistStudioAccountPortfolioInvalid);
+    Future<void> send(String address) async {
+      await tester.enterText(find.byType(TextFormField).first, address);
+      await tester.ensureVisible(find.text('Send'));
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+    }
+
+    await send('mysite.com/my works');
+    expect(sentence, findsOneWidget);
+    await send('mysite.com/works');
+    expect(sentence, findsNothing);
+  });
+
   testWidgets('invalid username form blocks profile save', (tester) async {
     var saved = false;
     await _pump(

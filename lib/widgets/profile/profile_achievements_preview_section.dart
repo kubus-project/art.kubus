@@ -28,7 +28,6 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     super.key,
     required this.mode,
     this.compact = false,
-    this.limit = 6,
     this.onViewAll,
     this.publicProgress,
     this.publicDefinitions,
@@ -40,7 +39,6 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
 
   final ProfileAchievementsPreviewMode mode;
   final bool compact;
-  final int limit;
   final VoidCallback? onViewAll;
   final List<AchievementProgress>? publicProgress;
   final List<backend.AchievementDefinition>? publicDefinitions;
@@ -151,7 +149,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
     Map<String, String> names = const {},
     VoidCallback? onRetry,
   }) {
-    final items = board?.preview(limit) ?? const <AchievementBadge>[];
+    final items = board?.preview(6) ?? const <AchievementBadge>[];
     if (items.isEmpty &&
         !showWhenEmpty &&
         state != AchievementPreviewDataState.loading &&

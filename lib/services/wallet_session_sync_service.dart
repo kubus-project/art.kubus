@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
 import '../config/config.dart';
+import 'stored_wallet_address.dart';
 
 class WalletSessionSyncService {
   const WalletSessionSyncService();
@@ -86,14 +87,8 @@ class WalletSessionSyncService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!sessionIsCurrent()) return;
-      await prefs.setString('wallet_address', normalizedWallet);
-      if (!sessionIsCurrent()) return;
-      await prefs.setString('walletAddress', normalizedWallet);
-      if (!sessionIsCurrent()) return;
-      await prefs.setString('wallet', normalizedWallet);
-      if (!sessionIsCurrent()) return;
-      await prefs.setBool('has_wallet', true);
+      await StoredWalletAddress.write(prefs, normalizedWallet,
+          stillCurrent: sessionIsCurrent);
 
       final normalizedUserId = (userId ?? '').toString().trim();
       if (normalizedUserId.isNotEmpty) {

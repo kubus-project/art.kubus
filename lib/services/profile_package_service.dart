@@ -450,18 +450,15 @@ class ProfilePackageService {
         _extendedCache[WalletUtils.normalize(wallet)];
   }
 
-  static ProfilePackage? getCachedPackage(
-    String walletAddress, {
-    bool allowStale = true,
-  }) {
+  static ProfilePackage? getCachedPackage(String walletAddress) {
     final critical = getCachedCriticalPackage(
       walletAddress,
-      allowStale: allowStale,
+      allowStale: true,
     );
     if (critical == null) return null;
     return ProfilePackage.fromParts(
       critical: critical,
-      extended: getCachedExtendedPackage(walletAddress, allowStale: allowStale),
+      extended: getCachedExtendedPackage(walletAddress, allowStale: true),
     );
   }
 
@@ -495,15 +492,11 @@ class ProfilePackageService {
   static Future<ProfileExtendedPackage?> prefetchPublicProfileExtendedPackage(
     String walletAddress, {
     bool forceRefresh = false,
-    bool includePosts = true,
-    bool includeShowcase = true,
     User? user,
   }) {
     return loadPublicProfileExtendedPackage(
       walletAddress,
       forceRefresh: forceRefresh,
-      includePosts: includePosts,
-      includeShowcase: includeShowcase,
       user: user,
     );
   }
@@ -511,14 +504,14 @@ class ProfilePackageService {
   static void invalidate(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: true, extended: true);
+    _removeKeys(wallet, critical: true);
     unawaited(_persistCriticalCache());
   }
 
   static void invalidateExtended(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: false, extended: true);
+    _removeKeys(wallet, critical: false);
   }
 
   static void patchUser(
@@ -1218,7 +1211,6 @@ class ProfilePackageService {
   static void _removeKeys(
     String wallet, {
     required bool critical,
-    required bool extended,
   }) {
     final normalized = WalletUtils.normalize(wallet);
     final keys = <String>{wallet, normalized};
@@ -1232,15 +1224,13 @@ class ProfilePackageService {
         (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
       );
     }
-    if (extended) {
-      _bumpEpoch(_extendedInvalidationEpoch, keys);
-      for (final key in keys) {
-        _extendedCache.remove(key);
-      }
-      _extendedInFlight.removeWhere(
-        (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
-      );
+    _bumpEpoch(_extendedInvalidationEpoch, keys);
+    for (final key in keys) {
+      _extendedCache.remove(key);
     }
+    _extendedInFlight.removeWhere(
+      (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
+    );
   }
 
   static void _bumpEpoch(Map<String, int> epochs, Set<String> keys) {

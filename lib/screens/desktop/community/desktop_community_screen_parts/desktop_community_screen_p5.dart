@@ -34,14 +34,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
           builder: (context, setDialogState) {
             final l10n = AppLocalizations.of(context)!;
             Future<void> runSearch(String query) async {
-              if (query.length < 2) {
-                setDialogState(() {
-                  results = <Map<String, dynamic>>[];
-                  isLoading = false;
-                  searchFailed = false;
-                });
-                return;
-              }
+              bool isLate() =>
+                  !context.mounted || controller.text.trim() != query;
               setDialogState(() {
                 isLoading = true;
                 searchFailed = false;
@@ -52,21 +46,36 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   type: 'profiles',
                   limit: 12,
                 );
-                if (!context.mounted) return;
-                final parsed = _parseProfileSearchResults(response);
+                if (isLate()) return;
                 setDialogState(() {
-                  results = parsed;
+                  results = communitySearchRows(response, 'profiles');
                   isLoading = false;
                 });
               } catch (e) {
                 debugPrint('Mention picker search failed: $e');
-                if (!context.mounted) return;
+                if (isLate()) return;
                 setDialogState(() {
                   isLoading = false;
                   results = <Map<String, dynamic>>[];
                   searchFailed = true;
                 });
               }
+            }
+
+            void onTyped(String value) {
+              debounce?.cancel();
+              final query = value.trim();
+              if (query.length < 2) {
+                setDialogState(() {
+                  results = <Map<String, dynamic>>[];
+                  isLoading = false;
+                  searchFailed = false;
+                });
+                return;
+              }
+              debounce = Timer(const Duration(milliseconds: 275), () {
+                unawaited(runSearch(query));
+              });
             }
 
             final type = KubusFamilyType.of(context);
@@ -102,28 +111,11 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                     const KubusIcon(KubusGlyph.close, size: 18),
                                 onPressed: () {
                                   controller.clear();
-                                  setDialogState(() {
-                                    results = <Map<String, dynamic>>[];
-                                    searchFailed = false;
-                                  });
+                                  onTyped('');
                                 },
                               ),
                       ),
-                      onChanged: (value) {
-                        debounce?.cancel();
-                        final query = value.trim();
-                        if (query.length < 2) {
-                          setDialogState(() {
-                            results = <Map<String, dynamic>>[];
-                            isLoading = false;
-                            searchFailed = false;
-                          });
-                          return;
-                        }
-                        debounce = Timer(const Duration(milliseconds: 275), () {
-                          unawaited(runSearch(query));
-                        });
-                      },
+                      onChanged: onTyped,
                     ),
                     const SizedBox(height: KubusSpace.s13),
                     SizedBox(
@@ -895,14 +887,21 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                           glyph: KubusGlyph.camera,
                           label: AppLocalizations.of(context)!
                               .communityComposerMediaAddPhotos,
-                          onPressed: _isPosting ? null : _pickPhotos,
+                          onPressed: _isPosting
+                              ? null
+                              : () => addCommunityComposerMedia(
+                                  context, _composerMedia),
                         ),
                         CommunityComposerMediaAddAction(
                           controller: _composerMedia,
                           glyph: KubusGlyph.video,
                           label: AppLocalizations.of(context)!
                               .communityComposerMediaAddVideo,
-                          onPressed: _isPosting ? null : _pickVideo,
+                          onPressed: _isPosting
+                              ? null
+                              : () => addCommunityComposerMedia(
+                                  context, _composerMedia,
+                                  video: true),
                         ),
                         CommunityComposerAddAction(
                           glyph: KubusGlyph.link,

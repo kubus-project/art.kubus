@@ -73,7 +73,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(KubusOptionRow), findsNWidgets(3));
-      expect(find.byType(LiquidGlassCard), findsNothing);
       expect(find.byType(LiquidGlassPanel), findsNothing);
       expect(find.text('Create a new wallet'), findsOneWidget);
       expect(find.text('Link existing wallet'), findsOneWidget);
@@ -126,7 +125,6 @@ void main() {
 
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Import wallet'), findsWidgets);
-      expect(find.byType(LiquidGlassCard), findsNothing);
       expect(find.byType(LiquidGlassPanel), findsNothing);
       expect(tester.takeException(), isNull);
     }

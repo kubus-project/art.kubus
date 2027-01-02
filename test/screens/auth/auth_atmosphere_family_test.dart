@@ -2,7 +2,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/material.dart';
@@ -50,7 +49,6 @@ void main() {
         await tester.pumpWidget(shell(brightness: brightness));
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.byType(KubusAtmosphere), findsNothing);
         expect(find.byType(Card), findsNothing);
         expect(find.byType(KubusSquareTitle), findsOneWidget);
         expect(find.byKey(const Key('page_back')), findsOneWidget);

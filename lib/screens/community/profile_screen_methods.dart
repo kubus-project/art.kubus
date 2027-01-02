@@ -1601,17 +1601,12 @@ class _ArtworkSheetRow extends StatelessWidget {
                 SizedBox(
                   width: 55,
                   height: 55,
-                  child: imageUrl == null
-                      ? ArtworkCoverFallback(recordId: artwork.id, small: true)
-                      : KubusCachedImage(
-                          imageUrl: imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              ArtworkCoverFallback(
-                            recordId: artwork.id,
-                            small: true,
-                          ),
-                        ),
+                  child: KubusCachedImage(
+                    imageUrl: imageUrl,
+                    fit: BoxFit.cover,
+                    placeholderBuilder: (_) =>
+                        ArtworkCoverFallback(recordId: artwork.id, small: true),
+                  ),
                 ),
                 const SizedBox(width: KubusSpace.s13),
                 Expanded(

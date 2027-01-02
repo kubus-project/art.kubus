@@ -4,8 +4,8 @@
 // of a release. The words on it are test data from the boards.
 //
 //   flutter run -d chrome -t tool/qa/family_parts_gallery_main.dart
-//   KUBUS_FAMILY_PARTS_OUTPUT=<folder> flutter test \
-//     test/qa/family_parts_visual_test.dart
+//   KUBUS_FRAMES=<folder> flutter test \
+//     test/qa/family_parts_fit_test.dart
 import 'dart:math' as math;
 
 import 'package:art_kubus/utils/kubus_family_tokens.dart';

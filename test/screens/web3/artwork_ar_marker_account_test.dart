@@ -7,6 +7,9 @@ import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:file_picker/file_picker.dart';
@@ -39,8 +42,9 @@ Artwork _artwork({String? arConfigId}) => Artwork(
 class _Artworks extends ArtworkProvider {
   @override
   Future<Artwork?> fetchArtworkIfNeeded(String artworkId) async {
-    addOrUpdateArtwork(_artwork());
-    return _artwork();
+    final artwork = _artwork().copyWith(walletAddress: qaOwner().walletAddress);
+    addOrUpdateArtwork(artwork);
+    return artwork;
   }
 }
 
@@ -51,6 +55,28 @@ class _ConfiguredArtworks extends ArtworkProvider {
     addOrUpdateArtwork(artwork);
     return artwork;
   }
+}
+
+class _NotMineArtworks extends ArtworkProvider {
+  @override
+  Future<Artwork?> fetchArtworkIfNeeded(String artworkId) async {
+    final artwork = _artwork().copyWith(viewerIsOwner: false);
+    addOrUpdateArtwork(artwork);
+    return artwork;
+  }
+}
+
+class _RefusingArApi implements BackendApiService {
+  @override
+  Future<Map<String, dynamic>?> updateArConfig({
+    required String arConfigId,
+    required String? walletAddress,
+  }) async =>
+      null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName} is not used');
 }
 
 /// Fails its reads while [refuse] stands and keeps what an earlier one brought.
@@ -186,6 +212,81 @@ void main() {
       l10n.arMarkerManagerUploadButton,
     );
     expect(tester.widget<CreatorButton>(upload).filled, isFalse);
+  });
+
+  testWidgets('a refused save of the marker is said in words', (tester) async {
+    final configs = ArtworkArConfigProvider(api: _RefusingArApi());
+    configs.stateFor(_id)
+      ..markerMode = ArMarkerMode.userUploaded
+      ..config = const ArConfig(
+        id: 'config-1',
+        markerMode: ArMarkerMode.userUploaded,
+        markerAssetUrl: 'https://fixture.invalid/marker.png',
+      );
+    addTearDown(configs.dispose);
+    // The session is known before the page reads the work, as in the app.
+    AccountIdentity.setAccountKey(qaOwner().userId!);
+    addTearDown(AccountSessionFixture.end);
+    final onError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const ArtworkArManagerScreen(artworkId: _id),
+      size: const Size(390, 2400),
+      brightness: Brightness.light,
+      locale: const Locale('en'),
+      signedInProfile: qaOwner(),
+      extraProviders: [
+        ChangeNotifierProvider<ArtworkProvider>(create: (_) => _Artworks()),
+        ChangeNotifierProvider<ArtworkArConfigProvider>.value(value: configs),
+      ],
+    );
+    FlutterError.onError = onError;
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    await settle();
+    final l10n = AppLocalizationsEn();
+    final save = find.widgetWithText(CreatorButton, l10n.commonSave);
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await settle();
+    expect(find.text(l10n.arMarkerManagerSaveFailedToast), findsOneWidget);
+  });
+
+  testWidgets('a person who may not edit the work gets no marker form',
+      (tester) async {
+    addTearDown(AccountSessionFixture.end);
+    final configs = ArtworkArConfigProvider();
+    addTearDown(configs.dispose);
+    final onError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: const ArtworkArManagerScreen(artworkId: _id),
+      size: const Size(390, 844),
+      brightness: Brightness.light,
+      locale: const Locale('en'),
+      signedInProfile: qaOwner(),
+      extraProviders: [
+        ChangeNotifierProvider<ArtworkProvider>(
+          create: (_) => _NotMineArtworks(),
+        ),
+        ChangeNotifierProvider<ArtworkArConfigProvider>.value(value: configs),
+        ChangeNotifierProvider<CollabProvider>(
+          create: (_) => CollabProvider(api: QaFixtureCollabApi()),
+        ),
+      ],
+    );
+    FlutterError.onError = onError;
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(
+        find.text(AppLocalizationsEn().statePermissionTitle), findsOneWidget);
+    expect(find.byType(CreatorFrame), findsNothing);
   });
 
   for (final known in [true, false]) {

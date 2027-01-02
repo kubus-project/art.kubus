@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/providers/community_art_discovery_provider.dart';
+import 'package:art_kubus/providers/community_hub_provider.dart';
 import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -31,6 +33,19 @@ class _DeleteApi implements BackendApiService {
     final e = error;
     if (e != null) throw e;
   }
+
+  @override
+  Future<void> deleteRepost(String repostId) => deleteCommunityPost(repostId);
+
+  @override
+  Future<void> trackAnalyticsEvent({
+    required String eventType,
+    String? postId,
+    String? targetType,
+    String? targetId,
+    String? eventCategory,
+    Map<String, dynamic>? metadata,
+  }) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -105,6 +120,43 @@ class _Harness {
 Finder get _panel => find.byKey(const ValueKey('kubus_dialog_panel'));
 
 Finder get _deleteButton => find.widgetWithText(ElevatedButton, 'Delete');
+
+/// A page with one repost of the viewer and a button that takes it away.
+Future<List<String>> _pumpRepost(WidgetTester tester, _DeleteApi api) async {
+  final gone = <String>[];
+  await tester.pumpWidget(MultiProvider(
+    providers: [
+      ChangeNotifierProvider(
+          create: (_) => CommunityInteractionsProvider(api: api)),
+      ChangeNotifierProvider(create: (_) => CommunityArtDiscoveryProvider()),
+      ChangeNotifierProvider(create: (_) => CommunityHubProvider()),
+    ],
+    child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () {
+              // Pressed twice at once it still asks one question.
+              for (var press = 0; press < 2; press++) {
+                unawaited(confirmAndRemoveCommunityRepost(
+                  context: context,
+                  post: _post(),
+                  onRemoved: () => gone.add('post-1'),
+                ));
+              }
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return gone;
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
@@ -297,6 +349,54 @@ void main() {
           "Couldn't reach art.kubus. Check your connection and try again."),
       findsNothing,
     );
+  });
+
+  testWidgets('a repost goes after one question and says so', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final api = _DeleteApi();
+    final gone = await _pumpRepost(tester, api);
+    expect(find.text(l10n.communityUnrepostTitle), findsOneWidget);
+
+    await tester.tap(find.text(l10n.commonCancel));
+    await tester.pumpAndSettle();
+    expect(api.deleteCalls, 0);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.widgetWithText(FilledButton, l10n.communityUnrepostAction));
+    await tester.pumpAndSettle();
+    expect(api.deleteCalls, 1);
+    expect(gone, ['post-1']);
+    expect(find.text(l10n.communityRepostRemovedToast), findsOneWidget);
+  });
+
+  testWidgets('a repost the server keeps stays and says so', (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final gone =
+        await _pumpRepost(tester, _DeleteApi()..error = TimeoutException(''));
+    await tester
+        .tap(find.widgetWithText(FilledButton, l10n.communityUnrepostAction));
+    await tester.pumpAndSettle();
+    expect(gone, isEmpty);
+    expect(find.text(l10n.communityUnrepostFailedToast), findsOneWidget);
+  });
+
+  testWidgets('a repost removed after an account change says nothing',
+      (tester) async {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    AccountIdentity.setAccountKey('account-A');
+    final api = _DeleteApi()..gate = Completer<void>();
+    final gone = await _pumpRepost(tester, api);
+    await tester
+        .tap(find.widgetWithText(FilledButton, l10n.communityUnrepostAction));
+    await tester.pump();
+    AccountIdentity.setAccountKey('account-B');
+    AccountIdentity.notifyListenersChanged();
+    api.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(gone, isEmpty);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('desktop confirmation is width-contained', (tester) async {

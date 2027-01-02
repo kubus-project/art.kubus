@@ -37,6 +37,7 @@ import 'widgets/analytics_figure.dart';
 import 'widgets/analytics_findings.dart';
 import 'widgets/analytics_period.dart';
 import 'widgets/analytics_period_bars.dart';
+import '../../core/place_navigation.dart';
 
 @visibleForTesting
 void handleAnalyticsBack(BuildContext context, {required bool hasAuthSession}) {
@@ -230,14 +231,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     );
   }
 
-  void _openMap() {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.navigateToRoute(ShellRoutes.map);
-      return;
-    }
-    Navigator.of(context).pushReplacementNamed(ShellRoutes.map);
-  }
+  void _openMap() => unawaited(openPlaceOverShell(context, KubusPlace.map));
 
   @override
   Widget build(BuildContext context) {

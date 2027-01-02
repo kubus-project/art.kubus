@@ -10,7 +10,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
@@ -123,6 +125,29 @@ Map<String, dynamic> _message(String id, String conversationId) => {
       'createdAt': DateTime.utc(2026, 10, 21).toIso8601String(),
     };
 
+/// The signed-in account as the app hands it to the provider.
+class _SignedIn extends ProfileProvider {
+  _SignedIn(this.account);
+
+  String account;
+
+  @override
+  bool get isSignedIn => true;
+
+  @override
+  UserProfile get currentUser => UserProfile(
+        id: account,
+        userId: account,
+        walletAddress: '',
+        username: account,
+        displayName: account,
+        bio: '',
+        avatar: '',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      );
+}
+
 const _walletlessA = 'walletless-account-a';
 const _walletlessB = 'walletless-account-b';
 
@@ -165,7 +190,7 @@ void main() {
 
     // Sign-out: no token, no wallet, no profile.
     BackendApiService().setAuthTokenForTesting(null);
-    provider.bindAuthContext(walletAddress: null, isSignedIn: false);
+    provider.bindAuthContext(walletAddress: null);
     expect(provider.conversations, isEmpty);
 
     http.complete('conversations', {
@@ -191,7 +216,7 @@ void main() {
     await http.arrived('messages');
 
     BackendApiService().setAuthTokenForTesting(null);
-    provider.bindAuthContext(walletAddress: null, isSignedIn: false);
+    provider.bindAuthContext(walletAddress: null);
 
     http.complete('messages', {
       'success': true,
@@ -463,11 +488,7 @@ void main() {
 
     // Account B signs in with its own token and no wallet.
     BackendApiService().setAuthTokenForTesting('tokenB');
-    provider.bindAuthContext(
-      accountId: 'account-B',
-      walletAddress: null,
-      isSignedIn: true,
-    );
+    provider.bindAuthContext(profileProvider: _SignedIn('account-B'));
 
     expect(provider.conversations, isEmpty);
     expect(provider.messages, isEmpty);
@@ -486,11 +507,8 @@ void main() {
 
     final provider = ChatProvider();
     // Account A has no wallet. Initialize and seed its account-scoped state.
-    provider.bindAuthContext(
-      accountId: 'account-A',
-      walletAddress: null,
-      isSignedIn: true,
-    );
+    final account = _SignedIn('account-A');
+    provider.bindAuthContext(profileProvider: account);
     await http.arrived('conversations');
     http.complete('conversations', {
       'success': true,
@@ -511,11 +529,7 @@ void main() {
 
     // Refreshing A's bearer token must not invalidate its caches.
     BackendApiService().setAuthTokenForTesting('tokenA-refreshed');
-    provider.bindAuthContext(
-      accountId: 'account-A',
-      walletAddress: null,
-      isSignedIn: true,
-    );
+    provider.bindAuthContext(profileProvider: account);
     expect(provider.conversations, isNotEmpty);
     expect(provider.messages.containsKey('convA'), isTrue);
     expect(provider.participantIdentitySnapshot, isNotEmpty);
@@ -523,11 +537,8 @@ void main() {
 
     // Account B is also walletless; a different canonical account must reset A.
     BackendApiService().setAuthTokenForTesting('tokenB');
-    provider.bindAuthContext(
-      accountId: 'account-B',
-      walletAddress: null,
-      isSignedIn: true,
-    );
+    account.account = 'account-B';
+    provider.bindAuthContext(profileProvider: account);
     expect(provider.conversations, isEmpty);
     expect(provider.messages, isEmpty);
     expect(provider.unreadCounts, isEmpty);
@@ -544,11 +555,9 @@ void main() {
     BackendApiService().setAuthTokenForTesting('tokenA');
 
     final provider = ChatProvider();
+    final account = _SignedIn('account-A');
     provider.bindAuthContext(
-      accountId: 'account-A',
-      walletAddress: 'walletA',
-      isSignedIn: true,
-    );
+        profileProvider: account, walletAddress: 'walletA');
     await http.arrived('conversations');
     http.complete('conversations', {
       'success': true,
@@ -566,11 +575,9 @@ void main() {
     expect(provider.messages.containsKey('convA'), isTrue);
 
     BackendApiService().setAuthTokenForTesting('tokenB');
+    account.account = 'account-B';
     provider.bindAuthContext(
-      accountId: 'account-B',
-      walletAddress: 'walletA',
-      isSignedIn: true,
-    );
+        profileProvider: account, walletAddress: 'walletA');
     expect(provider.conversations, isEmpty);
     expect(provider.messages, isEmpty);
     expect(provider.participantIdentitySnapshot, isEmpty);
@@ -582,11 +589,9 @@ void main() {
     BackendApiService().setAuthTokenForTesting('tokenA');
 
     final provider = ChatProvider();
+    final account = _SignedIn('account-A');
     provider.bindAuthContext(
-      accountId: 'account-A',
-      walletAddress: 'walletA',
-      isSignedIn: true,
-    );
+        profileProvider: account, walletAddress: 'walletA');
     await http.arrived('conversations');
     http.complete('conversations', {
       'success': true,
@@ -604,10 +609,7 @@ void main() {
     expect(provider.messages.containsKey('convA'), isTrue);
 
     provider.bindAuthContext(
-      accountId: 'account-A',
-      walletAddress: 'WalletA',
-      isSignedIn: true,
-    );
+        profileProvider: account, walletAddress: 'WalletA');
     expect(provider.conversations, isEmpty);
     expect(provider.messages, isEmpty);
   });

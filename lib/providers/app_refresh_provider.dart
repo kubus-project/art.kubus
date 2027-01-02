@@ -6,7 +6,6 @@ class AppRefreshProvider extends ChangeNotifier {
   static const String viewChat = 'chat';
   static const String viewNotifications = 'notifications';
   static const String viewProfile = 'profile';
-  static const String viewPortfolio = 'portfolio';
 
   static const Duration _viewGrace = Duration(minutes: 3);
   static const Duration _triggerCooldown = Duration(seconds: 3);

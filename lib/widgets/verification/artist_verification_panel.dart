@@ -18,20 +18,13 @@ import '../kubus_button.dart';
 import '../kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import 'verification_standing.dart';
+import '../../utils/profile_edit_form_utils.dart';
 
-/// Normalises a portfolio entry the way the backend does: a bare host gets
-/// `https://`. Returns null when the result is not an http(s) URL with a host.
+/// A portfolio entry as the http(s) address it names, a bare host with
+/// `https://`. Null when there is none.
 String? normalizeArtistPortfolioUrl(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) return null;
-  final hasScheme =
-      RegExp(r'^[a-z][a-z0-9+.-]*:', caseSensitive: false).hasMatch(trimmed);
-  final candidate = hasScheme ? trimmed : 'https://$trimmed';
-  final uri = Uri.tryParse(candidate);
-  if (uri == null) return null;
-  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
-  if (uri.host.isEmpty) return null;
-  return candidate;
+  final url = ProfileEditFormUtils.normalizeWebsite(raw);
+  return url == '' ? null : url;
 }
 
 /// Artist verification status and application form.

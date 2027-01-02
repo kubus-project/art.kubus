@@ -8,7 +8,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../models/ar_config.dart';
 import '../../../models/artwork.dart';
@@ -16,8 +15,6 @@ import '../../../providers/artwork_ar_config_provider.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/image_dimensions.dart';
 import '../../../utils/maplibre_style_utils.dart';
@@ -40,6 +37,8 @@ import '../../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../utils/external_link_opener.dart';
+import '../../../utils/wallet_action_guard.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
@@ -287,30 +286,18 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
   Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
       readImageDimensions(bytes);
 
-  String _resolveWalletAddress(BuildContext context) {
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider?>();
-    final web3Provider = context.read<Web3Provider?>();
-    return WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: walletProvider?.currentWalletAddress ??
-          web3Provider?.walletAddress ??
-          '',
-    );
-  }
-
   bool _canManageArConfiguration(BuildContext context) {
     final artwork =
         context.read<ArtworkProvider>().getArtworkById(widget.artworkId);
     if (artwork == null || !_canEditArtwork(artwork)) return false;
     if (AppConfig.web3Enabled) {
-      return _resolveWalletAddress(context).isNotEmpty;
+      return actingWalletAddress(context).isNotEmpty;
     }
     return context.read<ProfileProvider>().isSignedIn;
   }
 
   String? _resolveArAuthWallet(BuildContext context) =>
-      AppConfig.web3Enabled ? _resolveWalletAddress(context) : null;
+      AppConfig.web3Enabled ? actingWalletAddress(context) : null;
 
   void _showArAuthorizationMessage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -478,14 +465,6 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     }
   }
 
-  Future<void> _openExternalUrl(String url) async {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return;
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -523,13 +502,11 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     } else {
       final coverUrl = ArtworkMediaResolver.resolveCover(artwork: artwork);
       final fallback = ArtworkCoverFallback(recordId: artwork.id, small: true);
-      final Widget cover = coverUrl == null || coverUrl.trim().isEmpty
-          ? fallback
-          : KubusCachedImage(
-              imageUrl: coverUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => fallback,
-            );
+      final Widget cover = KubusCachedImage(
+        imageUrl: coverUrl,
+        fit: BoxFit.cover,
+        placeholderBuilder: (_) => fallback,
+      );
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -670,12 +647,13 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               thumb: KubusCachedImage(
                 imageUrl: resolvedMarkerUrl,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => fallback,
+                placeholderBuilder: (_) => fallback,
               ),
               trailing: [
                 CreatorLink(
                   label: l10n.arMarkerManagerDownloadButton,
-                  onPressed: () => _openExternalUrl(resolvedMarkerUrl),
+                  onPressed: () => openExternalLink(
+                      context, Uri.tryParse(resolvedMarkerUrl.trim())),
                 ),
               ],
             ),

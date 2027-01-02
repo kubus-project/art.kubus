@@ -43,6 +43,7 @@ import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
 import 'artwork_ar_manager_screen.dart';
 import '../../../utils/map_coordinate_rules.dart';
+import '../../../utils/pick_image_file.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
   final String draftId;
@@ -252,21 +253,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
+    final file = await pickImageFile(context, fallbackName: 'cover.png');
+    if (file == null || !mounted) return;
     final bytes = file.bytes;
-
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
 
     final decoded = await _decodeImage(bytes);
     if (!mounted) return;
@@ -298,7 +287,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setCover(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: file.name.trim().isEmpty ? 'cover.png' : file.name,
+      fileName: file.name,
       width: width,
       height: height,
     );
@@ -308,20 +297,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
+    final file = await pickImageFile(context, fallbackName: 'badge.png');
+    if (file == null || !mounted) return;
     final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
 
     final decoded = await _decodeImage(bytes);
     if (!mounted) return;
@@ -345,7 +323,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setPoapImage(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: file.name.trim().isEmpty ? 'badge.png' : file.name,
+      fileName: file.name,
       width: width,
       height: height,
     );
@@ -614,7 +592,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final wallet = _resolveWalletAddress(context);
     final artwork = context
         .read<ArtworkDraftsProvider>()
@@ -646,7 +623,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       context: context,
       builder: (context) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        backgroundColor: scheme.surface,
         title: Text(l10n.pushArchiveObjectCreatingTitle),
         content: Row(
           children: [

@@ -216,19 +216,16 @@ class DetailHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (resolved != null && resolved.isNotEmpty)
-            KubusCachedImage(
-              imageUrl: resolved,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.low,
-              cacheWidth: cacheWidth,
-              cacheHeight: cacheHeight,
-              maxDisplayWidth: cacheWidth,
-              cacheVersion: imageVersion,
-              errorBuilder: (_, __, ___) => empty,
-            )
-          else
-            empty,
+          KubusCachedImage(
+            imageUrl: resolved,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.low,
+            cacheWidth: cacheWidth,
+            cacheHeight: cacheHeight,
+            maxDisplayWidth: cacheWidth,
+            cacheVersion: imageVersion,
+            placeholderBuilder: (_) => empty,
+          ),
           Positioned(
             top: KubusSpace.s8,
             right: KubusSpace.s8,

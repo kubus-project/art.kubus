@@ -165,7 +165,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     final confirm = _confirmPasswordController.text;
     final needsEmail = _mode == _SecureAccountMode.addEmailAndPassword;
     final emailLooksValid =
-        !needsEmail || (email.contains('@') && email.contains('.'));
+        !needsEmail || AuthPasswordPolicy.isValidEmail(email);
     final passwordOk = AuthPasswordPolicy.isValid(password);
     final confirmOk = password == confirm;
 

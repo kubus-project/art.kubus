@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
 import 'common/kubus_scroll_edges.dart';
 import 'common/kubus_account_watch.dart';
+import 'common/kubus_family_brand.dart';
 import 'common/kubus_offset_block.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/kubus_color_roles.dart';
@@ -193,19 +195,6 @@ class LiquidGlassPanel extends StatelessWidget {
   }
 }
 
-/// A card-flavored alias of [LiquidGlassPanel], so a surface can be told from
-/// a panel.
-class LiquidGlassCard extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-
-  const LiquidGlassCard({super.key, required this.child, this.padding});
-
-  @override
-  Widget build(BuildContext context) =>
-      LiquidGlassPanel(padding: padding, child: child);
-}
-
 /// The content of a sheet on a window wider than a phone: the family panel, as
 /// [KubusAlertDialog] draws it, around content that brings its own words.
 class KubusSheetPanel extends StatelessWidget {
@@ -260,26 +249,13 @@ class _InSheetPanel extends InheritedWidget {
   bool updateShouldNotify(_InSheetPanel oldWidget) => false;
 }
 
-/// A glass wrapper suitable for bottom sheets and floating "sheet" surfaces.
-///
-/// Use inside `showModalBottomSheet` builders so the sheet inherits the app's
-/// glass rules (blur, border, opacity) without re-implementing them.
 /// The family bottom sheet: flat ground, square top, a 42 x 5 handle and a
 /// 21 px gutter, above the keyboard. Use inside `showModalBottomSheet` with a
 /// transparent background, or through `showKubusSheet`.
-///
-/// [borderRadius], [showBorder], [fallbackMinOpacity], [enableBlur] and
-/// [backgroundColor] belonged to the glass panel. They are
-/// accepted and no longer change anything.
 class BackdropGlassSheet extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
-  final BorderRadius? borderRadius;
-  final Color? backgroundColor;
-  final bool showBorder;
   final bool showHandle;
-  final double fallbackMinOpacity;
-  final bool enableBlur;
 
   /// False only for a sheet that belongs to sign-in or sign-out itself.
   final bool closesWithAccount;
@@ -288,12 +264,7 @@ class BackdropGlassSheet extends StatelessWidget {
     super.key,
     required this.child,
     this.padding,
-    this.borderRadius,
-    this.backgroundColor,
-    this.showBorder = true,
     this.showHandle = true,
-    this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
-    this.enableBlur = true,
     this.closesWithAccount = true,
   });
 
@@ -445,20 +416,14 @@ enum KubusDialogSize {
 ///
 /// It closes, with no result, when the account it was opened for leaves
 /// (ruling R55.4). One opened by a guest stays through signing in.
-///
-/// [backgroundColor], [shape] and [opaque] belonged to the glass panel. They are accepted and no longer change anything.
 class KubusAlertDialog extends StatelessWidget {
-  final Widget? icon;
   final Widget? title;
   final Widget? content;
   final List<Widget>? actions;
-  final Color? backgroundColor;
-  final ShapeBorder? shape;
   final EdgeInsets? insetPadding;
   final EdgeInsetsGeometry? titlePadding;
   final bool scrollable;
   final String? semanticLabel;
-  final bool opaque;
 
   /// False only for a dialog that belongs to sign-in or sign-out itself.
   final bool closesWithAccount;
@@ -469,18 +434,14 @@ class KubusAlertDialog extends StatelessWidget {
 
   const KubusAlertDialog({
     super.key,
-    this.icon,
     this.title,
     this.content,
     this.actions,
-    this.backgroundColor,
-    this.shape,
     this.insetPadding,
     this.titlePadding,
     this.scrollable = false,
     this.semanticLabel,
     this.size = KubusDialogSize.standard,
-    this.opaque = false,
     this.closesWithAccount = true,
   });
 
@@ -504,33 +465,18 @@ class KubusAlertDialog extends StatelessWidget {
     // dialog opens, as Material's AlertDialog does. On iOS the focus lands on
     // the title anyway.
     final named = semanticLabel == null || semanticLabel!.trim().isEmpty;
-    final titleWidget = title == null && icon == null
+    final titleWidget = title == null
         ? null
         : Padding(
             padding: titlePadding ??
                 EdgeInsets.fromLTRB(pad, pad, pad, KubusSpace.s13),
-            child: Row(
-              children: [
-                if (icon != null) ...[
-                  IconTheme(
-                    data: IconThemeData(color: colors.ink, size: 24),
-                    child: icon!,
-                  ),
-                  if (title != null) const SizedBox(width: KubusSpace.s13),
-                ],
-                if (title != null)
-                  Expanded(
-                    child: DefaultTextStyle.merge(
-                      style: type.body.copyWith(fontWeight: FontWeight.w800),
-                      child: Semantics(
-                        namesRoute:
-                            named && theme.platform != TargetPlatform.iOS,
-                        container: true,
-                        child: KubusWholeWords(child: title!),
-                      ),
-                    ),
-                  ),
-              ],
+            child: DefaultTextStyle.merge(
+              style: type.body.copyWith(fontWeight: FontWeight.w800),
+              child: Semantics(
+                namesRoute: named && theme.platform != TargetPlatform.iOS,
+                container: true,
+                child: KubusWholeWords(child: title!),
+              ),
             ),
           );
 
@@ -742,6 +688,48 @@ ButtonStyle kubusDestructiveStyle(BuildContext context, {bool filled = true}) {
           backgroundColor: roles.destructive,
           foregroundColor: roles.onDestructive)
       : TextButton.styleFrom(foregroundColor: roles.destructive);
+}
+
+/// The one "are you sure?" question: true only when [action] was chosen.
+/// Cancel, Back, Escape or the account leaving answer false. [destructive]
+/// draws the action red; [style] replaces that for an action with its own look.
+Future<bool> showKubusConfirm(
+  BuildContext context, {
+  required String title,
+  String? body,
+  required String action,
+  String? cancel,
+  bool destructive = true,
+  ButtonStyle? style,
+  bool barrierDismissible = true,
+  // Told the question's own route, for a caller that has to take it back.
+  ValueChanged<ModalRoute<Object?>?>? onShown,
+}) async {
+  final answer = await showKubusDialog<bool>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (dialog) {
+      onShown?.call(ModalRoute.of(dialog));
+      return KubusAlertDialog(
+        size: KubusDialogSize.compact,
+        title: KubusFamilyBrandText(title),
+        content: body == null ? null : KubusFamilyBrandText(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: Text(cancel ?? AppLocalizations.of(dialog)!.commonCancel),
+          ),
+          FilledButton(
+            style:
+                style ?? (destructive ? kubusDestructiveStyle(dialog) : null),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(action),
+          ),
+        ],
+      );
+    },
+  );
+  return answer == true;
 }
 
 /// A progress dialog its caller closes. The returned function removes that

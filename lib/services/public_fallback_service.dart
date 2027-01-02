@@ -319,10 +319,7 @@ class PublicFallbackService extends ChangeNotifier {
     return _registryCache;
   }
 
-  Future<List<dynamic>> loadDatasetArray(
-    String datasetKey, {
-    bool forceRefresh = false,
-  }) async {
+  Future<List<dynamic>> loadDatasetArray(String datasetKey) async {
     final normalizedKey = datasetKey.trim();
     if (normalizedKey.isEmpty) {
       return const <dynamic>[];
@@ -337,25 +334,23 @@ class PublicFallbackService extends ChangeNotifier {
 
     final cachedItems = _datasetCache[normalizedKey];
 
-    if (!forceRefresh && _datasetCache.containsKey(normalizedKey)) {
+    if (_datasetCache.containsKey(normalizedKey)) {
       return _applySnapshotEligibilityBoundary(
         normalizedKey,
         _datasetCache[normalizedKey]!,
       );
     }
 
-    final registry = await loadRegistry(forceRefresh: forceRefresh);
+    final registry = await loadRegistry();
     final datasetRecord = registry?.datasets[normalizedKey];
     final expectedCid = datasetRecord?.cid;
 
-    if (!forceRefresh) {
-      final cached = await _readDatasetFromPrefs(normalizedKey);
-      if (cached != null &&
-          (expectedCid == null || expectedCid == cached.cachedCid)) {
-        _datasetCache[normalizedKey] = List<dynamic>.from(cached.items);
-        _datasetCidCache[normalizedKey] = cached.cachedCid;
-        return _applySnapshotEligibilityBoundary(normalizedKey, cached.items);
-      }
+    final cached = await _readDatasetFromPrefs(normalizedKey);
+    if (cached != null &&
+        (expectedCid == null || expectedCid == cached.cachedCid)) {
+      _datasetCache[normalizedKey] = List<dynamic>.from(cached.items);
+      _datasetCidCache[normalizedKey] = cached.cachedCid;
+      return _applySnapshotEligibilityBoundary(normalizedKey, cached.items);
     }
 
     if (datasetRecord == null || datasetRecord.cid.isEmpty) {

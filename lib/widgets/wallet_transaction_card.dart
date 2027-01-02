@@ -9,9 +9,8 @@ import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../widgets/kubus_snackbar.dart';
+import '../utils/external_link_opener.dart';
+import 'common/kubus_copy.dart';
 
 /// What happened, as it is said of a payment that is over: Sent, Received.
 String walletTransactionTitle(AppLocalizations l10n, WalletTransaction tx) {
@@ -307,36 +306,14 @@ class _WalletTransactionCardState extends State<WalletTransactionCard> {
     );
   }
 
-  Future<void> _copySignature(BuildContext context, String signature) async {
-    await Clipboard.setData(ClipboardData(text: signature));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content: Text(
-          AppLocalizations.of(context)!.walletTransactionCopiedToast,
-        ),
-      ),
-    );
-  }
+  Future<void> _copySignature(BuildContext context, String signature) =>
+      copyOrShow(context, signature,
+          copied: AppLocalizations.of(context)!.walletTransactionCopiedToast);
 
-  Future<void> _openExplorer(BuildContext context, String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !await canLaunchUrl(uri)) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.of(
-              context,
-            )!
-                .walletTransactionExplorerUnavailableToast,
-          ),
-        ),
-      );
-      return;
-    }
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+  Future<void> _openExplorer(BuildContext context, String url) =>
+      openExternalLink(context, Uri.tryParse(url),
+          failure: AppLocalizations.of(context)!
+              .walletTransactionExplorerUnavailableToast);
 
   KubusGlyph _iconForTransaction(WalletTransaction tx) {
     if (tx.metadata['isFeeTransfer'] == true) {

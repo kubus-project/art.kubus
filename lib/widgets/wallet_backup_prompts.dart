@@ -92,26 +92,14 @@ Future<bool> _confirmPhraseDeletion(
     return false;
   }
 
-  final confirmed = await showKubusDialog<bool>(
-    context: context,
+  final confirmed = await showKubusConfirm(
+    context,
+    title: l10n.walletPhraseLossConfirmTitle,
+    body: l10n.walletPhraseLossConfirmBody,
+    action: l10n.walletPhraseLossDeleteAction,
     barrierDismissible: false,
-    builder: (dialogContext) => KubusAlertDialog(
-      title: Text(l10n.walletPhraseLossConfirmTitle),
-      content: Text(l10n.walletPhraseLossConfirmBody),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          style: kubusDestructiveStyle(dialogContext),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.walletPhraseLossDeleteAction),
-        ),
-      ],
-    ),
   );
-  return context.mounted && confirmed == true;
+  return context.mounted && confirmed;
 }
 
 enum WalletRecoveryFallbackChoice {

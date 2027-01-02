@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../community/community_inline_comments.dart';
 import '../../config/config.dart';
@@ -53,7 +52,6 @@ import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/artwork_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/restoring_scroll_controller.dart';
@@ -107,6 +105,7 @@ import '../creator/flat/creator_fields.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
 import '../../utils/kubus_date_format.dart';
+import '../../utils/external_link_opener.dart';
 
 part 'composition.dart';
 part 'conversation.dart';
@@ -392,7 +391,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         ActivationPromptProvider.recordEntityViewFor(context);
         unawaited(
           MetaConversionAdapter.instance.trackViewContent(
-            contentType: 'artwork',
             contentId: artworkId,
           ),
         );

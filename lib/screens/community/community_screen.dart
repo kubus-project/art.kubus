@@ -16,7 +16,6 @@ import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
 import '../../widgets/community/community_place_name_dialog.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
-import '../../utils/wallet_utils.dart';
 import '../../utils/community_search_results.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../../widgets/inline_loading.dart';
@@ -36,14 +35,12 @@ import '../../widgets/forms/kubus_form.dart'
 import '../../widgets/profile_identity_summary.dart';
 import '../../widgets/community/community_compose_intent_resumer.dart';
 import '../../widgets/community/post_like_settlement.dart';
-import '../../services/pending_action_executor.dart';
 import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_search_institution_tile.dart';
 import '../../widgets/community/community_search_row.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_mode_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import '../../services/walking_location_service.dart';
 import '../../features/map/navigation/walking_navigation_models.dart';
@@ -59,9 +56,6 @@ import '../../providers/task_provider.dart';
 import '../../models/community_group.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/block_list_service.dart';
-import '../../services/stored_wallet_address.dart';
-import '../../services/community_post_save_controller.dart';
-import '../../services/contextual_auth_gate.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
@@ -321,10 +315,10 @@ class _CommunityScreenState extends State<CommunityScreen>
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
-      PostLikeSettlementWatcher(
-    _applySettledPostLike,
-    onLikeStarted: _applyStartedPostLike,
-    onLikeAttemptEnded: _applyEndedPostLike,
+      PostLikeSettlementWatcher.forFeeds(
+    feeds: () => [_followingFeedPosts, _discoverFeedPosts],
+    interactions: () => context.read<CommunityInteractionsProvider>(),
+    repaint: setState,
   );
   List<CommunityPost> _artFeedPosts = [];
   final Set<String> _expandedCommentPostIds = <String>{};
@@ -350,7 +344,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _clearInlineReplyDraftsForAccountChange;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
-  final Set<String> _deleteInFlightPostIds = <String>{};
 
   // Buffered incoming posts when user is scrolled away from top
   final List<CommunityPost> _bufferedIncomingPosts = [];
@@ -400,7 +393,6 @@ class _CommunityScreenState extends State<CommunityScreen>
       _groupSearchController.clear();
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
-      _deleteInFlightPostIds.clear();
       AccountIdentity.whenLeavingOnPurpose(_forgetInlineReplyDrafts);
       // AccountIdentity listeners run synchronously in registration order.
       // Read the profile owner after that dispatch has finished, then load the

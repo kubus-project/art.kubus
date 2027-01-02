@@ -121,30 +121,16 @@ class CreatorUnsavedGuard extends StatefulWidget {
     BuildContext context, {
     String? body,
     ValueChanged<ModalRoute<Object?>?>? onShown,
-  }) async {
+  }) {
     final l10n = AppLocalizations.of(context)!;
-    final leave = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        onShown?.call(ModalRoute.of(dialogContext));
-        return KubusAlertDialog(
-          title: Text(l10n.creatorLeaveTitle),
-          content: Text(body ?? l10n.creatorLeaveBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.creatorKeepEditing),
-            ),
-            FilledButton(
-              style: kubusDestructiveStyle(dialogContext),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.creatorLeave),
-            ),
-          ],
-        );
-      },
+    return showKubusConfirm(
+      context,
+      title: l10n.creatorLeaveTitle,
+      body: body ?? l10n.creatorLeaveBody,
+      action: l10n.creatorLeave,
+      cancel: l10n.creatorKeepEditing,
+      onShown: onShown,
     );
-    return leave == true;
   }
 
   /// Asks before the browser's own Back or Forward replaces every page, which

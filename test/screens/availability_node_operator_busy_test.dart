@@ -259,6 +259,10 @@ void main() {
 
   testWidgets('one submit at a time through the result dialog and retry',
       (tester) async {
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
     final lookupStarted = Completer<void>();
     final releaseLookup = Completer<String?>();
     final wallet = _Wallet(accountWallet: () {
@@ -395,6 +399,39 @@ void main() {
           leaves ? findsNothing : findsOneWidget);
     });
   }
+
+  testWidgets('a refused clipboard keeps the token on the screen',
+      (tester) async {
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        throw PlatformException(code: 'refused');
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    final l10n = await _openTokens(
+      tester,
+      _Wallet(accountWallet: () async => _walletAddress),
+      _Operator(held: Future<void>.value()),
+    );
+    final create = find.descendant(
+      of: find.byKey(const ValueKey<String>('availability-node-create')),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text(l10n.availabilityNodeCopySnippetButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text(l10n.availabilityNodeCreatedTitle), findsOneWidget);
+    expect(find.text(l10n.walletCopyUnavailableToast), findsOneWidget);
+    expect(find.text(l10n.availabilityNodeSnippetCopiedToast), findsNothing);
+  });
 
   testWidgets('a late refused revoke is not told to the next account',
       (tester) async {

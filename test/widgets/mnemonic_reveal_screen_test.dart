@@ -193,7 +193,7 @@ void main() {
     await tester.pumpWidget(_buildApp(gate: gate, wallet: wallet));
     await tester.pumpAndSettle();
 
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     expect(find.text('alpha'), findsNothing);
 
     await tester.tap(find.text('Show'));
@@ -326,7 +326,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('alpha'), findsNothing);
-      expect(find.byType(LiquidGlassCard), findsNothing);
+      expect(find.byType(LiquidGlassPanel), findsNothing);
       await tester.tap(find.text('Show'));
       await tester.pumpAndSettle();
 

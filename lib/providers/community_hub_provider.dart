@@ -228,7 +228,6 @@ class CommunityHubProvider extends CommunitySession {
         (page, dispatch) => _apiService.getGroupPosts(
               id,
               page: page,
-              limit: 30,
               onDispatch: dispatch,
               onRawPageCount: (count) => rawPageCount = count,
             ),

@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
-import 'kubus_atmosphere.dart';
+import 'kubus_hover_response.dart';
 import 'kubus_cached_image.dart';
 
 /// A gallery picture with its caption on the page ground, all one button.
@@ -180,7 +180,6 @@ class _KubusEntityCardState extends State<KubusEntityCard> {
                 decodeToDisplaySize: true,
                 excludeFromSemantics: true,
                 placeholderBuilder: (context) => widget.mediaFallback,
-                errorBuilder: (context, _, __) => widget.mediaFallback,
               ));
 
     if (!motion) return media;

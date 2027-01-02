@@ -58,6 +58,13 @@ void main() {
     expect(find.textContaining('Local network'), findsOneWidget);
   });
 
+  testWidgets('sizes are written with the language of the page',
+      (tester) async {
+    await pump(tester, mid, locale: const Locale('sl'));
+
+    expect(find.textContaining('8,2 MiB'), findsOneWidget);
+  });
+
   testWidgets('says nothing when nothing is being transferred', (tester) async {
     await pump(tester, const SpatialTransferProgress());
 

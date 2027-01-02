@@ -23,8 +23,6 @@ import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../settings/availability_node_operator_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 import 'artwork_spatial_source_screen.dart';
-import '../../widgets/common/kubus_account_watch.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
 
 class ArtworkSpatialUploadScreen extends StatefulWidget {
@@ -335,25 +333,13 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     final draft = _draft;
     if (draft == null || !_stillOwn()) return;
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showAccountDialog<bool>(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        title: KubusWholeWords(child: Text(l10n.spatialDraftUploadRemoveTitle)),
-        content: Text(l10n.spatialDraftUploadRemoveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(context),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.commonRemove),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.spatialDraftUploadRemoveTitle,
+      body: l10n.spatialDraftUploadRemoveBody,
+      action: l10n.commonRemove,
     );
-    if (confirmed != true || !_stillOwn()) return;
+    if (!confirmed || !_stillOwn()) return;
     setState(() => _phase = _UploadPhase.removing);
     try {
       await _api.deleteSpatialUploadDraft(draft);

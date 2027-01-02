@@ -351,17 +351,6 @@ class AppConfig {
   /// IPFS configuration (future integration)
   static const bool enableIPFS = false; // Future feature
 
-  /// Blockchain networks
-  static const String defaultNetwork =
-      web3Enabled ? (isDevelopment ? 'goerli' : 'mainnet') : '';
-  static const Map<String, String> rpcUrls = web3Enabled
-      ? <String, String>{
-          'mainnet': 'https://mainnet.infura.io/v3/',
-          'goerli': 'https://goerli.infura.io/v3/',
-          'polygon': 'https://polygon-rpc.com/',
-        }
-      : <String, String>{};
-
   // ===========================================
   // CONTENT AND MEDIA SETTINGS
   // ===========================================
@@ -645,10 +634,6 @@ class PreferenceKeys {
   /// Marks that persona onboarding has been completed (stored per-wallet).
   static const String userPersonaOnboardedV1 = 'user_persona_onboarded_v1';
   static const String selectedLanguage = 'selected_language';
-
-  /// Map UX
-  static const String mapIsometricViewEnabledV1 =
-      'map_isometric_view_enabled_v1';
 
   /// Interactive map onboarding tutorial (coach marks)
   static const String mapOnboardingMobileSeenV2 =

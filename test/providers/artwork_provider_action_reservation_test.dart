@@ -102,7 +102,6 @@ void main() {
     final releasedAfterSubmission =
         provider.releaseArtworkReservationWhenSettled(
       'edition-artwork',
-      ArtworkReservationKind.edition,
       edition,
       submitted.future,
     );

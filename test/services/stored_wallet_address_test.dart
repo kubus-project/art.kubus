@@ -52,4 +52,19 @@ void main() {
     expect(await StoredWalletAddress.forProfileStartup(null, prefs: prefs),
         'snake');
   });
+
+  test('a write stops as soon as the session that asked has ended', () async {
+    final prefs = await stored(<String, Object>{});
+    var asked = 0;
+    await StoredWalletAddress.write(prefs, 'mine',
+        stillCurrent: () => ++asked < 4);
+
+    expect(prefs.getString('wallet_address'), 'mine');
+    expect(prefs.getString('walletAddress'), 'mine');
+    expect(prefs.getString('wallet'), 'mine');
+    expect(prefs.containsKey('has_wallet'), isFalse);
+
+    await StoredWalletAddress.write(prefs, 'mine', stillCurrent: () => true);
+    expect(StoredWalletAddress.identityKeys.every(prefs.containsKey), isTrue);
+  });
 }

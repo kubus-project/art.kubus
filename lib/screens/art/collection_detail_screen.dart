@@ -19,7 +19,6 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/user_profile_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/restoring_scroll_controller.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
@@ -219,39 +218,19 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final collectionsProvider = context.read<CollectionsProvider>();
     // Inside the shell the page is left the way its Back leaves it.
     final leave = DesktopPagePresentation.maybeOf(context)?.onBack;
     _deleteDialogOpenCollectionIds.add(collection.id);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surfaceContainerHighest,
-        title: Text(l10n.collectionSettingsDeleteDialogTitle),
-        content: Text(
-          l10n.collectionSettingsDeleteDialogContent(collection.name),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: KubusColorRoles.of(dialogContext).destructive,
-              foregroundColor: KubusColorRoles.of(dialogContext).onDestructive,
-            ),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.collectionSettingsDeleteDialogTitle,
+      body: l10n.collectionSettingsDeleteDialogContent(collection.name),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenCollectionIds.remove(collection.id);
     });
-    if (confirmed != true) return;
+    if (!confirmed) return;
     if (_deleteInFlightCollectionIds.contains(collection.id)) return;
 
     _deleteInFlightCollectionIds.add(collection.id);

@@ -6,10 +6,9 @@
 /// | Need | Use |
 /// |---|---|
 /// | Screen background | `KubusProductBackground` |
-/// | Page identity / hero context (never lists, forms, settings) | `KubusAtmosphere` |
 /// | Decorative oversized contextual symbol | `KubusGhostGlyph` |
 /// | Destination shortcut tile | `KubusActionTile` |
-/// | Spatial/media overlay | `LiquidGlassPanel` / `LiquidGlassCard` (explicit) |
+/// | Spatial/media overlay | `LiquidGlassPanel` (explicit) |
 /// | Bottom sheet | `BackdropGlassSheet` (inside `showModalBottomSheet`) |
 /// | Dialog | `KubusAlertDialog` via `showKubusDialog` |
 /// | Primary/secondary/quiet/destructive action | `KubusButton` |
@@ -35,10 +34,10 @@ library;
 export '../utils/design_tokens.dart';
 export '../utils/kubus_color_roles.dart';
 export 'common/kubus_action_tile.dart';
-export 'common/kubus_atmosphere.dart';
 export 'common/kubus_badge.dart';
 export 'common/kubus_meter_bar.dart';
 export 'common/kubus_glass_icon_button.dart';
+export 'common/kubus_hover_response.dart';
 export 'common/kubus_screen_header.dart';
 export 'empty_state_card.dart';
 export 'glass_components.dart';

@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -21,13 +20,13 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/qa_font_loader.dart';
+import '../../support/frames.dart';
 
 const _owner = 'fixture-owner';
 
@@ -82,7 +81,7 @@ class _Collectibles extends CollectiblesProvider {
   String? get error => failed ? 'SocketException: no route' : super.error;
 
   @override
-  Future<void> initialize({bool loadMockIfEmpty = false}) async {}
+  Future<void> initialize() async {}
 
   @override
   Future<void> refreshWalletCollectibleIndex(
@@ -156,8 +155,6 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 200));
 }
 
-GlobalKey? _boundary;
-
 Future<void> _open(
   WidgetTester tester, {
   Size size = const Size(390, 844),
@@ -182,38 +179,34 @@ Future<void> _open(
   final artworks = works ?? ArtworkProvider();
   final data = collectibles ?? await _seed(artworks);
   final theme = ThemeProvider();
-  _boundary = GlobalKey();
-  await tester.pumpWidget(RepaintBoundary(
-    key: _boundary,
-    child: MultiProvider(
-      providers: [
-        ChangeNotifierProvider<ThemeProvider>.value(value: theme),
-        ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
-        ChangeNotifierProvider<CollectiblesProvider>.value(value: data),
-        ChangeNotifierProvider(create: (_) => NavigationProvider()),
-        ChangeNotifierProvider(create: (_) => MainTabProvider()),
-        ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
-        ChangeNotifierProvider(create: (_) => Web3Provider()),
-        ChangeNotifierProvider<WalletProvider>(
-            create: (_) => _Wallet(connected: connected)),
-        ChangeNotifierProvider<ProfileProvider>(create: (_) => _SignedIn()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        ChangeNotifierProvider(create: (_) => CollabProvider()),
-      ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: theme.lightTheme,
-        locale: Locale(locale),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: size.width >= 1024
-            ? KubusIslandScope(
-                uprightInset: KubusIslandMetrics.uprightInset(size.width),
-                openPlaces: () {},
-                child: const Marketplace(),
-              )
-            : const Marketplace(),
-      ),
+  await tester.pumpWidget(MultiProvider(
+    providers: [
+      ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+      ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
+      ChangeNotifierProvider<CollectiblesProvider>.value(value: data),
+      ChangeNotifierProvider(create: (_) => NavigationProvider()),
+      ChangeNotifierProvider(create: (_) => MainTabProvider()),
+      ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
+      ChangeNotifierProvider(create: (_) => Web3Provider()),
+      ChangeNotifierProvider<WalletProvider>(
+          create: (_) => _Wallet(connected: connected)),
+      ChangeNotifierProvider<ProfileProvider>(create: (_) => _SignedIn()),
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ChangeNotifierProvider(create: (_) => CollabProvider()),
+    ],
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme.lightTheme,
+      locale: Locale(locale),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: size.width >= 1024
+          ? KubusIslandScope(
+              uprightInset: KubusIslandMetrics.uprightInset(size.width),
+              openPlaces: () {},
+              child: const Marketplace(),
+            )
+          : const Marketplace(),
     ),
   ));
   if (waitForCovers) {
@@ -225,17 +218,7 @@ Future<void> _open(
 
 Future<void> _frame(WidgetTester tester, String name) async {
   expect(tester.takeException(), isNull, reason: name);
-  final folder = Platform.environment['KUBUS_MARKET_FRAMES'];
-  if (folder == null) return;
-  Directory(folder).createSync(recursive: true);
-  final boundary =
-      _boundary!.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  await tester.runAsync(() async {
-    final image = await boundary.toImage();
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    File('$folder/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
-  });
+  await saveFrame(tester, name);
 }
 
 Future<void> _section(WidgetTester tester, int index) async {

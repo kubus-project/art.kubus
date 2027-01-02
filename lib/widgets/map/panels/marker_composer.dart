@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../common/kubus_dashed_outline.dart';
-import '../../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
@@ -18,6 +17,8 @@ import '../../creator/creator_kit.dart';
 import '../../creator/flat/creator_fields.dart';
 import '../map_family_chrome.dart';
 import '../../common/kubus_ground.dart';
+import '../../../utils/media_mime.dart';
+import '../filters/kubus_map_marker_layer_chips.dart';
 
 part 'marker_composer_controls.dart';
 
@@ -237,7 +238,7 @@ class MarkerComposer extends StatelessWidget {
         CreatorChoice<ArtMarkerType>(
           label: l.mapMarkerLayer,
           options: [
-            for (final type in primary) (type, markerLayerLabel(l, type)),
+            for (final type in primary) (type, mapMarkerKindLabel(l, type)),
           ],
           selected: layer,
           onSelected: changeLayer,
@@ -252,7 +253,7 @@ class MarkerComposer extends StatelessWidget {
                     for (final type in layers.difference(primary.toSet()))
                       PopupMenuItem(
                         value: type,
-                        child: Text(markerLayerLabel(l, type), style: t.body),
+                        child: Text(mapMarkerKindLabel(l, type), style: t.body),
                       )
                   ],
                 )

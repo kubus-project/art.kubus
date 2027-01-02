@@ -1625,4 +1625,30 @@ void main() {
       });
     }
   }
+
+  // The photograph's credits stand on the reading edge of the page.
+  for (final (width, edge) in const [(390.0, 21.0), (1440.0, 419.0)]) {
+    for (final kind in ['event', 'exhibition']) {
+      testWidgets('the $kind photo credits stand on the edge at $width',
+          (tester) async {
+        const photo = <String, Object?>{
+          'coverUrl': 'https://pictures.example.test/wide.png',
+          'sourceAttribution': {
+            'label': 'museum.example',
+            'sourceUrl': 'https://museum.example/programme',
+            'license': 'CC BY 4.0',
+          },
+        };
+        final size = Size(width, 900);
+        if (kind == 'event') {
+          await _pumpEvent(tester, _event(photo), size: size);
+        } else {
+          await _pumpExhibition(tester, _exhibition(photo), size: size);
+        }
+        final credits = _rect(tester, _key('$kind-photo-credits'));
+        expect(credits.left, closeTo(edge, .01));
+        expect(credits.right, lessThanOrEqualTo(width - 21));
+      });
+    }
+  }
 }

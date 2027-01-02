@@ -381,6 +381,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String recentActivityLikedTitle(Object title) {
+    return 'You liked $title';
+  }
+
+  @override
+  String recentActivityFollowedTitle(Object name) {
+    return 'You follow $name';
+  }
+
+  @override
   String get recentActivityFallbackItemTitle => 'something';
 
   @override

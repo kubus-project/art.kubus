@@ -1,16 +1,18 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/providers/community_comments_provider.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_account_watch.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/kubus_inputs_while_busy.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:flutter/material.dart';
 import '../common/kubus_problem_line.dart';
 
-Future<bool?> showArtworkCommentDeleteConfirmation({
+/// The question before a comment goes, under a post and under a work alike.
+Future<bool?> showCommentDeleteConfirmation({
   required BuildContext context,
   ValueChanged<ModalRoute<dynamic>?>? onRouteOpened,
 }) {
@@ -30,10 +32,7 @@ Future<bool?> showArtworkCommentDeleteConfirmation({
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: KubusColorRoles.of(context).destructive,
-              foregroundColor: KubusColorRoles.of(context).onDestructive,
-            ),
+            style: kubusDestructiveStyle(dialogContext),
             child: Text(l10n.commonDelete),
           ),
         ],
@@ -42,11 +41,53 @@ Future<bool?> showArtworkCommentDeleteConfirmation({
   );
 }
 
-Future<void> showArtworkCommentEditDialog({
+/// What a comment says now and what it said first.
+Future<void> showCommentHistoryDialog({
   required BuildContext context,
-  required String artworkId,
-  required ArtworkComment comment,
-  required ArtworkProvider provider,
+  required String current,
+  required String original,
+  ValueChanged<ModalRoute<dynamic>?>? onRouteOpened,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  final label = KubusTypography.inter(fontWeight: FontWeight.w700);
+  Widget words(String text) => KubusFamilyBrandText(text,
+      style: KubusTypography.inter(), selectable: true);
+  return showKubusDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      onRouteOpened?.call(ModalRoute.of(dialogContext));
+      return KubusAlertDialog(
+        title: Text(l10n.commentHistoryTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.commentHistoryCurrentLabel, style: label),
+              const SizedBox(height: 8),
+              words(current),
+              const SizedBox(height: 16),
+              Text(l10n.commentHistoryOriginalLabel, style: label),
+              const SizedBox(height: 8),
+              words(original),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.commonClose),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// The window in which a person rewrites their comment; [onSave] sends it.
+Future<void> showCommentEditDialog({
+  required BuildContext context,
+  required String content,
+  required Future<void> Function(String content) onSave,
   required bool Function() sessionStillHeld,
   ValueChanged<ModalRoute<dynamic>?>? onRouteOpened,
 }) async {
@@ -56,10 +97,9 @@ Future<void> showArtworkCommentEditDialog({
     context: context,
     builder: (dialogContext) {
       onRouteOpened?.call(ModalRoute.of(dialogContext));
-      return _ArtworkCommentEditWindow(
-        artworkId: artworkId,
-        comment: comment,
-        provider: provider,
+      return _CommentEditWindow(
+        content: content,
+        onSave: onSave,
         messenger: messenger,
         sessionStillHeld: sessionStillHeld,
       );
@@ -67,29 +107,26 @@ Future<void> showArtworkCommentEditDialog({
   );
 }
 
-class _ArtworkCommentEditWindow extends StatefulWidget {
-  const _ArtworkCommentEditWindow({
-    required this.artworkId,
-    required this.comment,
-    required this.provider,
+class _CommentEditWindow extends StatefulWidget {
+  const _CommentEditWindow({
+    required this.content,
+    required this.onSave,
     required this.messenger,
     required this.sessionStillHeld,
   });
 
-  final String artworkId;
-  final ArtworkComment comment;
-  final ArtworkProvider provider;
+  final String content;
+  final Future<void> Function(String content) onSave;
   final ScaffoldMessengerState messenger;
   final bool Function() sessionStillHeld;
 
   @override
-  State<_ArtworkCommentEditWindow> createState() =>
-      _ArtworkCommentEditWindowState();
+  State<_CommentEditWindow> createState() => _CommentEditWindowState();
 }
 
-class _ArtworkCommentEditWindowState extends State<_ArtworkCommentEditWindow> {
+class _CommentEditWindowState extends State<_CommentEditWindow> {
   late final TextEditingController _controller =
-      TextEditingController(text: widget.comment.content);
+      TextEditingController(text: widget.content);
   bool _saving = false;
   String? _failureMessage;
 
@@ -123,18 +160,14 @@ class _ArtworkCommentEditWindowState extends State<_ArtworkCommentEditWindow> {
       _failureMessage = null;
     });
     try {
-      await widget.provider.editArtworkComment(
-        artworkId: widget.artworkId,
-        commentId: widget.comment.id,
-        content: next,
-      );
+      await widget.onSave(next);
       if (!sessionStillHeld()) return;
       if (mounted && (route?.isActive ?? false)) closeKubusRoute(context);
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commentUpdatedToast)),
       );
     } catch (error) {
-      if (!sessionStillHeld()) return;
+      if (error is CommentWriteCancelled || !sessionStillHeld()) return;
       if (mounted && (route?.isActive ?? false)) {
         setState(() {
           _failureMessage = error is ArtworkCommentEditAlreadyInFlightException

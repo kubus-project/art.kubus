@@ -419,13 +419,11 @@ class KubusNodeProvider extends ChangeNotifier {
 
   Future<List<KubusComputeCandidate>> loadComputeCandidates({
     required int inputBytes,
-    int minimumVramBytes = 0,
   }) async {
     // A visitor is told to sign in before the server is asked anything.
     _backendAuthorization();
     return BackendApiService().getAvailableComputeNodes(
       inputBytes: inputBytes,
-      minimumVramBytes: minimumVramBytes,
     );
   }
 

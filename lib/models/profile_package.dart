@@ -170,37 +170,29 @@ class ProfileExtendedPackage {
 
   ProfileExtendedPackage copyWith({
     List<CommunityPost>? initialPosts,
-    bool? postsUnavailable,
     List<Map<String, dynamic>>? artistArtworks,
     List<Map<String, dynamic>>? documentedArtworks,
     int? authoredArtworksTotal,
     int? documentedArtworksTotal,
-    bool? authoredArtworksUnavailable,
-    bool? documentedArtworksUnavailable,
     List<Map<String, dynamic>>? artistCollections,
-    bool? collectionsUnavailable,
     List<Map<String, dynamic>>? artistEvents,
-    bool? eventsUnavailable,
     DateTime? fetchedAt,
   }) {
     return ProfileExtendedPackage(
       initialPosts: initialPosts ?? this.initialPosts,
-      postsUnavailable: postsUnavailable ?? this.postsUnavailable,
+      postsUnavailable: postsUnavailable,
       artistArtworks: artistArtworks ?? this.artistArtworks,
       documentedArtworks: documentedArtworks ?? this.documentedArtworks,
       authoredArtworksTotal:
           authoredArtworksTotal ?? this.authoredArtworksTotal,
       documentedArtworksTotal:
           documentedArtworksTotal ?? this.documentedArtworksTotal,
-      authoredArtworksUnavailable:
-          authoredArtworksUnavailable ?? this.authoredArtworksUnavailable,
-      documentedArtworksUnavailable:
-          documentedArtworksUnavailable ?? this.documentedArtworksUnavailable,
+      authoredArtworksUnavailable: authoredArtworksUnavailable,
+      documentedArtworksUnavailable: documentedArtworksUnavailable,
       artistCollections: artistCollections ?? this.artistCollections,
-      collectionsUnavailable:
-          collectionsUnavailable ?? this.collectionsUnavailable,
+      collectionsUnavailable: collectionsUnavailable,
       artistEvents: artistEvents ?? this.artistEvents,
-      eventsUnavailable: eventsUnavailable ?? this.eventsUnavailable,
+      eventsUnavailable: eventsUnavailable,
       fetchedAt: fetchedAt ?? this.fetchedAt,
     );
   }
@@ -291,7 +283,6 @@ class ProfilePackage {
 
   ProfilePackage copyWith({
     ProfileCriticalPackage? critical,
-    ProfileExtendedPackage? extended,
     User? user,
     List<AchievementProgress>? achievementProgress,
     List<backend.AchievementDefinition>? achievementDefinitions,
@@ -323,7 +314,7 @@ class ProfilePackage {
         documentedArtworksTotal != null ||
         artistCollections != null ||
         artistEvents != null;
-    final currentExtended = extended ?? this.extended;
+    final currentExtended = extended;
     final nextExtended = hasExtendedPatch
         ? (currentExtended ??
                 ProfileExtendedPackage(

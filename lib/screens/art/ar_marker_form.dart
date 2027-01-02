@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -20,6 +19,7 @@ import '../../widgets/home/home_parts.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import 'ar_sheets.dart';
 import '../../widgets/common/kubus_problem_line.dart';
+import '../../utils/node_state_presentation.dart';
 
 typedef ArMarkerCreateCallback = Future<ArtMarker?> Function({
   required Artwork artwork,
@@ -142,16 +142,6 @@ class _ArArtworkLocationMarkerFormState
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
-  }
-
-  String _formatFileSize(int bytes, AppLocalizations l10n) {
-    final kb = bytes / 1024;
-    if (kb < 1024) {
-      return l10n
-          .commonFileSizeKb(NumberFormat('0.0', l10n.localeName).format(kb));
-    }
-    return l10n.commonFileSizeMb(
-        NumberFormat('0.00', l10n.localeName).format(kb / 1024));
   }
 
   Future<void> _pickModelFile(AppLocalizations l10n) async {
@@ -432,7 +422,8 @@ class _ArArtworkLocationMarkerFormState
                 Text(_selectedModelName!, style: type.body),
                 if (_selectedModelSize != null)
                   Text(
-                    _formatFileSize(_selectedModelSize!, l10n),
+                    NodeStatePresentation.formatBytes(_selectedModelSize,
+                        locale: l10n.localeName),
                     style: type.small,
                   ),
                 CreatorLink(

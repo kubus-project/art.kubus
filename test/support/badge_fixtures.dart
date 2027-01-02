@@ -1,10 +1,6 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' as backend;
 import 'package:art_kubus/providers/task_provider.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 backend.AchievementDefinition badgeDefinition(
@@ -162,21 +158,4 @@ class BadgeTasks extends TaskProvider {
   }
 
   void change() => notifyListeners();
-}
-
-/// Writes what is on screen to `KUBUS_VISUAL_OUT`, when it names a folder.
-Future<void> writeFrame(WidgetTester tester, String name) async {
-  final out = Platform.environment['KUBUS_VISUAL_OUT'];
-  if (out == null || out.isEmpty) return;
-  final view = RendererBinding.instance.renderViews.first;
-  final layer = view.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(
-      Offset.zero & tester.view.physicalSize,
-    );
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    Directory(out).createSync(recursive: true);
-    File('$out/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
-  });
 }

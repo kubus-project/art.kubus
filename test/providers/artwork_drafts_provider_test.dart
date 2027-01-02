@@ -335,8 +335,6 @@ void main() {
             poapTitle: 'Legacy reward title',
             poapDescription: 'Legacy reward description',
             poapClaimDurationDays: 30,
-            poapValidFrom: DateTime.utc(2026, 12, 1),
-            poapValidTo: DateTime.utc(2027, 1, 1),
           );
           p.setPoapImage(
             draftId: id,
@@ -351,7 +349,11 @@ void main() {
         expect(body['poapMode'], 'KUBUS_POAP');
         expect(body['poapRewardAmount'], 24);
         expect(body['poapTitle'], 'Legacy reward title');
-        expect(body['poapValidFrom'], '2026-12-01T00:00:00.000Z');
+        // The claim window opens when the draft is sent and stays 30 days.
+        final from = DateTime.parse(body['poapValidFrom'] as String);
+        expect(DateTime.now().toUtc().difference(from).inMinutes, 0);
+        final to = DateTime.parse(body['poapValidTo'] as String);
+        expect(to.difference(from).inDays, 30);
         expect(uploadPaths, <String>['/api/upload', '/api/upload']);
       } else {
         expect(

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../config/config.dart';
 import '../l10n/app_localizations.dart';
-import 'kubus_snackbar.dart';
 import 'common/kubus_stock_icon.dart';
+import '../utils/external_link_opener.dart';
 
 /// The canonical published legal documents. Each page carries the English and
 /// Slovenian text, so both locales link to the same URL. `takedownNotice` is
@@ -76,16 +75,6 @@ Future<void> openLegalDocument(
 ) async {
   final uri =
       LegalLinks.of(document, Localizations.localeOf(context).languageCode);
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final failure =
-      AppLocalizations.of(context)!.settingsLegalOpenFailed(uri.toString());
-  var opened = false;
-  try {
-    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {
-    opened = false;
-  }
-  if (!opened) {
-    messenger?.showKubusSnackBar(SnackBar(content: Text(failure)));
-  }
+  await openExternalLink(context, uri,
+      failure: AppLocalizations.of(context)!.settingsLegalOpenFailed('$uri'));
 }

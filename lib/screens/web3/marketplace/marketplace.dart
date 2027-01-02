@@ -557,50 +557,36 @@ class _MarketplaceState extends State<Marketplace>
     final scheme = Theme.of(context).colorScheme;
     final collectibles = context.read<CollectiblesProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.marketplaceRemoveFromSaleTitle),
-        content: Text(l10n.marketplaceRemoveFromSaleConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () async {
-              Navigator.of(dialogContext).pop();
-              try {
-                await collectibles.removeCollectibleFromSale(
-                  collectibleId: collectible.id,
-                );
-                if (!mounted) return;
-                messenger.showKubusSnackBar(
-                  SnackBar(
-                    content: Text(l10n.marketplaceRemoveFromSaleSuccessToast),
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
-                );
-              } catch (e) {
-                if (kDebugMode) {
-                  debugPrint('Marketplace: remove from sale failed: $e');
-                }
-                collectibles.clearError();
-                if (!mounted) return;
-                messenger.showKubusSnackBar(
-                  SnackBar(
-                    content: Text(l10n.marketplaceRemoveFromSaleFailedToast),
-                    backgroundColor: scheme.error,
-                  ),
-                );
-              }
-            },
-            child: Text(l10n.marketplaceRemoveFromSaleTitle),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.marketplaceRemoveFromSaleTitle,
+      body: l10n.marketplaceRemoveFromSaleConfirmBody,
+      action: l10n.marketplaceRemoveFromSaleTitle,
     );
+    if (!confirmed) return;
+    try {
+      await collectibles.removeCollectibleFromSale(
+        collectibleId: collectible.id,
+      );
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(l10n.marketplaceRemoveFromSaleSuccessToast),
+          backgroundColor: scheme.surfaceContainerHighest,
+        ),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Marketplace: remove from sale failed: $e');
+      }
+      collectibles.clearError();
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(l10n.marketplaceRemoveFromSaleFailedToast),
+          backgroundColor: scheme.error,
+        ),
+      );
+    }
   }
 }

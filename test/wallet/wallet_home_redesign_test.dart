@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -17,14 +15,15 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
+import '../support/frames.dart';
 
 const _address = 'A8FtJ7fvJHZfsmMLfT85rTE6itNCf4qu26A4nU9LeCZ2';
 
@@ -323,9 +322,8 @@ void main() {
     });
   }
 
-  testWidgets('loaded wallet frames at the drawn sizes', (tester) async {
+  testWidgets('a loaded wallet fits at the drawn sizes', (tester) async {
     await tester.runAsync(QaFontLoader.ensureLoaded);
-    final folder = Platform.environment['KUBUS_P23_FRAMES'];
     Token token(String symbol, String name, double balance) => Token(
           id: 'spl_$symbol',
           name: name,
@@ -369,19 +367,8 @@ void main() {
       FlutterError.onError = previousOnError;
       await tester.pump(const Duration(seconds: 1));
       expect(errors, isEmpty);
-      if (folder != null) {
-        final root = tester.binding.rootElement!.renderObject!;
-        await tester.runAsync(() async {
-          final image =
-              await (root.debugLayer! as OffsetLayer).toImage(root.paintBounds);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          File(
-              '$folder/wallet-${size.width.toInt()}x${size.height.toInt()}.png')
-            ..parent.createSync(recursive: true)
-            ..writeAsBytesSync(data!.buffer.asUint8List());
-        });
-      }
+      await saveFrame(
+          tester, 'wallet-${size.width.toInt()}x${size.height.toInt()}');
     }
   });
 
@@ -986,6 +973,13 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('entry:old-receive')),
       findsOneWidget,
+    );
+    // Its age is worded as everywhere else.
+    final l10n = AppLocalizations.of(tester.element(find.byType(WalletHome)))!;
+    expect(
+      find.textContaining(KubusDateFormat.relative(l10n, previous.timestamp),
+          findRichText: true),
+      findsAtLeastNWidgets(1),
     );
   });
 

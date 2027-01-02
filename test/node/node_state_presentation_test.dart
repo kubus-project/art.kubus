@@ -208,6 +208,11 @@ void main() {
       }
     });
 
+    test('whole megabytes are rounded and never nought', () {
+      expect(NodeStatePresentation.wholeMegabytes(10), 1);
+      expect(NodeStatePresentation.wholeMegabytes(5 * 1024 * 1024 ~/ 2), 3);
+    });
+
     test('percentages drop noise digits', () {
       expect(NodeStatePresentation.formatPercent(1), '100%');
       expect(NodeStatePresentation.formatPercent(0.986), '98.6%');

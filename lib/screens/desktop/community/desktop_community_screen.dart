@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../community/messages_screen.dart';
 import '../../../widgets/inline_loading.dart';
+import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/home/home_following_section.dart';
 import '../../../widgets/home/home_parts.dart' show HomeHeading, HomeMessage;
 import 'package:provider/provider.dart';
@@ -34,7 +35,6 @@ import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/block_list_service.dart';
 import '../../../services/public_action_outbox_service.dart';
-import '../../../services/community_post_save_controller.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/user_service.dart';
 import '../../../services/share/share_service.dart';
@@ -43,7 +43,6 @@ import '../../../widgets/identity/kubus_identity_avatar.dart';
 import '../../../widgets/achievement/badge_unlock.dart';
 import '../../../widgets/community/community_compose_intent_resumer.dart';
 import '../../../widgets/community/post_like_settlement.dart';
-import '../../../services/pending_action_executor.dart';
 import '../../../widgets/community/community_post_card.dart';
 import '../../../widgets/community/community_post_options_sheet.dart';
 import '../../../widgets/community/community_place_name_dialog.dart';
@@ -58,7 +57,6 @@ import '../../../utils/community_post_navigation.dart';
 import '../../../utils/home/home_quick_action_executor.dart';
 import '../../../utils/home/home_quick_action_models.dart';
 import '../../../utils/institution_navigation.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/user_profile_navigation.dart';
 import '../../../utils/profile_identity_navigation.dart';
@@ -112,7 +110,6 @@ import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
-import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
@@ -241,7 +238,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   final Set<String> _followRequestsInFlight = <String>{};
   final Map<String, String> _pendingSuggestedFollowTargets = <String, String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
-  final Set<String> _deleteInFlightPostIds = <String>{};
 
   // Feed state for different tabs
   final _discover = CommunityTimeline(false),
@@ -254,10 +250,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
-      PostLikeSettlementWatcher(
-    _applySettledPostLike,
-    onLikeStarted: _applyStartedPostLike,
-    onLikeAttemptEnded: _applyEndedPostLike,
+      PostLikeSettlementWatcher.forFeeds(
+    feeds: () => [_followingPosts, _discoverPosts],
+    interactions: () => context.read<CommunityInteractionsProvider>(),
+    repaint: setState,
     onFollowSettled: _applySettledFollow,
   );
 
@@ -433,7 +429,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _pendingSuggestedFollowTargets.clear();
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
-      _deleteInFlightPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _isPosting = false;

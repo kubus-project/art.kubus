@@ -45,59 +45,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  Future<void> _pickPhotos() async {
-    final remaining = _composerMedia.remainingSlots;
-    if (remaining <= 0) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!
-              .communityComposerMediaLimitReached(_composerMedia.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted || !fence.isCurrent) return;
-    var added = 0;
-    _applyState(() {
-      added = _composerMedia.add(picked);
-    });
-    final trimmed = communityComposerTrimmedMessage(
-      AppLocalizations.of(context)!,
-      added: added,
-      picked: picked.length,
-      max: _composerMedia.maxItems,
-    );
-    if (trimmed != null) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(trimmed)),
-      );
-    }
-  }
-
-  Future<void> _pickVideo() async {
-    if (_composerMedia.isFull) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!
-              .communityComposerMediaLimitReached(_composerMedia.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted || !fence.isCurrent) return;
-    _applyState(() {
-      _composerMedia.add(<CommunityComposerPickedMedia>[picked]);
-    });
-  }
-
   Future<void> _pickLocation() async {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
@@ -307,43 +254,14 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildSubjectAttachmentCard(CommunityHubProvider hub) {
-    final l10n = AppLocalizations.of(context)!;
-    final subjectProvider = context.read<CommunitySubjectProvider>();
-    final subjectRef = communityDraftSubjectRef(hub.draft);
-    final previewValue = resolveCommunityDraftSubjectPreview(
-      draft: hub.draft,
-      providerPreview:
-          subjectRef == null ? null : subjectProvider.previewFor(subjectRef),
-    );
-    final imageUrl = previewValue == null
-        ? null
-        : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
-    return CommunityComposerSubjectControl(
-      removeLabel: l10n.commonRemove,
-      title: previewValue?.title,
-      kind: previewValue == null
-          ? null
-          : communitySubjectTypeLabel(l10n, previewValue.ref.normalizedType),
-      more: hub.draft.subjects.length - 1,
-      picture: imageUrl == null
-          ? null
-          : Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => ColoredBox(
-                color: KubusFamilyColors.of(context).offset,
-                child: const Center(
-                  child: KubusIcon(KubusGlyph.nopicture, size: 24),
-                ),
-              ),
-            ),
-      onRemove: () {
-        hub.setDraftSubject();
-        hub.setDraftArtwork(null);
-      },
-    );
-  }
+  Widget _buildSubjectAttachmentCard(CommunityHubProvider hub) =>
+      CommunityComposerSubjectControl(
+        draft: hub.draft,
+        onRemove: () {
+          hub.setDraftSubject();
+          hub.setDraftArtwork(null);
+        },
+      );
 
   Future<void> _pickSubject(CommunityHubProvider hub) async {
     final fence = CommunitySessionFence(hub);

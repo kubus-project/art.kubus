@@ -653,7 +653,7 @@ void main() {
   for (final width in <double>[390, 768]) {
     testWidgets('All posts is the page every list has at $width',
         (tester) async {
-      _mockHistory();
+      _mockHistory(withVideo: true);
       await _pumpPostsScreen(tester, embedded: false, size: Size(width, 844));
       final grid = KubusGrid.forWidth(width);
       expect(find.byType(KubusPhoneIsland), findsOneWidget);
@@ -673,6 +673,14 @@ void main() {
       ]) {
         expect(tester.getRect(part.first).left, closeTo(grid.readingX, 1),
             reason: '$part');
+      }
+      if (width == 390) {
+        final media = tester.getRect(find
+            .descendant(
+                of: card, matching: find.byType(CommunityPostMediaCarousel))
+            .first);
+        expect(media.left, closeTo(grid.readingX, 1));
+        expect(width - media.right, closeTo(grid.gutter, 1));
       }
     });
   }

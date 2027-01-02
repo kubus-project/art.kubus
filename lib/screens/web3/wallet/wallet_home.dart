@@ -48,6 +48,7 @@ import '../../../widgets/common/kubus_whole_words.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/common/kubus_ground.dart';
+import '../../../utils/kubus_date_format.dart';
 
 class WalletHome extends StatefulWidget {
   const WalletHome({super.key});
@@ -1372,12 +1373,7 @@ class _WalletHomeState extends State<WalletHome>
         ),
       _ => null,
     };
-    final age = DateTime.now().difference(transaction.timestamp).inMinutes;
-    final time = age >= 1440
-        ? l10n.walletHomeTimeAgoDays(age ~/ 1440)
-        : age >= 60
-            ? l10n.walletHomeTimeAgoHours(age ~/ 60)
-            : l10n.walletHomeTimeAgoMinutes(age < 0 ? 0 : age);
+    final time = KubusDateFormat.relative(l10n, transaction.timestamp);
     final amount = transaction.token.trim().isEmpty ||
             (transaction.type == TransactionType.swap &&
                 transaction.swapToToken != null &&

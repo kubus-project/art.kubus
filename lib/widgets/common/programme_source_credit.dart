@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/external_link_opener.dart';
 
 class ProgrammeSourceCredit extends StatelessWidget {
   const ProgrammeSourceCredit({
@@ -96,8 +96,7 @@ class ProgrammeCreditEntry extends StatelessWidget {
             label: l10n.institutionDetailDataSourceLinkSemantics(label),
             child: TextButton(
               key: linkKey,
-              onPressed: () => unawaited(
-                  launchUrl(target, mode: LaunchMode.externalApplication)),
+              onPressed: () => unawaited(openExternalLink(context, target)),
               style: TextButton.styleFrom(
                 alignment: AlignmentDirectional.centerStart,
                 textStyle: style.copyWith(decoration: TextDecoration.underline),

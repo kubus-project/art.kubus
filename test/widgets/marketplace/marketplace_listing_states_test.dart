@@ -268,7 +268,7 @@ void main() {
         .map((c) => c.decoration)
         .whereType<BoxDecoration>();
     expect(decorations.any((d) => d.gradient != null), isFalse);
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     handle.dispose();
   });
 

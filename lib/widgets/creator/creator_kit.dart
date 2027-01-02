@@ -12,6 +12,7 @@ import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
+import '../common/kubus_cached_image.dart';
 
 /// Shared building blocks for all creator / editor / manager screens.
 ///
@@ -64,7 +65,7 @@ class CreatorSection extends StatelessWidget {
             ),
           ),
         ),
-        LiquidGlassCard(
+        LiquidGlassPanel(
           padding: const EdgeInsets.all(KubusSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,10 +384,9 @@ class CreatorCoverImagePicker extends StatelessWidget {
                       imageBytes!,
                       fit: BoxFit.cover,
                     )
-                  : Image.network(
-                      imageUrl!.trim(),
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Center(
+                  : KubusCachedImage(
+                      imageUrl: imageUrl,
+                      placeholderBuilder: (_) => Center(
                         child: KubusIcon(
                           KubusGlyph.nopicture,
                           color: colors.secondary,

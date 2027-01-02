@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../../models/art_marker.dart';
+import '../../../utils/geo_bounds.dart';
 
 abstract final class KubusMarkerLod {
   /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
@@ -219,22 +220,17 @@ abstract final class KubusMarkerLod {
     if (markers.length < 3) {
       return List<ArtMarker>.of(markers)..sort((a, b) => a.id.compareTo(b.id));
     }
-    var minLat = double.infinity, maxLat = -double.infinity;
-    var minLng = double.infinity, maxLng = -double.infinity;
-    for (final m in markers) {
-      minLat = math.min(minLat, m.position.latitude);
-      maxLat = math.max(maxLat, m.position.latitude);
-      minLng = math.min(minLng, m.position.longitude);
-      maxLng = math.max(maxLng, m.position.longitude);
-    }
-    final latSpan = math.max(maxLat - minLat, 1e-9);
-    final lngSpan = math.max(maxLng - minLng, 1e-9);
+    final box = GeoBounds.around(markers.map((m) => m.position));
+    final latSpan = math.max(box.north - box.south, 1e-9);
+    final lngSpan = math.max(box.east - box.west, 1e-9);
     final cells = List<List<ArtMarker>>.generate(16, (_) => <ArtMarker>[]);
     for (final m in markers) {
-      final row =
-          (((m.position.latitude - minLat) / latSpan) * 4).floor().clamp(0, 3);
-      final col =
-          (((m.position.longitude - minLng) / lngSpan) * 4).floor().clamp(0, 3);
+      final row = (((m.position.latitude - box.south) / latSpan) * 4)
+          .floor()
+          .clamp(0, 3);
+      final col = (((m.position.longitude - box.west) / lngSpan) * 4)
+          .floor()
+          .clamp(0, 3);
       cells[row * 4 + col].add(m);
     }
     for (final cell in cells) {

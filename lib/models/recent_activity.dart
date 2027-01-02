@@ -125,7 +125,6 @@ class RecentActivity {
     DateTime? timestamp,
     bool? isRead,
     String? actorName,
-    String? actionUrl,
     Map<String, dynamic>? metadata,
   }) {
     return RecentActivity(
@@ -137,7 +136,7 @@ class RecentActivity {
       isRead: isRead ?? this.isRead,
       actorName: actorName ?? this.actorName,
       actorAvatar: actorAvatar,
-      actionUrl: actionUrl ?? this.actionUrl,
+      actionUrl: actionUrl,
       metadata: metadata ?? this.metadata,
     );
   }

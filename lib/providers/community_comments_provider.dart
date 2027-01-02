@@ -91,14 +91,11 @@ class CommunityCommentsProvider extends CommunitySession {
   }
 
   Future<bool> _read(String postId,
-      {int page = 1,
-      int limit = 200,
-      bool liveOnly = false,
-      bool quiet = false}) async {
+      {bool liveOnly = false, bool quiet = false}) async {
     if (isDisposed) return false;
     if (kDebugMode) {
       debugPrint(
-          'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
+          'CommunityCommentsProvider: load comments postId=$postId page=1 limit=200 liveOnly=$liveOnly');
     }
 
     final requestEpoch = session;
@@ -118,8 +115,8 @@ class CommunityCommentsProvider extends CommunitySession {
       var snapshot = false;
       final comments = await _api.getComments(
         postId: postId,
-        page: page,
-        limit: limit,
+        page: 1,
+        limit: 200,
         allowSnapshot: !liveOnly && !_liveThreads.contains(postId),
         onSnapshot: () => snapshot = true,
       );
@@ -136,7 +133,7 @@ class CommunityCommentsProvider extends CommunitySession {
         if (snapshot || before != viewer) return false;
         _errorByPostId[postId] = null;
       }
-      final complete = page == 1 && _countWithReplies(comments) < limit;
+      final complete = _countWithReplies(comments) < 200;
       if (complete) {
         _complete.add(postId);
       } else {

@@ -197,7 +197,6 @@ void main() {
 
     // R47 and the family look: flat ground, no atmosphere and no panel.
     expect(find.byType(GlassSurface), findsNothing);
-    expect(find.byType(LiquidGlassCard), findsNothing);
     expect(find.byType(Card), findsNothing);
   });
 
@@ -219,7 +218,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     expect(find.text("We couldn't finish signing you in."), findsOneWidget);
   });
 

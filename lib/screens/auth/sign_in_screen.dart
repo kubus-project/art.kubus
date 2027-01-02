@@ -43,6 +43,7 @@ import '../../utils/auth_wallet_result_normalizer.dart';
 import '../web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'two_factor_challenge_screen.dart';
+import '../../utils/auth_password_policy.dart';
 
 @visibleForTesting
 String signInCancellationRoute(String? redirectRoute) {
@@ -406,7 +407,7 @@ class _SignInScreenState extends State<SignInScreen>
     }
     final email = _emailController.text.trim();
     final password = _passwordController.text;
-    if (email.isEmpty || password.length < 8) {
+    if (email.isEmpty || password.length < AuthPasswordPolicy.minLength) {
       setState(() => _emailError = l10n.authEnterValidEmailPassword);
       return;
     }

@@ -14,9 +14,7 @@ enum VoteChoice { yes, no, abstain }
 enum DAOSignedActionType {
   proposalCreate('proposal.create'),
   voteCast('vote.cast'),
-  delegationSet('delegation.set'),
-  reviewSubmit('review.submit'),
-  reviewDecision('review.decision');
+  delegationSet('delegation.set');
 
   const DAOSignedActionType(this.apiValue);
 

@@ -13,6 +13,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_stock_icon.dart';
+import '../../utils/external_link_opener.dart';
 
 /// Ordered thumbnails for the Community composer, shared by mobile and desktop.
 ///
@@ -50,9 +51,10 @@ class CommunityComposerMediaTray extends StatelessWidget {
             if (controller.publishError != null &&
                 communityPostAlreadyCommitted(controller.publishError!))
               TextButton.icon(
-                onPressed: () => launchUrl(
+                onPressed: () => openExternalLink(
+                  context,
                   Uri.parse(AppConfig.appBaseUrl).resolve('/community'),
-                  webOnlyWindowName: '_blank',
+                  mode: LaunchMode.platformDefault,
                 ),
                 icon: const KubusStockIcon(Icons.open_in_new, size: 18),
                 label: Text(l10n.communityComposerCheckFeed),

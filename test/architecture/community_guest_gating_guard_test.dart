@@ -29,6 +29,7 @@ void main() {
   const mobileFeedLike =
       'lib/screens/community/community_screen_parts/community_screen_p4.dart';
   const postDetail = 'lib/screens/community/post_detail_screen.dart';
+  const sharedLike = 'lib/utils/community_post_navigation.dart';
   const groupFeed = 'lib/screens/community/group_feed_screen.dart';
   const desktopFeedParts =
       'lib/screens/desktop/community/desktop_community_screen_parts/';
@@ -41,10 +42,8 @@ void main() {
 
   group('post likes carry their intent', () {
     for (final entry in <(String, String, String)>[
-      (mobileFeedLike, 'void _toggleLike(int index)', 'mobile feed'),
+      (sharedLike, 'static Future<void> like(', 'shared'),
       (postDetail, 'Future<void> _toggleLike()', 'post detail'),
-      (groupFeed, 'Future<void> _toggleLike(', 'group feed'),
-      (desktopFeedP3, 'Future<void> _togglePostLike(', 'desktop feed'),
     ]) {
       test('${entry.$3} like is gated as a post like', () {
         final body = memberBody(read(entry.$1), entry.$2);
@@ -55,11 +54,19 @@ void main() {
         expect(body, contains('targetId:'), reason: entry.$3);
       });
     }
+
+    test('every feed likes through the shared like', () {
+      for (final feed in [mobileFeedLike, desktopFeedP3, groupFeed]) {
+        expect(read(feed), contains('CommunityPostNavigation.like('),
+            reason: feed);
+        expect(read(feed), isNot(contains('.togglePostLike(')), reason: feed);
+      }
+    });
   });
 
   group('a feed like returns the visitor to the feed', () {
     for (final entry in <(String, String, String)>[
-      (mobileFeedLike, 'void _toggleLike(int index)', 'mobile feed'),
+      (mobileFeedLike, 'void _toggleLike(CommunityPost post)', 'mobile feed'),
       (desktopFeedP3, 'Future<void> _togglePostLike(', 'desktop feed'),
     ]) {
       test('${entry.$3} like gate returns to /community, not the post', () {

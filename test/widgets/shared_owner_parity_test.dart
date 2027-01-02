@@ -15,7 +15,7 @@ import 'package:art_kubus/services/user_action_logger.dart';
 import 'package:art_kubus/services/user_action_service.dart';
 import 'package:art_kubus/utils/media_failure_registry.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_hover_response.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/detail/record_date_square.dart';
 import 'package:art_kubus/widgets/disk_cached_artwork_image_io.dart';

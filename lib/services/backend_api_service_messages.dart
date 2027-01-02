@@ -154,7 +154,6 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
   String contentType, {
   String? clientTempId,
   bool compress = true,
-  UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
   final writerToken = service._authToken;
@@ -179,7 +178,7 @@ Future<Map<String, dynamic>> _backendApiUploadMessageAttachmentImpl(
             'entity': 'message',
             'kind': 'attachment',
           },
-          policy: compressionPolicy ?? UploadCompressionPolicyDto.standard,
+          policy: UploadCompressionPolicyDto.standard,
         ),
         onProgress: onCompressionProgress,
       );
@@ -281,7 +280,6 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
   String filename,
   String contentType, {
   bool compress = true,
-  UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
   final writerToken = service._authToken;
@@ -301,7 +299,7 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
             'entity': 'conversation',
             'kind': 'avatar',
           },
-          policy: compressionPolicy ?? UploadCompressionPolicyDto.standard,
+          policy: UploadCompressionPolicyDto.standard,
         ),
         onProgress: onCompressionProgress,
       );

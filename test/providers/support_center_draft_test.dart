@@ -1,5 +1,6 @@
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 
 void main() {
   group('SupportCenterProvider interrupted draft', () {
@@ -96,6 +97,32 @@ void main() {
             ?.fields['subject'],
         'second',
       );
+    });
+  });
+
+  group('the account key a draft is bound to', () {
+    tearDown(() => BackendApiService().setAuthTokenForTesting(null));
+
+    test('a token that cannot be read is not handed to a guest or another one',
+        () {
+      BackendApiService().setAuthTokenForTesting('unreadable-a');
+      final owner = SupportCenterProvider.currentKey();
+      final support = SupportCenterProvider(supportEnabled: true);
+
+      expect(owner, isNotEmpty);
+      BackendApiService().setAuthTokenForTesting(null);
+      expect(SupportCenterProvider.currentKey(), isNull);
+      for (final reader in <String?>[null, 'user-b']) {
+        support.stashDraft(
+          const SupportDraft(
+              section: 'contact', fields: <String, String>{'subject': 'x'}),
+          ownerUserId: owner,
+        );
+        expect(
+          support.takeDraft(section: 'contact', currentUserId: reader),
+          isNull,
+        );
+      }
     });
   });
 }

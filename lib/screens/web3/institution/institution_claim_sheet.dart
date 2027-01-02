@@ -11,6 +11,7 @@ import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/creator/flat/creator_fields.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
+import '../../../utils/evidence_url.dart';
 
 /// How the claim sheet ended when it was closed by a decision.
 enum InstitutionClaimSheetResult {
@@ -74,17 +75,6 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
     _messageController.dispose();
     _evidenceController.dispose();
     super.dispose();
-  }
-
-  String? _validateEvidence(String? value, AppLocalizations l10n) {
-    final text = value?.trim() ?? '';
-    if (text.isEmpty) return null;
-    final uri = Uri.tryParse(text);
-    final ok = uri != null &&
-        uri.scheme == 'https' &&
-        uri.host.contains('.') &&
-        text.length <= 2000;
-    return ok ? null : l10n.institutionClaimEvidenceInvalid;
   }
 
   Future<void> _send() async {
@@ -178,7 +168,7 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
             textInputAction: TextInputAction.done,
             label: l10n.institutionClaimEvidenceLabel,
             fieldHeight: 55,
-            validator: (value) => _validateEvidence(value, l10n),
+            validator: (value) => validateEvidenceUrl(value, l10n),
             onSubmitted: (_) => _send(),
           ),
           const SizedBox(height: KubusSpace.s34),

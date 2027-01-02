@@ -20,6 +20,7 @@ import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
 import 'wallet_provider.dart';
 import '../utils/uuid.dart';
+import '../utils/media_mime.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
 /// back). [errorCode] is the machine-readable reason from the response body or
@@ -329,167 +330,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return MediaUrlResolver.resolve(url) ?? '';
   }
 
-  // Convert known SVG avatar providers to raster (PNG) so the app renders images only
-  String _convertSvgToRaster(String url) {
-    if (url.isEmpty) return url;
-    final lower = url.toLowerCase();
-
-    // DiceBear: Use internal proxy instead of direct dicebear URLs for consistent CORS and caching
-    if (lower.contains('dicebear') &&
-        (lower.contains('/svg') ||
-            lower.endsWith('.svg') ||
-            lower.contains('format=svg') ||
-            lower.contains('type=svg') ||
-            lower.contains('/identicon/') ||
-            lower.contains('/api/'))) {
-      try {
-        // Extract seed from known formats:
-        // - https://api.dicebear.com/{style}/svg?seed=FOO
-        // - https://avatars.dicebear.com/api/{style}/FOO.svg
-        String seed = '';
-        String style = 'identicon';
-        try {
-          final uri = Uri.parse(url);
-          if (uri.queryParameters.containsKey('seed')) {
-            seed = uri.queryParameters['seed']!;
-            final pathSegments = uri.pathSegments;
-            // styles may be in the first segment (e.g., 9.x/identicon or api/identicon)
-            if (pathSegments.isNotEmpty) {
-              style = pathSegments.lastWhere(
-                (s) => s.isNotEmpty,
-                orElse: () => 'identicon',
-              );
-            }
-          } else {
-            // Try to get seed from last path segment without extension
-            final last =
-                uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
-            seed = last.replaceAll('.svg', '');
-            if (uri.pathSegments.length >= 2) {
-              style = uri.pathSegments[uri.pathSegments.length - 2];
-            }
-          }
-        } catch (_) {
-          // Fallback: take last slash segment
-          try {
-            final p = url.split('/').last;
-            seed = p.split('?').first.replaceAll('.svg', '');
-          } catch (e) {
-            seed = url;
-          }
-        }
-        final proxy =
-            '/api/avatar/${Uri.encodeComponent(seed)}?style=$style&format=png&raw=true';
-        return _resolveUrl(proxy);
-      } catch (_) {
-        return url;
-      }
-    }
-
-    // Generic .svg -> .png conversion (best-effort, trailing extension only).
-    return MediaUrlResolver.svgAsPngReference(url);
-  }
-
-  // Try to extract a usable URL from various upload response shapes
-  String? _extractUrlFromUploadResult(Map<String, dynamic> resultMap) {
-    try {
-      // Direct normalized field from BackendApiService
-      if (resultMap.containsKey('uploadedUrl') &&
-          resultMap['uploadedUrl'] != null &&
-          resultMap['uploadedUrl'].toString().isNotEmpty) {
-        final url = resultMap['uploadedUrl'].toString();
-        return url;
-      }
-
-      // Common: top-level data.avatar (our backend response)
-      if (resultMap.containsKey('data') &&
-          resultMap['data'] is Map<String, dynamic>) {
-        final data = Map<String, dynamic>.from(
-          resultMap['data'] as Map<String, dynamic>,
-        );
-
-        // Check for avatar field first (our backend returns this)
-        if (data.containsKey('avatar') &&
-            data['avatar'] != null &&
-            (data['avatar'] as String).isNotEmpty) {
-          final url = data['avatar'] as String;
-          return url;
-        }
-
-        if (data.containsKey('url') && (data['url'] as String).isNotEmpty) {
-          return data['url'] as String;
-        }
-        if (data.containsKey('ipfsUrl') &&
-            (data['ipfsUrl'] as String).isNotEmpty) {
-          return data['ipfsUrl'] as String;
-        }
-        if (data.containsKey('httpUrl') &&
-            (data['httpUrl'] as String).isNotEmpty) {
-          return data['httpUrl'] as String;
-        }
-        if (data.containsKey('fileUrl') &&
-            (data['fileUrl'] as String).isNotEmpty) {
-          return data['fileUrl'] as String;
-        }
-        if (data.containsKey('path') && (data['path'] as String).isNotEmpty) {
-          return data['path'] as String;
-        }
-        if (data.containsKey('result') &&
-            data['result'] is Map<String, dynamic>) {
-          final r = Map<String, dynamic>.from(
-            data['result'] as Map<String, dynamic>,
-          );
-          if (r.containsKey('url') && (r['url'] as String).isNotEmpty) {
-            return r['url'] as String;
-          }
-        }
-        // IPFS cid
-        if (data.containsKey('cid') && (data['cid'] as String).isNotEmpty) {
-          return 'ipfs://${data['cid']}';
-        }
-      }
-
-      // Some responses may embed raw body under 'raw'
-      if (resultMap.containsKey('raw') &&
-          resultMap['raw'] is Map<String, dynamic>) {
-        final raw = Map<String, dynamic>.from(
-          resultMap['raw'] as Map<String, dynamic>,
-        );
-        if (raw.containsKey('data') && raw['data'] is Map<String, dynamic>) {
-          final d = Map<String, dynamic>.from(
-            raw['data'] as Map<String, dynamic>,
-          );
-          if (d.containsKey('avatar') && (d['avatar'] as String).isNotEmpty) {
-            return d['avatar'] as String;
-          }
-          if (d.containsKey('url') && (d['url'] as String).isNotEmpty) {
-            return d['url'] as String;
-          }
-          if (d.containsKey('cid') && (d['cid'] as String).isNotEmpty) {
-            return 'ipfs://${d['cid']}';
-          }
-        }
-        if (raw.containsKey('url') && (raw['url'] as String).isNotEmpty) {
-          return raw['url'] as String;
-        }
-      }
-
-      // Top-level url or path
-      if (resultMap.containsKey('url') &&
-          (resultMap['url'] as String).isNotEmpty) {
-        return resultMap['url'] as String;
-      }
-      if (resultMap.containsKey('path') &&
-          (resultMap['path'] as String).isNotEmpty) {
-        return resultMap['path'] as String;
-      }
-
-      return null;
-    } catch (e) {
-      debugPrint('Error extracting upload URL: ${e.runtimeType}');
-      return null;
-    }
-  }
+  // The app draws raster pictures only; an address that stands for no picture
+  // is none, so the drawn portrait shows.
+  String _convertSvgToRaster(String url) =>
+      UserService.isPlaceholderAvatarUrl(url)
+          ? ''
+          : MediaUrlResolver.svgAsPngReference(url);
 
   /// The credential fact behind [isSignedIn]: a live account session exists and
   /// no profile of another account is held under it. Private on purpose.
@@ -1747,22 +1593,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
     try {
       debugPrint('ProfileProvider.uploadAvatarBytes: start');
 
-      // Determine MIME type from file extension if not provided
-      String fileType = mimeType ?? 'image/jpeg';
-      if (mimeType == null) {
-        final ext = fileName.toLowerCase().split('.').last;
-        if (ext == 'png') {
-          fileType = 'image/png';
-        } else if (ext == 'jpg' || ext == 'jpeg') {
-          fileType = 'image/jpeg';
-        } else if (ext == 'webp') {
-          fileType = 'image/webp';
-        } else if (ext == 'gif') {
-          fileType = 'image/gif';
-        } else if (ext == 'svg') {
-          fileType = 'image/svg+xml';
-        }
-      }
+      final fileType =
+          mimeType ?? mimeTypeForFileName(fileName) ?? 'image/jpeg';
 
       debugPrint('   determined fileType: $fileType');
       debugPrint('   calling API uploadAvatarToProfile...');
@@ -1779,11 +1611,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       debugPrint('   API call completed successfully');
 
-      final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      // Extract and normalize URL
-      String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      final url = rawUrl?.toString();
-      final resolved = _resolveUrl(url);
+      final resolved = _resolveUrl(result['uploadedUrl']?.toString());
       final raster = resolved.isNotEmpty ? _convertSvgToRaster(resolved) : '';
       if (raster.isEmpty) {
         throw const ProfileRequestFailure(
@@ -1945,59 +1773,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final String? persona = wallet.isNotEmpty
           ? prefs.getString(_personaKeyForWallet(wallet))
           : null;
-      final notificationPreferences = NotificationPreferenceSettings(
-        enabled: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'enabled'),
-                ) ??
-                true)
-            : true,
-        art: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'art'),
-                ) ??
-                true)
-            : true,
-        community: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'community'),
-                ) ??
-                true)
-            : true,
-        dao: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'dao'),
-                ) ??
-                true)
-            : true,
-        artistHub: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'artistHub'),
-                ) ??
-                true)
-            : true,
-        institutionHub: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(
-                    wallet,
-                    'institutionHub',
-                  ),
-                ) ??
-                true)
-            : true,
-        account: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'account'),
-                ) ??
-                true)
-            : true,
-        promotion: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'promotion'),
-                ) ??
-                true)
-            : true,
-      );
+      final notificationPreferences = NotificationPreferenceSettings.fromJson({
+        if (wallet.isNotEmpty)
+          for (final key
+              in const NotificationPreferenceSettings().toJson().keys)
+            key:
+                prefs.getBool(_notificationPreferenceKeyForWallet(wallet, key)),
+      });
       return ProfilePreferences(
         privacy: isPrivate ? 'private' : 'public',
         notifications: notificationPreferences.enabled,
@@ -2133,38 +1915,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
       final wallet = _currentWalletAddress;
       if (wallet != null && wallet.isNotEmpty) {
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'enabled'),
-          preferences.notificationPreferences.enabled,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'art'),
-          preferences.notificationPreferences.art,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'community'),
-          preferences.notificationPreferences.community,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'dao'),
-          preferences.notificationPreferences.dao,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'artistHub'),
-          preferences.notificationPreferences.artistHub,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'institutionHub'),
-          preferences.notificationPreferences.institutionHub,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'account'),
-          preferences.notificationPreferences.account,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'promotion'),
-          preferences.notificationPreferences.promotion,
-        );
+        for (final entry
+            in preferences.notificationPreferences.toJson().entries) {
+          await setBool(
+            _notificationPreferenceKeyForWallet(wallet, entry.key),
+            entry.value as bool,
+          );
+        }
       }
       if (!sessionEnded()) _cachedPreferences = preferences;
     } catch (_) {

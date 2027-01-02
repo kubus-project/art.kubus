@@ -119,9 +119,11 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
         ? null
         : Text(
             l10n.spatialLibraryStorageSentence(
-              NodeStatePresentation.formatBytes(raw),
-              NodeStatePresentation.formatBytes(processed),
-              NodeStatePresentation.formatBytes(raw + processed),
+              NodeStatePresentation.formatBytes(raw, locale: l10n.localeName),
+              NodeStatePresentation.formatBytes(processed,
+                  locale: l10n.localeName),
+              NodeStatePresentation.formatBytes(raw + processed,
+                  locale: l10n.localeName),
             ),
             style: type.body,
           );

@@ -660,16 +660,6 @@ class _AvatarWidgetState extends State<AvatarWidget>
     try {
       if (UserService.isPlaceholderAvatarUrl(candidate)) return null;
 
-      final lower = candidate.toLowerCase();
-      if (lower.contains('dicebear') &&
-          (lower.contains('/svg') ||
-              lower.endsWith('.svg') ||
-              lower.contains('format=svg'))) {
-        candidate = MediaUrlResolver.svgAsPngReference(
-          candidate.replaceAll('/svg', '/png'),
-        );
-      }
-
       if (candidate.startsWith('//')) {
         candidate = 'https:$candidate';
       }

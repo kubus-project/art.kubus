@@ -2895,7 +2895,7 @@ void main() {
       Finder inComments(Finder f) => find.descendant(of: comments, matching: f);
 
       // No glass, blur or rule.
-      expect(inComments(find.byType(LiquidGlassCard)), findsNothing);
+      expect(inComments(find.byType(LiquidGlassPanel)), findsNothing);
       expect(inComments(find.byType(BackdropFilter)), findsNothing);
       expect(inComments(find.byType(Divider)), findsNothing);
       // No rounded corner anywhere in the comments.

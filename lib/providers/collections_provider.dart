@@ -244,70 +244,13 @@ class CollectionsProvider extends ChangeNotifier {
   }) async {
     // CollectionsProvider is per-collection loading, but uploads are a single request.
     // We don't have a collectionId yet (creator flow) so we do not mark an id as loading.
-    try {
-      final result = await _api.uploadFile(
-        fileBytes: bytes,
-        fileName: fileName,
-        fileType: 'collection_cover',
-        metadata: const <String, String>{'folder': 'collections/covers'},
-      );
-      return _extractUploadedUrl(result);
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  /// Extract uploaded URL from common backend response shapes.
-  /// Supports: uploadedUrl, url, fileUrl, mediaUrl at various nesting levels.
-  String? _extractUploadedUrl(Map<String, dynamic> response) {
-    if (response.isEmpty) return null;
-
-    // Direct keys first
-    for (final key in const <String>[
-      'uploadedUrl',
-      'url',
-      'fileUrl',
-      'mediaUrl',
-    ]) {
-      final value = response[key]?.toString().trim();
-      if (value != null && value.isNotEmpty) {
-        return value;
-      }
-    }
-
-    // Nested under 'data'
-    final data = response['data'];
-    if (data is Map<String, dynamic>) {
-      for (final key in const <String>[
-        'uploadedUrl',
-        'url',
-        'fileUrl',
-        'mediaUrl',
-      ]) {
-        final value = data[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-    }
-
-    // Nested under 'result'
-    final result = response['result'];
-    if (result is Map<String, dynamic>) {
-      for (final key in const <String>[
-        'uploadedUrl',
-        'url',
-        'fileUrl',
-        'mediaUrl',
-      ]) {
-        final value = result[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-    }
-
-    return null;
+    final result = await _api.uploadFile(
+      fileBytes: bytes,
+      fileName: fileName,
+      fileType: 'collection_cover',
+      metadata: const <String, String>{'folder': 'collections/covers'},
+    );
+    return result['uploadedUrl'] as String?;
   }
 
   /// Create a collection with false-failure fallback handling.

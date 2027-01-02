@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:art_kubus/widgets/common/kubus_action_tile.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_hover_response.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -159,13 +159,7 @@ void main() {
       expect(placement.bleed, inInclusiveRange(0.08, 0.18));
       expect(placement.hoverShift, inInclusiveRange(2, 3));
       expect(placement.hoverScale, inInclusiveRange(1.02, 1.035));
-      // Only atmospheres and heroes crop hard, and they do not answer hover.
-      // The atmosphere keeps its pre-0.8.1 geometry exactly.
-      const atmosphere = KubusGhostGlyphPlacement.atmosphere;
-      expect(atmosphere.bleed, 0.28);
-      expect(atmosphere.extentFor(const Size(400, 200)), 220);
-      expect(atmosphere.extentFor(const Size(400, 100)), 125);
-      expect(atmosphere.hoverScale, 1);
+      // Only heroes crop hard, and they do not answer hover.
       expect(KubusGhostGlyphPlacement.hero.bleed, greaterThan(0.3));
       expect(KubusGhostGlyphPlacement.hero.hoverScale, 1);
     });

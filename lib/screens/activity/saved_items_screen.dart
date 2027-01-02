@@ -63,6 +63,7 @@ import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../community/post_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../widgets/common/kubus_cached_image.dart';
 
 /// The day a thing was saved: a date, never a clock time.
 String _formatDay(AppLocalizations l10n, DateTime time) =>
@@ -2025,43 +2026,29 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
   final l10n = AppLocalizations.of(context)!;
   final savedProvider = context.read<SavedItemsProvider>();
 
-  await showKubusDialog<void>(
-    context: context,
-    builder: (dialogContext) => KubusAlertDialog(
-      size: KubusDialogSize.compact,
-      title: Text(l10n.savedItemsClearAllDialogTitle),
-      content: Text(l10n.savedItemsClearAllDialogMessage),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          style: kubusDestructiveStyle(dialogContext),
-          onPressed: () async {
-            Navigator.of(dialogContext).pop();
-            try {
-              await savedProvider.clearAll();
-            } on SavedItemsOperationCancelled {
-              return;
-            } catch (_) {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                SnackBar(content: Text(l10n.commonActionFailedToast)),
-              );
-              return;
-            }
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.savedItemsClearedToast),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-          },
-          child: Text(l10n.savedItemsClearAllDialogAction),
-        ),
-      ],
+  final confirmed = await showKubusConfirm(
+    context,
+    title: l10n.savedItemsClearAllDialogTitle,
+    body: l10n.savedItemsClearAllDialogMessage,
+    action: l10n.savedItemsClearAllDialogAction,
+  );
+  if (!confirmed) return;
+  try {
+    await savedProvider.clearAll();
+  } on SavedItemsOperationCancelled {
+    return;
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(content: Text(l10n.commonActionFailedToast)),
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showKubusSnackBar(
+    SnackBar(
+      content: Text(l10n.savedItemsClearedToast),
+      duration: const Duration(seconds: 2),
     ),
   );
 }
@@ -2717,10 +2704,9 @@ class _InstitutionSavedTile extends StatelessWidget {
         if (photo == null || photo.isEmpty) return drawing;
         return SizedBox.square(
           dimension: size,
-          child: Image.network(
-            photo,
-            fit: BoxFit.cover,
-            errorBuilder: (context, _, __) => drawing,
+          child: KubusCachedImage(
+            imageUrl: photo,
+            placeholderBuilder: (_) => drawing,
           ),
         );
       },
@@ -2752,13 +2738,7 @@ class _MediaThumbnail extends StatelessWidget {
     final image = imageUrl?.trim() ?? '';
     return SizedBox.square(
       dimension: size,
-      child: image.isEmpty
-          ? _blank(context)
-          : Image.network(
-              image,
-              fit: BoxFit.cover,
-              errorBuilder: (context, _, __) => _blank(context),
-            ),
+      child: KubusCachedImage(imageUrl: image, placeholderBuilder: _blank),
     );
   }
 

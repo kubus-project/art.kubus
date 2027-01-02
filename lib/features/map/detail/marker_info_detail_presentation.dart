@@ -169,29 +169,6 @@ String? markerInfoSubjectTypeLabel(
   }
 }
 
-String markerLayerLabel(AppLocalizations l10n, ArtMarkerType type) {
-  switch (type) {
-    case ArtMarkerType.artwork:
-      return l10n.mapMarkerLayerArtwork;
-    case ArtMarkerType.streetArt:
-      return l10n.mapMarkerLayerStreetArt;
-    case ArtMarkerType.institution:
-      return l10n.mapMarkerLayerInstitution;
-    case ArtMarkerType.event:
-      return l10n.mapMarkerLayerEvent;
-    case ArtMarkerType.exhibition:
-      return l10n.commonExhibition;
-    case ArtMarkerType.residency:
-      return l10n.mapMarkerLayerResidency;
-    case ArtMarkerType.drop:
-      return l10n.mapMarkerLayerDropReward;
-    case ArtMarkerType.experience:
-      return l10n.mapMarkerLayerArExperience;
-    case ArtMarkerType.other:
-      return l10n.mapMarkerLayerOther;
-  }
-}
-
 String? _firstNonEmpty(List<String?> candidates) {
   for (final candidate in candidates) {
     final normalized = _normalize(candidate);

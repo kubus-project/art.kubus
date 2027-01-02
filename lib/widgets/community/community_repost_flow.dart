@@ -10,6 +10,7 @@ import '../../community/community_post_text_limits.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
+import '../../providers/profile_provider.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/share/share_types.dart';
@@ -30,15 +31,15 @@ enum CommunityRepostChoice { quick, withComment, undo }
 
 /// Shared repost entry flow for feeds, groups and the post detail page.
 /// The caller supplies the existing post actions; this owns the one choice
-/// sheet and its dispatch, including undo-only menus. N206: a guest is asked
-/// for an account before any choice, never told afterwards that it failed.
+/// sheet and its dispatch. With [onUndo] the viewer's own repost offers only
+/// to take it back. A guest is asked for an account before any choice, never
+/// told afterwards that it failed.
 Future<CommunityRepostChoice?> showCommunityRepostFlow(
   BuildContext context, {
   required CommunityPost post,
   required FutureOr<void> Function() onQuickRepost,
   required FutureOr<void> Function() onWriteRepost,
   FutureOr<void> Function()? onUndo,
-  bool undoOnly = false,
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final signedIn = await const ContextualAuthGate().ensureAuthenticated(
@@ -53,6 +54,12 @@ Future<CommunityRepostChoice?> showCommunityRepostFlow(
     sourceScreen: 'repost',
   );
   if (!signedIn || !context.mounted) return null;
+  final undoOnly = onUndo != null &&
+      post.postType == 'repost' &&
+      context.read<ProfileProvider>().isCurrentAccountActor(
+            accountId: post.authorUserId,
+            wallet: post.authorWallet,
+          );
   final choice = await showKubusSheet<CommunityRepostChoice>(
     context: context,
     title: l10n.communityRepostButtonLabel,
@@ -82,6 +89,7 @@ Future<CommunityRepostChoice?> showCommunityRepostFlow(
             ],
     ),
   );
+  if (!context.mounted) return choice;
   switch (choice) {
     case CommunityRepostChoice.quick:
       await onQuickRepost();

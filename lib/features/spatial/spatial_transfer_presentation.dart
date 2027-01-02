@@ -84,15 +84,18 @@ class SpatialTransferPresentation {
         fraction == null ? null : '${(fraction * 100).floor().clamp(0, 100)}%';
     final bytes = progress.totalBytes > 0
         ? l10n.spatialTransferBytes(
-            NodeStatePresentation.formatBytes(progress.uploadedBytes),
-            NodeStatePresentation.formatBytes(progress.totalBytes),
+            NodeStatePresentation.formatBytes(progress.uploadedBytes,
+                locale: l10n.localeName),
+            NodeStatePresentation.formatBytes(progress.totalBytes,
+                locale: l10n.localeName),
           )
         : null;
     final rate = progress.bytesPerSecond;
     final throughput = rate == null || progress.stalled
         ? null
         : l10n.spatialTransferThroughput(
-            NodeStatePresentation.formatBytes(rate.round()),
+            NodeStatePresentation.formatBytes(rate.round(),
+                locale: l10n.localeName),
           );
     final eta = progress.stalled
         ? l10n.spatialTransferWaiting

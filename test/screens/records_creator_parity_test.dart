@@ -134,7 +134,7 @@ void main() {
 
   testWidgets('POAP preview assignment keeps the preview and payload in sync',
       (tester) async {
-    final config = CreatorPoapConfig(enabled: false, title: 'Local draft');
+    final config = CreatorPoapConfig()..titleController.text = 'Local draft';
     addTearDown(config.dispose);
     Widget section() => _app(SingleChildScrollView(
           child: CreatorPoapSection(

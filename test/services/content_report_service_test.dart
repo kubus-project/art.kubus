@@ -53,6 +53,12 @@ void main() {
       );
       expect(
         const ContentReportDraft(
+                category: ReportCategory.spam, contactEmail: '@.')
+            .isComplete,
+        isFalse,
+      );
+      expect(
+        const ContentReportDraft(
                 category: ReportCategory.spam, contactEmail: 'a@example.test')
             .isComplete,
         isTrue,

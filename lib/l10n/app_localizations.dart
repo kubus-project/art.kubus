@@ -728,6 +728,18 @@ abstract class AppLocalizations {
   /// **'Saved {title}'**
   String recentActivitySavedTitle(Object title);
 
+  /// No description provided for @recentActivityLikedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You liked {title}'**
+  String recentActivityLikedTitle(Object title);
+
+  /// No description provided for @recentActivityFollowedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You follow {name}'**
+  String recentActivityFollowedTitle(Object name);
+
   /// No description provided for @recentActivityFallbackItemTitle.
   ///
   /// In en, this message translates to:

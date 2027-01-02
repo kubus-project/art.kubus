@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -44,12 +43,12 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/verification/institution_verification_panel.dart'
     show showInstitutionPresenceRequestSheet;
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
 import '../../../utils/programme_schedule.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../utils/pick_image_file.dart';
 
 /// The event creator in four steps. After the first save it edits the event it
 /// made (R56.3); coordinates are sent only from a chosen place (R56.2).
@@ -404,31 +403,13 @@ class _EventCreatorState extends State<EventCreator> {
   }
 
   Future<void> _pickPoapIcon() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      final file = picked?.files.single;
-      final bytes = file?.bytes;
-      final name = (file?.name ?? '').trim();
-
-      if (!mounted) return;
-      if (bytes == null || bytes.isEmpty) return;
-
-      setState(() {
-        _poapConfig.iconBytes = bytes;
-        _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
-        _badgeTouched = true;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'poap_icon.png');
+    if (file == null || !mounted) return;
+    setState(() {
+      _poapConfig.iconBytes = file.bytes;
+      _poapConfig.iconFileName = file.name;
+      _badgeTouched = true;
+    });
   }
 
   Future<void> _showLinkExhibitionDialog() async {

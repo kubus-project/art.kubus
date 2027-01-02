@@ -409,10 +409,6 @@ class _CloseByItemView extends StatelessWidget {
                       type: work.marker.type,
                       recordId: work.id,
                     ),
-                    errorBuilder: (_, __, ___) => MapRecordDrawing(
-                      type: work.marker.type,
-                      recordId: work.id,
-                    ),
                   ),
           ),
           const SizedBox(height: KubusSpace.s8),

@@ -1261,7 +1261,6 @@ void main() {
             uri.path == '/api/exhibitions' &&
             uri.queryParameters['mine'] == 'true'),
         isTrue);
-    expect(tester.widget<KubusAlertDialog>(dialog).opaque, isTrue);
     // R55.2: every dialog is one solid panel.
     final panel = tester.widget<Material>(find
         .descendant(

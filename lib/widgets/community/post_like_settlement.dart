@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../models/pending_action_intent.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
 
@@ -73,6 +76,27 @@ class PostLikeSettlementWatcher {
     this.onLikeAttemptEnded,
     this.onFollowSettled,
   });
+
+  /// For a page of feeds: shows the like on every copy of the post in [feeds],
+  /// from the moment it starts. Nothing is reloaded; an attempt that failed
+  /// gives the server's state back.
+  factory PostLikeSettlementWatcher.forFeeds({
+    required List<List<CommunityPost>> Function() feeds,
+    required CommunityInteractionsProvider Function() interactions,
+    required void Function(VoidCallback change) repaint,
+    void Function(String targetId)? onFollowSettled,
+  }) {
+    void show(String postId, PostLikeSnapshot? confirmed) =>
+        repaint(() => applyFeedLike(feedCopiesOf(postId, feeds()), confirmed,
+            interactions().applyServerPostState));
+    return PostLikeSettlementWatcher(
+      show,
+      onLikeStarted: (postId) => show(postId, null),
+      onLikeAttemptEnded: (postId) => unawaited(
+          interactions().refreshPostStates(feedCopiesOf(postId, feeds()))),
+      onFollowSettled: onFollowSettled,
+    );
+  }
 
   final void Function(String postId, PostLikeSnapshot snapshot) onLikeSettled;
 

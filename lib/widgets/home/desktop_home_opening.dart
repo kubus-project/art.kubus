@@ -244,7 +244,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                 ? null
                 : (size) => _learnBanner(lead.id, size, width, height),
             placeholderBuilder: (_) => fallback,
-            errorBuilder: (_, __, ___) => fallback,
           );
     final picture = Semantics(
       key: const Key('desktop-home-lead-photo'),
@@ -386,16 +385,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
         HomeOpeningCopy.sanitizePublicText(lead.year ?? ''),
     ].join(', ');
     final creditLine = lead.creditLine ??
-        ((lead.imageAuthor?.trim().isNotEmpty ?? false) ||
-                (lead.imageLicense?.trim().isNotEmpty ?? false)
-            ? [
-                l.workPhoto,
-                if (lead.imageAuthor?.trim().isNotEmpty == true)
-                  HomeOpeningCopy.sanitizePublicText(lead.imageAuthor!),
-                if (lead.imageLicense?.trim().isNotEmpty == true)
-                  HomeOpeningCopy.sanitizePublicText(lead.imageLicense!),
-              ].join(' · ')
-            : null);
+        HomeOpeningCopy.photoCredit(l, lead.imageAuthor, lead.imageLicense);
     final kindLine = [
       HomeOpeningCopy.sanitizePublicText(lead.kindLabel),
       if (place.isNotEmpty) place,

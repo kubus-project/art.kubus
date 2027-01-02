@@ -158,7 +158,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       children: [
         _buildStudioWall(
           provider,
-          PortfolioStudioSection.authoredArtworks,
           authored,
           l10n,
         ),
@@ -369,7 +368,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       fit: BoxFit.cover,
       excludeFromSemantics: true,
       placeholderBuilder: (_) => defaultPicture,
-      errorBuilder: (_, __, ___) => defaultPicture,
     );
   }
 
@@ -487,7 +485,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
 
   Widget _buildStudioWall(
     PortfolioProvider provider,
-    PortfolioStudioSection section,
     List<PortfolioEntry> entries,
     AppLocalizations l10n,
   ) {
@@ -918,35 +915,18 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  Future<bool?> _confirmDeleteArtwork(
+  Future<bool> _confirmDeleteArtwork(
     BuildContext context,
     String artworkId,
     String title,
   ) {
     final l10n = AppLocalizations.of(context)!;
     _deleteDialogOpenArtworkIds.add(artworkId);
-    return showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.artistGalleryDeleteArtworkTitle),
-          content: KubusFamilyBrandText(
-            l10n.artistGalleryDeleteConfirmBody(title),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            ElevatedButton(
-              style: kubusDestructiveStyle(context),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        );
-      },
+    return showKubusConfirm(
+      context,
+      title: l10n.artistGalleryDeleteArtworkTitle,
+      body: l10n.artistGalleryDeleteConfirmBody(title),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenArtworkIds.remove(artworkId);
     });

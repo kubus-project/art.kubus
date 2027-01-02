@@ -61,17 +61,14 @@ void main() {
         home: Scaffold(
           body: KubusHeaderText(
             title: 'Section Title',
-            subtitle: 'Section Subtitle',
           ),
         ),
       ),
     );
 
     final title = tester.widget<Text>(find.text('Section Title'));
-    final subtitle = tester.widget<Text>(find.text('Section Subtitle'));
 
     expect(title.style?.fontSize, KubusHeaderMetrics.sectionTitle);
-    expect(subtitle.style?.fontSize, KubusHeaderMetrics.sectionSubtitle);
     expect(title.maxLines, 1);
   });
 

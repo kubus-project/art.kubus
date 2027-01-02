@@ -80,7 +80,6 @@ class DesktopBreakpoints {
   static const double compact = 600;
   static const double medium = KubusIslandMetrics.uprightFrom;
   static const double expanded = 1200;
-  static const double large = 1600;
 
   static bool isCompact(BuildContext context) =>
       MediaQuery.of(context).size.width < compact;
@@ -213,6 +212,19 @@ class DesktopShellFrame extends StatelessWidget {
 /// Main desktop shell: the upright island over the page, and the contextual
 /// panel on the right.
 class DesktopShell extends StatefulWidget {
+  /// What [DesktopShell.initialIndex] counts.
+  static const List<String> initialRoutes = [
+    '/home',
+    '/explore',
+    '/community',
+    '/artist-studio',
+    '/institution',
+    '/governance',
+    '/marketplace',
+    // The in-shell kubus Node dashboard.
+    '/kubus-node',
+  ];
+
   final int initialIndex;
   final MapEntryCamera? initialMapCamera;
   final Widget? initialScreen;
@@ -636,18 +648,6 @@ class _DesktopShellState extends State<DesktopShell> {
   bool? _lastNotificationsViewActive;
   bool? _lastProfileViewActive;
 
-  /// What [DesktopShell.initialIndex] counts.
-  static const List<String> _initialRoutes = [
-    '/home',
-    '/explore',
-    '/community',
-    '/artist-studio',
-    '/institution',
-    '/governance',
-    '/marketplace',
-    _nodeRoute,
-  ];
-
   /// In-shell route for the kubus Node dashboard.
   static const String _nodeRoute = '/kubus-node';
 
@@ -656,8 +656,8 @@ class _DesktopShellState extends State<DesktopShell> {
     super.initState();
     AccountIdentity.addAnotherAccountListener(_onAnotherAccount);
     _tutorialOverlayController = TutorialOverlayController();
-    final initialRoute =
-        _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
+    final initialRoute = DesktopShell.initialRoutes[
+        widget.initialIndex.clamp(0, DesktopShell.initialRoutes.length - 1)];
     _activeRoute = AppConfig.allowsDestination(initialRoute) &&
             Web3EntryGate.canOpenRoute(initialRoute)
         ? initialRoute

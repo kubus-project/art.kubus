@@ -560,7 +560,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
             : username);
     final effectiveDisplayName =
         greetingName ?? fallbackDisplayNameFromUsername;
-    final emailLooksValid = email.contains('@') && email.contains('.');
+    final emailLooksValid = AuthPasswordPolicy.isValidEmail(email);
     final passwordOk = AuthPasswordPolicy.isValid(password);
     final confirmOk = password == confirm;
     final usernameError = validateAuthMethodsPanelUsername(

@@ -845,7 +845,7 @@ class ChatProvider extends ChangeNotifier {
           userId: normalizedWallet.isEmpty ? null : normalizedWallet,
           displayName: _meaningfulDisplayName(displayName, normalizedWallet),
           username: _meaningfulUsername(username),
-          avatarUrl: _normalizeParticipantAvatar(avatarUrl),
+          avatarUrl: MediaUrlResolver.resolve(avatarUrl),
           source: source,
           updatedAt: DateTime.now(),
         ),
@@ -902,7 +902,7 @@ class ChatProvider extends ChangeNotifier {
             message.senderWallet,
           ),
           username: _meaningfulUsername(message.senderUsername),
-          avatarUrl: _normalizeParticipantAvatar(message.senderAvatar),
+          avatarUrl: MediaUrlResolver.resolve(message.senderAvatar),
           source: ParticipantIdentitySource.messageSnapshot,
           updatedAt: message.createdAt,
         ),
@@ -954,7 +954,7 @@ class ChatProvider extends ChangeNotifier {
           currentUserDisplayName,
           senderWallet,
         ),
-        avatarUrl: _normalizeParticipantAvatar(currentUserAvatarUrl),
+        avatarUrl: MediaUrlResolver.resolve(currentUserAvatarUrl),
         source: ParticipantIdentitySource.localUser,
         updatedAt: DateTime.now(),
       );
@@ -975,7 +975,7 @@ class ChatProvider extends ChangeNotifier {
           senderWallet,
         ),
         username: _meaningfulUsername(message.senderUsername),
-        avatarUrl: _normalizeParticipantAvatar(message.senderAvatar),
+        avatarUrl: MediaUrlResolver.resolve(message.senderAvatar),
         source: ParticipantIdentitySource.messageSnapshot,
         updatedAt: message.createdAt,
       ),
@@ -1069,7 +1069,7 @@ class ChatProvider extends ChangeNotifier {
         userId: user.id,
         displayName: _meaningfulDisplayName(user.name, user.id),
         username: _meaningfulUsername(user.username),
-        avatarUrl: _normalizeParticipantAvatar(user.profileImageUrl),
+        avatarUrl: MediaUrlResolver.resolve(user.profileImageUrl),
         source: ParticipantIdentitySource.profileHydration,
         updatedAt: DateTime.now(),
       ),
@@ -1096,7 +1096,7 @@ class ChatProvider extends ChangeNotifier {
         participant.walletAddress,
       ),
       username: _meaningfulUsername(participant.username),
-      avatarUrl: _normalizeParticipantAvatar(participant.avatarUrl),
+      avatarUrl: MediaUrlResolver.resolve(participant.avatarUrl),
       source: participant.source,
       updatedAt: participant.updatedAt,
     );
@@ -1152,12 +1152,6 @@ class ChatProvider extends ChangeNotifier {
       return null;
     }
     return trimmed;
-  }
-
-  String? _normalizeParticipantAvatar(String? avatar) {
-    final normalized = MediaUrlResolver.resolve(avatar);
-    if (normalized == null || normalized.trim().isEmpty) return null;
-    return normalized.trim();
   }
 
   // A wallet alone may request a chat session, so it counts here. This gates
@@ -1761,16 +1755,12 @@ class ChatProvider extends ChangeNotifier {
 
   void bindAuthContext({
     ProfileProvider? profileProvider,
-    String? accountId,
     String? walletAddress,
-    bool? isSignedIn,
   }) {
     _chatProviderBindAuthContext(
       this,
       profileProvider: profileProvider,
-      accountId: accountId,
       walletAddress: walletAddress,
-      isSignedIn: isSignedIn,
     );
   }
 

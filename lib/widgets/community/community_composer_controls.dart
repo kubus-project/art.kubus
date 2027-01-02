@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../../community/community_composer_media.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/community_subject.dart';
 import '../../providers/community_hub_provider.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/community_session.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/media_url_resolver.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_button.dart';
 import 'community_subject_picker.dart';
@@ -83,27 +85,29 @@ Widget _withRemove(BuildContext context, List<Widget> subject, Widget remove) =>
           )
         : Row(children: [...subject, remove]);
 
-/// A linked subject gets one square picture, its name and kind, and a
+/// The subject linked to [draft]: one square picture, its name and kind, and a
 /// words-only Remove action. Nothing is drawn while there is none.
 class CommunityComposerSubjectControl extends StatelessWidget {
   const CommunityComposerSubjectControl({
     super.key,
-    required this.removeLabel,
-    this.title,
-    this.kind,
-    this.more = 0,
-    this.picture,
+    required this.draft,
     this.onRemove,
   });
 
-  final String removeLabel;
-  final String? title;
-  final String? kind;
-
-  /// Further linked subjects the post carries besides the one drawn.
-  final int more;
-  final Widget? picture;
+  final CommunityPostDraft draft;
   final VoidCallback? onRemove;
+
+  static CommunitySubjectPreview? _preview(
+    CommunityPostDraft draft,
+    CommunitySubjectProvider provider,
+  ) {
+    final subjectRef = communityDraftSubjectRef(draft);
+    return resolveCommunityDraftSubjectPreview(
+      draft: draft,
+      providerPreview:
+          subjectRef == null ? null : provider.previewFor(subjectRef),
+    );
+  }
 
   static Future<
       ({
@@ -116,15 +120,10 @@ class CommunityComposerSubjectControl extends StatelessWidget {
   ) async {
     final fence = CommunitySessionFence(hub);
     final provider = context.read<CommunitySubjectProvider>();
-    final subjectRef = communityDraftSubjectRef(draft);
     final selection = await CommunitySubjectPicker.pick(
       context,
       initialType: draft.subjectType,
-      current: resolveCommunityDraftSubjectPreview(
-        draft: draft,
-        providerPreview:
-            subjectRef == null ? null : provider.previewFor(subjectRef),
-      ),
+      current: _preview(draft, provider),
     );
     return (
       selection: fence.isCurrent ? selection : null,
@@ -137,8 +136,17 @@ class CommunityComposerSubjectControl extends StatelessWidget {
     final linkStyle = KubusFamilyType.of(context)
         .link
         .copyWith(decoration: TextDecoration.underline);
-    final title = this.title;
-    if (title == null) return const SizedBox.shrink();
+    final preview = _preview(draft, context.read<CommunitySubjectProvider>());
+    if (preview == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final kind = communitySubjectTypeLabel(l10n, preview.ref.normalizedType);
+    // Further linked subjects the post carries besides the one drawn.
+    final more = draft.subjects.length - 1;
+    final picture = MediaUrlResolver.resolveDisplayUrl(preview.imageUrl);
+    final noPicture = ColoredBox(
+      color: KubusFamilyColors.of(context).offset,
+      child: const Center(child: KubusIcon(KubusGlyph.nopicture, size: 24)),
+    );
 
     return _withRemove(
       context,
@@ -146,13 +154,10 @@ class CommunityComposerSubjectControl extends StatelessWidget {
         SizedBox.square(
           dimension: 48,
           child: ClipRect(
-            child: picture ??
-                ColoredBox(
-                  color: KubusFamilyColors.of(context).offset,
-                  child: const Center(
-                    child: KubusIcon(KubusGlyph.nopicture, size: 24),
-                  ),
-                ),
+            child: picture == null
+                ? noPicture
+                : Image.network(picture,
+                    fit: BoxFit.cover, errorBuilder: (_, __, ___) => noPicture),
           ),
         ),
         const SizedBox(width: KubusSpace.s13),
@@ -160,10 +165,9 @@ class CommunityComposerSubjectControl extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: KubusFamilyType.of(context).body),
-              if (kind != null)
-                Text(more > 0 ? '$kind +$more' : kind!,
-                    style: KubusFamilyType.of(context).small),
+              Text(preview.title, style: KubusFamilyType.of(context).body),
+              Text(more > 0 ? '$kind +$more' : kind,
+                  style: KubusFamilyType.of(context).small),
             ],
           ),
         ),
@@ -174,7 +178,7 @@ class CommunityComposerSubjectControl extends StatelessWidget {
           minimumSize: const Size(44, 44),
           padding: EdgeInsets.zero,
         ),
-        child: Text(removeLabel, style: linkStyle),
+        child: Text(l10n.commonRemove, style: linkStyle),
       ),
     );
   }

@@ -273,7 +273,7 @@ void main() {
     expect(account.progressIndex, 1);
     expect(verify.progressIndex, 1);
     expect(plan.progressTotal, 4);
-    expect(_step(plan, IntroductionStep.hello)!.countsAsProgress, isFalse);
+    expect(_step(plan, IntroductionStep.hello)!.progressIndex, isNull);
   });
 
   test('choosing artist or institution adds the fifth progress square', () {
@@ -308,8 +308,8 @@ void main() {
     );
 
     expect(plan.progressTotal, 4);
-    expect(_step(plan, IntroductionStep.wallet)!.countsAsProgress, isFalse);
-    expect(_step(plan, IntroductionStep.backup)!.countsAsProgress, isFalse);
+    expect(_step(plan, IntroductionStep.wallet)!.progressIndex, isNull);
+    expect(_step(plan, IntroductionStep.backup)!.progressIndex, isNull);
   });
 }
 

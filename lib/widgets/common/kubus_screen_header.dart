@@ -10,15 +10,12 @@ class KubusHeaderTitleBlock extends StatelessWidget {
     super.key,
     required this.title,
     required this.minHeight,
-    this.subtitle,
     this.titleColor,
     this.titleStyle,
     this.maxTitleLines = 2,
   });
 
   final String title;
-  final String? subtitle;
-
   final Color? titleColor;
   final TextStyle? titleStyle;
   final int maxTitleLines;
@@ -27,7 +24,6 @@ class KubusHeaderTitleBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final resolvedSubtitle = subtitle?.trim();
 
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
@@ -64,18 +60,6 @@ class KubusHeaderTitleBlock extends StatelessWidget {
                   maxLines: effectiveTitleLines,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (resolvedSubtitle != null &&
-                    resolvedSubtitle.isNotEmpty) ...[
-                  const SizedBox(height: KubusHeaderMetrics.sectionSubtitleGap),
-                  KubusFamilyBrandText(
-                    resolvedSubtitle,
-                    style: KubusTextStyles.sectionSubtitle.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.72),
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
               ],
             );
           },
@@ -85,26 +69,19 @@ class KubusHeaderTitleBlock extends StatelessWidget {
   }
 }
 
-/// The title of a section, with its optional line under it.
+/// The title of a section.
 class KubusHeaderText extends StatelessWidget {
   const KubusHeaderText({
     super.key,
     required this.title,
-    this.subtitle,
-    this.titleColor,
   });
 
   final String title;
-  final String? subtitle;
-
-  final Color? titleColor;
 
   @override
   Widget build(BuildContext context) {
     return KubusHeaderTitleBlock(
       title: title,
-      subtitle: subtitle,
-      titleColor: titleColor,
       titleStyle: KubusTextStyles.sectionTitle,
       maxTitleLines: 1,
       minHeight: KubusHeaderMetrics.compactHeaderMinHeight,

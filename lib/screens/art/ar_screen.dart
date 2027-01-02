@@ -94,6 +94,7 @@ import 'ar_blocked_page.dart';
 import 'artwork_detail_route.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_kind_square.dart';
+import '../../features/map/shared/map_recenter_feedback.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
@@ -2243,31 +2244,19 @@ class _ARScreenState extends State<ARScreen>
 
   Future<void> _sayRecordGone(bool picturesKept) async {
     final l10n = AppLocalizations.of(context)!;
-    final act = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.spatialCaptureRecordGoneTitle),
-        content: Text(
-          picturesKept
-              ? l10n.spatialCaptureRecordGoneSave
-              : l10n.spatialCaptureRecordGoneRestart,
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonNotNow),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(picturesKept
-                ? l10n.spatialCaptureSaveAsNew
-                : l10n.spatialCaptureStart),
-          ),
-        ],
-      ),
+    final act = await showKubusConfirm(
+      context,
+      title: l10n.spatialCaptureRecordGoneTitle,
+      body: picturesKept
+          ? l10n.spatialCaptureRecordGoneSave
+          : l10n.spatialCaptureRecordGoneRestart,
+      action: picturesKept
+          ? l10n.spatialCaptureSaveAsNew
+          : l10n.spatialCaptureStart,
+      cancel: l10n.commonNotNow,
+      destructive: false,
     );
-    if (!mounted || act != true) return;
+    if (!mounted || !act) return;
     await (picturesKept ? _finishSpatialCapture() : _captureSpatialFrame());
   }
 
@@ -3305,7 +3294,8 @@ class _ARScreenState extends State<ARScreen>
     final model = (candidate.gpu['model'] ?? 'GPU').toString();
     final vram = candidate.totalVramBytes <= 0
         ? null
-        : NodeStatePresentation.formatBytes(candidate.totalVramBytes);
+        : NodeStatePresentation.formatBytes(candidate.totalVramBytes,
+            locale: l10n.localeName);
     final queue = candidate.jobsAhead == 0
         ? l10n.spatialProcessReady
         : l10n.spatialProcessJobsAhead(candidate.jobsAhead);
@@ -3735,9 +3725,9 @@ class _ARScreenState extends State<ARScreen>
   }
 
   /// The advanced create-marker form, without the camera and the location fix
-  /// that only a phone gives.
+  /// that only a phone gives. With no [location] a fix is asked for.
   @visibleForTesting
-  void createMarkerForTesting(LatLng location) {
+  void createMarkerForTesting(LatLng? location) {
     _currentLocation = location;
     unawaited(_createArtwork());
   }
@@ -3752,22 +3742,23 @@ class _ARScreenState extends State<ARScreen>
         requestPermission: true,
       );
       if (!mounted) return;
-      if (access.isAvailable) {
-        final position = access.fix!.position;
-        location = position;
-        _currentLocation = position;
-        await _arIntegrationService.updateLocation(position);
-        if (!mounted) return;
+      if (!access.isAvailable) {
+        MapRecenterFeedback.showUnavailable(
+          context,
+          status: access.status,
+          api: _locationService,
+          onRetry: () {
+            if (mounted) unawaited(_createArtwork());
+          },
+          forMap: false,
+        );
+        return;
       }
-    }
-    if (location == null) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.arLocationUnavailableToast),
-          backgroundColor: colorScheme.error,
-        ),
-      );
-      return;
+      final position = access.fix!.position;
+      location = position;
+      _currentLocation = position;
+      await _arIntegrationService.updateLocation(position);
+      if (!mounted) return;
     }
 
     final LatLng place = location;

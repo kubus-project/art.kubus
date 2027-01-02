@@ -167,18 +167,15 @@ class UserPresenceEntry {
 
   UserPresenceEntry copyWith({
     String? walletAddress,
-    bool? exists,
-    bool? visible,
-    DateTime? observedAt,
     PresenceSource? source,
   }) {
     return UserPresenceEntry(
       walletAddress: walletAddress ?? this.walletAddress,
-      exists: exists ?? this.exists,
-      visible: visible ?? this.visible,
+      exists: exists,
+      visible: visible,
       isOnline: isOnline,
       lastSeenAt: lastSeenAt,
-      observedAt: observedAt ?? this.observedAt,
+      observedAt: observedAt,
       source: source ?? this.source,
       lastVisited: lastVisited,
       lastVisitedTitle: lastVisitedTitle,

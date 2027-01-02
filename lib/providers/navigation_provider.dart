@@ -396,7 +396,7 @@ class NavigationProvider with ChangeNotifier {
 
   /// Return only visited screens as quick actions, sorted by most recent.
   /// Cards only appear once you visit them, and disappear after 24h of inactivity.
-  List<QuickActionScreen> getQuickActionScreens({int maxItems = 12}) {
+  List<QuickActionScreen> getQuickActionScreens() {
     // Only include screens that have been visited (have visit count > 0)
     final visitedScreens = _visitCounts.entries
         .where((e) =>
@@ -417,7 +417,7 @@ class NavigationProvider with ChangeNotifier {
     });
 
     return visitedScreens
-        .take(maxItems)
+        .take(12)
         .map((key) => QuickActionScreen(key: key))
         .toList();
   }

@@ -27,6 +27,7 @@ import '../../navigation/kubus_inner_steps.dart';
 import '../../navigation/kubus_rail_ground.dart';
 import 'walk_around_mount.dart';
 import 'walk_viewport.dart';
+import '../../../utils/node_state_presentation.dart';
 
 const double _squareGap = 8;
 const double _offset = 8;
@@ -441,6 +442,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
       context: context,
       builder: (dialog) => KubusPointerShield(
         child: KubusAlertDialog(
+          size: KubusDialogSize.compact,
           title: Text(l.walkFinestQuestionTitle),
           content: Text(variant.sizeBytes > 0
               ? l.walkFinestQuestionBody('${_size(variant.sizeBytes)} MB')
@@ -535,9 +537,9 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
 
   static const int _megabyte = 1024 * 1024;
 
-  /// A file's size as the stage states it: whole megabytes, never "0 MB".
+  /// A file's size as the stage states it.
   static String _size(int bytes) =>
-      '${math.max(1, (bytes / _megabyte).round())}';
+      '${NodeStatePresentation.wholeMegabytes(bytes)}';
 
   /// Closer, further, start again: a column, or one row where a short
   /// picture has no height for it under Close.

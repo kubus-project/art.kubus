@@ -244,8 +244,11 @@ void main() {
     await _chooseCopyLink(tester);
 
     expect(find.text('Profile link copied to clipboard'), findsNothing);
-    expect(
-        find.text('Something went wrong. Please try again.'), findsOneWidget);
+    // The address is offered to be copied by hand.
+    expect(find.text('Could not copy. Select the text to copy it.'),
+        findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        contains(ProfileFixtures.wallet));
   });
 
   testWidgets('Back returns a profile to the same scroll offset',

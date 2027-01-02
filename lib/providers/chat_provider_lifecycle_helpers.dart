@@ -310,9 +310,7 @@ void _chatProviderBindToRefresh(
 void _chatProviderBindAuthContext(
   ChatProvider provider, {
   ProfileProvider? profileProvider,
-  String? accountId,
   String? walletAddress,
-  bool? isSignedIn,
 }) {
   try {
     if (profileProvider != null) provider._identityOwner = profileProvider;
@@ -324,9 +322,9 @@ void _chatProviderBindAuthContext(
           ? profileWallet
           : WalletUtils.normalize(walletAddress);
     }
-    final signedIn = isSignedIn ?? (profileProvider?.isSignedIn ?? false);
+    final signedIn = profileProvider?.isSignedIn ?? false;
     final resolvedAccountId =
-        (accountId ?? profileProvider?.currentUser?.accountId ?? '').trim();
+        (profileProvider?.currentUser?.accountId ?? '').trim();
     final token = (provider._api.getAuthToken() ?? '').trim();
     final previousSignature = provider._lastAuthSignature;
     final accountChanged = previousSignature.isNotEmpty &&

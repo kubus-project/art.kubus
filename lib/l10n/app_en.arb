@@ -195,6 +195,18 @@
       "title": {}
     }
   },
+  "recentActivityLikedTitle": "You liked {title}",
+  "@recentActivityLikedTitle": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "recentActivityFollowedTitle": "You follow {name}",
+  "@recentActivityFollowedTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "recentActivityFallbackItemTitle": "something",
   "recentActivityAchievementUnlockedTitle": "Badge unlocked",
   "recentActivitySystemTitle": "Notice",

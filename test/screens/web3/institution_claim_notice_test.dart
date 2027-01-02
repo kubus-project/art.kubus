@@ -612,7 +612,7 @@ void main() {
           'I am the curator of the gallery.');
       await tester.enterText(
           find.byKey(const ValueKey('institution-claim-evidence')),
-          'http://insecure.example');
+          'ftp://insecure.example');
       await tester.tap(find.byKey(const ValueKey('institution-claim-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Enter a full web address starting with https://'),

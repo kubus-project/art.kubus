@@ -294,31 +294,19 @@ class _EventManagerState extends State<EventManager> {
     final l10n = AppLocalizations.of(context)!;
     final accountEpoch = _accountEpoch;
     _deleteDialogOpenEventIds.add(event.id);
-    bool? confirmed;
+    var confirmed = false;
     try {
-      confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) => KubusAlertDialog(
-          title: Text(l10n.eventManagerDeleteTitle),
-          content: Text(l10n.eventManagerDeleteBody(event.title)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              style: kubusDestructiveStyle(dialogContext),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        ),
+      confirmed = await showKubusConfirm(
+        context,
+        title: l10n.eventManagerDeleteTitle,
+        body: l10n.eventManagerDeleteBody(event.title),
+        action: l10n.commonDelete,
       );
     } finally {
       _deleteDialogOpenEventIds.remove(event.id);
     }
 
-    if (confirmed != true || !mounted || accountEpoch != _accountEpoch) {
+    if (!confirmed || !mounted || accountEpoch != _accountEpoch) {
       return;
     }
     await _performEventDelete(event, accountEpoch);

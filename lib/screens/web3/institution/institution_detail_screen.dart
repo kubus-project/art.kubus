@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/config.dart';
 import '../../../models/institution.dart';
@@ -70,6 +69,7 @@ import '../../../widgets/common/subject_options_sheet.dart';
 import 'institution_claim_sheet.dart';
 import 'institution_programme.dart';
 import '../../../providers/activation_prompt_provider.dart';
+import '../../../utils/external_link_opener.dart';
 
 /// The widest a line of reading runs.
 const double _readingWidth = 669;
@@ -518,7 +518,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
 
   /// Website, booking, licence and source links only (not directions).
   void _openExternal(Uri uri) {
-    unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+    unawaited(openExternalLink(context, uri));
   }
 
   void _openInstitutionOnMap(Institution institution) {
@@ -632,6 +632,7 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
       final mutation = await ProfilePackageController.setAccountFollowState(
         accountUserId: accountUserId,
         shouldFollow: requestedIsFollowing,
+        displayName: accountName,
         scope: scope,
       );
       pending = mutation.pending;

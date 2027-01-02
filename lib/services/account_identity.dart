@@ -101,37 +101,21 @@ abstract final class AccountIdentity {
   static const String blockedWalletsKey = 'blocked_wallets_v1';
   static const String reportedPostsKey = 'reported_posts';
 
-  /// Preference keys purged on every identity change: data the previous
-  /// account must not leave behind for the next one on this device.
+  /// Preference keys purged on every identity change besides
+  /// [AccountCacheStore.legacyKeys]: data the previous account must not leave
+  /// behind for the next one on this device.
   static const List<String> _purgedKeys = <String>[
-    // Artwork view history: what the previous account browsed.
-    _historyKey,
-    blockedWalletsKey,
-    reportedPostsKey,
-    // Unowned pre-account history is discarded, never adopted by a new user.
-    'user_action_history',
     // How often the previous account opened each screen.
     'screen_visit_counts',
     'screen_last_visit_times',
-    // Local collectible and institution stores.
-    'collectibles_v1',
-    'collectible_series_v1',
+    // Local institution stores.
     InstitutionStorage.legacyInstitutionsKey,
     InstitutionStorage.institutionsKey,
     InstitutionStorage.legacyEventsKey,
     InstitutionStorage.eventsKey,
-    // Profile preferences have one unscoped compatibility mirror. It belongs
-    // to the account that just left and must not hydrate the next session.
-    'private_profile',
-    'allow_messages',
-    'show_activity_status',
-    'show_achievements',
-    'showAchievements',
-    'share_last_visited_location',
     // The last place the Art tab of Community was built around.
     'art_discovery_last_lat',
     'art_discovery_last_lng',
-    'show_collection',
   ];
 
   /// History and per-event registration records. All unowned and scoped

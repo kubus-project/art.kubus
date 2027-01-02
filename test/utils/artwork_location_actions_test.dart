@@ -161,18 +161,6 @@ void main() {
 
     test('platform policies expose only appropriate native map choices', () {
       expect(
-        MapDestination.shouldShowAppleMaps(TargetPlatform.iOS),
-        isTrue,
-      );
-      expect(
-        MapDestination.shouldShowAppleMaps(TargetPlatform.macOS),
-        isTrue,
-      );
-      expect(
-        MapDestination.shouldShowAppleMaps(TargetPlatform.android),
-        isTrue,
-      );
-      expect(
         MapDestination.shouldShowPlatformDefaultMaps(
           TargetPlatform.android,
           isWeb: false,

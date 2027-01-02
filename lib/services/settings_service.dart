@@ -21,6 +21,7 @@ import 'socket_service.dart';
 import 'pending_action_service.dart';
 import 'profile_package_service.dart';
 import 'telemetry/telemetry_service.dart';
+import 'auth_gating_service.dart';
 
 /// Centralized storage and side-effect helpers for settings.
 class SettingsService {
@@ -465,14 +466,8 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     if (!stillOwnsCleanup()) return false;
     final removeKeys = <String>{
-      'jwt_token',
-      'token',
-      'auth_token',
-      'authToken',
-      'refresh_token',
-      'refreshToken',
-      'auth_refresh_token',
-      'authRefreshToken',
+      ...AuthGatingService.accessTokenKeys,
+      ...AuthGatingService.refreshTokenKeys,
       if (AppConfig.web3Enabled && !preserveWallet) ...const [
         'wallet_address',
         'wallet',

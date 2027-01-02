@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'recent_sign_in_sheet.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +27,6 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/common/kubus_account_watch.dart';
-import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_problem_line.dart';
@@ -43,6 +41,7 @@ import '../navigation/kubus_place.dart';
 import '../wallet_backup_prompts.dart';
 import 'security_danger_zone.dart';
 import 'security_method_row.dart';
+import '../common/kubus_copy.dart';
 
 enum SecurityHubMode {
   requiredSetup,
@@ -687,7 +686,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final accountHeld = kubusAccountHeld(context);
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.securityHubRemoveAccountPasskeyTitle,
       body: l10n.securityHubRemoveAccountPasskeyBody,
       action: l10n.accountPasskeyRemoveAction,
@@ -774,7 +774,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final step = _holdIdentity();
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.securityHubRemoveWalletRecoveryPasskeyTitle,
       body: l10n.securityHubRemoveWalletRecoveryPasskeyBody,
       action: l10n.securityHubRemoveRecoveryPasskeyAction,
@@ -1060,7 +1061,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final step = _holdIdentity();
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.walletBackupProtectionDeleteBackupTitle,
       body: l10n.securityHubDeleteBackupDialogBody,
       action: l10n.walletBackupProtectionDeleteBackupAction,
@@ -1184,37 +1186,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     await _refresh();
     if (!mounted || !step.held()) return;
     await widget.onBackupStateChanged?.call();
-  }
-
-  Future<bool> _confirmDestructive({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final result = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(title),
-        content: KubusFamilyBrandText(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: KubusColorRoles.of(dialogContext).destructive,
-              foregroundColor: KubusColorRoles.of(dialogContext).onDestructive,
-            ),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return result == true;
   }
 
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
@@ -1440,8 +1411,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
   Future<void> _copyWalletAddress(String address) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    await Clipboard.setData(ClipboardData(text: address));
-    if (!mounted) return;
+    if (!await copyOrShow(context, address) || !mounted) return;
     messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.walletHomeAddressCopiedToast)),
       tone: KubusSnackBarTone.success,

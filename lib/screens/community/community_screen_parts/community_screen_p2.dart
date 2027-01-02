@@ -378,30 +378,15 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
           CommunityPostNavigation.openPost(context, target, media: selection),
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
-      onToggleLike: () => _toggleLike(index),
+      onToggleLike: () => _toggleLike(post),
       onOpenComments: () => _toggleInlineComments(index),
-      onRepost: () {
-        if (post.postType == 'repost' &&
-            Provider.of<ProfileProvider>(
-              context,
-              listen: false,
-            ).isCurrentAccountActor(
-              accountId: post.authorUserId,
-              wallet: post.authorWallet,
-            )) {
-          _showRepostOptions(post);
-        } else {
-          if (!mounted) return;
-          unawaited(showCommunityRepostFlow(
-            context,
-            post: post,
-            onQuickRepost: () => _quickRepost(post),
-            onWriteRepost: () => _writeRepost(post),
-          ));
-        }
-      },
+      onRepost: () => _showRepostOptions(post),
       onShare: () => _sharePost(index),
-      onToggleBookmark: () => _toggleBookmark(index),
+      onToggleBookmark: () => CommunityPostNavigation.bookmark(
+        context,
+        post,
+        sourceScreen: 'community_feed',
+      ),
       onMoreOptions: () => _showPostOptionsForPost(post),
       onShowLikes: () => CommunityPostNavigation.showLikes(
         context,

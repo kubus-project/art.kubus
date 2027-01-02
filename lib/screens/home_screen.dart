@@ -702,8 +702,7 @@ class _HomeScreenState extends State<HomeScreen> {
         p.activities.isNotEmpty ||
         p.isLoading ||
         (p.error != null && !allFailed));
-    final recent =
-        context.watch<NavigationProvider>().getQuickActionScreens(maxItems: 12);
+    final recent = context.watch<NavigationProvider>().getQuickActionScreens();
     final keys = recent.isEmpty
         ? resolveSuggestedQuickActionKeys(profile.userPersona, user)
         : recent.map((e) => e.key);

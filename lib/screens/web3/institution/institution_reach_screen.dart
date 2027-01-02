@@ -270,7 +270,6 @@ class _InstitutionReachDataPage extends StatelessWidget {
                 ) ==
                 null ||
             stats.isSeriesLoading(
-              entityType: 'user',
               entityId: accountId,
               metric: 'viewsReceived',
               bucket: 'month',

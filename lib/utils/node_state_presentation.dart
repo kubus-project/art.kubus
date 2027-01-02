@@ -9,6 +9,8 @@
 /// testable without building a widget.
 library;
 
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../l10n/app_localizations.dart';
@@ -296,6 +298,10 @@ class NodeStatePresentation {
     final digits = exponent == 0 || scaled >= 100 ? 0 : 1;
     return '${_decimal(scaled, digits, locale)} ${_byteUnits[exponent]}';
   }
+
+  /// A size stated in whole megabytes, never "0 MB".
+  static int wholeMegabytes(int bytes) =>
+      math.max(1, (bytes / (1024 * 1024)).round());
 
   /// Ratios arrive as 0..1 fractions from the runtime.
   static String formatPercent(num? fraction, {String? locale}) {

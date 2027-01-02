@@ -77,8 +77,6 @@ class _BoardTasks extends TaskProvider {
       ];
 }
 
-const frameKey = Key('settings_frame');
-
 Future<void> settingsFixture(WidgetTester t, Size size,
     {bool guest = false,
     bool dark = false,
@@ -147,57 +145,55 @@ Future<void> settingsFixture(WidgetTester t, Size size,
                 artworksCreated: 12, followersCount: 86, followingCount: 54)));
   }
   final desktop = size.width >= 1024;
-  await t.pumpWidget(RepaintBoundary(
-      key: frameKey,
-      child: MultiProvider(
-          providers: [
-            ChangeNotifierProvider<ProfileProvider>(create: (_) => profile),
-            if (accountSecurityProvider != null)
-              ChangeNotifierProvider<AccountSecurityProvider>.value(
-                  value: accountSecurityProvider),
-            if (accountPasskeyProvider != null)
-              ChangeNotifierProvider<AccountPasskeyProvider>.value(
-                  value: accountPasskeyProvider),
-            ChangeNotifierProvider<TaskProvider>(create: (_) => _BoardTasks()),
-            ChangeNotifierProvider<WalletProvider>(
-                create: (_) => _BoardWallet(transactions)),
-            ChangeNotifierProvider(create: (_) => NotificationProvider()),
-            if (securityGateProvider == null)
-              ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate)
-            else
-              ChangeNotifierProvider<SecurityGateProvider>.value(value: gate),
-            ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
-            ChangeNotifierProvider(create: (_) => CollabProvider()),
-            ChangeNotifierProvider<PromotionProvider>(
-                create: (_) => SwitchedPromotions(open: promotionsOpen)),
-            ChangeNotifierProvider(create: (_) => ConfigProvider()),
-            ChangeNotifierProvider(create: (_) => ThemeProvider()),
-            ChangeNotifierProvider(create: (_) => LocaleProvider()),
-            ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
-          ],
-          child: MaterialApp(
-              debugShowCheckedModeBanner: false,
-              locale: Locale(language),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              theme: ThemeData(
-                  brightness: dark ? Brightness.dark : Brightness.light),
-              builder: (ctx, child) => MediaQuery(
-                  data: MediaQuery.of(ctx).copyWith(
-                      disableAnimations: true,
-                      textScaler: TextScaler.linear(scale)),
-                  child: child!),
-              home: desktop
-                  ? DesktopShellFrame(
-                      island: rail
-                          ? KubusUprightIslands(
-                              selected: const {KubusPlace.settings},
-                              onPressed: (_) {},
-                              onOpen: () {},
-                              onBack: () {})
-                          : null,
-                      child: DesktopSettingsScreen(embeddedInShell: rail))
-                  : const SettingsScreen()))));
+  await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ProfileProvider>(create: (_) => profile),
+        if (accountSecurityProvider != null)
+          ChangeNotifierProvider<AccountSecurityProvider>.value(
+              value: accountSecurityProvider),
+        if (accountPasskeyProvider != null)
+          ChangeNotifierProvider<AccountPasskeyProvider>.value(
+              value: accountPasskeyProvider),
+        ChangeNotifierProvider<TaskProvider>(create: (_) => _BoardTasks()),
+        ChangeNotifierProvider<WalletProvider>(
+            create: (_) => _BoardWallet(transactions)),
+        ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        if (securityGateProvider == null)
+          ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate)
+        else
+          ChangeNotifierProvider<SecurityGateProvider>.value(value: gate),
+        ChangeNotifierProvider(create: (_) => EmailPreferencesProvider()),
+        ChangeNotifierProvider(create: (_) => CollabProvider()),
+        ChangeNotifierProvider<PromotionProvider>(
+            create: (_) => SwitchedPromotions(open: promotionsOpen)),
+        ChangeNotifierProvider(create: (_) => ConfigProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => LocaleProvider()),
+        ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),
+      ],
+      child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(language),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme:
+              ThemeData(brightness: dark ? Brightness.dark : Brightness.light),
+          builder: (ctx, child) => MediaQuery(
+              data: MediaQuery.of(ctx).copyWith(
+                  disableAnimations: true,
+                  textScaler: TextScaler.linear(scale)),
+              child: child!),
+          home: desktop
+              ? DesktopShellFrame(
+                  island: rail
+                      ? KubusUprightIslands(
+                          selected: const {KubusPlace.settings},
+                          onPressed: (_) {},
+                          onOpen: () {},
+                          onBack: () {})
+                      : null,
+                  child: DesktopSettingsScreen(embeddedInShell: rail))
+              : const SettingsScreen())));
   await t.pump();
   await t.pump(const Duration(seconds: 1));
   await t.pump();

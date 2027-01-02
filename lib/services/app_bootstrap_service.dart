@@ -169,9 +169,7 @@ class AppBootstrapService {
       preloadList('artworks', () => artworkProvider.loadArtworks()),
       preloadList(
         'collectibles',
-        () => collectiblesProvider.initialize(
-          loadMockIfEmpty: AppConfig.isDevelopment,
-        ),
+        () => collectiblesProvider.initialize(),
       ),
       preloadList(
         'institutions',

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:flutter/foundation.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
@@ -24,8 +23,6 @@ import '../../widgets/community/community_composer_layout.dart';
 import '../../models/community_group.dart';
 import '../../providers/app_refresh_provider.dart';
 import '../../providers/app_mode_provider.dart';
-import '../../providers/community_subject_provider.dart';
-import '../../providers/community_art_discovery_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/community_hub_provider.dart';
@@ -33,12 +30,10 @@ import '../../providers/community_session.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../services/backend_api_service.dart';
-import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/community_post_navigation.dart';
 import '../../utils/community_subject_navigation.dart';
-import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
@@ -104,7 +99,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   String? _composerFailureMessage;
   late final CommunityComposerMediaController _composerMedia;
   final Set<String> _deleteDialogOpenPostIds = <String>{};
-  final Set<String> _deleteInFlightPostIds = <String>{};
 
   @override
   void initState() {
@@ -660,13 +654,14 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                   controller: _composerMedia,
                   glyph: KubusGlyph.camera,
                   label: l10n.communityComposerMediaAddPhotos,
-                  onPressed: _posting ? null : _pickComposerPhotos,
+                  onPressed: _posting ? null : _addComposerMedia,
                 ),
                 CommunityComposerMediaAddAction(
                   controller: _composerMedia,
                   glyph: KubusGlyph.video,
                   label: l10n.communityComposerMediaAddVideo,
-                  onPressed: _posting ? null : _pickComposerVideo,
+                  onPressed:
+                      _posting ? null : () => _addComposerMedia(video: true),
                 ),
                 CommunityComposerAddAction(
                   glyph: KubusGlyph.link,
@@ -682,7 +677,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                 ),
               ],
             ),
-            _buildComposerSubjectSelector(draft, hub),
+            CommunityComposerSubjectControl(
+              draft: draft,
+              onRemove: () {
+                hub.setDraftSubject();
+                hub.setDraftArtwork(null);
+              },
+            ),
             CommunityComposerLocationControl(
               locationName: draft.locationLabel,
               removeLabel: l10n.commonRemove,
@@ -738,47 +739,13 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     );
   }
 
-  Future<void> _pickComposerPhotos() async {
+  Future<void> _addComposerMedia({bool video = false}) {
     final generation = _draftGeneration;
-    final remaining = _composerMedia.remainingSlots;
-    if (remaining <= 0) {
-      _showComposerMediaLimit();
-      return;
-    }
-    final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted || generation != _draftGeneration) return;
-    var added = 0;
-    setState(() => added = _composerMedia.add(picked));
-    final trimmed = communityComposerTrimmedMessage(
-      AppLocalizations.of(context)!,
-      added: added,
-      picked: picked.length,
-      max: _composerMedia.maxItems,
-    );
-    if (trimmed != null) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(trimmed)),
-      );
-    }
-  }
-
-  Future<void> _pickComposerVideo() async {
-    final generation = _draftGeneration;
-    if (_composerMedia.isFull) {
-      _showComposerMediaLimit();
-      return;
-    }
-    final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted || generation != _draftGeneration) return;
-    setState(() => _composerMedia.add(<CommunityComposerPickedMedia>[picked]));
-  }
-
-  void _showComposerMediaLimit() {
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context)!
-            .communityComposerMediaLimitReached(_composerMedia.maxItems)),
-      ),
+    return addCommunityComposerMedia(
+      context,
+      _composerMedia,
+      video: video,
+      isCurrent: () => generation == _draftGeneration,
     );
   }
 
@@ -961,46 +928,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     await _toggleMembership(hub, group);
   }
 
-  Widget _buildComposerSubjectSelector(
-      CommunityPostDraft draft, CommunityHubProvider hub) {
-    final l10n = AppLocalizations.of(context)!;
-    final subjectProvider = context.read<CommunitySubjectProvider>();
-    final subjectRef = communityDraftSubjectRef(draft);
-    final previewValue = resolveCommunityDraftSubjectPreview(
-      draft: draft,
-      providerPreview:
-          subjectRef == null ? null : subjectProvider.previewFor(subjectRef),
-    );
-    final resolvedImage = previewValue == null
-        ? null
-        : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
-
-    return CommunityComposerSubjectControl(
-      removeLabel: l10n.commonRemove,
-      title: previewValue?.title,
-      kind: previewValue == null
-          ? null
-          : communitySubjectTypeLabel(l10n, previewValue.ref.normalizedType),
-      more: draft.subjects.length - 1,
-      picture: resolvedImage == null
-          ? null
-          : Image.network(
-              resolvedImage,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => ColoredBox(
-                color: KubusFamilyColors.of(context).offset,
-                child: const Center(
-                  child: KubusIcon(KubusGlyph.nopicture, size: 24),
-                ),
-              ),
-            ),
-      onRemove: () {
-        hub.setDraftSubject();
-        hub.setDraftArtwork(null);
-      },
-    );
-  }
-
   Future<void> _selectComposerSubject(
     CommunityPostDraft draft,
     CommunityHubProvider hub,
@@ -1101,28 +1028,29 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       ),
       onOpenProfileIdentity: (identity) =>
           openProfileIdentity(context, identity),
-      onToggleLike: () => _toggleLike(post),
+      onToggleLike: () => CommunityPostNavigation.like(
+        context,
+        post,
+        sourceScreen: 'group_feed',
+      ),
       onOpenComments: () => _openPostDetail(post),
-      onRepost: () {
-        if (post.postType == 'repost' &&
-            Provider.of<ProfileProvider>(context, listen: false)
-                .isCurrentAccountActor(
-              accountId: post.authorUserId,
-              wallet: post.authorWallet,
-            )) {
-          _showRepostOptions(post);
-        } else {
-          if (!mounted) return;
-          unawaited(showCommunityRepostFlow(
-            context,
-            post: post,
-            onQuickRepost: () => _quickRepost(post),
-            onWriteRepost: () => _writeRepost(post),
-          ));
-        }
-      },
+      onRepost: () => unawaited(showCommunityRepostFlow(
+        context,
+        post: post,
+        onQuickRepost: () => _quickRepost(post),
+        onWriteRepost: () => _writeRepost(post),
+        onUndo: () => confirmAndRemoveCommunityRepost(
+          context: context,
+          post: post,
+          groupId: post.groupId ?? _group.id,
+        ),
+      )),
       onShare: () => _sharePost(post),
-      onToggleBookmark: () => _toggleBookmark(post),
+      onToggleBookmark: () => CommunityPostNavigation.bookmark(
+        context,
+        post,
+        sourceScreen: 'group_feed',
+      ),
       onMoreOptions: () => _showPostOptionsForPost(post),
       onShowLikes: () => CommunityPostNavigation.showLikes(
         context,
@@ -1228,102 +1156,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     }
   }
 
-  Future<void> _toggleLike(CommunityPost post) async {
-    final interactions = context.read<CommunityInteractionsProvider>();
-    if (interactions.isPostLikeUnderWay(post.id)) return;
-    final wasLiked = post.isLiked;
-    final l10n = AppLocalizations.of(context)!;
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      context,
-      actionLabel: l10n.commonLikes.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-      actionType: PendingActionType.like,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
-      sourceScreen: 'group_feed',
-    );
-    if (!authenticated ||
-        !mounted ||
-        interactions.isPostLikeUnderWay(post.id)) {
-      return;
-    }
-    try {
-      final requestSession = interactions.session;
-      final confirmedLike = await interactions.togglePostLike(post);
-
-      if (!mounted ||
-          interactions.session != requestSession ||
-          (!wasLiked && !confirmedLike)) {
-        return;
-      }
-      setState(() {});
-
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            !wasLiked
-                ? l10n.postDetailPostLikedToast
-                : l10n.postDetailLikeRemovedToast,
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('GroupFeedScreen: togglePostLike failed: $e');
-      }
-      if (!mounted) return;
-      setState(() {});
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.communityToggleLikeFailedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  Future<void> _toggleBookmark(CommunityPost post) async {
-    final l10n = AppLocalizations.of(context)!;
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      context,
-      actionLabel: l10n.commonSave.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-      actionType: PendingActionType.save,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
-      sourceScreen: 'group_feed',
-    );
-    if (!authenticated || !mounted) return;
-    try {
-      final saved = await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || post.isBookmarked != saved) return;
-      setState(() {});
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            saved
-                ? l10n.communityBookmarkAddedToast
-                : l10n.communityBookmarkRemovedToast,
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('GroupFeedScreen: bookmark toggle failed: $e');
-      }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.communityBookmarkUpdateFailedToast),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
-  }
-
   void _sharePost(CommunityPost post) {
     ShareService().showShareSheet(
       context,
@@ -1377,95 +1209,5 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
         );
       },
     );
-  }
-
-  Future<void> _showRepostOptions(CommunityPost post) async {
-    if (!mounted) return;
-    await showCommunityRepostFlow(
-      context,
-      post: post,
-      undoOnly: true,
-      onQuickRepost: () {},
-      onWriteRepost: () {},
-      onUndo: () => _unrepostPost(post),
-    );
-  }
-
-  Future<void> _unrepostPost(CommunityPost post) async {
-    if (!mounted) return;
-    final interactions = context.read<CommunityInteractionsProvider>();
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    final hub = context.read<CommunityHubProvider>();
-    AppRefreshProvider? appRefresh;
-    try {
-      appRefresh = context.read<AppRefreshProvider>();
-    } catch (_) {
-      // Repost removal still updates the group and discovery providers.
-    }
-    final fence = CommunitySessionFence(interactions);
-    final groupId = post.groupId ?? _group.id;
-    if (_deleteDialogOpenPostIds.contains(post.id) ||
-        _deleteInFlightPostIds.contains(post.id)) {
-      return;
-    }
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    _deleteDialogOpenPostIds.add(post.id);
-
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.communityUnrepostTitle),
-        content: Text(l10n.communityUnrepostConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.communityUnrepostAction),
-          ),
-        ],
-      ),
-    ).whenComplete(() {
-      _deleteDialogOpenPostIds.remove(post.id);
-    });
-
-    if (confirmed != true || !mounted || !fence.isCurrent) return;
-    if (_deleteInFlightPostIds.contains(post.id)) return;
-    _deleteInFlightPostIds.add(post.id);
-
-    try {
-      await interactions.deleteRepost(post);
-
-      if (!applyCommunityRepostRemoval(
-        fence: fence,
-        discovery: discovery,
-        hub: hub,
-        postId: post.id,
-        groupId: groupId,
-        appRefresh: appRefresh,
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityRepostRemovedToast)),
-      );
-    } catch (e) {
-      if (!fence.isCurrent || e is CommunitySessionChanged) return;
-      if (kDebugMode) {
-        debugPrint('GroupFeedScreen: unrepost failed: $e');
-      }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityUnrepostFailedToast)),
-      );
-    } finally {
-      _deleteInFlightPostIds.remove(post.id);
-    }
   }
 }

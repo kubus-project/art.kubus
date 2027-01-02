@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_hover_response.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `docs/DESIGN_SYSTEM.md` is the single source of truth for PRODUCT visual
@@ -60,7 +60,8 @@ void main() {
       doc,
       contains('`DesktopCard`, rails, forms and list rows stay flat'),
     );
-    expect(doc, contains('`KubusAtmosphere` and heroes are identity fields'));
+    expect(doc,
+        contains('the profile cover field and heroes are identity fields'));
     for (final retired in const [
       'docs/design/PRODUCT_V5_MOTION_CONTRACT.md',
       'docs/design/PRODUCT_V5_SEMANTIC_VISUAL_SYSTEM.md',

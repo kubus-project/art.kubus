@@ -167,7 +167,6 @@ void main() {
 
         expect(find.byType(KubusAlertDialog), findsOneWidget);
         expect(find.text(l10n.mnemonicRevealTitle), findsOneWidget);
-        expect(find.byType(LiquidGlassCard), findsNothing);
         expect(find.byType(LiquidGlassPanel), findsNothing);
         expect(tester.takeException(), isNull);
       }
@@ -212,7 +211,6 @@ void main() {
         find.byKey(const Key('onboarding_wallet_recovery_phrase')),
         findsOneWidget,
       );
-      expect(find.byType(LiquidGlassCard), findsNothing);
       expect(find.byType(LiquidGlassPanel), findsNothing);
       // This native test build has no Reown project ID, so the unavailable
       // external-wallet action must stay hidden after disclosure.

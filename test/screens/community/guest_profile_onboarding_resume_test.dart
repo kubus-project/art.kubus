@@ -101,6 +101,16 @@ class _Origin extends StatelessWidget {
                 child: const Text('Start a chat'),
               ),
             ),
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () => ensureCommunityComposeAccess(
+                  context,
+                  actionLabel: 'publish the post',
+                  sourceScreen: 'community_screen',
+                ),
+                child: const Text('Publish'),
+              ),
+            ),
           ],
         ),
       ),
@@ -170,6 +180,20 @@ void main() {
         tester.element(find.byType(Scaffold).first),
         listen: false,
       );
+
+  testWidgets('a composer that is already open is not opened a second time',
+      (tester) async {
+    await pumpOrigin(tester);
+    await tester.tap(find.text('Publish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with email'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your profile'), findsOneWidget);
+    expect(hubOf(tester).hasPendingComposeIntent, isFalse);
+    await tester.tap(find.text('Finish profile'));
+    await _drain(tester);
+    expect(_resumed, isEmpty);
+  });
 
   testWidgets(
       'New post waits through the profile step and opens the composer once',

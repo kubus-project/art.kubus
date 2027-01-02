@@ -395,17 +395,12 @@ class KubusSearchResultLeading extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(color: roles.surface),
       clipBehavior: Clip.hardEdge,
-      child: previewUrl == null || previewUrl.isEmpty
-          ? KubusSearchResultFallback(result: result)
-          : KubusCachedImage(
-              imageUrl: previewUrl,
-              fit: BoxFit.cover,
-              decodeToDisplaySize: true,
-              placeholderBuilder: (_) =>
-                  KubusSearchResultFallback(result: result),
-              errorBuilder: (_, __, ___) =>
-                  KubusSearchResultFallback(result: result),
-            ),
+      child: KubusCachedImage(
+        imageUrl: previewUrl,
+        fit: BoxFit.cover,
+        decodeToDisplaySize: true,
+        placeholderBuilder: (_) => KubusSearchResultFallback(result: result),
+      ),
     );
   }
 }

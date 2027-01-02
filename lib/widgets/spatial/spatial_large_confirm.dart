@@ -21,8 +21,9 @@ Future<bool> showLargeSpatialConfirm(
       ),
       content: Text(
         variant.sizeBytes > 0
-            ? l10n.spatialArchiveConfirmBody(
-                NodeStatePresentation.formatBytes(variant.sizeBytes))
+            ? l10n.spatialArchiveConfirmBody(NodeStatePresentation.formatBytes(
+                variant.sizeBytes,
+                locale: l10n.localeName))
             : l10n.spatialArchiveConfirmBodyUnknownSize,
       ),
       actions: [

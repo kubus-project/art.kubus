@@ -13,6 +13,7 @@ import '../../providers/community_subject_provider.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
+import '../../utils/community_search_results.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/community_screen_utils.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -26,6 +27,7 @@ import '../common/kubus_sheet.dart';
 import '../creator/flat/creator_fields.dart';
 import '../home/home_parts.dart' show HomeChoices, HomeLink;
 import '../inline_loading.dart';
+import '../common/kubus_cached_image.dart';
 
 class CommunitySubjectSelection {
   final CommunitySubjectPreview? preview;
@@ -470,20 +472,10 @@ class _CommunitySubjectPickerContentState
       if (response['success'] == false) {
         throw StateError('institution search refused');
       }
-      final results = response['results'];
-      if (results is Map<String, dynamic>) {
-        final profiles = results['profiles'];
-        if (profiles is List) {
-          return profiles
-              .whereType<Map>()
-              .map((entry) => Map<String, dynamic>.from(entry))
-              .where((entry) =>
-                  entry['isInstitution'] == true ||
-                  entry['is_institution'] == true)
-              .toList();
-        }
-      }
-      return const <Map<String, dynamic>>[];
+      return communitySearchRows(response, 'profiles')
+          .where((entry) =>
+              entry['isInstitution'] == true || entry['is_institution'] == true)
+          .toList();
     });
   }
 
@@ -523,7 +515,6 @@ class _SubjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final imageUrl = preview.imageUrl;
     final subtitle = (preview.subtitle ?? '').trim();
     final noPicture = ColoredBox(
       color: colors.offset,
@@ -541,13 +532,10 @@ class _SubjectRow extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: KubusSpace.s55,
-              child: imageUrl != null && imageUrl.isNotEmpty
-                  ? Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => noPicture,
-                    )
-                  : noPicture,
+              child: KubusCachedImage(
+                imageUrl: preview.imageUrl,
+                placeholderBuilder: (_) => noPicture,
+              ),
             ),
             const SizedBox(width: KubusSpace.s13),
             Expanded(

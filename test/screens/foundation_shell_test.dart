@@ -774,7 +774,7 @@ void main() {
           AppConfig.enableWeb3);
     }
     if (!AppConfig.enableWeb3) {
-      expect(history.getQuickActionScreens(maxItems: 1).single.key, 'studio');
+      expect(history.getQuickActionScreens().single.key, 'studio');
     }
   });
 

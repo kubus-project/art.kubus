@@ -31,6 +31,7 @@ import '../utils/wallet_utils.dart';
 import '../utils/token_amounts.dart';
 import '../utils/wallet_transfer.dart';
 import '../services/auth/two_factor_required.dart';
+import '../services/stored_wallet_address.dart';
 
 enum BiometricAuthOutcome {
   success,
@@ -1064,12 +1065,7 @@ class WalletProvider extends ChangeNotifier {
           .isNotEmpty) {
         return true;
       }
-      for (final key in const <String>[
-        'wallet_address',
-        'walletAddress',
-        'wallet',
-        'has_wallet',
-      ]) {
+      for (final key in StoredWalletAddress.identityKeys) {
         final value = prefs.get(key);
         if (value is String && value.trim().isNotEmpty) return true;
         if (value == true) return true;
@@ -1612,11 +1608,9 @@ class WalletProvider extends ChangeNotifier {
     if (_currentWalletAddress == null || _currentWalletAddress!.isEmpty) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final storedAddress = (prefs.getString('wallet_address') ??
-                prefs.getString('walletAddress') ??
-                prefs.getString('wallet'))
-            ?.trim();
-        if (storedAddress != null && storedAddress.isNotEmpty) {
+        final storedAddress =
+            StoredWalletAddress.read(prefs, StoredWalletAddress.aliases);
+        if (storedAddress != null) {
           // Restore the remembered address only. Balances, tokens and history
           // load when a wallet screen asks (ensureWalletData), so startup no
           // longer waits on four Solana RPCs and a profile sync for an
@@ -1983,12 +1977,7 @@ class WalletProvider extends ChangeNotifier {
     bool withPhrase = true,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    const identityKeys = <String>[
-      'wallet_address',
-      'walletAddress',
-      'wallet',
-      'has_wallet',
-    ];
+    const identityKeys = StoredWalletAddress.identityKeys;
     return _WalletImportRollbackSnapshot(
       address: _currentWalletAddress,
       signer: solanaWalletService.captureActiveSigner(),
@@ -2082,7 +2071,7 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      const addressKeys = <String>['wallet_address', 'walletAddress', 'wallet'];
+      const addressKeys = StoredWalletAddress.aliases;
       bool stillNamesImport(String key) {
         final value = prefs.get(key);
         return value is String && WalletUtils.equals(value, importedAddress);
@@ -2158,14 +2147,8 @@ class WalletProvider extends ChangeNotifier {
             forWallet: address,
             expectedAccountKey: expectedAccountKey,
           );
-    if (ended()) return;
-    await prefs.setString('wallet_address', address);
-    if (ended()) return;
-    await prefs.setString('walletAddress', address);
-    if (ended()) return;
-    await prefs.setString('wallet', address);
-    if (ended()) return;
-    await prefs.setBool('has_wallet', true);
+    await StoredWalletAddress.write(prefs, address,
+        stillCurrent: () => !ended());
   }
 
   /// Sets the API layer's preferred wallet (memory and persisted
@@ -2210,12 +2193,7 @@ class WalletProvider extends ChangeNotifier {
     if (!AppConfig.web3Enabled) return null;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final fromPrefs = (prefs.getString(PreferenceKeys.walletAddress) ??
-              prefs.getString('wallet_address') ??
-              prefs.getString('walletAddress') ??
-              prefs.getString('wallet'))
-          ?.trim();
-      if (fromPrefs != null && fromPrefs.isNotEmpty) return fromPrefs;
+      return StoredWalletAddress.read(prefs, StoredWalletAddress.aliases);
     } catch (e) {
       _walletLog('failed to resolve wallet from prefs: $e');
     }
@@ -3408,12 +3386,7 @@ class WalletProvider extends ChangeNotifier {
 
   Future<void> _clearPersistedWalletIdentity() async {
     final prefs = await SharedPreferences.getInstance();
-    for (final key in const <String>[
-      'wallet_address',
-      'walletAddress',
-      'wallet',
-      'has_wallet',
-    ]) {
+    for (final key in StoredWalletAddress.identityKeys) {
       await prefs.remove(key);
     }
   }

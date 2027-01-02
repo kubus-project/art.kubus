@@ -134,7 +134,19 @@ void main() {
     await _frames(tester, 5);
     await tester.tap(find.text(l10n.commonEdit).last);
     await _frames(tester, 5);
-    await tester.enterText(find.byType(TextFormField), 'Changed');
+    final field = find.descendant(
+        of: find.byType(KubusAlertDialog), matching: find.byType(TextField));
+    await tester.enterText(field, '  ');
+    await tester.pump();
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, l10n.commonSave))
+            .onPressed,
+        isNull,
+        reason: 'an empty comment is not sent');
+    await tester.enterText(field, 'Changed');
+    await tester.pump();
     await tester.tap(find.text(l10n.commonSave));
     await _frames(tester);
     expect(

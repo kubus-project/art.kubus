@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:art_kubus/core/place_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -30,13 +28,13 @@ import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/qa_font_loader.dart';
+import '../../support/frames.dart';
 
 class _Shows extends ExhibitionsProvider {
   int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
@@ -1299,19 +1297,8 @@ void main() {
       final toggle = tester.widget<TextButton>(
           find.widgetWithText(TextButton, l10n.exhibitionCreatorPublishDraft));
       expect(toggle.onPressed, isNull);
-      const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
-      if (capture.isNotEmpty && !kIsWeb) {
-        final root = tester.binding.rootElement!.renderObject!;
-        await tester.runAsync(() async {
-          final image =
-              await (root.debugLayer! as OffsetLayer).toImage(root.paintBounds);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          final dir = Directory(capture)..createSync(recursive: true);
-          File('${dir.path}/creator-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}.png')
-              .writeAsBytesSync(data!.buffer.asUint8List());
-        });
-      }
+      await saveFrame(tester,
+          'creator-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
       expect(tester.takeException(), isNull);
     });
   }

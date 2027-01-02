@@ -63,4 +63,14 @@ void main() {
       );
     });
   });
+
+  test('the box around points reaches the outermost of each side', () {
+    final box = GeoBounds.around(const <LatLng>[
+      LatLng(46.1, 14.5),
+      LatLng(45.9, 14.8),
+      LatLng(46.3, 14.3),
+    ]);
+    expect(
+        box, const GeoBounds(south: 45.9, west: 14.3, north: 46.3, east: 14.8));
+  });
 }

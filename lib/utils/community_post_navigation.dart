@@ -53,8 +53,15 @@ class CommunityPostNavigation {
   }
 
   /// Likes the post, or takes the like back, where it stands. Without an
-  /// account it asks for one first and the like follows.
-  static Future<void> like(BuildContext context, CommunityPost post) async {
+  /// account it asks for one first and the like follows; the visitor then
+  /// comes back to [returnRoute], or to the post.
+  static Future<void> like(
+    BuildContext context,
+    CommunityPost post, {
+    String? returnRoute,
+    String sourceScreen = 'profile',
+    VoidCallback? onAuthJourneyStarted,
+  }) async {
     final interactions = context.read<CommunityInteractionsProvider?>();
     if (interactions == null) {
       openAction(context, post, PostDetailInitialAction.like);
@@ -62,15 +69,15 @@ class CommunityPostNavigation {
     }
     if (interactions.isPostLikeUnderWay(post.id)) return;
     final l10n = AppLocalizations.of(context)!;
-    final wasLiked = post.isLiked;
     final signedIn = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonLikes.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
+      returnRoute: returnRoute ?? '/p/${Uri.encodeComponent(post.id)}',
       actionType: PendingActionType.like,
       targetType: PendingActionTargetType.post,
       targetId: post.id,
-      sourceScreen: 'profile',
+      sourceScreen: sourceScreen,
+      onAuthJourneyStarted: onAuthJourneyStarted,
     );
     if (!signedIn ||
         !context.mounted ||
@@ -78,7 +85,7 @@ class CommunityPostNavigation {
       return;
     }
     final session = interactions.session;
-    var words = wasLiked
+    var words = post.isLiked
         ? l10n.postDetailLikeRemovedToast
         : l10n.postDetailPostLikedToast;
     try {
@@ -92,7 +99,11 @@ class CommunityPostNavigation {
   }
 
   /// Saves the post, or takes it out of Saved, where it stands.
-  static Future<void> bookmark(BuildContext context, CommunityPost post) async {
+  static Future<void> bookmark(
+    BuildContext context,
+    CommunityPost post, {
+    String sourceScreen = 'profile',
+  }) async {
     final interactions = context.read<CommunityInteractionsProvider?>();
     if (interactions == null) {
       openAction(context, post, PostDetailInitialAction.bookmark);
@@ -106,7 +117,7 @@ class CommunityPostNavigation {
       actionType: PendingActionType.save,
       targetType: PendingActionTargetType.post,
       targetId: post.id,
-      sourceScreen: 'profile',
+      sourceScreen: sourceScreen,
     );
     if (!signedIn || !context.mounted) return;
     final session = interactions.session;

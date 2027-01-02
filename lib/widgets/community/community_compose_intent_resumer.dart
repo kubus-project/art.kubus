@@ -44,14 +44,16 @@ class CommunityComposeIntentResumer extends StatelessWidget {
 
 /// Asks a guest for an account before a Community composer opens, the same on
 /// mobile and desktop. A signed-in visitor with a usable profile passes
-/// straight through. When they continue into sign-in, the requested surface is
-/// remembered on [CommunityHubProvider] and reopened by
-/// [CommunityComposeIntentResumer] once the account exists.
+/// straight through. When they continue into sign-in, the surface named by
+/// [intent] is remembered on [CommunityHubProvider] and reopened by
+/// [CommunityComposeIntentResumer] once the account exists. A composer that
+/// is already open names none and takes the person back with [returnToOrigin].
 Future<bool> ensureCommunityComposeAccess(
   BuildContext context, {
-  required CommunityComposeIntent intent,
+  CommunityComposeIntent? intent,
   required String actionLabel,
   required String sourceScreen,
+  bool returnToOrigin = false,
 }) {
   final hub = context.read<CommunityHubProvider>();
   return const ContextualAuthGate().ensureAuthenticated(
@@ -60,6 +62,8 @@ Future<bool> ensureCommunityComposeAccess(
     actionLabel: actionLabel,
     returnRoute: '/community',
     sourceScreen: sourceScreen,
-    onAuthJourneyStarted: () => hub.rememberComposeIntentForAuth(intent),
+    returnToOrigin: returnToOrigin,
+    onAuthJourneyStarted:
+        intent == null ? null : () => hub.rememberComposeIntentForAuth(intent),
   );
 }

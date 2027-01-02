@@ -50,7 +50,6 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
-import 'package:art_kubus/utils/media_url_resolver.dart';
 import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/utils/wallet_backup_status.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
@@ -76,6 +75,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/two_factor_challenge_screen.dart';
+import '../../utils/auth_password_policy.dart';
+import '../../widgets/common/kubus_cached_image.dart';
 
 enum _OnboardingStep {
   welcome,
@@ -2708,7 +2709,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     showKubusDialog(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
-        backgroundColor: Theme.of(dialogContext).colorScheme.surface,
         title: Text(l10n.permissionsPermissionRequiredTitle),
         content: Text(
           l10n.permissionsOpenSettingsDialogContent(
@@ -3615,9 +3615,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             onClose: () => Navigator.of(dialogContext).pop(false),
           ),
           scrollable: true,
-          opaque: true,
-          backgroundColor: KubusFamilyColors.of(dialogContext).ground,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         );
       },
     );
@@ -4363,16 +4360,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             size: 96,
           )
         : ArtworkCoverFallback(recordId: targetId);
-    final raw = action?.targetImageUrl;
-    final resolved = MediaUrlResolver.resolveDisplayUrl(raw) ??
-        MediaUrlResolver.resolve(raw);
-    if ((resolved ?? '').trim().isEmpty) return fallback;
-    return Image.network(
-      resolved!,
+    return KubusCachedImage(
+      imageUrl: action?.targetImageUrl,
       width: 96,
       height: 96,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => fallback,
+      placeholderBuilder: (_) => fallback,
     );
   }
 
@@ -4391,28 +4383,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _ => IntroductionProfileKind.person,
     };
     final avatar = (_localProfileDraft['avatar'] ?? user?.avatar ?? '').trim();
-    final resolvedAvatar = MediaUrlResolver.resolveDisplayUrl(avatar) ??
-        MediaUrlResolver.resolve(avatar);
+    final portrait = DefaultPortrait(
+      subjectId: user?.accountId ?? 'introduction-profile',
+      isInstitution: kind == IntroductionProfileKind.institution,
+      size: 97,
+    );
     final Widget photo = _pendingAvatarBytes != null
         ? Image.memory(_pendingAvatarBytes!,
             width: 97, height: 97, fit: BoxFit.cover)
-        : (resolvedAvatar ?? '').trim().isEmpty
-            ? DefaultPortrait(
-                subjectId: user?.accountId ?? 'introduction-profile',
-                isInstitution: kind == IntroductionProfileKind.institution,
-                size: 97,
-              )
-            : Image.network(
-                resolvedAvatar!,
-                width: 97,
-                height: 97,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => DefaultPortrait(
-                  subjectId: user?.accountId ?? 'introduction-profile',
-                  isInstitution: kind == IntroductionProfileKind.institution,
-                  size: 97,
-                ),
-              );
+        : KubusCachedImage(
+            imageUrl: avatar,
+            width: 97,
+            height: 97,
+            placeholderBuilder: (_) => portrait,
+          );
     return ProfilePage(
       title: l10n.introProfileTitle,
       kind: kind,
@@ -5045,7 +5029,7 @@ class _FinishVerificationSignInPanelState
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final password = _passwordController.text;
-    if (password.length < 8) {
+    if (password.length < AuthPasswordPolicy.minLength) {
       setState(() {
         _inlineError = l10n.authEnterValidEmailPassword;
       });

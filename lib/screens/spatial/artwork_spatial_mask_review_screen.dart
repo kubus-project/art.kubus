@@ -543,26 +543,15 @@ class _ArtworkSpatialMaskReviewScreenState
     final place = CreatorUnsavedGuard.afterLeave;
     CreatorUnsavedGuard.afterLeave = null;
     final l10n = AppLocalizations.of(context)!;
-    final leave = await showAccountDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: KubusWholeWords(child: Text(l10n.spatialMaskLeaveTitle)),
-        content: Text(l10n.spatialMaskLeaveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.creatorKeepEditing),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.creatorLeave),
-          ),
-        ],
-      ),
+    final leave = await showKubusConfirm(
+      context,
+      title: l10n.spatialMaskLeaveTitle,
+      body: l10n.spatialMaskLeaveBody,
+      action: l10n.creatorLeave,
+      cancel: l10n.creatorKeepEditing,
     );
     _askingLeave = false;
-    if (leave != true || !mounted || !_readable) return;
+    if (!leave || !mounted || !_readable) return;
     setState(() => _allowPop = true);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted && await Navigator.of(context).maybePop()) place?.call();

@@ -177,7 +177,7 @@ class KubusButton extends StatelessWidget {
         : foregroundColor ?? defaultForeground;
     final hasFill = !quiet && effectiveBackground != Colors.transparent;
     final radius =
-        form ? BorderRadius.zero : KubusRadius.circular(KubusRadius.control);
+        form ? BorderRadius.zero : BorderRadius.circular(KubusRadius.control);
     final borderColor = switch (variant) {
       KubusButtonVariant.secondary =>
         unavailable ? family.secondary : (form ? roles.foreground : roles.rule),

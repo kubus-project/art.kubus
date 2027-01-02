@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import '../config/config.dart';
 import 'media_upload_video_optimizer_stub.dart'
     if (dart.library.io) 'media_upload_video_optimizer_io.dart';
+import '../utils/media_mime.dart';
 
 typedef UploadCompressionPolicy = UploadCompressionPolicyDto;
 typedef UploadCompressionProgress = UploadCompressionProgressDto;
@@ -601,13 +602,8 @@ class MediaUploadOptimizer {
     return null;
   }
 
-  String? _contentTypeForImage(UploadCompressionRequestDto request) {
-    final ext = _extension(request.fileName);
-    if (ext == '.png') return 'image/png';
-    if (ext == '.webp') return 'image/webp';
-    if (ext == '.jpg' || ext == '.jpeg') return 'image/jpeg';
-    return request.contentType;
-  }
+  String? _contentTypeForImage(UploadCompressionRequestDto request) =>
+      mimeTypeForFileName(request.fileName) ?? request.contentType;
 
   bool _isSvg(UploadCompressionRequestDto request) {
     return request.contentType == 'image/svg+xml' ||

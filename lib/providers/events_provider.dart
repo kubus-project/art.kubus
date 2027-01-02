@@ -326,11 +326,7 @@ class EventsProvider extends ChangeNotifier {
   /// Keeps what search can find for a start without a network.
   Future<void> _storeSearchable() async {
     if (_searchable.isEmpty) return;
-    try {
-      await InstitutionStorage().saveEvents(searchableEvents);
-    } catch (e) {
-      debugPrint('EventsProvider: storing the events for search failed: $e');
-    }
+    await InstitutionStorage().saveEvents(searchableEvents);
   }
 
   /// The published events [accountId] hosts that have not ended before [from].

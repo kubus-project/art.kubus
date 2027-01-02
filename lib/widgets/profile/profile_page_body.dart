@@ -44,6 +44,7 @@ import 'profile_opening_geometry.dart';
 import '../user_activity_status_line.dart';
 import '../avatar_widget.dart';
 import '../../utils/kubus_date_format.dart';
+import '../map/filters/kubus_map_marker_layer_chips.dart';
 
 @immutable
 class ProfileHeadAction {
@@ -789,21 +790,9 @@ ProfilePublicArtworkRelationRow? buildProfilePublicArtworkRelationRow(
       (item['markerType'] ?? item['marker_type'] ?? item['type'] ?? '')
           .toString();
   final markerKind = ArtMarker.parseMarkerType(markerType, item);
-  final kind = switch (markerKind) {
-    ArtMarkerType.artwork => l10n.mapMarkerSubjectTypeArtwork,
-    ArtMarkerType.streetArt => l10n.mapMarkerSubjectTypeStreetArt,
-    ArtMarkerType.institution => l10n.mapMarkerSubjectTypeInstitution,
-    ArtMarkerType.event => l10n.mapMarkerSubjectTypeEvent,
-    ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
-    ArtMarkerType.residency ||
-    ArtMarkerType.drop ||
-    ArtMarkerType.experience ||
-    ArtMarkerType.other =>
-      l10n.mapMarkerSubjectTypeMisc,
-  };
   return ProfilePublicArtworkRelationRow(
     title: work.title,
-    kind: kind,
+    kind: mapMarkerKindLabel(l10n, markerKind),
     detail: work.maker?.trim().isNotEmpty == true
         ? work.maker!.trim()
         : l10n.commonUnknownArtist,
@@ -1030,14 +1019,12 @@ class _ProfileRelationPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl?.trim().isNotEmpty != true) return fallback(context);
     return KubusCachedImage(
       imageUrl: imageUrl,
       width: 55,
       height: 55,
       fit: BoxFit.cover,
       placeholderBuilder: fallback,
-      errorBuilder: (context, error, stackTrace) => fallback(context),
     );
   }
 }

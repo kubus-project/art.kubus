@@ -35,7 +35,7 @@ String marketplaceValueSourceLabel(
 String? marketplaceRecordedAmount(MarketplaceDisplayValue? value) {
   final amount = value?.amount;
   if (amount == null || amount <= 0) return null;
-  return MarketplaceValueFormatter.formatDisplayValue(value);
+  return '${MarketplaceValueFormatter.formatAmount(amount)} ${value!.currency}';
 }
 
 /// Whether something is actually for sale right now: a minted edition

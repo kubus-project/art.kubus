@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 
@@ -42,6 +41,7 @@ import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
+import '../../utils/pick_image_file.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget
     implements KubusIslandAware {
@@ -290,70 +290,23 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   }
 
   Future<void> _pickCoverImage() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-
-      if (picked == null) return;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      final name = file.name.trim();
-
-      if (!mounted) return;
-
-      if (bytes == null || bytes.isEmpty) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.commonActionFailedToast)),
-        );
-        return;
-      }
-
-      setState(() {
-        _coverBytes = bytes;
-        _uploadedCoverUrl = null;
-        _coverFileName = name.isNotEmpty ? name : 'cover.jpg';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'cover.jpg');
+    if (file == null || !mounted) return;
+    setState(() {
+      _coverBytes = file.bytes;
+      _uploadedCoverUrl = null;
+      _coverFileName = file.name;
+    });
   }
 
   Future<void> _pickPoapIcon() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      if (picked == null) return;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      final name = file.name.trim();
-
-      if (!mounted) return;
-      if (bytes == null || bytes.isEmpty) return;
-
-      setState(() {
-        _badgeTouched = true;
-        _poapConfig.iconBytes = bytes;
-        _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'poap_icon.png');
+    if (file == null || !mounted) return;
+    setState(() {
+      _badgeTouched = true;
+      _poapConfig.iconBytes = file.bytes;
+      _poapConfig.iconFileName = file.name;
+    });
   }
 
   Future<void> _showAttachEventDialog() async {
@@ -1209,10 +1162,9 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       String? coverUrl = _uploadedCoverUrl;
       if (_coverBytes != null && coverUrl == null) {
         if (AccountIdentity.accountEpoch != accountEpoch) return;
-        final safeFileName = (_coverFileName ?? 'cover.jpg').trim();
         coverUrl = await provider.uploadExhibitionCover(
           bytes: _coverBytes!,
-          fileName: safeFileName.isEmpty ? 'cover.jpg' : safeFileName,
+          fileName: _coverFileName!,
         );
         if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;

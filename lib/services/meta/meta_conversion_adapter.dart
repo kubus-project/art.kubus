@@ -49,13 +49,12 @@ class MetaConversionAdapter {
 
   /// Public content view. Carries only a coarse content type and id.
   Future<void> trackViewContent({
-    required String contentType,
     required String contentId,
   }) async {
     await ensureInitialized();
     if (!_active) return;
     await _emit('ViewContent', <String, Object?>{
-      'content_type': contentType,
+      'content_type': 'artwork',
       'content_ids': <String>[contentId],
     });
   }

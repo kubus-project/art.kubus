@@ -131,14 +131,6 @@ void main() {
         2,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/community/group_feed_screen.dart': (
-        1,
-        'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
-      ),
-      'lib/screens/community/community_screen_parts/community_screen_p4.dart': (
-        1,
-        'toast tone: the notice maps this background to its error square'
-      ),
       'lib/widgets/profile/profile_edit_controller.dart': (
         9,
         'toast tone: the notice maps this background to its error square'

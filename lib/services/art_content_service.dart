@@ -26,9 +26,7 @@ class ArtContentService {
         metadata: fields,
         targetStorage: targetStorage,
       );
-      final fileUrl = result['uploadedUrl'] as String? ??
-          result['data']?['url'] as String? ??
-          result['data']?['relativeUrl'] as String?;
+      final fileUrl = result['uploadedUrl'] as String?;
       if (fileUrl != null && fileUrl.isNotEmpty) {
         if (kDebugMode) {
           debugPrint('ArtContentService: Uploaded media to $fileUrl');

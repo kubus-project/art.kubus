@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -27,7 +26,6 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/collaboration_panel.dart';
 import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/creator/flat/collection_page.dart';
@@ -39,6 +37,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell.dart';
+import '../../utils/pick_image_file.dart';
 
 /// Changing a collection, on the same page as making one. Works are added and
 /// removed as they are tapped; name, about, visibility and cover are saved.
@@ -220,25 +219,11 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
   Future<void> _pickCover() async {
     if (_updatingCover) return;
-    final l10n = AppLocalizations.of(context)!;
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
-    final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
-
+    final file = await pickImageFile(context, fallbackName: 'cover.jpg');
+    if (file == null || !mounted) return;
     setState(() {
-      _pickedCoverBytes = bytes;
-      _pickedCoverFileName = file.name.trim();
+      _pickedCoverBytes = file.bytes;
+      _pickedCoverFileName = file.name;
     });
   }
 
@@ -269,9 +254,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         setState(() => _updatingCover = true);
         thumbnailUrl = await provider.uploadCollectionThumbnail(
           bytes: _pickedCoverBytes!,
-          fileName: (_pickedCoverFileName ?? 'cover.jpg').trim().isEmpty
-              ? 'cover.jpg'
-              : _pickedCoverFileName!.trim(),
+          fileName: _pickedCoverFileName!,
         );
         if (!mounted) return;
         if (mutationEpoch != provider.accountEpoch) return;
@@ -333,30 +316,15 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final collectionsProvider = context.read<CollectionsProvider>();
     _deleteDialogOpenCollectionIds.add(collection.id);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.collectionSettingsDeleteDialogTitle),
-        content: KubusFamilyBrandText(
-          l10n.collectionSettingsDeleteDialogContent(collection.name),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.collectionSettingsDeleteDialogTitle,
+      body: l10n.collectionSettingsDeleteDialogContent(collection.name),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenCollectionIds.remove(collection.id);
     });
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     if (_deleteInFlightCollectionIds.contains(collection.id)) return;
 
     _deleteInFlightCollectionIds.add(collection.id);

@@ -343,7 +343,7 @@ class RecentActivityProvider extends ChangeNotifier {
       case RecentActivityReadSource.actions:
         {
           final rows = await (_recentActionsReader?.call(accountId) ??
-              _actions.getRecentActions(accountId: accountId, limit: 30));
+              _actions.getRecentActions(accountId: accountId));
           if (!isCurrent()) return;
           _actionRows = rows;
           return;
@@ -702,26 +702,33 @@ class RecentActivityProvider extends ChangeNotifier {
         notificationType == 'system' ||
         _isCachedPushNotificationType(notificationType);
     final announcementCopy = isKnownType ? null : _announcementCopy(raw, data);
-    final resolvedTitle = isKnownType
-        ? _defaultTitle(
-            category,
-            actorName,
-            data,
-            notificationType: notificationType,
-          )
-        : announcementCopy!.$1;
-    final resolvedDescription = isKnownType
-        ? _defaultDescription(
-            category,
-            actorName,
-            data,
-            notificationType: notificationType,
-            activityType: _string(data['eventType']) ??
-                _string(data['interactionType']) ??
-                _string(data['category']) ??
-                type,
-          )
-        : announcementCopy!.$2;
+    final own = raw['source'] == 'user_action'
+        ? _ownActionCopy(category, {...customMetadata, ...data})
+        : null;
+    final resolvedTitle = own != null
+        ? own.$1
+        : isKnownType
+            ? _defaultTitle(
+                category,
+                actorName,
+                data,
+                notificationType: notificationType,
+              )
+            : announcementCopy!.$1;
+    final resolvedDescription = own != null
+        ? own.$2
+        : isKnownType
+            ? _defaultDescription(
+                category,
+                actorName,
+                data,
+                notificationType: notificationType,
+                activityType: _string(data['eventType']) ??
+                    _string(data['interactionType']) ??
+                    _string(data['category']) ??
+                    type,
+              )
+            : announcementCopy!.$2;
     final actionUrl = _string(raw['actionUrl']) ??
         _string(raw['action_url']) ??
         _string(rawEvent['actionUrl']) ??
@@ -892,6 +899,53 @@ class RecentActivityProvider extends ChangeNotifier {
       hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
     }
     return hash.toRadixString(16).padLeft(8, '0');
+  }
+
+  /// Title and detail of something the person did. Those rows come without a
+  /// sender, and the sentences below speak of what somebody else did.
+  (String, String)? _ownActionCopy(
+    ActivityCategory category,
+    Map<String, dynamic> target,
+  ) {
+    final l10n = _l10n;
+    final isPost = target['targetType'] == 'post';
+    // A post has no name: its words are the detail.
+    final name = isPost
+        ? null
+        : _string(target['targetTitle']) ??
+            _string(target['artworkTitle']) ??
+            _string(target['institutionName']);
+    final detail = (isPost
+            ? _string(target['targetTitle']) ?? _postExcerpt(target)
+            : _string(target['artistName']) ?? _string(target['place'])) ??
+        '';
+    return switch (category) {
+      ActivityCategory.like when isPost => (
+          l10n.postDetailPostLikedToast,
+          detail
+        ),
+      ActivityCategory.like when name != null => (
+          l10n.recentActivityLikedTitle(name),
+          detail
+        ),
+      ActivityCategory.save => (
+          name == null
+              ? l10n.recentActivitySavedWithoutTitleTitle
+              : l10n.recentActivitySavedTitle(name),
+          detail
+        ),
+      ActivityCategory.follow => (
+          name == null
+              ? l10n.commonFollowing
+              : l10n.recentActivityFollowedTitle(name),
+          ''
+        ),
+      ActivityCategory.share when isPost => (
+          l10n.communityComposerPostCreatedToast,
+          detail
+        ),
+      _ => null,
+    };
   }
 
   String _defaultTitle(

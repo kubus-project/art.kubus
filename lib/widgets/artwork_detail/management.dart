@@ -125,32 +125,17 @@ extension _Management on _ArtworkDetailState {
       final profileProvider = context.read<ProfileProvider>();
       final messenger = ScaffoldMessenger.of(context);
       final verb = artwork.isPublic ? l10n.commonUnpublish : l10n.commonPublish;
-      final confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialog) {
-          _ownedSurfaces.trackRoute(ModalRoute.of(dialog));
-          return KubusAlertDialog(
-            title: KubusFamilyBrandText(
-              artwork.title.trim().isEmpty
-                  ? l10n.commonUntitled
-                  : artwork.title,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: Text(l10n.commonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(verb),
-              ),
-            ],
-          );
-        },
+      final confirmed = await showKubusConfirm(
+        context,
+        title:
+            artwork.title.trim().isEmpty ? l10n.commonUntitled : artwork.title,
+        action: verb,
+        destructive: false,
+        onShown: _ownedSurfaces.trackRoute,
       );
       if (!mounted ||
           !_pageSessionStillHolds(session) ||
-          confirmed != true ||
+          !confirmed ||
           !_owns(artwork)) {
         return;
       }
@@ -218,36 +203,16 @@ extension _Management on _ArtworkDetailState {
         return;
       }
       final l10n = AppLocalizations.of(context)!;
-      final scheme = Theme.of(context).colorScheme;
-      final confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
-          return KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            backgroundColor: scheme.surfaceContainerHighest,
-            title: Text(l10n.artistGalleryDeleteArtworkTitle),
-            content: KubusFamilyBrandText(
-              l10n.artistGalleryDeleteConfirmBody(artwork.title),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: KubusColorRoles.of(context).destructive),
-                child: Text(l10n.commonDelete),
-              ),
-            ],
-          );
-        },
+      final confirmed = await showKubusConfirm(
+        context,
+        title: l10n.artistGalleryDeleteArtworkTitle,
+        body: l10n.artistGalleryDeleteConfirmBody(artwork.title),
+        action: l10n.commonDelete,
+        onShown: _ownedSurfaces.trackRoute,
       );
       if (!mounted ||
           !_pageSessionStillHolds(session) ||
-          confirmed != true ||
+          !confirmed ||
           !_owns(artwork)) {
         return;
       }
@@ -495,7 +460,6 @@ extension _Management on _ArtworkDetailState {
                     Navigator.pop(context);
                     submitted = provider.releaseArtworkReservationWhenSettled(
                       artwork.id,
-                      ArtworkReservationKind.edition,
                       reservation,
                       _mintNFT(
                         session: session,
@@ -588,7 +552,6 @@ extension _Management on _ArtworkDetailState {
       builder: (context) {
         _ownedSurfaces.trackRoute(ModalRoute.of(context));
         return KubusAlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

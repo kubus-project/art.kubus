@@ -104,7 +104,6 @@ class KubusSearchResultPortrait extends StatelessWidget {
         height: size,
         fit: BoxFit.cover,
         placeholderBuilder: (_) => portrait,
-        errorBuilder: (_, __, ___) => portrait,
       );
     }
     // Display labels are never identity or cache keys, even for an

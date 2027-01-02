@@ -1,12 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
 import '../config/config.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/community_hub_provider.dart';
+import '../providers/community_session.dart';
 import '../services/backend_api_service.dart';
 import '../utils/image_dimensions.dart';
+import '../widgets/kubus_snackbar.dart';
 import 'community_upload_feedback.dart';
 import 'community_post_media.dart';
 import 'community_video_poster.dart';
@@ -524,4 +529,38 @@ Future<CommunityComposerPickedMedia?> pickCommunityComposerVideo() async {
     file: video,
     kind: CommunityComposerMediaKind.video,
   );
+}
+
+/// Lets the person choose photos, or one [video], for the post they write, and
+/// says so when the post is full or not everything fitted. [isCurrent] tells
+/// whether it is still the same post once the picker has closed; without it
+/// the same person must still be there.
+Future<void> addCommunityComposerMedia(
+  BuildContext context,
+  CommunityComposerMediaController media, {
+  bool video = false,
+  bool Function()? isCurrent,
+}) async {
+  if (isCurrent == null) {
+    final fence = CommunitySessionFence(context.read<CommunityHubProvider>());
+    isCurrent = () => fence.isCurrent;
+  }
+  final l10n = AppLocalizations.of(context)!;
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) =>
+      messenger.showKubusSnackBar(SnackBar(content: Text(text)));
+  if (media.isFull) {
+    return say(l10n.communityComposerMediaLimitReached(media.maxItems));
+  }
+  final picked = video
+      ? [await pickCommunityComposerVideo()].nonNulls.toList()
+      : await pickCommunityComposerPhotos(limit: media.remainingSlots);
+  if (picked.isEmpty || !context.mounted || !isCurrent()) return;
+  final trimmed = communityComposerTrimmedMessage(
+    l10n,
+    added: media.add(picked),
+    picked: picked.length,
+    max: media.maxItems,
+  );
+  if (trimmed != null) say(trimmed);
 }

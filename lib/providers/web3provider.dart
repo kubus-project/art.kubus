@@ -44,8 +44,6 @@ class Web3Provider extends ChangeNotifier {
   // device can sign for. Who is signed in is the profile provider's answer.
   bool get hasWalletIdentity => _walletProvider?.hasWalletIdentity ?? false;
   bool get canTransact => _walletProvider?.authority.canTransact ?? false;
-  bool get isReadOnlySession =>
-      _walletProvider?.authority.isReadOnlyWallet ?? false;
   bool get isConnected => canTransact;
   Wallet? get wallet => _walletProvider?.wallet;
   String get walletAddress => _walletProvider?.currentWalletAddress ?? '';

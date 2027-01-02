@@ -96,97 +96,18 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
     unawaited(UserProfileNavigation.open(context, userId: userId));
   }
 
-  Future<void> _showRepostOptions(CommunityPost post) async {
-    if (!mounted) return;
-    final fence = CommunitySessionFence(
-      context.read<CommunityInteractionsProvider>(),
-    );
-    await showCommunityRepostFlow(
+  void _showRepostOptions(CommunityPost post) {
+    unawaited(showCommunityRepostFlow(
       context,
       post: post,
-      undoOnly: true,
-      onQuickRepost: () {},
-      onWriteRepost: () {},
-      onUndo: () {
-        if (!mounted || !fence.isCurrent) return;
-        _unrepostPost(post);
-      },
-    );
-  }
-
-  void _unrepostPost(CommunityPost post) async {
-    if (!mounted) return;
-    final interactions = context.read<CommunityInteractionsProvider>();
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    final hub = context.read<CommunityHubProvider>();
-    final appRefresh = _appRefreshProvider;
-    final fence = CommunitySessionFence(interactions);
-    final actionKey = '${fence.session}:${post.id}';
-    if (_deleteDialogOpenPostIds.contains(actionKey) ||
-        _deleteInFlightPostIds.contains(actionKey)) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenPostIds.add(actionKey);
-
-    // Show confirmation dialog
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.communityUnrepostTitle),
-        content: Text(l10n.communityUnrepostConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.communityUnrepostAction),
-          ),
-        ],
+      onQuickRepost: () => _quickRepost(post),
+      onWriteRepost: () => _writeRepost(post),
+      onUndo: () => confirmAndRemoveCommunityRepost(
+        context: context,
+        post: post,
+        onRemoved: () => _applyState(() => _removePostFromLocalFeeds(post.id)),
       ),
-    ).whenComplete(() {
-      _deleteDialogOpenPostIds.remove(actionKey);
-    });
-
-    if (confirmed != true || !mounted || !fence.isCurrent) return;
-    if (_deleteInFlightPostIds.contains(actionKey)) return;
-    _deleteInFlightPostIds.add(actionKey);
-
-    try {
-      await interactions.deleteRepost(post);
-
-      if (!applyCommunityRepostRemoval(
-        fence: fence,
-        discovery: discovery,
-        hub: hub,
-        postId: post.id,
-        groupId: post.groupId,
-        appRefresh: appRefresh,
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      _applyState(() => _removePostFromLocalFeeds(post.id));
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityRepostRemovedToast)),
-      );
-    } catch (e) {
-      if (!fence.isCurrent || e is CommunitySessionChanged) return;
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: unrepost failed: $e');
-      }
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityUnrepostFailedToast)),
-      );
-    } finally {
-      _deleteInFlightPostIds.remove(actionKey);
-    }
+    ));
   }
 
   Future<void> _showPostOptionsForPost(CommunityPost post) async {

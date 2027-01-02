@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _viewer = '4Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTU';
 const _followed = '6Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTV';
+const _other = '5Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTW';
 
 void _backend({required int status, List<String> following = const []}) {
   BackendApiService().setHttpClient(MockClient((request) async {
@@ -83,6 +84,23 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     _backend(status: 200, following: const [_followed]);
     expect(await UserService.getKnownFollowingUsers(), isNull);
+  });
+
+  test('a follow joins the list that is already stored', () async {
+    BackendApiService().setAuthTokenForTesting('fixture-access-token');
+    _backend(status: 200, following: const [_other]);
+    await UserService.getKnownFollowingUsers();
+    BackendApiService().setHttpClient(MockClient((request) async =>
+        request.method == 'POST'
+            ? http.Response('{"success":true,"isFollowing":true}', 200)
+            : http.Response('upstream down', 503)));
+
+    await UserService.setFollowState(_followed, shouldFollow: true);
+
+    expect(
+      await UserService.getKnownFollowingUsers(),
+      [WalletUtils.canonical(_other), WalletUtils.canonical(_followed)],
+    );
   });
 
   test('a late follow mutation cannot save A state into the next account',

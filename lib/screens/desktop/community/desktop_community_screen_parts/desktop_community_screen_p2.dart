@@ -24,65 +24,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  List<Map<String, dynamic>> _parseProfileSearchResults(
-    Map<String, dynamic> payload,
-  ) {
-    final results = <Map<String, dynamic>>[];
-
-    void addEntries(List<dynamic>? entries) {
-      if (entries == null) return;
-      for (final item in entries) {
-        if (item is Map<String, dynamic>) {
-          results.add(item);
-        } else if (item is Map) {
-          results.add(_toStringKeyedMap(item));
-        }
-      }
-    }
-
-    final dynamic resultsNode = payload['results'];
-    if (resultsNode is Map<String, dynamic>) {
-      addEntries(
-        (resultsNode['profiles'] as List?) ?? (resultsNode['results'] as List?),
-      );
-    } else if (resultsNode is List) {
-      addEntries(resultsNode);
-    }
-
-    final dynamic dataNode = payload['data'];
-    if (dataNode is Map<String, dynamic>) {
-      addEntries(
-        (dataNode['profiles'] as List?) ?? (dataNode['results'] as List?),
-      );
-    } else if (dataNode is List) {
-      addEntries(dataNode);
-    }
-
-    if (results.isEmpty) {
-      final dynamic profilesRoot = payload['profiles'];
-      if (profilesRoot is List) {
-        addEntries(profilesRoot);
-      }
-      if (payload['data'] is Map<String, dynamic>) {
-        final dynamic nestedProfiles =
-            (payload['data'] as Map<String, dynamic>)['profiles'];
-        if (nestedProfiles is List) {
-          addEntries(nestedProfiles);
-        }
-      }
-    }
-
-    return results;
-  }
-
-  Map<String, dynamic> _toStringKeyedMap(Map<dynamic, dynamic> source) {
-    final mapped = <String, dynamic>{};
-    source.forEach((key, value) {
-      mapped[key.toString()] = value;
-    });
-    return mapped;
-  }
-
   void _handleSearchSubmit(String value) {
     final results = _communitySearchController.state.results;
     if (value.trim().isEmpty || results.isEmpty) return;

@@ -13,25 +13,15 @@ import 'flat/creator_fields.dart';
 /// creators. Persisted through PUT /api/{events|exhibitions}/:id/poap after
 /// the main entity save succeeds.
 class CreatorPoapConfig {
-  bool enabled;
-  final TextEditingController titleController;
-  final TextEditingController descriptionController;
-  int rewardKub8;
-  String rarity;
+  bool enabled = false;
+  final titleController = TextEditingController();
+  final descriptionController = TextEditingController();
+  int rewardKub8 = 0;
+  String rarity = 'common';
   String proofType = 'marker_attendance';
   Uint8List? iconBytes;
   String? iconFileName;
   String? iconUrl;
-
-  CreatorPoapConfig({
-    this.enabled = false,
-    String? title,
-    String? description,
-    this.rewardKub8 = 0,
-    this.rarity = 'common',
-    this.iconUrl,
-  })  : titleController = TextEditingController(text: title ?? ''),
-        descriptionController = TextEditingController(text: description ?? '');
 
   void dispose() {
     titleController.dispose();

@@ -15,8 +15,6 @@ import '../../../providers/portfolio_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/promotion_provider.dart';
 import '../../../providers/stats_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../screens/desktop/desktop_settings_screen.dart';
 import '../../../screens/desktop/desktop_shell.dart' show DesktopBreakpoints;
 import '../../../screens/desktop/desktop_shell_scope.dart';
@@ -42,6 +40,7 @@ import '../../collab/invites_inbox_screen.dart';
 import '../../events/exhibition_list_screen.dart';
 import 'artist_analytics.dart';
 import 'artist_portfolio_screen.dart';
+import '../../../utils/wallet_action_guard.dart';
 
 const List<String> _studioMetrics = <String>[
   'artworks',
@@ -104,21 +103,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
   /// lists a person's records by either.
   String? _accountKey(UserProfile? user) => user?.accountId ?? user?.id;
 
-  String _resolveWalletAddress({bool listen = false}) {
-    final profileProvider = listen
-        ? context.watch<ProfileProvider>()
-        : context.read<ProfileProvider>();
-    final walletProvider =
-        Provider.of<WalletProvider?>(context, listen: listen);
-    final web3Provider = Provider.of<Web3Provider?>(context, listen: listen);
-    return WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: walletProvider?.currentWalletAddress ??
-          web3Provider?.walletAddress ??
-          '',
-    );
-  }
-
   void _scheduleStatsRead(String accountId) {
     if (accountId == _lastStatsAccount) return;
     _lastStatsAccount = accountId;
@@ -141,7 +125,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final l10n = AppLocalizations.of(context)!;
     final verification = context.watch<AccountVerificationProvider>();
     final profile = context.watch<ProfileProvider>();
-    final wallet = _resolveWalletAddress(listen: true);
+    final wallet = actingWalletAddress(context, listen: true);
     final portfolio = Provider.of<PortfolioProvider?>(context);
     final exhibitionsEnabled = AppConfig.isFeatureEnabled('exhibitions');
     final approved = verification.isArtist;
@@ -667,7 +651,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
     final l10n = AppLocalizations.of(context)!;
     return resolveArtistPromotionUnavailableReason(
       isVerifiedArtist: context.read<AccountVerificationProvider>().isArtist,
-      walletAddress: _resolveWalletAddress(),
+      walletAddress: actingWalletAddress(context),
       walletRequiredReason: l10n.artistPromotionRequiresWalletReason,
       approvalRequiredReason: l10n.artistPromotionRequiresApprovalReason,
     );
@@ -709,7 +693,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
       return;
     }
     final profile = context.read<ProfileProvider>().currentUser;
-    final wallet = _resolveWalletAddress();
+    final wallet = actingWalletAddress(context);
     final entityId = WalletUtils.coalesce(
       walletAddress: profile?.walletAddress,
       wallet: wallet,

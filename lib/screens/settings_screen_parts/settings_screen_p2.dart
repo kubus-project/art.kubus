@@ -364,8 +364,6 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     _accountDialog(
       context: context,
       builder: (context) => KubusAlertDialog(
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
           children: [
             KubusIcon(
@@ -422,8 +420,6 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     _accountDialog(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Row(
           children: [
             KubusIcon(
@@ -498,8 +494,6 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
           }
 
           return KubusAlertDialog(
-            shape: const RoundedRectangleBorder(),
-            backgroundColor: Theme.of(context).colorScheme.surface,
             title: Text(l10n.settingsSetPinDialogTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,

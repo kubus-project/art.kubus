@@ -499,14 +499,14 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final bytes = _session.archive?.sizeBytes ?? 0;
     return bytes > 0
         ? l10n.spatialLoadArchiveQualityWithSize(
-            NodeStatePresentation.formatBytes(bytes),
+            NodeStatePresentation.formatBytes(bytes, locale: l10n.localeName),
           )
         : l10n.spatialLoadArchiveQuality;
   }
 
   String _fullLabel(AppLocalizations l10n, int bytes) => bytes > 0
       ? l10n.spatialLoadFullQualityWithSize(
-          NodeStatePresentation.formatBytes(bytes),
+          NodeStatePresentation.formatBytes(bytes, locale: l10n.localeName),
         )
       : l10n.spatialLoadFullQuality;
 

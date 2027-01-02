@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
@@ -37,7 +35,6 @@ import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -50,6 +47,7 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+import '../../support/frames.dart';
 
 class _FakeCollabApi implements CollabApi {
   @override
@@ -173,21 +171,6 @@ final String _longDescription = List.generate(
   (i) => 'Paragraph $i of a long curatorial description outlining the themes, '
       'artists, and program of this presentation in considerable depth.',
 ).join('\n');
-
-Future<void> _captureShows(WidgetTester tester, String filename) async {
-  const capture = String.fromEnvironment('SHOWS_CAPTURE_DIR');
-  if (capture.isEmpty) return;
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final dir = Directory(capture)..createSync(recursive: true);
-    File('${dir.path}/$filename.png')
-        .writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
 
 Widget _coverComparisonColumn(String label, ProgrammeCoverKind kind) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -629,7 +612,7 @@ void main() {
       find.byKey(const ValueKey<String>('exhibition-open-venue')),
     );
     await tester.pumpAndSettle();
-    await _captureShows(tester, 'exhibition-detail-map-action-phone');
+    await saveFrame(tester, 'exhibition-detail-map-action-phone');
     expect(find.byKey(const ValueKey<String>('exhibition-open-venue')),
         findsOneWidget);
     expect(find.byKey(const ValueKey<String>('public-venue-map-exhibition')),
@@ -797,7 +780,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await _captureShows(tester, 'programme-cover-fallbacks-side-by-side');
+    await saveFrame(tester, 'programme-cover-fallbacks-side-by-side');
     expect(find.byType(ProgrammeCoverFallback), findsNWidgets(4));
   });
 
@@ -1374,7 +1357,7 @@ void main() {
     expect(shows.requestedMine, isTrue);
     expect(find.text('2 yours · 1 with others'), findsOneWidget);
     expect(find.byType(HomeChoices), findsOneWidget);
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     final first = find.byKey(const ValueKey('show-cover-a'));
     final second = find.byKey(const ValueKey('show-cover-b'));
     // The list starts on the page's margin, one step under the two choices.
@@ -1494,8 +1477,7 @@ void main() {
             expect(
                 tester.widget<IndexedSemantics>(cellFor(show.id)).index, index);
           }
-          await _captureShows(
-              tester, 'shows-wrap-${width.toInt()}-$locale-$scale');
+          await saveFrame(tester, 'shows-wrap-${width.toInt()}-$locale-$scale');
 
           FocusNode focusOf(Finder finder) => Focus.of(tester.element(finder));
           final firstTitle = focusOf(find.text(title));
@@ -1600,7 +1582,7 @@ void main() {
         expect(b.top, a.top);
         expect(b.left, greaterThan(a.right));
       }
-      await _captureShows(
+      await saveFrame(
           tester, 'shows-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
       // Inside the app its menu carries the one Back.
       expect(find.byTooltip(l10n.commonBack), findsNothing);

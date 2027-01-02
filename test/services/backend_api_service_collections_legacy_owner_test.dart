@@ -67,7 +67,7 @@ void main() {
   }
 
   Future<List<String>> load(UserProfile profile) async {
-    final rows = await BackendApiService().getCollections(
+    final rows = await BackendApiService().getCollectionsForProfile(
       walletAddress: profileArtistDataKey(profile),
       legacyWalletAddress: profileLegacyWalletKey(profile),
       limit: 6,
@@ -183,7 +183,7 @@ void main() {
       },
     );
 
-    final rows = await BackendApiService().getCollections(
+    final rows = await BackendApiService().getCollectionsForProfile(
       walletAddress: _wallet,
       legacyWalletAddress: _wallet,
       limit: 6,

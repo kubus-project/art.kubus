@@ -1047,9 +1047,6 @@ class _GalleryEditor extends StatelessWidget {
       // actions stack when a localized label does not fit a phone.
       child: KubusAlertDialog(
         size: KubusDialogSize.standard,
-        // Solid panel: the reorder rows and the three actions sit over page
-        // text otherwise.
-        opaque: true,
         semanticLabel: l10n.galleryCurate,
         title: Text(l10n.galleryCurate),
         insetPadding: const EdgeInsets.symmetric(
@@ -1246,25 +1243,11 @@ class _GalleryEditor extends StatelessWidget {
   Future<bool> _discard(BuildContext context) async {
     if (!controller.dirty) return true;
     final l10n = AppLocalizations.of(context)!;
-    return await showAccountDialog<bool>(
-          context: context,
-          builder: (context) => KubusAlertDialog(
-            title: Text(l10n.galleryDiscardPrompt),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child:
-                    Text(MaterialLocalizations.of(context).cancelButtonLabel),
-              ),
-              FilledButton(
-                style: kubusDestructiveStyle(context),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l10n.galleryDiscard),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    return showKubusConfirm(
+      context,
+      title: l10n.galleryDiscardPrompt,
+      action: l10n.galleryDiscard,
+    );
   }
 
   Future<void> _reload(BuildContext context) async {

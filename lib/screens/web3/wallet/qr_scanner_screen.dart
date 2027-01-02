@@ -431,33 +431,17 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
 
     try {
       if (!mounted) return;
-      final confirm = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          final confirmL10n = AppLocalizations.of(dialogContext)!;
-          return KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            title: Text(confirmL10n.exhibitionDetailPoapEligibilityVerified),
-            content: Text(
-              confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(confirmL10n.commonCancel),
-              ),
-              KubusButton(
-                form: true,
-                label: confirmL10n.commonContinue,
-                onPressed: () => Navigator.pop(dialogContext, true),
-              ),
-            ],
-          );
-        },
+      final l10n = AppLocalizations.of(context)!;
+      final confirm = await showKubusConfirm(
+        context,
+        title: l10n.exhibitionDetailPoapEligibilityVerified,
+        body: l10n.exhibitionDetailPoapEligibilityClaimReadyHint,
+        action: l10n.commonContinue,
+        destructive: false,
       );
 
       if (!mounted) return;
-      if (confirm != true) {
+      if (!confirm) {
         return;
       }
 

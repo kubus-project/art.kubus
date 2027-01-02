@@ -1,12 +1,18 @@
 import 'dart:async';
 
 import 'package:art_kubus/features/spatial/spatial_capture_target_picker.dart';
+import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/map_marker_service.dart';
+import 'package:art_kubus/widgets/common/artwork_cover_fallback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 class _ArtworkApi implements ArtworkBackendApi {
@@ -35,6 +41,58 @@ class _ArtworkApi implements ArtworkBackendApi {
 }
 
 void main() {
+  testWidgets('a chosen artwork may be captured without one of its markers',
+      (tester) async {
+    final artwork = Artwork(
+      id: 'artwork-1',
+      title: 'Layered wall',
+      artist: 'Studio North',
+      description: '',
+      position: const LatLng(46.05, 14.5),
+      rewards: 0,
+      createdAt: DateTime.utc(2026),
+    );
+    final map = MapMarkerService.createForTest();
+    final management = MarkerManagementProvider(mapMarkerService: map)
+      ..ingestMarker(ArtMarker(
+        id: 'marker-1',
+        name: 'East wall',
+        description: '',
+        position: const LatLng(46.05, 14.5),
+        type: ArtMarkerType.artwork,
+        artworkId: artwork.id,
+        createdAt: DateTime.utc(2026),
+        createdBy: 'owner',
+      ));
+    addTearDown(management.dispose);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(),
+    ));
+    final context = tester.element(find.byType(Scaffold));
+    final l10n = AppLocalizations.of(context)!;
+    final result = SpatialCaptureTargetPicker.show(
+      context,
+      artworks: [artwork],
+      markerDirectory: SpatialMarkerDirectory(
+        management: management,
+        mapMarkers: map,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.spatialTargetSearchHint), findsOneWidget);
+    expect(find.byType(ArtworkCoverFallback), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+
+    await tester.tap(find.text(artwork.title));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.spatialTargetChangeArtwork), findsOneWidget);
+    await tester.tap(find.text(l10n.spatialTargetNoMarker));
+    await tester.pumpAndSettle();
+    expect((await result)?.artworkId, artwork.id);
+  });
+
   testWidgets('empty is shown only after a successful artwork read',
       (tester) async {
     final result = Completer<List<Artwork>>();

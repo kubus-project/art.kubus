@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/web3/web3_entry_gate.dart';
 import '../../l10n/app_localizations.dart';
@@ -29,6 +27,8 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/node/node_ui.dart';
 import '../node/kubus_node_screen.dart' show showKubusNodeAbout;
 import '../../widgets/common/settings_check.dart';
+import '../../utils/external_link_opener.dart';
+import '../../widgets/common/kubus_copy.dart';
 
 /// The advanced, operator side of a Node: its standing, pairing and the access
 /// tokens a self-run Node signs in with.
@@ -136,14 +136,6 @@ class _AvailabilityNodeOperatorBodyState
         .trim();
   }
 
-  Future<void> _copyText(
-      String value, String toast, bool Function() sameAccount) async {
-    await Clipboard.setData(ClipboardData(text: value));
-    if (!mounted || !sameAccount()) return;
-    ScaffoldMessenger.of(context)
-        .showKubusSnackBar(SnackBar(content: Text(toast)));
-  }
-
   Future<void> _createToken() async {
     if (_createSubmitting) return;
     setState(() => _createSubmitting = true);
@@ -241,9 +233,10 @@ class _AvailabilityNodeOperatorBodyState
                     actions: [
                       TextButton(
                         onPressed: () async {
-                          await Clipboard.setData(
-                              ClipboardData(text: created.token));
-                          if (!dialogContext.mounted) return;
+                          if (!await copyOrShow(dialogContext, created.token) ||
+                              !dialogContext.mounted) {
+                            return;
+                          }
                           setDialogState(() => copied = true);
                         },
                         child: Text(l10n.availabilityNodeCopyTokenButton),
@@ -251,13 +244,21 @@ class _AvailabilityNodeOperatorBodyState
                       KubusButton(
                         form: true,
                         label: l10n.availabilityNodeCopySnippetButton,
-                        onPressed: () {
-                          unawaited(_copyText(
-                            snippet,
-                            l10n.availabilityNodeSnippetCopiedToast,
-                            sameAccount,
-                          ));
+                        onPressed: () async {
+                          // The token is seen here only: a refused clipboard
+                          // leaves the dialog open.
+                          if (!await copyOrShow(dialogContext, snippet) ||
+                              !dialogContext.mounted) {
+                            return;
+                          }
                           Navigator.of(dialogContext).pop();
+                          if (!mounted || !sameAccount()) return;
+                          ScaffoldMessenger.of(context).showKubusSnackBar(
+                            SnackBar(
+                              content:
+                                  Text(l10n.availabilityNodeSnippetCopiedToast),
+                            ),
+                          );
                         },
                       ),
                     ],
@@ -278,26 +279,13 @@ class _AvailabilityNodeOperatorBodyState
   Future<void> _revokeToken(AvailabilityOperatorTokenRecord token) async {
     final wallet = _resolveWallet();
     final sameAccount = kubusSameAccount(context);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.availabilityNodeRevokeTitle),
-        content: Text(l10n.availabilityNodeRevokeBody(token.label)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(context),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.availabilityNodeRevokeTitle,
+      body: l10n.availabilityNodeRevokeBody(token.label),
+      action: l10n.commonDelete,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await context.read<AvailabilityOperatorProvider>().revokeToken(
             tokenId: token.id,
@@ -385,16 +373,14 @@ class _AvailabilityNodeOperatorBodyState
                     children: [
                       HomeLink(
                         l10n.kubusNodeDownloadAction,
-                        () => launchUrl(
-                            Uri.https('node.kubus.site', '/releases/'),
-                            mode: LaunchMode.externalApplication),
+                        () => openExternalLink(context,
+                            Uri.https('node.kubus.site', '/releases/')),
                         start: true,
                       ),
                       HomeLink(
                         l10n.kubusNodeInstallAction,
-                        () => launchUrl(
-                            Uri.https('node.kubus.site', '/install/'),
-                            mode: LaunchMode.externalApplication),
+                        () => openExternalLink(
+                            context, Uri.https('node.kubus.site', '/install/')),
                         start: true,
                       ),
                       HomeLink(
@@ -688,8 +674,12 @@ class _ArchiveSection extends StatelessWidget {
       title: l10n.kubusNodeArchiveTitle,
       body: l10n.kubusNodeArchiveBody,
       rows: [
-        _Row(l10n.kubusNodeBytesStored,
-            bytes == null ? _unread : _formatBytes(bytes)),
+        _Row(
+            l10n.kubusNodeBytesStored,
+            bytes == null
+                ? _unread
+                : NodeStatePresentation.formatBytes(bytes,
+                    locale: l10n.localeName)),
         _Row(l10n.kubusNodeRecords, records?.toString() ?? _unread),
         _Row(
           l10n.availabilityNodePublicCoverageLabel,
@@ -955,15 +945,6 @@ class _TokenRow extends StatelessWidget {
 /// Null when the node did not say.
 int? _asInt(Object? value) => int.tryParse('${value ?? ''}');
 
-String _formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
-  if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
-  }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
-}
-
 class _NodeStatusSection extends StatelessWidget {
   const _NodeStatusSection({
     required this.status,
@@ -990,7 +971,7 @@ class _NodeStatusSection extends StatelessWidget {
     final current = status;
     final copy = HomeLink(
       l10n.availabilityNodeCopyGuiUrlButton,
-      () => Clipboard.setData(const ClipboardData(text: _guiUrl)),
+      () => copyOrShow(context, _guiUrl),
       start: true,
     );
     return Column(

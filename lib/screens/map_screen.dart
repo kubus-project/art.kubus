@@ -110,7 +110,6 @@ import '../widgets/map/map_family_chrome.dart';
 import '../widgets/map/map_world_chrome.dart';
 import '../widgets/navigation/kubus_family_header.dart';
 import '../widgets/navigation/kubus_island.dart';
-import '../utils/media_url_resolver.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../widgets/search/kubus_search_config.dart';
 import '../widgets/search/kubus_search_controller.dart';
@@ -142,6 +141,7 @@ import 'map_core/map_screen_base.dart';
 import 'map_core/map_screen_reads.dart';
 import 'map_core/map_screen_targets.dart';
 import 'map_core/map_screen_tutorial.dart';
+import '../widgets/common/kubus_cached_image.dart';
 
 class MapScreen extends MapScreenWidget {
   const MapScreen({
@@ -1444,7 +1444,6 @@ class _MapScreenState extends State<MapScreen>
     LargeCanvasHold.holders.removeListener(_handleLargeCanvasHold);
     WidgetsBinding.instance.removeObserver(this);
     perf.logSummary(
-      'dispose',
       extra: <String, Object?>{
         'markerTaps': debugMarkerTapCount,
         'markerSourceWrites': debugMarkerSourceWriteCount,
@@ -4245,16 +4244,14 @@ class _MapScreenState extends State<MapScreen>
   }
 
   Widget _buildNotice((ArtMarker, int) notice) {
-    final url = MediaUrlResolver.resolveDisplayUrl(notice.$1.coverImageUrl,
-        maxWidth: 128);
     final plain = ColoredBox(color: KubusFamilyColors.of(context).photo);
     return MapProximityNotice(
         name: notice.$1.name,
         meters: notice.$2,
-        cover: url == null
-            ? plain
-            : Image.network(url,
-                fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain),
+        cover: KubusCachedImage(
+            imageUrl: notice.$1.coverImageUrl,
+            maxDisplayWidth: 128,
+            placeholderBuilder: (_) => plain),
         view: () {
           _noticeTimer?.cancel();
           setState(() => _notice = null);

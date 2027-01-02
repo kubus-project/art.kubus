@@ -121,13 +121,20 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                       controller: _composerMedia,
                       glyph: KubusGlyph.camera,
                       label: l10n.communityComposerMediaAddPhotos,
-                      onPressed: _isPosting ? null : _pickPhotos,
+                      onPressed: _isPosting
+                          ? null
+                          : () => addCommunityComposerMedia(
+                              context, _composerMedia),
                     ),
                     CommunityComposerMediaAddAction(
                       controller: _composerMedia,
                       glyph: KubusGlyph.video,
                       label: l10n.communityComposerMediaAddVideo,
-                      onPressed: _isPosting ? null : _pickVideo,
+                      onPressed: _isPosting
+                          ? null
+                          : () => addCommunityComposerMedia(
+                              context, _composerMedia,
+                              video: true),
                     ),
                     CommunityComposerAddAction(
                       glyph: KubusGlyph.link,

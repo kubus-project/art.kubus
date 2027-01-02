@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
@@ -11,7 +10,7 @@ import '../common/kubus_dialog_plate.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../home/home_parts.dart';
-import '../../widgets/kubus_snackbar.dart';
+import '../../utils/external_link_opener.dart';
 
 /// The closing section on Home. Let translated actions wrap independently.
 class SupportSectionCard extends StatelessWidget {
@@ -52,19 +51,11 @@ class SupportSectionCard extends StatelessWidget {
     }
   }
 
-  Future<void> _open(BuildContext context, String url) async {
+  Future<void> _open(BuildContext context, String url) {
     _feedback();
-    try {
-      if (await launchUrl(Uri.parse(url),
-          mode: SupportLinks.preferredLaunchMode)) {
-        return;
-      }
-    } catch (_) {
-      // The platform may reject a missing or blocked external handler.
-    }
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
-        content: Text(AppLocalizations.of(context)!.commonSomethingWentWrong)));
+    return openExternalLink(context, Uri.tryParse(url),
+        failure: AppLocalizations.of(context)!.commonSomethingWentWrong,
+        mode: SupportLinks.preferredLaunchMode);
   }
 
   void _info(BuildContext context) {

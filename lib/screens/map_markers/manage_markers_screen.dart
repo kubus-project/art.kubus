@@ -5,7 +5,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../models/art_marker.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -19,6 +18,7 @@ import '../../widgets/creator/flat/creator_list_row.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/map/filters/kubus_map_marker_layer_chips.dart';
 import '../../widgets/map/map_record_drawing.dart';
 import '../../services/backend_api_service.dart';
 import '../../widgets/map/marker_model.dart';
@@ -188,8 +188,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       marker.coverImageUrl,
       maxWidth: 256,
     );
-    if (imageUrl == null || imageUrl.isEmpty) return fallback;
-
     return KubusCachedImage(
       imageUrl: imageUrl,
       width: 55,
@@ -197,7 +195,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       fit: BoxFit.cover,
       cacheVersion: KubusCachedImage.versionTokenFromDate(marker.updatedAt),
       placeholderBuilder: (_) => fallback,
-      errorBuilder: (_, __, ___) => fallback,
     );
   }
 
@@ -266,7 +263,7 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                   )
                 : null,
             meta: [
-              markerLayerLabel(l10n, marker.type),
+              mapMarkerKindLabel(l10n, marker.type),
               if (subjectLabel.isNotEmpty) subjectLabel,
             ].join(' · '),
             thumb: _markerThumbnail(marker),

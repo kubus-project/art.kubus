@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -15,6 +14,7 @@ import 'kubus_family_header.dart';
 import 'kubus_island.dart';
 import 'kubus_island_entries.dart';
 import 'kubus_place.dart';
+import '../../utils/external_link_opener.dart';
 
 /// Resolve the scrim and its spoken action again when the navigator's
 /// inherited theme or locale changes, even while the sheet remains open.
@@ -52,6 +52,8 @@ Future<KubusPlace?> showKubusIslandPanel(
     focus?.unfocus();
   }
   final still = MediaQuery.disableAnimationsOf(context);
+  // Stays when the page under the panel is rebuilt.
+  final app = Navigator.of(context, rootNavigator: true).context;
   final chosen = await Navigator.of(context, rootNavigator: true)
       .push(KubusShellDialog<Object>(
     transitionDuration:
@@ -63,7 +65,9 @@ Future<KubusPlace?> showKubusIslandPanel(
       child: _IslandPanelPage(selected, desktopShell),
     ),
   ));
-  if (chosen is KubusFamilyMember) unawaited(openKubusFamilyMember(chosen));
+  if (chosen is KubusFamilyMember && app.mounted) {
+    unawaited(openKubusFamilyMember(app, chosen));
+  }
   return chosen is KubusPlace ? chosen : null;
 }
 
@@ -77,9 +81,10 @@ Color kubusIslandBarrier(BuildContext context) {
 }
 
 /// Opens a member's website. The app itself is where the person already is.
-Future<void> openKubusFamilyMember(KubusFamilyMember member) async {
+Future<void> openKubusFamilyMember(
+    BuildContext context, KubusFamilyMember member) async {
   if (member == KubusFamilyMember.app) return;
-  await launchUrl(Uri.parse(member.url), mode: LaunchMode.externalApplication);
+  await openExternalLink(context, Uri.parse(member.url));
 }
 
 class _IslandPanelPage extends StatelessWidget {

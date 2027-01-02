@@ -51,7 +51,6 @@ class AchievementDefinition {
             json['required_count'] ??
             ruleMap['requiredCount'] ??
             ruleMap['required_count'],
-        fallback: 1,
       ),
       eventType: (json['eventType'] ??
               json['event_type'] ??
@@ -199,10 +198,10 @@ bool _hasFalseValue(dynamic raw) {
   return value == 'false' || value == '0' || value == 'no';
 }
 
-int _intValue(dynamic raw, {int fallback = 0}) {
+int _intValue(dynamic raw) {
   if (raw is int) return raw;
   if (raw is num) return raw.toInt();
-  return int.tryParse(raw?.toString() ?? '') ?? fallback;
+  return int.tryParse(raw?.toString() ?? '') ?? 1;
 }
 
 double _doubleValue(dynamic raw) {

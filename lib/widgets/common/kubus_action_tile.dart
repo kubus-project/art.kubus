@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
-import 'kubus_atmosphere.dart';
+import 'kubus_hover_response.dart';
 import 'kubus_family_brand.dart';
 import 'kubus_stock_icon.dart';
 
@@ -46,7 +46,6 @@ class KubusActionTile extends StatelessWidget {
     required this.accent,
     required this.onTap,
     this.subtitle,
-    this.status,
   });
 
   final String title;
@@ -61,11 +60,6 @@ class KubusActionTile extends StatelessWidget {
   /// One-line explanation under the title.
   final String? subtitle;
 
-  /// A state that coexists with the destination (verification, connection,
-  /// locked, labs), shown before the arrow. It says something the title does
-  /// not, so it is not a second identity.
-  final Widget? status;
-
   /// Trailing space a compact row keeps free of its ghost glyph: the end
   /// padding, the 16 px arrow and a small gap.
   static const double compactArrowLane = KubusSpacing.md + 16 + KubusSpacing.sm;
@@ -79,8 +73,7 @@ class KubusActionTile extends StatelessWidget {
     final hasSubtitle = shownSubtitle != null;
     final radius = BorderRadius.circular(KubusRadius.md);
 
-    // The label and hint above speak the copy once; a [status] keeps its own
-    // semantics so a verified / locked / advanced state is still announced.
+    // The label and hint above speak the copy once.
     final titleText = ExcludeSemantics(
       child: KubusFamilyBrandText(
         title,
@@ -106,11 +99,7 @@ class KubusActionTile extends StatelessWidget {
           )
         : null;
 
-    // At large text a trailing status would squeeze the copy to nothing, so it
-    // moves above the title instead.
     Widget body() {
-      final statusAbove = status != null &&
-          MediaQuery.textScalerOf(context).scale(14) >= 14 * 1.4;
       return Row(
         children: [
           Expanded(
@@ -118,10 +107,6 @@ class KubusActionTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (statusAbove) ...[
-                  status!,
-                  const SizedBox(height: KubusSpacing.xs),
-                ],
                 titleText,
                 if (subtitleText != null) ...[
                   const SizedBox(height: KubusSpacing.xxs),
@@ -130,10 +115,6 @@ class KubusActionTile extends StatelessWidget {
               ],
             ),
           ),
-          if (status != null && !statusAbove) ...[
-            const SizedBox(width: KubusSpacing.sm),
-            status!,
-          ],
           const SizedBox(width: KubusSpacing.md),
           ExcludeSemantics(
             child: KubusStockIcon(Icons.arrow_forward, size: 16, color: accent),

@@ -29,6 +29,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/auth/two_factor_required.dart';
 import '../security/recent_sign_in_sheet.dart';
+import '../../services/stored_wallet_address.dart';
 
 enum OnboardingWalletConnectAction {
   create,
@@ -84,9 +85,7 @@ class OnboardingWalletConnectStep extends StatefulWidget {
 class _OnboardingWalletConnectStepState
     extends State<OnboardingWalletConnectStep> {
   static const List<String> _snapshotStringKeys = <String>[
-    'wallet_address',
-    'walletAddress',
-    'wallet',
+    ...StoredWalletAddress.aliases,
     'user_id',
   ];
   static const List<String> _snapshotBoolKeys = <String>['has_wallet'];

@@ -1,16 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/place_navigation.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/kubus_family_tokens.dart';
-import '../widgets/kubus_snackbar.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
 import 'desktop/desktop_shell_scope.dart';
+import '../utils/external_link_opener.dart';
 
 /// What AR shows in a browser: why there is no camera view here, the one build
 /// that can be had, and the way back to browsing. No code to scan and no store
@@ -26,20 +25,10 @@ class DownloadAppScreen extends StatelessWidget
   static final Uri releases =
       Uri.parse('https://github.com/kubus-project/art.kubus/releases');
 
-  Future<void> _openReleases(BuildContext context) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    var opened = false;
-    try {
-      opened = await launchUrl(releases, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // The existing failure snackbar handles a launcher exception.
-    }
-    if (opened || !messenger.mounted) return;
-    messenger.showKubusSnackBar(SnackBar(
-      content: Text(l10n.downloadAppCouldNotOpenStoreToast('$releases')),
-    ));
-  }
+  Future<void> _openReleases(BuildContext context) =>
+      openExternalLink(context, releases,
+          failure: AppLocalizations.of(context)!
+              .downloadAppCouldNotOpenStoreToast('$releases'));
 
   @override
   Widget build(BuildContext context) {

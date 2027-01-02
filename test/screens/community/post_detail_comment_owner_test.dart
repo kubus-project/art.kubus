@@ -13,6 +13,7 @@ import 'package:art_kubus/services/public_fallback_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -668,7 +669,10 @@ void main() {
     await _drain(tester);
     await tester.tap(find.text(l10n.commonEdit));
     await _drain(tester);
-    final field = find.byType(TextFormField).last;
+    final field = find.descendant(
+      of: find.byType(KubusAlertDialog),
+      matching: find.byType(TextField),
+    );
     const draft = 'A comment edit that stays.';
     await tester.enterText(field, draft);
     await tester.pump(const Duration(milliseconds: 300));

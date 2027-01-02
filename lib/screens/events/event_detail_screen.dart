@@ -8,7 +8,6 @@ import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
@@ -76,6 +75,7 @@ import '../../widgets/profile/family_page_measure.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../utils/kubus_date_format.dart';
 import 'exhibition_link_picker.dart' show pickEventExhibitions;
+import '../../utils/external_link_opener.dart';
 
 Uri? _publicRegistrationUri(KubusEvent event) {
   final raw = event.registrationUrl?.trim();
@@ -273,21 +273,8 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     );
   }
 
-  Future<void> _openRegistration(Uri uri) async {
-    bool opened = false;
-    try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (error) {
-      debugPrint('EventDetailScreen: registration link failed: $error');
-    }
-    if (!mounted || opened) return;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
-      ),
-      tone: KubusSnackBarTone.error,
-    );
-  }
+  Future<void> _openRegistration(Uri uri) =>
+      openExternalLink(context, uri, tone: KubusSnackBarTone.error);
 
   Future<void> _toggleEventSaved(KubusEvent event) async {
     final l10n = AppLocalizations.of(context)!;
@@ -405,8 +392,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
-    final isPublicEditorialEntry = widget.programmePresentation ||
-        isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     final asked = accountChanges;
     bool left() => !mounted || asked != accountChanges;
@@ -417,7 +402,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final chosen = await pickEventExhibitions(
       context,
       excluded: alreadyLinked,
-      opaque: isPublicEditorialEntry,
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
     );
     if (chosen.isEmpty) return;
@@ -1668,14 +1652,11 @@ class _LinkedExhibitionCard extends StatelessWidget {
                 children: [
                   SizedBox.square(
                     dimension: 77,
-                    child: coverUrl == null || coverUrl.isEmpty
-                        ? drawing
-                        : KubusCachedImage(
-                            imageUrl: coverUrl,
-                            fit: BoxFit.contain,
-                            placeholderBuilder: (_) => drawing,
-                            errorBuilder: (_, __, ___) => drawing,
-                          ),
+                    child: KubusCachedImage(
+                      imageUrl: coverUrl,
+                      fit: BoxFit.contain,
+                      placeholderBuilder: (_) => drawing,
+                    ),
                   ),
                   const SizedBox(width: KubusSpace.s13),
                   Expanded(

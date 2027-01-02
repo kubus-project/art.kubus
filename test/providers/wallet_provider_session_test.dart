@@ -790,7 +790,6 @@ void main() {
 
     expect(web3Provider.hasWalletIdentity, isTrue);
     expect(web3Provider.walletAddress, providers.walletAddress);
-    expect(web3Provider.isReadOnlySession, isTrue);
     expect(web3Provider.isConnected, isFalse);
 
     providers.solanaWalletService.setActiveKeyPair(providers.derived.hdKeyPair);

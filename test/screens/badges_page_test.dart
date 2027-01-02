@@ -645,8 +645,11 @@ void main() {
       providers: [
         // The page's provider went with the page.
         ChangeNotifierProvider<TaskProvider>(
+          // The preview shows six badges, so only this one is on offer.
           create: (_) => BadgeTasks(
-            definitions: tasks.definitions,
+            definitions: [
+              tasks.definitions.singleWhere((d) => d.code == 'good_eye'),
+            ],
             progress: tasks.progress,
           ),
         ),
@@ -659,7 +662,6 @@ void main() {
           body: SingleChildScrollView(
             child: ProfileAchievementsPreviewSection(
               mode: ProfileAchievementsPreviewMode.ownProfile,
-              limit: 30,
             ),
           ),
         ),

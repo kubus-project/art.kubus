@@ -75,7 +75,8 @@ class AppModeUnavailableState extends StatelessWidget {
               label: canGoBack ? l10n.commonBack : l10n.commonOpenMap,
               onPressed: canGoBack
                   ? () => unawaited(Navigator.of(context).maybePop())
-                  : () => unawaited(openPlaceOnPhone(context, KubusPlace.map)),
+                  : () =>
+                      unawaited(openPlaceOverShell(context, KubusPlace.map)),
             ),
           ],
         ),

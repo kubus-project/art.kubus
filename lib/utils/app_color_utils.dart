@@ -8,13 +8,6 @@ import 'custom_icons.dart';
 /// Semantic color palette for UI elements throughout the app.
 /// These provide visual variety while maintaining design consistency.
 class AppColorUtils {
-  // Semantic accent colors for varied UI elements
-  static const Color tealAccent = Color(0xFF4ECDC4);
-  static const Color coralAccent = KubusColors.errorDark; // 0xFFFF6B6B
-  static const Color greenAccent = KubusColors.successDark; // 0xFF4CAF50
-  static const Color amberAccent = KubusColors.warningDark; // 0xFFFFB300
-  static const Color purpleAccent = Color(0xFF9575CD);
-
   static Color shiftLightness(Color color, double delta) {
     final hsl = HSLColor.fromColor(color);
     final next = (hsl.lightness + delta).clamp(0.0, 1.0).toDouble();

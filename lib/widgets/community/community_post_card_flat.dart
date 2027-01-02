@@ -681,7 +681,7 @@ class _FlatPostAuthor extends StatelessWidget {
     // the caption stays: it is the control that opens the map.
     final place = (post.location?.name ?? '').trim();
     final handle = (identity.handle ?? '').trim();
-    final when = _timeAgo(context, post.timestamp, l10n);
+    final when = CommunityPostCard.age(context, post);
     final prefix = place.isEmpty
         ? handle
         : l10n?.communityPostContextPlace(place) ?? 'at $place';

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -315,73 +314,4 @@ void main() {
       });
     });
   }
-
-  // Canonical model output for owner review. Set KUBUS_FLAG_PREVIEW_DIR to a
-  // folder; the two files each keep the four states in horizontal order.
-  testWidgets('writes a canonical map model preview when asked',
-      (tester) async {
-    final dir = Platform.environment['KUBUS_FLAG_PREVIEW_DIR'];
-    if (dir == null || dir.isEmpty) {
-      markTestSkipped('KUBUS_FLAG_PREVIEW_DIR not set');
-      return;
-    }
-    const scale = 4.0;
-    const states = <(bool, bool)>[
-      (false, false),
-      (true, false),
-      (false, true),
-      (true, true),
-    ];
-    for (final dark in const [false, true]) {
-      final images = <ui.Image>[];
-      for (final (x, e) in states) {
-        final png = await renderCanonicalModel(tester,
-            dark: dark, exhibition: x, event: e, pixelRatio: scale);
-        late ui.Image image;
-        await tester.runAsync(() async {
-          image = await decodeImageFromList(png);
-        });
-        images.add(image);
-      }
-      const cell = 100.0;
-      final width = cell * scale * states.length;
-      final height = cell * scale;
-      late Uint8List out;
-      await tester.runAsync(() async {
-        final recorder = ui.PictureRecorder();
-        final canvas = Canvas(recorder);
-        canvas.drawRect(
-          Rect.fromLTWH(0, 0, width, height),
-          Paint()
-            ..color = dark ? const Color(0xFF14181B) : const Color(0xFFEFEDE6),
-        );
-        for (var i = 0; i < images.length; i++) {
-          final image = images[i];
-          canvas.drawImage(
-            image,
-            Offset(
-              i * cell * scale + (cell * scale - image.width) / 2,
-              height - image.height - 6 * scale,
-            ),
-            Paint(),
-          );
-          // The coordinate dot the badge hovers above.
-          canvas.drawCircle(
-            Offset(i * cell * scale + cell * scale / 2, height - 6 * scale),
-            3 * scale,
-            Paint()
-              ..color =
-                  dark ? const Color(0xFFF2F2F2) : const Color(0xFF202020),
-          );
-        }
-        final picture = recorder.endRecording();
-        final image = await picture.toImage(width.round(), height.round());
-        out = (await image.toByteData(format: ui.ImageByteFormat.png))!
-            .buffer
-            .asUint8List();
-      });
-      File('$dir/flagged-institution-${dark ? 'dark' : 'light'}.png')
-          .writeAsBytesSync(out);
-    }
-  });
 }

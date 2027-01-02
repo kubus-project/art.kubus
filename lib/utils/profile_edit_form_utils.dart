@@ -4,9 +4,6 @@ import 'username_policy.dart';
 import 'username_policy_messages.dart';
 
 class ProfileEditFormUtils {
-  /// Kept as the historical name for [UsernamePolicy.minLength]; the policy is
-  /// the single source of truth.
-  static const int usernameMinLength = UsernamePolicy.minLength;
   static const int bioMaxLength = 500;
 
   /// Validates a username against the canonical [UsernamePolicy], the same

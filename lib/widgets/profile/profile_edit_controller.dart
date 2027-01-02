@@ -472,13 +472,7 @@ class ProfileEditController {
         walletAddress: wallet,
       );
       if (!mayContinue()) return false;
-      final uploadedRef = (result['uploadedUrl']?.toString() ??
-              result['data']?['relativeUrl']?.toString() ??
-              result['data']?['relative_url']?.toString() ??
-              result['data']?['url']?.toString() ??
-              result['url']?.toString() ??
-              '')
-          .trim();
+      final uploadedRef = (result['uploadedUrl']?.toString() ?? '').trim();
       if (uploadedRef.isEmpty) {
         throw Exception('Failed to get uploaded cover ref');
       }

@@ -433,7 +433,6 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
 
 Future<List<Map<String, dynamic>>> _backendApiListArtistsImpl(
   BackendApiService service, {
-  bool? verified,
   int limit = 50,
   int offset = 0,
 }) async {
@@ -442,7 +441,6 @@ Future<List<Map<String, dynamic>>> _backendApiListArtistsImpl(
       'limit': limit.toString(),
       'offset': offset.toString(),
     };
-    if (verified != null) queryParams['verified'] = verified.toString();
 
     final uri = Uri.parse(
       '${service.baseUrl}/api/profiles/artists/list',

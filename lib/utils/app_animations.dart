@@ -32,13 +32,11 @@ class AppAnimationTheme extends ThemeExtension<AppAnimationTheme> {
   );
 
   @override
-  ThemeExtension<AppAnimationTheme> copyWith({
-    Duration? long,
-  }) {
+  ThemeExtension<AppAnimationTheme> copyWith() {
     return AppAnimationTheme(
       short: short,
       medium: medium,
-      long: long ?? this.long,
+      long: long,
       defaultCurve: defaultCurve,
       emphasisCurve: emphasisCurve,
       fadeCurve: fadeCurve,

@@ -3,7 +3,6 @@ import 'package:art_kubus/providers/gallery_controller.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
@@ -89,6 +88,7 @@ import '../../providers/activation_prompt_provider.dart';
 import '../../widgets/common/artwork_wall.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../models/artwork.dart';
+import '../../utils/pick_image_file.dart';
 
 class ExhibitionDetailScreen extends StatefulWidget
     with DesktopPageHead
@@ -404,33 +404,16 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
     final asked = accountChanges;
     bool left() => !mounted || asked != accountChanges;
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        closeWithAccount(ModalRoute.of(dialogContext), since: asked);
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-          content: Text(
-            l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: kubusDestructiveStyle(dialogContext),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.exhibitionDetailDeleteDialogTitle,
+      body: l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
+      action: l10n.commonDelete,
+      onShown: (route) => closeWithAccount(route, since: asked),
     ).whenComplete(() {
       _deleteDialogOpenExhibitionIds.remove(exhibition.id);
     });
-    if (confirmed != true || left()) return;
+    if (!confirmed || left()) return;
     if (_deleteInFlightExhibitionIds.contains(exhibition.id)) return;
 
     _deleteInFlightExhibitionIds.add(exhibition.id);
@@ -686,32 +669,12 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     bool left() => !mounted || asked != accountChanges;
 
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      // Closing the picker is a change of mind, not a failure.
-      if (picked == null || left()) return;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      final fileName = file.name.trim();
-
-      if (bytes == null || bytes.isEmpty) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.commonActionFailedToast,
-              style: KubusTypography.inter(),
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        return;
-      }
+      final file = await pickImageFile(context, fallbackName: 'cover.jpg');
+      if (file == null || left()) return;
 
       final url = await provider.uploadExhibitionCover(
-        bytes: bytes,
-        fileName: fileName.isEmpty ? 'cover.jpg' : fileName,
+        bytes: file.bytes,
+        fileName: file.name,
       );
 
       if (left()) return;

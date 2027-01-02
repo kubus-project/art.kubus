@@ -44,6 +44,16 @@ class HomeOpeningCopy {
 
   static String sanitizePublicText(String value) => _withoutHomeWallet(value);
 
+  /// The line under a photograph, or null when nobody is credited.
+  static String? photoCredit(
+      AppLocalizations l10n, String? author, String? licence) {
+    final parts = [
+      _withoutHomeWallet(author ?? ''),
+      _withoutHomeWallet(licence ?? ''),
+    ].where((part) => part.isNotEmpty);
+    return parts.isEmpty ? null : {l10n.workPhoto, ...parts}.join(' · ');
+  }
+
   static HomeOpeningCopy fromRecord(
     BuildContext context,
     HomeOpeningRecord record,
@@ -173,11 +183,7 @@ class HomeOpeningCopy {
         break;
     }
 
-    final imageAuthor = _withoutHomeWallet(record.imageAuthor ?? '');
-    final imageLicense = _withoutHomeWallet(record.imageLicense ?? '');
-    final credit = imageAuthor.isEmpty && imageLicense.isEmpty
-        ? null
-        : joinParts(<String?>[l10n.workPhoto, imageAuthor, imageLicense]);
+    final credit = photoCredit(l10n, record.imageAuthor, record.imageLicense);
     final action = switch (record.entityType) {
       HomeOpeningEntityType.artwork => l10n.homeBoardTakeALook,
       HomeOpeningEntityType.profile => l10n.commonViewProfile,
@@ -388,11 +394,6 @@ class _HomePhoneOpeningState extends State<HomePhoneOpening> {
         excludeFromSemantics: true,
         onImageDimensions: _learnAspect,
         placeholderBuilder: (_) => ArtworkWallDrawing(
-          recordId: widget.record.id,
-          width: width,
-          height: height,
-        ),
-        errorBuilder: (_, __, ___) => ArtworkWallDrawing(
           recordId: widget.record.id,
           width: width,
           height: height,

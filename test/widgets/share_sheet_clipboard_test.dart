@@ -54,7 +54,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(copies, 1);
-    expect(find.text(l10n.commonActionFailedToast), findsOneWidget);
+    expect(find.text(l10n.walletCopyUnavailableToast), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        contains('ShareWallet1111'));
     expect(find.text(l10n.shareLinkCopiedToast), findsNothing);
   });
 }

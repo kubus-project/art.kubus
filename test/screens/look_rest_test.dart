@@ -1,6 +1,3 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/exhibition.dart';
@@ -28,9 +25,7 @@ import '../support/product_surface_harness.dart';
 import '../support/product_v5_qa_fixtures.dart';
 import '../support/qa_font_loader.dart';
 import '../support/verification_fixtures.dart';
-
-/// Set to a folder to write the frames there as PNG.
-final String? _frames = Platform.environment['QA_REST_FRAMES'];
+import '../support/frames.dart';
 
 class _Shows extends ExhibitionsProvider {
   _Shows({this.fails = false});
@@ -125,21 +120,6 @@ Future<List<String>> _pump(
   return errors;
 }
 
-Future<void> _shot(WidgetTester tester, String name) async {
-  final path = _frames;
-  if (path == null) return;
-  final view = tester.binding.renderViews.first;
-  final layer = view.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(view.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    File('$path/$name.png')
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
-
 Future<void> _end(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 30));
@@ -160,7 +140,6 @@ Future<void> _tapOn(WidgetTester tester, Finder finder) async {
 }
 
 void _noOldLook() {
-  expect(find.byType(LiquidGlassCard), findsNothing);
   expect(find.byType(GlassSurface), findsNothing);
   expect(find.byType(TabBar), findsNothing);
   expect(find.byType(SegmentedButton<int>), findsNothing);
@@ -206,7 +185,7 @@ void main() {
         expect(find.text(l10n.exhibitionListCounts(2, 0)), findsOneWidget);
         expect(shows.loads, greaterThan(0));
         _noOldLook();
-        await _shot(tester, 'studio-shows-$tag');
+        await saveFrame(tester, 'studio-shows-$tag');
 
         await tester
             .ensureVisible(find.text(l10n.exhibitionListCollaboratingTab));
@@ -237,7 +216,7 @@ void main() {
         expect(find.byType(KubusSquareTitle), findsOneWidget);
         expect(find.byTooltip(l10n.exhibitionListCreateTitle), findsOneWidget);
         expect(find.byTooltip(l10n.commonRefresh), findsNothing);
-        await _shot(tester, 'shows-page-$tag');
+        await saveFrame(tester, 'shows-page-$tag');
         expect(errors, isEmpty);
         await _end(tester);
       }, skip: !AppConfig.isFeatureEnabled('exhibitions'));
@@ -291,7 +270,7 @@ void main() {
             lessThanOrEqualTo(1));
         expect(find.text(l10n.kubusNodeHeroBody), findsNothing);
         _noOldLook();
-        await _shot(tester, 'operator-$tag');
+        await saveFrame(tester, 'operator-$tag');
 
         final headings = <int, String>{
           1: l10n.kubusNodeArchiveTitle,
@@ -308,7 +287,7 @@ void main() {
           expect(find.textContaining(entry.value, findRichText: true),
               findsWidgets,
               reason: entry.value);
-          await _shot(tester, 'operator-${entry.key}-$tag');
+          await saveFrame(tester, 'operator-${entry.key}-$tag');
         }
         // A figure nobody read is a dash, never a zero.
         final archive = find.byKey(const ValueKey<String>('node-section-1'));
@@ -326,7 +305,7 @@ void main() {
         await tester.ensureVisible(find.text(l10n.commonCreate));
         await tester.pump();
         expect(find.text(l10n.availabilityNodeEmptyState), findsOneWidget);
-        await _shot(tester, 'operator-setup-$tag');
+        await saveFrame(tester, 'operator-setup-$tag');
 
         // The head scrolls with the page: back to the top for "About".
         await tester.drag(
@@ -360,7 +339,7 @@ void main() {
             tester.element(find.byType(AvailabilityNodeOperatorScreen)))!;
         expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
         expect(find.text(l10n.availabilityNodeNoNodeTitle), findsNothing);
-        await _shot(tester, 'operator-failed-$tag');
+        await saveFrame(tester, 'operator-failed-$tag');
         expect(errors, isEmpty);
         await _end(tester);
       });
@@ -378,7 +357,7 @@ void main() {
         expect(find.byType(KubusSquareTitle), findsOneWidget);
         expect(find.byType(AppBar), findsNothing);
         expect(find.text(l10n.spatialLibraryOnPhone), findsOneWidget);
-        await _shot(tester, 'library-web-$tag');
+        await saveFrame(tester, 'library-web-$tag');
         expect(errors, isEmpty);
         await _end(tester);
       });
@@ -415,7 +394,7 @@ void main() {
           identitySemantics.getSemanticsData().hasAction(SemanticsAction.tap),
           isTrue,
         );
-        await _shot(tester, 'settings-$tag');
+        await saveFrame(tester, 'settings-$tag');
         expect(errors, isEmpty);
         if (width < 600) {
           await tester.tap(identity);

@@ -1540,26 +1540,27 @@ class ProfilePackageController extends ChangeNotifier {
         try {
           final snapshot = await _backendApiService.getStatsSnapshot(
             entityType: 'user',
-            entityId: target.messagingWallet ?? target.userId ?? target.id,
+            entityId:
+                target.messagingWallet ?? target.followTargetId ?? target.id,
             metrics: const <String>['followers'],
             scope: 'public',
           );
-          if (_disposed ||
-              !scope.isCurrent ||
-              _pendingFollowMutation != pending ||
-              _pendingFollowIdentity != _followIdentity(user) ||
-              countRevision != _followCounterRevision) {
-            return null;
+          if (countRevision == _followCounterRevision) {
+            settledFollowersCount =
+                StatsSnapshot.fromJson(snapshot).countFor('followers');
           }
-          settledFollowersCount =
-              StatsSnapshot.fromJson(snapshot).countFor('followers');
         } catch (error) {
+          // The follow is confirmed; only its number stays as it is shown.
           if (kDebugMode) {
             debugPrint('ProfilePackageController.followCountRead: $error');
           }
+        }
+        if (_disposed ||
+            !scope.isCurrent ||
+            _pendingFollowMutation != pending ||
+            _pendingFollowIdentity != _followIdentity(user)) {
           return null;
         }
-        if (settledFollowersCount == null) return null;
       }
       _clearPendingFollow(notify: false);
       _followStateRevision++;
@@ -1578,7 +1579,7 @@ class ProfilePackageController extends ChangeNotifier {
                           : currentUser.followersCount > 0
                               ? currentUser.followersCount - 1
                               : 0
-                  : settledFollowersCount,
+                  : settledFollowersCount ?? latest.followersCount,
             ));
       }
       return confirmed;
@@ -1623,6 +1624,9 @@ class ProfilePackageController extends ChangeNotifier {
       return UserService.setFollowStateByUserId(
         accountId,
         shouldFollow: shouldFollow,
+        displayName: target.name,
+        username: target.username,
+        avatarUrl: target.profileImageUrl,
         scope: scope,
       );
     }
@@ -1708,12 +1712,14 @@ class ProfilePackageController extends ChangeNotifier {
   static Future<UserFollowMutationResult> setAccountFollowState({
     required String accountUserId,
     required bool shouldFollow,
+    String? displayName,
     AccountCacheScope? scope,
   }) =>
       _setFollowState(
         targetId: accountUserId,
         shouldFollow: shouldFollow,
         isAccount: true,
+        displayName: displayName,
         scope: scope,
       );
 
@@ -1789,18 +1795,12 @@ class ProfilePackageController extends ChangeNotifier {
     required String walletAddress,
     required bool shouldFollow,
     String? displayName,
-    String? username,
-    String? avatarUrl,
-    AccountCacheScope? scope,
   }) =>
       _setFollowState(
         targetId: walletAddress,
         shouldFollow: shouldFollow,
         isAccount: false,
         displayName: displayName,
-        username: username,
-        avatarUrl: avatarUrl,
-        scope: scope,
       );
 
   static Future<UserFollowMutationResult> _setFollowState({
@@ -1808,8 +1808,6 @@ class ProfilePackageController extends ChangeNotifier {
     required bool shouldFollow,
     required bool isAccount,
     String? displayName,
-    String? username,
-    String? avatarUrl,
     AccountCacheScope? scope,
   }) async {
     final actionScope = scope ?? AccountCacheScope.capture();
@@ -1825,14 +1823,13 @@ class ProfilePackageController extends ChangeNotifier {
           ? await UserService.setFollowStateByUserId(
               targetId,
               shouldFollow: shouldFollow,
+              displayName: displayName,
               scope: actionScope,
             )
           : await UserService.setFollowState(
               targetId,
               shouldFollow: shouldFollow,
               displayName: displayName,
-              username: username,
-              avatarUrl: avatarUrl,
               scope: actionScope,
             );
     } catch (_) {

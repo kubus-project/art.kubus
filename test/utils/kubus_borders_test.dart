@@ -27,18 +27,21 @@ void main() {
     expect(side.color, KubusProductPalette.ruleDark);
   });
 
-  testWidgets('focus and active derive from accent', (tester) async {
+  testWidgets('focus takes the primary colour, active the accent',
+      (tester) async {
     late BorderSide focus;
     late BorderSide active;
+    late Color primary;
     const accent = KubusColors.accentBlue;
     await tester.pumpWidget(_host(Brightness.dark, (c) {
-      focus = KubusBorders.focusSide(c, accent: accent);
+      primary = Theme.of(c).colorScheme.primary;
+      focus = KubusBorders.focusSide(c);
       active = KubusBorders.activeSide(c, accent: accent);
     }));
     expect(focus.width, greaterThan(KubusSizes.hairline));
     expect(
       focus.color.toARGB32() & 0x00FFFFFF,
-      accent.toARGB32() & 0x00FFFFFF,
+      primary.toARGB32() & 0x00FFFFFF,
     );
     expect(active.color.a, closeTo(0.85, 0.01));
   });

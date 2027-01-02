@@ -21,6 +21,7 @@ import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
+import '../../../widgets/marketplace/edition_words.dart';
 
 class NFTGallery extends StatefulWidget {
   const NFTGallery({super.key});
@@ -285,19 +286,6 @@ class _NFTGalleryState extends State<NFTGallery>
     );
   }
 
-  String _collectibleStatusLabel(
-    AppLocalizations l10n,
-    CollectibleStatus status,
-  ) {
-    return switch (status) {
-      CollectibleStatus.minted => l10n.walletGalleryStatusMinted,
-      CollectibleStatus.listed => l10n.walletGalleryStatusListed,
-      CollectibleStatus.sold => l10n.walletGalleryStatusSold,
-      CollectibleStatus.transferred => l10n.walletGalleryStatusTransferred,
-      CollectibleStatus.burned => l10n.walletGalleryStatusBurned,
-    };
-  }
-
   /// Status, rarity and token number in one quiet line.
   String _collectibleFacts(
     AppLocalizations l10n,
@@ -305,16 +293,8 @@ class _NFTGalleryState extends State<NFTGallery>
     CollectibleSeries? series,
   ) =>
       <String>[
-        _collectibleStatusLabel(l10n, collectible.status),
-        if (series?.rarity case final rarity?)
-          switch (rarity) {
-            CollectibleRarity.common => l10n.collectibleRarityCommon,
-            CollectibleRarity.uncommon => l10n.collectibleRarityUncommon,
-            CollectibleRarity.rare => l10n.collectibleRarityRare,
-            CollectibleRarity.epic => l10n.collectibleRarityEpic,
-            CollectibleRarity.legendary => l10n.collectibleRarityLegendary,
-            CollectibleRarity.mythic => l10n.collectibleRarityMythic
-          },
+        editionStatusLabel(collectible.status, l10n),
+        if (series?.rarity case final rarity?) editionRarityLabel(rarity, l10n),
         l10n.walletGalleryTokenId(collectible.tokenId),
       ].join(' · ');
 

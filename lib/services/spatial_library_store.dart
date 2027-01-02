@@ -144,7 +144,6 @@ class SpatialNetworkRequest {
 
   SpatialNetworkRequest copyWith({
     SpatialNetworkRequestState? state,
-    DateTime? requestedAt,
     Object? updatedAt = _notSet,
     Object? jobId = _notSet,
     Object? providerNodeId = _notSet,
@@ -157,7 +156,7 @@ class SpatialNetworkRequest {
   }) =>
       SpatialNetworkRequest(
         state: state ?? this.state,
-        requestedAt: requestedAt ?? this.requestedAt,
+        requestedAt: requestedAt,
         updatedAt: identical(updatedAt, _notSet)
             ? this.updatedAt
             : updatedAt as DateTime?,
@@ -413,7 +412,6 @@ class SpatialLibraryRecord {
 
   SpatialLibraryRecord copyWith({
     int? schemaVersion,
-    String? localSpatialId,
     String? artworkId,
     Object? ownerId = _notSet,
     Object? ownerAccountId = _notSet,
@@ -423,7 +421,6 @@ class SpatialLibraryRecord {
     Object? artworkTitleSnapshot = _notSet,
     Object? artistNameSnapshot = _notSet,
     Object? markerLabelSnapshot = _notSet,
-    int? revision,
     bool? resultStale,
     DateTime? capturedAt,
     DateTime? updatedAt,
@@ -465,7 +462,7 @@ class SpatialLibraryRecord {
   }) =>
       SpatialLibraryRecord(
         schemaVersion: schemaVersion ?? this.schemaVersion,
-        localSpatialId: localSpatialId ?? this.localSpatialId,
+        localSpatialId: localSpatialId,
         ownerId:
             identical(ownerId, _notSet) ? this.ownerId : ownerId as String?,
         ownerAccountId: identical(ownerAccountId, _notSet)
@@ -487,7 +484,7 @@ class SpatialLibraryRecord {
         markerLabelSnapshot: identical(markerLabelSnapshot, _notSet)
             ? this.markerLabelSnapshot
             : markerLabelSnapshot as String?,
-        revision: revision ?? this.revision,
+        revision: revision,
         parentLocalSpatialId: parentLocalSpatialId,
         parentPublicVersion: parentPublicVersion,
         resultStale: resultStale ?? this.resultStale,

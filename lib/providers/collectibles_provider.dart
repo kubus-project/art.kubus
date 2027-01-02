@@ -92,7 +92,7 @@ class CollectiblesProvider with ChangeNotifier {
   // An address tells capital letters from small ones, here and on the server.
   String _canonicalWallet(String raw) => WalletUtils.canonical(raw);
 
-  Future<void> initialize({bool loadMockIfEmpty = false}) async {
+  Future<void> initialize() async {
     final epoch = _accountEpoch;
     _setLoading(true);
 
@@ -108,12 +108,6 @@ class CollectiblesProvider with ChangeNotifier {
       _legacyCollectibles
         ..clear()
         ..addAll(loadedCollectibles);
-
-      if (loadMockIfEmpty && kDebugMode) {
-        debugPrint(
-          'CollectiblesProvider: mock collectible mode is disabled; using canonical indexed artwork truth only.',
-        );
-      }
 
       notifyListeners();
     } catch (e) {

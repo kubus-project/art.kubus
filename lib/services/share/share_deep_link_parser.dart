@@ -91,7 +91,6 @@ class ShareDeepLinkTarget {
   ShareDeepLinkTarget copyWith({
     ShareEntityType? type,
     String? id,
-    String? attendanceMarkerId,
     String? claimProofToken,
     String? proofSource,
     String? localeCode,
@@ -99,7 +98,7 @@ class ShareDeepLinkTarget {
     return ShareDeepLinkTarget(
       type: type ?? this.type,
       id: id ?? this.id,
-      attendanceMarkerId: attendanceMarkerId ?? this.attendanceMarkerId,
+      attendanceMarkerId: attendanceMarkerId,
       claimReady: claimReady,
       claimProofToken: claimProofToken ?? this.claimProofToken,
       handoffToken: handoffToken,

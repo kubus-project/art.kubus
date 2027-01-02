@@ -28,6 +28,7 @@ import '../kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import 'verification_standing.dart';
+import '../../utils/evidence_url.dart';
 
 /// Institution access for an account that is not yet a member of one.
 ///
@@ -710,6 +711,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
     return showAccountDialog<bool>(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
+        size: KubusDialogSize.compact,
         title: KubusWholeWords(
             child: Text(l10n.verificationPresenceDuplicateTitle)),
         content: Column(
@@ -735,17 +737,6 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
         ],
       ),
     );
-  }
-
-  String? _validateUrl(String? value, AppLocalizations l10n) {
-    final text = value?.trim() ?? '';
-    if (text.isEmpty) return null;
-    final uri = Uri.tryParse(text);
-    final ok = uri != null &&
-        (uri.scheme == 'https' || uri.scheme == 'http') &&
-        uri.host.contains('.') &&
-        text.length <= 2000;
-    return ok ? null : l10n.institutionClaimEvidenceInvalid;
   }
 
   @override
@@ -794,7 +785,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.next,
             validator: (value) {
-              final urlError = _validateUrl(value, l10n);
+              final urlError = validateEvidenceUrl(value, l10n);
               if (urlError != null) return urlError;
               final hasEvidence = _evidence.text.trim().isNotEmpty;
               if ((value?.trim().isEmpty ?? true) && !hasEvidence) {
@@ -839,7 +830,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
             enabled: !_sending,
             label: l10n.verificationPresenceFieldEvidence,
             keyboardType: TextInputType.url,
-            validator: (value) => _validateUrl(value, l10n),
+            validator: (value) => validateEvidenceUrl(value, l10n),
           ),
           const SizedBox(height: KubusSpace.s34),
           if (_error != null) ...[

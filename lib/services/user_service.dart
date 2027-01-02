@@ -810,9 +810,6 @@ class UserService {
       if (trimmed.isEmpty) return null;
       // Treat DiceBear/placeholder URLs as missing so UI renders local portraits instead of remote SVGs
       if (isPlaceholderAvatarUrl(trimmed)) return null;
-      if (trimmed.contains('api.dicebear.com') && trimmed.contains('/svg')) {
-        return trimmed.replaceAll('/svg', '/png');
-      }
       return trimmed;
     } catch (_) {
       return null;
@@ -1367,7 +1364,7 @@ class UserService {
           .map(WalletUtils.canonical)
           .where((wallet) => wallet.isNotEmpty)
           .toSet()
-          .toList(growable: false);
+          .toList();
     } catch (_) {
       return null;
     }
@@ -1522,87 +1519,33 @@ class UserService {
         mutationTargetWallet.isEmpty ? targetWallet : mutationTargetWallet;
     final resolvedIsFollowing = mutation.isFollowing;
     final wasFollowingResolved = followingList.contains(resolvedTargetWallet);
-    if (resolvedIsFollowing) {
-      if (!followingList.contains(resolvedTargetWallet)) {
-        followingList.add(resolvedTargetWallet);
-      }
-    } else {
-      followingList.remove(resolvedTargetWallet);
-    }
-
-    final resolvedActorFollowingCount = mutation.actorFollowingCount;
-
-    try {
-      await _saveFollowingUsers(
-        followingList,
-        walletAddress: actorWallet,
-        scope: actionScope,
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('UserService.setFollowState: save following failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-
     final resolvedChanged =
         mutation.changed ?? (resolvedIsFollowing != wasFollowingResolved);
-
-    try {
-      _reconcileFollowMutationCache(
-        targetWallet: resolvedTargetWallet,
-        isFollowing: resolvedIsFollowing,
-        changed: resolvedChanged,
-        mutation: mutation,
-        actorWallet: actorWallet,
-        actorFollowingCount: resolvedActorFollowingCount,
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('UserService.setFollowState: cache reconcile failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-
     final resolvedFollowCreated = mutation.followCreated ??
         (resolvedIsFollowing && !wasFollowingResolved);
     final resolvedUnfollowed =
         mutation.unfollowed ?? (!resolvedIsFollowing && wasFollowingResolved);
     final resolvedRemoved = mutation.removed ?? resolvedUnfollowed;
 
-    ProfilePackageMutationTracker.followStateChanged(
+    final applied = await _applyFollow(
+      mutation,
       targetWallet: resolvedTargetWallet,
       actorWallet: actorWallet,
-      isFollowing: resolvedIsFollowing,
-      followersCount: mutation.followersCount,
-      followingCount: resolvedActorFollowingCount,
+      changed: resolvedChanged,
+      followCreated: resolvedFollowCreated,
+      scope: actionScope,
+      displayName: displayName,
+      username: username,
+      avatarUrl: avatarUrl,
     );
-
-    final shouldLogFollow =
-        resolvedIsFollowing && (resolvedFollowCreated || resolvedChanged);
-    if (shouldLogFollow) {
-      try {
-        await UserActionLogger.logFollow(
-          walletAddress: resolvedTargetWallet,
-          displayName: displayName,
-          username: username,
-          avatarUrl: avatarUrl,
-        );
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-              'UserService.setFollowState: follow action log failed: $e');
-        }
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
+    if (!applied) return staleResult();
 
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
       targetWallet: resolvedTargetWallet,
       followersCount: mutation.followersCount,
       followingCount: mutation.followingCount,
-      actorFollowingCount: resolvedActorFollowingCount,
+      actorFollowingCount: mutation.actorFollowingCount,
       changed: resolvedChanged,
       followCreated: resolvedFollowCreated,
       unfollowed: resolvedUnfollowed,
@@ -1610,6 +1553,101 @@ class UserService {
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
     );
+  }
+
+  /// What a confirmed follow or unfollow changes on this device: the stored
+  /// following list, the cached profiles, the profile pages and the recent
+  /// activity. False when the account left on the way.
+  static Future<bool> _applyFollow(
+    FollowMutationRecord mutation, {
+    required String targetWallet,
+    String? targetAccountId,
+    required String actorWallet,
+    required bool changed,
+    required bool followCreated,
+    required AccountCacheScope scope,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
+  }) async {
+    final isFollowing = mutation.isFollowing;
+    if (targetWallet.isNotEmpty) {
+      try {
+        final following = await _loadFollowingUsersFromPrefs(
+          walletAddress: actorWallet,
+        );
+        if (!scope.isCurrent) return false;
+        if (!isFollowing) {
+          following.remove(targetWallet);
+        } else if (!following.contains(targetWallet)) {
+          following.add(targetWallet);
+        }
+        await _saveFollowingUsers(
+          following,
+          walletAddress: actorWallet,
+          scope: scope,
+        );
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('UserService follow: save following failed: $e');
+        }
+      }
+    }
+    if (!scope.isCurrent) return false;
+    try {
+      _reconcileFollowMutationCache(
+        targetWallet: targetWallet,
+        isFollowing: isFollowing,
+        changed: changed,
+        mutation: mutation,
+        actorWallet: actorWallet,
+        actorFollowingCount: mutation.actorFollowingCount,
+      );
+      if (targetAccountId != null) {
+        // Every other cached copy of this account (keyed by profile id or
+        // handle).
+        for (final key in _cache.keys.toList(growable: false)) {
+          final cached = _cache[key];
+          if (cached == null || key == targetWallet) continue;
+          if (_verifiedAccountId(cached.userId) != targetAccountId) continue;
+          final current = cached.followersCount;
+          _cache[key] = cached.copyWith(
+            isFollowing: isFollowing,
+            followersCount: mutation.followersCount ??
+                (!changed
+                    ? current
+                    : (isFollowing
+                        ? current + 1
+                        : (current > 0 ? current - 1 : 0))),
+          );
+        }
+        _persistCache();
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('UserService follow: cache reconcile failed: $e');
+      }
+    }
+    if (!scope.isCurrent) return false;
+
+    ProfilePackageMutationTracker.followStateChanged(
+      targetWallet: targetWallet,
+      targetAccountId: targetAccountId,
+      actorWallet: actorWallet,
+      isFollowing: isFollowing,
+      followersCount: mutation.followersCount,
+      followingCount: mutation.actorFollowingCount,
+    );
+    if (isFollowing && (followCreated || changed)) {
+      await UserActionLogger.logFollow(
+        walletAddress:
+            targetWallet.isNotEmpty ? targetWallet : targetAccountId ?? '',
+        displayName: displayName,
+        username: username,
+        avatarUrl: avatarUrl,
+      );
+    }
+    return scope.isCurrent;
   }
 
   /// The wallet of a cached account known by its account UUID, if any.
@@ -1626,6 +1664,9 @@ class UserService {
   static Future<UserFollowMutationResult> setFollowStateByUserId(
     String userId, {
     required bool shouldFollow,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
     AccountCacheScope? scope,
   }) async {
     final actionScope = scope ?? AccountCacheScope.capture();
@@ -1671,74 +1712,20 @@ class UserService {
         mutation.targetWallet ?? _knownWalletForAccount(accountId) ?? '');
     final actorWallet = await _activeWalletAddressFromPrefs();
     if (!actionScope.isCurrent) return staleResult();
-    // Unknown change: keep counts unless the server reported them.
-    final changed = mutation.changed ?? false;
-    if (targetWallet.isNotEmpty) {
-      try {
-        final followingList = await _loadFollowingUsersFromPrefs(
-          walletAddress: actorWallet,
-        );
-        if (!actionScope.isCurrent) return staleResult();
-        if (resolvedIsFollowing && !followingList.contains(targetWallet)) {
-          followingList.add(targetWallet);
-        } else if (!resolvedIsFollowing) {
-          followingList.remove(targetWallet);
-        }
-        await _saveFollowingUsers(
-          followingList,
-          walletAddress: actorWallet,
-          scope: actionScope,
-        );
-        if (!actionScope.isCurrent) return staleResult();
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-              'UserService.setFollowStateByUserId: save following failed: $e');
-        }
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-    try {
-      _reconcileFollowMutationCache(
-        targetWallet: targetWallet,
-        isFollowing: resolvedIsFollowing,
-        changed: changed,
-        mutation: mutation,
-        actorWallet: actorWallet,
-        actorFollowingCount: mutation.actorFollowingCount,
-      );
-      // Every other cached copy of this account (keyed by profile id or handle).
-      for (final key in _cache.keys.toList(growable: false)) {
-        final cached = _cache[key];
-        if (cached == null || key == targetWallet) continue;
-        if (_verifiedAccountId(cached.userId) != accountId) continue;
-        final current = cached.followersCount;
-        _cache[key] = cached.copyWith(
-          isFollowing: resolvedIsFollowing,
-          followersCount: mutation.followersCount ??
-              (!changed
-                  ? current
-                  : (resolvedIsFollowing
-                      ? current + 1
-                      : (current > 0 ? current - 1 : 0))),
-        );
-      }
-      _persistCache();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-            'UserService.setFollowStateByUserId: cache reconcile failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-    ProfilePackageMutationTracker.followStateChanged(
+    final applied = await _applyFollow(
+      mutation,
       targetWallet: targetWallet,
       targetAccountId: accountId,
       actorWallet: actorWallet,
-      isFollowing: resolvedIsFollowing,
-      followersCount: mutation.followersCount,
-      followingCount: mutation.actorFollowingCount,
+      // Unknown change: keep counts unless the server reported them.
+      changed: mutation.changed ?? false,
+      followCreated: mutation.followCreated ?? false,
+      scope: actionScope,
+      displayName: displayName,
+      username: username,
+      avatarUrl: avatarUrl,
     );
+    if (!applied) return staleResult();
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
       targetWallet: targetWallet,

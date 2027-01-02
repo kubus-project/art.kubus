@@ -104,7 +104,7 @@ class CommunityPostCard extends StatelessWidget {
 
   /// Entry previews use the same age and localized counts as a full card.
   static String age(BuildContext context, CommunityPost post) =>
-      _timeAgo(context, post.timestamp, AppLocalizations.of(context));
+      KubusDateFormat.relative(AppLocalizations.of(context)!, post.timestamp);
 
   static Widget counts(CommunityPost post) => _PostStatsLine(post: post);
 
@@ -294,25 +294,6 @@ String _pinnedNoteLabel(
         };
   if (name == null) return l10n?.communityPostPinnedNote ?? 'Pinned';
   return l10n?.communityPostPinnedOnSurface(name) ?? 'Pinned: $name';
-}
-
-String _timeAgo(
-    BuildContext context, DateTime timestamp, AppLocalizations? l10n) {
-  // Prefer localizations when available (tests or minimal wrappers may omit).
-  final localizations = l10n ?? AppLocalizations.of(context);
-  final now = DateTime.now();
-  final difference = now.difference(timestamp);
-
-  if (localizations != null) {
-    return KubusDateFormat.relative(localizations, timestamp);
-  }
-
-  // Fallback: English relative time.
-  if (difference.inDays > 7) return '${(difference.inDays / 7).floor()}w ago';
-  if (difference.inDays > 0) return '${difference.inDays}d ago';
-  if (difference.inHours > 0) return '${difference.inHours}h ago';
-  if (difference.inMinutes > 0) return '${difference.inMinutes}m ago';
-  return 'Just now';
 }
 
 IconData _getCategoryIcon(String category) {

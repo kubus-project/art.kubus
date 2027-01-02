@@ -84,12 +84,8 @@ extension _Visit on _ArtworkDetailState {
           uri != null &&
           uri.host.isNotEmpty &&
           ['https', 'http'].contains(uri.scheme))
-        _action(
-            context,
-            'attendance-record',
-            KubusGlyph.external,
-            l10n.workRecordOpen,
-            () => launchUrl(uri, mode: LaunchMode.externalApplication),
+        _action(context, 'attendance-record', KubusGlyph.external,
+            l10n.workRecordOpen, () => openExternalLink(context, uri),
             text: l10n.workRecordOpen)
     ]);
   }
@@ -312,6 +308,8 @@ extension _Visit on _ArtworkDetailState {
         final wasIdempotent = replayed ||
             result.attendanceRecorded != true && result.viewedAdded != true;
         final claim = rewards.claim;
+        // The notice may outlive this page, so its link asks the app.
+        final app = Navigator.of(context, rootNavigator: true).context;
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text([
@@ -322,8 +320,7 @@ extension _Visit on _ArtworkDetailState {
                 ? null
                 : SnackBarAction(
                     label: l10n.exhibitionDetailPoapClaimAction,
-                    onPressed: () => unawaited(
-                        launchUrl(claim, mode: LaunchMode.externalApplication)),
+                    onPressed: () => unawaited(openExternalLink(app, claim)),
                   ),
             duration: const Duration(seconds: 4),
           ),

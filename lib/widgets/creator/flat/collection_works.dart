@@ -274,15 +274,13 @@ class _Tile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                work.imageUrl == null
-                    ? drawing
-                    : KubusCachedImage(
-                        imageUrl: work.imageUrl,
-                        fit: BoxFit.cover,
-                        cacheVersion: work.cacheVersion,
-                        maxDisplayWidth: 480,
-                        errorBuilder: (_, __, ___) => drawing,
-                      ),
+                KubusCachedImage(
+                  imageUrl: work.imageUrl,
+                  fit: BoxFit.cover,
+                  cacheVersion: work.cacheVersion,
+                  maxDisplayWidth: 480,
+                  placeholderBuilder: (_) => drawing,
+                ),
                 Positioned(
                   top: KubusSpace.s8,
                   right: KubusSpace.s8,

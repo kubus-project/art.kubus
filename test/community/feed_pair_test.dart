@@ -23,6 +23,7 @@ import 'package:art_kubus/widgets/community/post_like_settlement.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 CommunityPost _post({
   String id = 'post-1',
@@ -143,6 +144,30 @@ class _InlineCommentsApi implements BackendApiService {
     createdComment = created;
     return created;
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _LikeApi implements BackendApiService {
+  bool refuse = false;
+
+  @override
+  Future<int?> likePost(String postId) async =>
+      refuse ? throw StateError('refused') : 1;
+
+  @override
+  Future<int?> unlikePost(String postId) async => 0;
+
+  @override
+  Future<void> trackAnalyticsEvent({
+    required String eventType,
+    String? postId,
+    String? targetType,
+    String? targetId,
+    String? eventCategory,
+    Map<String, dynamic>? metadata,
+  }) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -558,5 +583,46 @@ void main() {
     expect(request?.target.preferredPosition?.latitude, 46.0569);
     expect(request?.target.preferredPosition?.longitude, 14.5058);
     expect(request?.target.minZoom, 15);
+  });
+
+  testWidgets('a like, its removal and a refused one are each one sentence',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    BackendApiService().setAuthTokenForTesting('signed-in');
+    addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
+    final api = _LikeApi();
+    final post = _post();
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => CommunityInteractionsProvider(api: api),
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => CommunityPostNavigation.like(context, post),
+              child: const Text('like'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    for (final (refuse, sentence, liked) in [
+      (false, l10n.postDetailPostLikedToast, true),
+      (false, l10n.postDetailLikeRemovedToast, false),
+      (true, l10n.communityToggleLikeFailedToast, false),
+    ]) {
+      api.refuse = refuse;
+      await tester.tap(find.text('like'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(sentence), findsOneWidget);
+      expect(post.isLiked, liked);
+      ScaffoldMessenger.of(tester.element(find.byType(TextButton)))
+          .clearSnackBars();
+      await tester.pumpAndSettle();
+    }
   });
 }

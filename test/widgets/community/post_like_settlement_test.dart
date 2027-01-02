@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/pending_action_executor.dart';
 import 'package:art_kubus/widgets/community/post_like_settlement.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,24 @@ class _FixedExecutor implements PendingActionExecutor {
     required bool Function() isStillCurrent,
   }) async =>
       result;
+}
+
+/// The server knows no like on any post.
+class _StatesApi implements BackendApiService {
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const <String>[],
+    Iterable<String> commentIds = const <String>[],
+  }) async =>
+      CommunityInteractionStateBatch(posts: {
+        for (final id in postIds)
+          id: CommunityEntityInteractionState(
+              id: id, isLiked: false, likeCount: 3),
+      });
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 PendingActionIntent _postLike({String postId = 'post-1'}) =>
@@ -199,6 +219,54 @@ void main() {
       expect(watcher.isInFlight('post-1'), isFalse);
       watcher.detach();
     });
+
+    for (final confirmed in [true, false]) {
+      test('every copy in the feeds shows it, confirmed=$confirmed', () async {
+        final interactions = CommunityInteractionsProvider(api: _StatesApi());
+        addTearDown(interactions.dispose);
+        final feeds = [
+          [_post()],
+          [_post()]
+        ];
+        final gate = Completer<void>();
+        final provider = PendingActionProvider(
+          executor: _GatedExecutor(
+            gate,
+            confirmed
+                ? const PendingActionExecutionResult(
+                    PendingActionOutcome.completed,
+                    postLike: (isLiked: true, likeCount: 9),
+                  )
+                : const PendingActionExecutionResult(
+                    PendingActionOutcome.failed),
+          ),
+        );
+        final watcher = PostLikeSettlementWatcher.forFeeds(
+          feeds: () => feeds,
+          interactions: () => interactions,
+          repaint: (change) => change(),
+        )..attach(provider);
+        List<(bool, int)> shown() => [
+              for (final feed in feeds)
+                (feed.single.isLiked, feed.single.likeCount)
+            ];
+
+        await provider.capture(_postLike());
+        final run = provider.confirm(
+          artworkProvider: ArtworkProvider(),
+          savedItemsProvider: SavedItemsProvider(),
+        );
+        await pumpEventQueue();
+        expect(shown(), [(true, 4), (true, 4)]);
+
+        gate.complete();
+        await run;
+        await pumpEventQueue();
+        final answer = confirmed ? (true, 9) : (false, 3);
+        expect(shown(), [answer, answer]);
+        watcher.detach();
+      });
+    }
 
     test('a like confirmed after attaching is reported once', () async {
       final provider = PendingActionProvider(

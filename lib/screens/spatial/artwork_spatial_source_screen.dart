@@ -28,7 +28,6 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 
@@ -75,7 +74,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   SpatialProcessingOffer? _processingOffer;
   String? _processingOfferContextKey;
   Timer? _poll;
-  DialogRoute<bool>? _deleteDialog;
+  ModalRoute<Object?>? _deleteDialog;
   final _progress = <String, SpatialSourceFile>{};
   bool _accepted = false;
   bool _busy = false;
@@ -657,39 +656,22 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final l10n = AppLocalizations.of(context)!;
     var shouldRefresh = false;
     try {
-      final navigator = Navigator.of(context, rootNavigator: true);
-      final confirmation = DialogRoute<bool>(
-        context: context,
-        themes: InheritedTheme.capture(from: context, to: navigator.context),
-        traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-        barrierColor: DialogTheme.of(context).barrierColor ??
-            Theme.of(context).dialogTheme.barrierColor ??
-            Colors.black54,
-        builder: (context) {
-          if (!_readable) return const SizedBox.shrink();
-          return KubusAlertDialog(
-            title: KubusWholeWords(
-                child: Text(file == null
-                    ? l10n.spatialSourceDelete
-                    : l10n.spatialSourceDeleteFileQuestion)),
-            content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(l10n.commonCancel)),
-              FilledButton(
-                  style: kubusDestructiveStyle(context),
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(file == null
-                      ? l10n.spatialSourceDelete
-                      : l10n.spatialSourceDeleteFile)),
-            ],
-          );
+      final confirm = await showKubusConfirm(
+        context,
+        title: file == null
+            ? l10n.spatialSourceDelete
+            : l10n.spatialSourceDeleteFileQuestion,
+        body: file?.name ?? l10n.spatialSourceDeleteConfirmation,
+        action: file == null
+            ? l10n.spatialSourceDelete
+            : l10n.spatialSourceDeleteFile,
+        onShown: (route) {
+          _deleteDialog = route;
+          // The account may have left before the question was drawn.
+          if (!_readable) scheduleMicrotask(onAccountIdentityChanged);
         },
       );
-      _deleteDialog = confirmation;
-      final confirm = await navigator.push(confirmation);
-      if (confirm != true || !_readable) return;
+      if (!confirm || !_readable) return;
       setState(() {
         _busy = true;
         _actionFailed = false;

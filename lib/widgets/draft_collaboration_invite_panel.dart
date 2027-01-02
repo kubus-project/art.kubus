@@ -5,14 +5,15 @@ import 'inline_loading.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
-import '../models/profile_identity_data.dart';
 import '../providers/artwork_drafts_provider.dart';
 import '../services/backend_api_service.dart';
 import '../utils/kubus_family_tokens.dart';
+import 'collaboration_invite_suggestions.dart';
 import 'common/kubus_icon.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
+import '../utils/collab_role.dart';
 
 class DraftCollaborationInvitePanel extends StatefulWidget {
   const DraftCollaborationInvitePanel({
@@ -39,7 +40,7 @@ class _DraftCollaborationInvitePanelState
   int _requestSeq = 0;
   bool _loadingSuggestions = false;
   String _role = 'editor';
-  List<_DraftInviteSuggestion> _suggestions = const <_DraftInviteSuggestion>[];
+  List<InviteSuggestion> _suggestions = const [];
 
   @override
   void dispose() {
@@ -48,76 +49,33 @@ class _DraftCollaborationInvitePanelState
     super.dispose();
   }
 
-  Future<void> _onQueryChanged(String raw) async {
+  void _onQueryChanged(String raw) {
     _debounce?.cancel();
     final query = raw.trim().replaceFirst(RegExp(r'^@+'), '');
-    if (query.length < 2) {
-      if (!mounted) return;
-      setState(() {
-        _suggestions = const <_DraftInviteSuggestion>[];
-        _loadingSuggestions = false;
-      });
-      return;
-    }
-
+    if (query.length < 2) return _dropSuggestions();
     final seq = ++_requestSeq;
     _debounce = Timer(const Duration(milliseconds: 250), () async {
-      if (!mounted) return;
       setState(() => _loadingSuggestions = true);
-      try {
-        final suggestions =
-            await _api.getSearchSuggestions(query: query, limit: 8);
-        if (!mounted || seq != _requestSeq) return;
-        final profiles = suggestions
-            .where((s) {
-              final type = (s['type'] ?? '').toString().toLowerCase();
-              return type.isEmpty || type == 'profile' || type == 'profiles';
-            })
-            .map((s) {
-              final username = (s['username'] ?? s['text'] ?? s['label'] ?? '')
-                  .toString()
-                  .trim();
-              if (username.isEmpty) return null;
-              final displayName = (s['displayName'] ??
-                      s['display_name'] ??
-                      s['subtitle'] ??
-                      s['secondaryText'] ??
-                      s['secondary_text'] ??
-                      '')
-                  .toString()
-                  .trim();
-              final avatarUrl = (s['avatarUrl'] ??
-                      s['avatar_url'] ??
-                      s['imageUrl'] ??
-                      s['image_url'] ??
-                      s['icon'] ??
-                      '')
-                  .toString()
-                  .trim();
-              return _DraftInviteSuggestion(
-                username: username,
-                accountId: ProfileIdentityData.accountIdOf(s),
-                displayName: displayName.isEmpty ? null : displayName,
-                avatarUrl: avatarUrl.isEmpty ? null : avatarUrl,
-              );
-            })
-            .whereType<_DraftInviteSuggestion>()
-            .toList(growable: false);
-        setState(() {
-          _suggestions = profiles;
-          _loadingSuggestions = false;
-        });
-      } catch (_) {
-        if (!mounted || seq != _requestSeq) return;
-        setState(() {
-          _suggestions = const <_DraftInviteSuggestion>[];
-          _loadingSuggestions = false;
-        });
-      }
+      final found = await inviteSuggestions(_api, query);
+      if (!mounted || seq != _requestSeq) return;
+      setState(() {
+        _suggestions = found;
+        _loadingSuggestions = false;
+      });
     });
   }
 
-  void _addInvite({_DraftInviteSuggestion? suggestion}) {
+  /// Takes the suggestions away, and the answer that is still out with them.
+  void _dropSuggestions() {
+    _debounce?.cancel();
+    _requestSeq++;
+    setState(() {
+      _suggestions = const [];
+      _loadingSuggestions = false;
+    });
+  }
+
+  void _addInvite({InviteSuggestion? suggestion}) {
     final raw = (suggestion?.username ?? _controller.text)
         .trim()
         .replaceFirst(RegExp(r'^@+'), '');
@@ -134,20 +92,18 @@ class _DraftCollaborationInvitePanelState
             role: _role,
           ),
         );
-    setState(() {
-      _controller.clear();
-      _suggestions = const <_DraftInviteSuggestion>[];
-      _role = 'editor';
-    });
+    _controller.clear();
+    _role = 'editor';
+    _dropSuggestions();
   }
 
-  List<(String, String)> _roles(AppLocalizations l10n) => [
-        ('viewer', l10n.collabRoleViewer),
-        ('curator', l10n.collabRoleCurator),
-        ('editor', l10n.collabRoleEditor),
-        ('publisher', l10n.collabRolePublisher),
-        ('admin', l10n.collabRoleAdmin),
-      ];
+  static const List<String> _roles = [
+    'viewer',
+    'curator',
+    'editor',
+    'publisher',
+    'admin',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +122,7 @@ class _DraftCollaborationInvitePanelState
           enabled: widget.enabled,
           onChanged: (value) {
             setState(() {});
-            unawaited(_onQueryChanged(value));
+            _onQueryChanged(value);
           },
         ),
         if (_loadingSuggestions)
@@ -199,7 +155,9 @@ class _DraftCollaborationInvitePanelState
         const SizedBox(height: KubusSpace.s13),
         CreatorChoice<String>(
           label: l10n.collabRoleLabel,
-          options: _roles(l10n),
+          options: [
+            for (final role in _roles) (role, collabRoleLabel(l10n, role)),
+          ],
           selected: _role,
           onSelected:
               widget.enabled ? (value) => setState(() => _role = value) : null,
@@ -255,20 +213,16 @@ class _DraftCollaborationInvitePanelState
             role: value,
           ),
           itemBuilder: (context) => [
-            for (final (value, label) in _roles(l10n))
-              PopupMenuItem(value: value, child: Text(label)),
+            for (final role in _roles)
+              PopupMenuItem(
+                  value: role, child: Text(collabRoleLabel(l10n, role))),
           ],
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
             child: Center(
               widthFactor: 1,
               child: Text(
-                _roles(l10n)
-                    .firstWhere(
-                      (role) => role.$1 == invite.role,
-                      orElse: () => (invite.role, invite.role),
-                    )
-                    .$2,
+                collabRoleLabel(l10n, invite.role),
                 style: KubusFamilyType.of(context).link,
               ),
             ),
@@ -287,18 +241,4 @@ class _DraftCollaborationInvitePanelState
       ],
     );
   }
-}
-
-class _DraftInviteSuggestion {
-  const _DraftInviteSuggestion({
-    required this.username,
-    this.accountId,
-    this.displayName,
-    this.avatarUrl,
-  });
-
-  final String username;
-  final String? accountId;
-  final String? displayName;
-  final String? avatarUrl;
 }

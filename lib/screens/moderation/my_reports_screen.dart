@@ -632,28 +632,15 @@ class _NoteSheetState extends State<_NoteSheet> {
 
   Future<void> _askToLeave() async {
     final l10n = AppLocalizations.of(context)!;
-    final leave = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialog) {
-        _question = ModalRoute.of(dialog);
-        return KubusAlertDialog(
-          title: Text(l10n.reportsDiscardTitle),
-          content: Text(l10n.reportsDiscardBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              style: supportInkStyle(dialog),
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(l10n.reportsDiscardLeave),
-            ),
-          ],
-        );
-      },
+    final leave = await showKubusConfirm(
+      context,
+      title: l10n.reportsDiscardTitle,
+      body: l10n.reportsDiscardBody,
+      action: l10n.reportsDiscardLeave,
+      style: supportInkStyle(context),
+      onShown: (route) => _question = route,
     );
-    if (leave == true && mounted) {
+    if (leave && mounted) {
       widget.onDiscard();
       Navigator.of(context).pop();
     }
@@ -674,13 +661,8 @@ class _NoteSheetState extends State<_NoteSheet> {
       child: ColoredBox(
         color: colors.ground,
         child: BackdropGlassSheet(
-          backgroundColor: colors.ground,
-          borderRadius: BorderRadius.zero,
-          enableBlur: false,
-          showBorder: false,
           // Dragging is off, so no grip that promises it.
           showHandle: false,
-          fallbackMinOpacity: 1,
           padding: const EdgeInsets.all(KubusSpace.s21),
           child: Flexible(
             child: SingleChildScrollView(

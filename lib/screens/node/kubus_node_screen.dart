@@ -1088,27 +1088,14 @@ class _NodeSettingsPage extends StatelessWidget implements KubusIslandAware {
       BuildContext context, KubusNodeProvider node) async {
     final l10n = AppLocalizations.of(context)!;
     final epoch = node.pairingEpoch;
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.kubusNodeUnpairAction),
-        content: KubusFamilyBrandText(l10n.kubusNodeUnpairBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.kubusNodeUnpairAction),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.kubusNodeUnpairAction,
+      body: l10n.kubusNodeUnpairBody,
+      action: l10n.kubusNodeUnpairAction,
     );
     // Asked about one account's Node: it may no longer be the one shown.
-    if (confirmed != true || epoch != node.pairingEpoch) return;
+    if (!confirmed || epoch != node.pairingEpoch) return;
     await node.unpair();
     if (context.mounted) await Navigator.of(context).maybePop();
   }

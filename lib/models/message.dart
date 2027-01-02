@@ -318,7 +318,6 @@ class ChatMessage {
   ChatMessage copyWith({
     String? message,
     Map<String, dynamic>? data,
-    MessageReply? replyTo,
     List<MessageReaction>? reactions,
     int? readersCount,
     bool? readByCurrent,
@@ -334,7 +333,7 @@ class ChatMessage {
       senderAvatar: senderAvatar,
       message: message ?? this.message,
       data: data ?? this.data,
-      replyTo: replyTo ?? this.replyTo,
+      replyTo: replyTo,
       reactions: reactions ?? this.reactions,
       readersCount: readersCount ?? this.readersCount,
       readByCurrent: readByCurrent ?? this.readByCurrent,

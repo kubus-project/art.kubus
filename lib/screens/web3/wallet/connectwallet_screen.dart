@@ -2238,9 +2238,6 @@ class _ConnectWalletState extends State<ConnectWallet>
     showKubusDialog(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
-        backgroundColor: KubusFamilyColors.of(dialogContext).ground,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        opaque: true,
         title: Text(
           l10n.connectWalletWeb3GuideTitle,
           style: KubusFamilyType.of(dialogContext).heading,

@@ -107,8 +107,8 @@ void main() {
   });
 
   test('promotion and collectible values keep their individual coercion', () {
-    expect(promotionBool(false, fallback: true), isFalse);
-    expect(promotionBool(null, fallback: true), isTrue);
+    expect(promotionBool(false), isFalse);
+    expect(promotionBool(null), isFalse);
     expect(promotionBool('yes'), isTrue);
     expect(promotionBool('no'), isFalse);
     expect(promotionBool('unknown'), isFalse);

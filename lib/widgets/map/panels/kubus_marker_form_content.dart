@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +18,7 @@ import '../../map_marker_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'kubus_marker_form_content_parts.dart';
 import 'marker_composer.dart';
+import '../../../utils/pick_image_file.dart';
 
 /// Reusable stateful form body for creating a map marker.
 ///
@@ -390,33 +390,14 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   }
 
   Future<void> _pickCoverImage() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    if (!mounted || picked == null) return;
-
-    final file = picked.files.single;
-    final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
-
-    final fallbackFileName = 'street-art-cover.png';
-    final fileName =
-        file.name.trim().isNotEmpty ? file.name.trim() : fallbackFileName;
-
+    final file =
+        await pickImageFile(context, fallbackName: 'street-art-cover.png');
+    if (file == null || !mounted) return;
     setState(() {
       _coverImage = MarkerCoverSelection(
-        bytes: bytes,
-        fileName: fileName,
-        mimeType: MarkerCover.mime(fileName),
+        bytes: file.bytes,
+        fileName: file.name,
+        mimeType: MarkerCover.mime(file.name),
       );
     });
   }

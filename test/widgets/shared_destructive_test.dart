@@ -252,14 +252,16 @@ void main() {
   test('every delete, remove and revoke button names the destructive colour',
       () {
     const places = <String, List<String>>{
-      'screens/web3/artist/artist_portfolio_screen.dart': ['.commonDelete)'],
+      'screens/web3/artist/artist_portfolio_screen.dart': [
+        'action: l10n.commonDelete'
+      ],
       'screens/settings/availability_node_operator_screen.dart': [
-        '.commonDelete)',
+        'action: l10n.commonDelete',
         'provider.unpair'
       ],
       'screens/node/kubus_node_screen.dart': [
         'label: l10n.kubusNodeUnpairAction',
-        'child: Text(l10n.kubusNodeUnpairAction)'
+        'action: l10n.kubusNodeUnpairAction'
       ],
       'screens/map_markers/marker_editor_view.dart': [
         '.manageMarkersDeleteButton'
@@ -277,7 +279,9 @@ void main() {
       'widgets/promotion/promotion_builder_sheet.dart': [
         '.promotionBuilderCancelConfirmAction'
       ],
-      'widgets/detail/gallery_presentation.dart': ['.galleryDiscard)'],
+      'widgets/detail/gallery_presentation.dart': [
+        'action: l10n.galleryDiscard,'
+      ],
       'widgets/artwork_detail/artwork_comment_edit_dialog.dart': [
         '.commonDelete)'
       ],
@@ -285,7 +289,7 @@ void main() {
       // taking a subject off a draft destroys nothing.
     };
     final opening = RegExp(
-        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem)(?:\.icon)?\(');
+        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem|showKubusConfirm)(?:\.icon)?\(');
     final missing = <String>[];
     for (final entry in places.entries) {
       final source =
@@ -303,7 +307,11 @@ void main() {
           final button = source.substring(match.start, end);
           if (!button.contains(marker)) continue;
           found++;
-          if (!button.contains(RegExp('[Dd]estructive'))) {
+          // The shared question is red unless it is told otherwise.
+          final red = match.group(0) == 'showKubusConfirm('
+              ? !button.contains(RegExp(r'\b(?:destructive|style):'))
+              : button.contains(RegExp('[Dd]estructive'));
+          if (!red) {
             missing.add('${entry.key}: $marker');
           }
         }

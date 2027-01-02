@@ -1719,7 +1719,6 @@ class _DesktopMapScreenState extends State<DesktopMapScreen>
     mapBackdropHostController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     perf.logSummary(
-      'dispose',
       extra: <String, Object?>{
         'markerTaps': debugMarkerTapCount,
         'markerSourceWrites': debugMarkerSourceWriteCount,

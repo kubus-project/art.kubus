@@ -60,7 +60,7 @@ void main() {
         providersAvailableNow: false,
       ),
     );
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     expect(find.byType(Icon), findsNothing);
   });
 

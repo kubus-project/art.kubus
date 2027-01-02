@@ -18,6 +18,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import 'package:art_kubus/services/user_action_service.dart';
 
 const _actor = 'WalletTest111111111111111111111111111111';
 const _target = 'WalletTarget11111111111111111111111111111';
@@ -312,4 +313,30 @@ void main() {
       expect(outbox.queuedActionCount, 1);
     },
   );
+
+  test('following an account by its id appears in the recent activity',
+      () async {
+    const accountId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    api.setHttpClient(
+      MockClient(
+        (_) async => http.Response(
+          jsonEncode(<String, Object?>{
+            'success': true,
+            'data': <String, Object?>{'isFollowing': true, 'changed': true},
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await UserService.setFollowStateByUserId(
+      accountId,
+      shouldFollow: true,
+      displayName: 'City Museum',
+    );
+
+    final actions =
+        await UserActionService().getRecentActions(accountId: 'follow-actor');
+    expect(actions.single['title'], 'You followed City Museum');
+  });
 }

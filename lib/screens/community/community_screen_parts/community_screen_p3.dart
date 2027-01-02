@@ -193,10 +193,9 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                   label: l10n.communityComposerMediaAddPhotos,
                                   onPressed: composerDraft.isPosting
                                       ? null
-                                      : () => _addComposerPhotos(
+                                      : () => addCommunityComposerMedia(
                                             pageContext,
-                                            composerDraft,
-                                            setPageState,
+                                            composerDraft.media,
                                           ),
                                 ),
                                 CommunityComposerMediaAddAction(
@@ -205,10 +204,10 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                   label: l10n.communityComposerMediaAddVideo,
                                   onPressed: composerDraft.isPosting
                                       ? null
-                                      : () => _addComposerVideo(
+                                      : () => addCommunityComposerMedia(
                                             pageContext,
-                                            composerDraft,
-                                            setPageState,
+                                            composerDraft.media,
+                                            video: true,
                                           ),
                                 ),
                                 CommunityComposerAddAction(
@@ -237,11 +236,14 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                                 ),
                               ],
                             ),
-                            _buildComposerSubjectSelector(
-                              pageContext,
-                              draft,
-                              composerDraft,
-                              setPageState,
+                            CommunityComposerSubjectControl(
+                              draft: draft,
+                              onRemove: () => _updateComposerDetails(
+                                composerDraft,
+                                setPageState,
+                                (current) => current.copyWith(
+                                    clearSubject: true, clearArtwork: true),
+                              ),
                             ),
                             _buildComposerLocationSection(
                               pageContext,
@@ -437,66 +439,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     });
   }
 
-  Future<void> _addComposerPhotos(
-    BuildContext pageContext,
-    _CommunityPostComposerDraft composerDraft,
-    StateSetter setPageState,
-  ) async {
-    final media = composerDraft.media;
-    final remaining = media.remainingSlots;
-    if (remaining <= 0) {
-      ScaffoldMessenger.of(pageContext).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(pageContext)!
-              .communityComposerMediaLimitReached(media.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      pageContext.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !pageContext.mounted || !fence.isCurrent) return;
-    final added = media.add(picked);
-    setPageState(() {});
-    final trimmed = communityComposerTrimmedMessage(
-      AppLocalizations.of(pageContext)!,
-      added: added,
-      picked: picked.length,
-      max: media.maxItems,
-    );
-    if (trimmed != null) {
-      ScaffoldMessenger.of(pageContext).showKubusSnackBar(
-        SnackBar(content: Text(trimmed)),
-      );
-    }
-  }
-
-  Future<void> _addComposerVideo(
-    BuildContext pageContext,
-    _CommunityPostComposerDraft composerDraft,
-    StateSetter setPageState,
-  ) async {
-    final media = composerDraft.media;
-    if (media.isFull) {
-      ScaffoldMessenger.of(pageContext).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(pageContext)!
-              .communityComposerMediaLimitReached(media.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      pageContext.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerVideo();
-    if (picked == null || !pageContext.mounted || !fence.isCurrent) return;
-    media.add(<CommunityComposerPickedMedia>[picked]);
-    setPageState(() {});
-  }
-
   Widget _buildComposerCategorySelector(
     BuildContext pageContext,
     CommunityPostDraft draft,
@@ -547,51 +489,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         composerDraft,
         setPageState,
         (current) => current.copyWith(clearGroup: true),
-      ),
-    );
-  }
-
-  Widget _buildComposerSubjectSelector(
-    BuildContext pageContext,
-    CommunityPostDraft draft,
-    _CommunityPostComposerDraft composerDraft,
-    StateSetter setPageState,
-  ) {
-    final l10n = AppLocalizations.of(pageContext)!;
-    final subjectProvider =
-        Provider.of<CommunitySubjectProvider>(pageContext, listen: false);
-    final subjectRef = communityDraftSubjectRef(draft);
-    final previewValue = resolveCommunityDraftSubjectPreview(
-      draft: draft,
-      providerPreview:
-          subjectRef == null ? null : subjectProvider.previewFor(subjectRef),
-    );
-    final imageUrl = previewValue == null
-        ? null
-        : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
-    return CommunityComposerSubjectControl(
-      removeLabel: l10n.commonRemove,
-      title: previewValue?.title,
-      kind: previewValue == null
-          ? null
-          : communitySubjectTypeLabel(l10n, previewValue.ref.normalizedType),
-      more: draft.subjects.length - 1,
-      picture: imageUrl == null
-          ? null
-          : Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => ColoredBox(
-                color: KubusFamilyColors.of(pageContext).offset,
-                child: const Center(
-                  child: KubusIcon(KubusGlyph.nopicture, size: 24),
-                ),
-              ),
-            ),
-      onRemove: () => _updateComposerDetails(
-        composerDraft,
-        setPageState,
-        (current) => current.copyWith(clearSubject: true, clearArtwork: true),
       ),
     );
   }

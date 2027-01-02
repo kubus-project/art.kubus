@@ -1075,9 +1075,9 @@ void _review() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.commonDelete));
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(ElevatedButton, l10n.commonDelete);
+      final button = find.widgetWithText(FilledButton, l10n.commonDelete);
       final roles = KubusColorRoles.of(tester.element(button));
-      final style = tester.widget<ElevatedButton>(button).style!;
+      final style = tester.widget<FilledButton>(button).style!;
       final fill = style.backgroundColor!.resolve(<WidgetState>{})!;
       final word = style.foregroundColor?.resolve(<WidgetState>{});
       expect(fill, roles.destructive);

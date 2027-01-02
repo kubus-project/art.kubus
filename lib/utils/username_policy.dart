@@ -34,8 +34,7 @@ enum UsernameRejection {
 ///
 /// ## Where the limits come from
 ///
-/// * **min 3** — already enforced identically by profile edit
-///   (`usernameMinLength`) and onboarding.
+/// * **min 3** — enforced identically by profile edit and onboarding.
 /// * **max 50** — the database columns are `users.username character
 ///   varying(50)` and `profiles.username character varying(50)`; onboarding
 ///   already enforced 50, and the

@@ -711,7 +711,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     placeholderBuilder: (_) => portrait,
-                    errorBuilder: (_, __, ___) => portrait,
                   ),
           ),
           const SizedBox(width: KubusSpace.s13),

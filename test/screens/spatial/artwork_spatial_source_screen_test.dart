@@ -361,6 +361,12 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the source page is a family page', (tester) async {
+    await mount(tester);
+    expectFamilyPage();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a ready reconstruction sends only the accepted offer fields',
       (tester) async {
     sourceIntakeData = _readyIntake;

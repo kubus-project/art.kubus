@@ -204,7 +204,7 @@ class UserActionLogger {
     String? avatarUrl,
   }) async {
     final formatted = CreatorDisplayFormat.format(
-      fallbackLabel: 'Unknown artist',
+      fallbackLabel: '',
       displayName: displayName,
       username: username,
       wallet: walletAddress,
@@ -214,13 +214,13 @@ class UserActionLogger {
       type: 'follow',
       idPrefix: 'follow',
       targetId: walletAddress,
-      title: 'You followed $targetName',
+      title: 'You followed $targetName'.trim(),
       description: formatted.secondary,
       metadata: {
         'userId': walletAddress,
         'targetWallet': walletAddress,
         'targetType': 'profile',
-        'targetTitle': targetName,
+        if (targetName.isNotEmpty) 'targetTitle': targetName,
         if (displayName != null) 'displayName': displayName,
         if (username != null) 'username': username,
         if (avatarUrl != null) 'avatarUrl': avatarUrl,

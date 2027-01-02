@@ -53,7 +53,7 @@ void main() {
     expect(find.text('0'), findsNothing);
     expect(find.text('0 B'), findsNothing);
     expect(find.textContaining('running'), findsNothing);
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

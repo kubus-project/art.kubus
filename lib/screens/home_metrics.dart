@@ -173,7 +173,6 @@ class HomeMetrics extends StatelessWidget {
     final programViewsLoading = statsProvider.analyticsEnabled &&
         programViewsSeries == null &&
         statsProvider.isSeriesLoading(
-          entityType: 'user',
           entityId: wallet,
           metric: 'viewsReceived',
           bucket: 'month',
@@ -361,7 +360,6 @@ class HomeMetrics extends StatelessWidget {
         builder: (dialogContext) {
           final type = KubusFamilyType.of(context);
           return KubusAlertDialog(
-              backgroundColor: KubusFamilyColors.of(context).ground,
               title: KubusWholeWords(
                   child: Text(l10n.homeStatsTrendTitle(displayTitle),
                       style: type.subheading)),
@@ -390,7 +388,6 @@ class HomeMetrics extends StatelessWidget {
                           scope: 'private',
                         );
                         final isLoading = statsProvider.isSeriesLoading(
-                          entityType: 'user',
                           entityId: wallet,
                           metric: metric,
                           bucket: bucket,

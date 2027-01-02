@@ -1,6 +1,3 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/institution.dart';
@@ -16,7 +13,6 @@ import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,21 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/qa_font_loader.dart';
 import '../support/verification_fixtures.dart';
 import '../support/island_harness.dart' show islandReads;
-
-/// Set to a folder to write each page as a picture while the test runs.
-final _out = Platform.environment['KUBUS_FRAMES'];
-
-Future<void> _shot(WidgetTester tester, String name) async {
-  if (_out == null) return;
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('$_out/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
-    image.dispose();
-  });
-}
+import '../support/frames.dart';
 
 /// The claim, application and badge pages at phone and desktop width, light
 /// in English and dark in Slovene with large text.
@@ -109,7 +91,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       if (open != null) await open();
       await tester.pump(const Duration(milliseconds: 600));
-      await _shot(tester, '$name-$suffix');
+      await saveFrame(tester, '$name-$suffix');
       expect(tester.takeException(), isNull, reason: '$name $suffix');
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
@@ -214,7 +196,9 @@ void main() {
     });
     await run(tester, 'marker', MarkerInfoDetailScreen(marker: marker),
         bare: true);
-    final config = CreatorPoapConfig(enabled: true, title: 'Opening night');
+    final config = CreatorPoapConfig()
+      ..enabled = true
+      ..titleController.text = 'Opening night';
     await run(
         tester,
         'badge',

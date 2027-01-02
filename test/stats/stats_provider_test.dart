@@ -216,14 +216,12 @@ void main() {
       entityId: firstArgs.entityId,
       metrics: firstArgs.metrics,
       scope: firstArgs.scope,
-      groupBy: firstArgs.groupBy,
     );
     final sameQuery = provider.ensureSnapshot(
       entityType: 'USER',
       entityId: 'entity-a',
       metrics: const <String>['posts', 'views'],
       scope: 'private',
-      groupBy: 'region',
     );
 
     expect(api.snapshotCalls, 1);
@@ -233,7 +231,6 @@ void main() {
         entityId: 'entity-a',
         metrics: const <String>['posts', 'views'],
         scope: 'private',
-        groupBy: 'region',
       ),
       isTrue,
     );
@@ -257,7 +254,6 @@ void main() {
             entityId: 'entity-a',
             metrics: const <String>['posts', 'views'],
             scope: 'private',
-            groupBy: 'region',
           )
           ?.counters['views'],
       4,
@@ -268,7 +264,6 @@ void main() {
         entityId: 'entity-b',
         metrics: const <String>['posts', 'views'],
         scope: 'private',
-        groupBy: 'region',
       ),
       isNull,
     );
@@ -278,7 +273,6 @@ void main() {
         entityId: 'entity-a',
         metrics: const <String>['posts', 'views'],
         scope: 'public',
-        groupBy: 'region',
       ),
       isNull,
     );

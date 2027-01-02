@@ -6,6 +6,7 @@ import 'package:art_kubus/features/map/controller/map_view_preferences_controlle
 import 'package:art_kubus/features/map/detail/marker_info_detail_presentation.dart';
 import 'package:art_kubus/features/map/map_layers_manager.dart';
 import 'package:art_kubus/features/map/shared/map_marker_overlay_presentation.dart';
+import 'package:art_kubus/widgets/map/filters/kubus_map_marker_layer_chips.dart';
 import 'package:art_kubus/features/map/shared/map_marker_chrome_occlusion_plan.dart';
 import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/features/map/tutorial/map_tutorial_coordinator.dart';
@@ -18,6 +19,7 @@ import 'package:art_kubus/utils/map_marker_helper.dart';
 import 'package:art_kubus/widgets/detail/record_when.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_items.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
+import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -236,23 +238,40 @@ void main() {
     expect(showOptionalArAsset(MarkerSubjectType.event), isTrue);
   });
 
+  testWidgets('a profile row names a marker kind with its own word',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(),
+    ));
+    final context = tester.element(find.byType(Scaffold));
+    final l10n = AppLocalizations.of(context)!;
+    final row = buildProfilePublicArtworkRelationRow(
+      context,
+      <String, dynamic>{'id': 'w-1', 'markerType': 'residency'},
+      onOpen: (_) {},
+    );
+    expect(row!.kind, l10n.mapMarkerLayerResidency);
+  });
+
   test('marker labels and programme status use the shared locale rules',
       () async {
     for (final locale in <Locale>[const Locale('en'), const Locale('sl')]) {
       final l10n = await AppLocalizations.delegate.load(locale);
       final layerLabels = <ArtMarkerType, String>{
         ArtMarkerType.artwork: l10n.mapMarkerLayerArtwork,
-        ArtMarkerType.streetArt: l10n.mapMarkerLayerStreetArt,
-        ArtMarkerType.institution: l10n.mapMarkerLayerInstitution,
+        ArtMarkerType.streetArt: l10n.analyticsMetricPublicStreetArtAddedLabel,
+        ArtMarkerType.institution: l10n.mapFilterInstitution,
         ArtMarkerType.event: l10n.mapMarkerLayerEvent,
         ArtMarkerType.exhibition: l10n.commonExhibition,
         ArtMarkerType.residency: l10n.mapMarkerLayerResidency,
-        ArtMarkerType.drop: l10n.mapMarkerLayerDropReward,
-        ArtMarkerType.experience: l10n.mapMarkerLayerArExperience,
+        ArtMarkerType.drop: l10n.mapFilterDrop,
+        ArtMarkerType.experience: l10n.mapFilterArExperience,
         ArtMarkerType.other: l10n.mapMarkerLayerOther,
       };
       for (final entry in layerLabels.entries) {
-        expect(markerLayerLabel(l10n, entry.key), entry.value);
+        expect(mapMarkerKindLabel(l10n, entry.key), entry.value);
       }
 
       final subjectLabels = <MapMarkerOverlayLinkedSubjectKind, String?>{

@@ -174,7 +174,7 @@ class RotatableCubePalette {
       left: applyLight(leftLight, 0.08),
       right: applyLight(rightLight, 0.15),
       // Accent for icon on top
-      topAccent: _saturate(_adjustLightness(vibrant, 0.12), 0.1),
+      topAccent: _saturate(_adjustLightness(vibrant, 0.12)),
       // Edge color
       edge: edgeColor.withValues(alpha: 0.35),
     );
@@ -186,9 +186,9 @@ class RotatableCubePalette {
     return hsl.withLightness(lightness).toColor();
   }
 
-  static Color _saturate(Color color, double amount) {
+  static Color _saturate(Color color) {
     final hsl = HSLColor.fromColor(color);
-    final saturation = (hsl.saturation + amount).clamp(0.0, 1.0);
+    final saturation = (hsl.saturation + 0.1).clamp(0.0, 1.0);
     return hsl.withSaturation(saturation).toColor();
   }
 }

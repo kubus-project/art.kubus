@@ -16,6 +16,17 @@ import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/widgets/common/kubus_account_watch.dart';
 import '../widgets/kubus_snackbar.dart';
 
+/// The wallet this account acts with: the profile's, else the device's.
+String actingWalletAddress(BuildContext context, {bool listen = false}) =>
+    WalletUtils.coalesce(
+      walletAddress: Provider.of<ProfileProvider>(context, listen: listen)
+          .currentUser
+          ?.walletAddress,
+      wallet: Provider.of<WalletProvider?>(context, listen: listen)
+              ?.currentWalletAddress ??
+          '',
+    );
+
 enum WalletSignerActionBlock {
   signInRequired,
   walletRequired,

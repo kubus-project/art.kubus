@@ -85,10 +85,7 @@ class SavedItemRecord {
     String? id,
     DateTime? savedAt,
     String? title,
-    String? subtitle,
     String? imageUrl,
-    String? authorId,
-    String? authorName,
     Map<String, dynamic>? metadata,
   }) {
     return SavedItemRecord(
@@ -96,10 +93,10 @@ class SavedItemRecord {
       id: id ?? this.id,
       savedAt: savedAt ?? this.savedAt,
       title: title ?? this.title,
-      subtitle: subtitle ?? this.subtitle,
+      subtitle: subtitle,
       imageUrl: imageUrl ?? this.imageUrl,
-      authorId: authorId ?? this.authorId,
-      authorName: authorName ?? this.authorName,
+      authorId: authorId,
+      authorName: authorName,
       metadata: metadata ?? this.metadata,
     );
   }

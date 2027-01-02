@@ -170,7 +170,7 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
       return null;
     }
 
-    final timeAgo = _timeAgo(l10n, lastSeenAt);
+    final timeAgo = KubusDateFormat.relative(l10n, lastSeenAt);
     final timeText = l10n.presenceLastSeenLabel(timeAgo);
 
     final lastVisited = p.lastVisited;
@@ -230,9 +230,6 @@ class _UserActivityStatusLineState extends State<UserActivityStatusLine> {
       child: activeChild,
     );
   }
-
-  String _timeAgo(AppLocalizations l10n, DateTime timestamp) =>
-      KubusDateFormat.relative(l10n, timestamp);
 
   void _openLastVisited(
       BuildContext context, UserPresenceLastVisited lastVisited) {

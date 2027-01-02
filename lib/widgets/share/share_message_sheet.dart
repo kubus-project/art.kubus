@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/utils/community_search_results.dart';
 import 'package:art_kubus/utils/creator_display_format.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/utils/search_suggestions.dart';
@@ -112,18 +113,13 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         _finishFailedSearch(generation);
         return;
       }
-      final profiles = results['profiles'];
-      if (profiles is! List) {
+      if (results['profiles'] is! List) {
         _finishFailedSearch(generation);
         return;
       }
 
-      final list = <Map<String, dynamic>>[];
-      for (final profile in profiles) {
-        if (profile is Map<String, dynamic>) list.add(profile);
-      }
       setState(() {
-        _searchResults = list;
+        _searchResults = communitySearchRows(response, 'profiles');
         _isSearching = false;
         _searchFailed = false;
       });

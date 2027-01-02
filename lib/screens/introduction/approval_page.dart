@@ -2,6 +2,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/verification/artist_verification_panel.dart'
+    show normalizeArtistPortfolioUrl;
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
@@ -237,6 +239,11 @@ class _ApprovalPageState extends State<ApprovalPage> {
               controller: _portfolio,
               kind: KubusFieldKind.url,
               hintText: 'https://',
+              validator: (value) => (value ?? '').trim().isNotEmpty &&
+                      normalizeArtistPortfolioUrl(value!) == null
+                  ? AppLocalizations.of(context)!
+                      .artistStudioAccountPortfolioInvalid
+                  : null,
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: KubusSpace.s13),

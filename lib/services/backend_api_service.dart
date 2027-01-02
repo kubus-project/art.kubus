@@ -74,6 +74,7 @@ import '../models/spatial_mask_review.dart';
 import '../utils/uuid.dart';
 import 'storage_config.dart';
 import '../utils/secure_bytes.dart';
+import '../utils/media_mime.dart';
 
 part 'backend_api_service_auth_helpers.dart';
 part 'backend_api_service_institution_follow.dart';
@@ -383,7 +384,6 @@ Never _throwTypedMutationFailure({
 /// binding to a real HTTP server.
 abstract class ArtworkBackendApi {
   Future<List<Artwork>> getArtworks({
-    String? category,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -406,8 +406,6 @@ abstract class ArtworkBackendApi {
 
   Future<List<ArtworkComment>> getArtworkComments({
     required String artworkId,
-    int page = 1,
-    int limit = 50,
   });
 
   Future<ArtworkComment> createArtworkComment({
@@ -4731,15 +4729,13 @@ class BackendApiService
 
   Future<Map<String, dynamic>> fetchMessages(
     String conversationId, {
-    int page = 1,
-    int limit = 50,
     String? before,
   }) =>
       _backendApiFetchMessagesImpl(
         this,
         conversationId,
-        page: page,
-        limit: limit,
+        page: 1,
+        limit: 50,
         before: before,
       );
 
@@ -4774,7 +4770,6 @@ class BackendApiService
     String contentType, {
     bool compress = true,
     String? clientTempId,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
       _backendApiUploadMessageAttachmentImpl(
@@ -4785,7 +4780,6 @@ class BackendApiService
         contentType,
         compress: compress,
         clientTempId: clientTempId,
-        compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
 
@@ -4810,7 +4804,6 @@ class BackendApiService
     String filename,
     String contentType, {
     bool compress = true,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
       _backendApiUploadConversationAvatarImpl(
@@ -4820,7 +4813,6 @@ class BackendApiService
         filename,
         contentType,
         compress: compress,
-        compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
 
@@ -4949,13 +4941,11 @@ class BackendApiService
   /// List artists
   /// GET /api/profiles/artists/list
   Future<List<Map<String, dynamic>>> listArtists({
-    bool? verified,
     int limit = 50,
     int offset = 0,
   }) =>
       _backendApiListArtistsImpl(
         this,
-        verified: verified,
         limit: limit,
         offset: offset,
       );
@@ -5341,13 +5331,9 @@ class BackendApiService
   /// GET /api/public/home-rails?locale=en|sl
   Future<HomeRailsResponse> getPublicHomeRails({
     String locale = 'en',
-    int? limitPerRail,
   }) async {
     try {
       final query = <String, String>{'locale': locale};
-      if (limitPerRail != null) {
-        query['limit'] = limitPerRail.toString();
-      }
       final uri = Uri.parse(
         '$baseUrl/api/public/home-rails',
       ).replace(queryParameters: query);
@@ -6465,7 +6451,6 @@ class BackendApiService
   /// handed to a paired Node for a search.
   Future<List<KubusComputeCandidate>> getAvailableComputeNodes({
     required int inputBytes,
-    int minimumVramBytes = 0,
   }) async {
     final response = await _fetchJsonFromBaseUrl(
       baseUrl,
@@ -6473,7 +6458,7 @@ class BackendApiService
       queryParameters: {
         'type': 'spatial.reconstruct',
         'inputBytes': '$inputBytes',
-        'minimumVramBytes': '$minimumVramBytes',
+        'minimumVramBytes': '0',
       },
     );
     final data = response['data'] as Map<String, dynamic>? ?? const {};
@@ -6487,7 +6472,6 @@ class BackendApiService
   /// GET /api/artworks
   @override
   Future<List<Artwork>> getArtworks({
-    String? category,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -6522,7 +6506,6 @@ class BackendApiService
         queryParams['ids'] = requestedIds.take(100).join(',');
       }
 
-      if (category != null) queryParams['category'] = category;
       final hasWalletFilter = walletAddress != null && walletAddress.isNotEmpty;
       if (hasWalletFilter) {
         queryParams['wallet'] = walletAddress;
@@ -6591,11 +6574,6 @@ class BackendApiService
           var filtered = snapshots.where((entry) {
             if (idFilter.isNotEmpty &&
                 !idFilter.contains((entry['id'] ?? '').toString().trim())) {
-              return false;
-            }
-            if (category != null &&
-                entry['category']?.toString().trim().toLowerCase() !=
-                    category.trim().toLowerCase()) {
               return false;
             }
 
@@ -7024,17 +7002,15 @@ class BackendApiService
   /// Approximate network fee estimate for UX surfaces.
   /// GET /api/fees/estimate?network=...&action=...
   Future<Map<String, dynamic>?> estimateFees({
-    required String network,
     required String action,
   }) async {
-    final normalizedNetwork = network.trim();
     final normalizedAction = action.trim();
-    if (normalizedNetwork.isEmpty || normalizedAction.isEmpty) return null;
+    if (normalizedAction.isEmpty) return null;
 
     try {
       final uri = Uri.parse('$baseUrl/api/fees/estimate').replace(
         queryParameters: {
-          'network': normalizedNetwork,
+          'network': 'none',
           'action': normalizedAction,
         },
       );
@@ -7219,7 +7195,6 @@ class BackendApiService
     String? imageAuthor,
     String? imageLicense,
     String? imageAttribution,
-    String? imageSourceUrl,
     String category = 'General',
     List<String> tags = const [],
     List<String> galleryUrls = const [],
@@ -7261,8 +7236,6 @@ class BackendApiService
           'imageLicense': imageLicense.trim(),
         if (imageAttribution != null && imageAttribution.trim().isNotEmpty)
           'imageAttribution': imageAttribution.trim(),
-        if (imageSourceUrl != null && imageSourceUrl.trim().isNotEmpty)
-          'imageSourceUrl': imageSourceUrl.trim(),
         'category': category,
         'tags': tags,
         if (galleryUrls.isNotEmpty) 'galleryUrls': galleryUrls,
@@ -7504,8 +7477,6 @@ class BackendApiService
   @override
   Future<List<ArtworkComment>> getArtworkComments({
     required String artworkId,
-    int page = 1,
-    int limit = 50,
   }) async {
     return _performPublicRead<List<ArtworkComment>>(
       liveRead: (candidateBaseUrl) async {
@@ -7513,8 +7484,8 @@ class BackendApiService
           candidateBaseUrl,
           '/api/artworks/$artworkId/comments',
           queryParameters: <String, String>{
-            'page': page.toString(),
-            'limit': limit.toString(),
+            'page': '1',
+            'limit': '100',
           },
         );
         final response = await _readWithOptionalSession((includeAuth) async {
@@ -7554,9 +7525,7 @@ class BackendApiService
             })
             .map(ArtworkComment.fromMap)
             .toList(growable: false);
-        final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
-        final end = (start + limit).clamp(0, matching.length).toInt();
-        return matching.sublist(start, end);
+        return matching.take(100).toList();
       },
     );
   }
@@ -8518,11 +8487,10 @@ class BackendApiService
     String groupId, {
     void Function()? onDispatch,
     int page = 1,
-    int limit = 50,
     void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
-      final qp = {'page': page.toString(), 'limit': limit.toString()};
+      final qp = {'page': page.toString(), 'limit': '30'};
       final uri = Uri.parse(
         '$baseUrl/api/groups/$groupId/posts',
       ).replace(queryParameters: qp);
@@ -8763,12 +8731,11 @@ class BackendApiService
   /// GET /api/community/posts/:id/reposts
   Future<List<Map<String, dynamic>>> getPostReposts({
     required String postId,
-    int limit = 50,
   }) async {
     try {
       final response = await _get(
         Uri.parse(
-          '$baseUrl/api/community/posts/$postId/reposts?page=1&limit=$limit',
+          '$baseUrl/api/community/posts/$postId/reposts?page=1&limit=50',
         ),
         headers: _getHeaders(),
       );
@@ -9236,162 +9203,78 @@ class BackendApiService
 
   /// Follow a user
   /// POST /api/community/follow/:walletAddress
-  Future<FollowMutationRecord?> followUserWithResponse(
-    String walletAddress,
-  ) async {
-    final encoded = Uri.encodeComponent(walletAddress);
-    final canonicalTarget = WalletUtils.canonical(walletAddress);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/community/follow/$encoded',
-        actionType: 'follow',
-        entityType: 'profile',
-        entityId: walletAddress,
-      );
-      if (response == null) {
-        return FollowMutationRecord.fallback(
-          isFollowing: true,
-          targetWallet: canonicalTarget,
-        );
-      }
-      if (!_isSuccessStatus(response.statusCode)) {
-        // The signed-action transport may queue a transient response and
-        // return its original HTTP response. Its body is not confirmation that
-        // the follow was applied, even if it contains an `isFollowing` field.
-        return FollowMutationRecord.fallback(
-          isFollowing: false,
-          targetWallet: canonicalTarget,
-        );
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: true,
-        fallbackTargetWallet: canonicalTarget,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.followUser failed: $e');
-      rethrow;
-    }
-  }
+  Future<FollowMutationRecord?> followUserWithResponse(String walletAddress) =>
+      _follow(Uri.encodeComponent(walletAddress), walletAddress,
+          follow: true, wallet: WalletUtils.canonical(walletAddress));
 
   /// Follow a walletless or wallet-bound account by its canonical users.id.
-  Future<FollowMutationRecord?> followAccountWithResponse(String userId) async {
-    final targetId = userId.trim().toLowerCase();
-    final encoded = Uri.encodeComponent(targetId);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/community/follow/account/$encoded',
-        actionType: 'follow',
-        entityType: 'profile',
-        entityId: targetId,
-      );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return FollowMutationRecord.fallback(isFollowing: false);
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: true,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/account/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.followAccount failed: $e');
-      rethrow;
-    }
-  }
+  Future<FollowMutationRecord?> followAccountWithResponse(String userId) =>
+      _followAccount(userId, follow: true);
 
-  Future<FollowMutationRecord?> unfollowAccountWithResponse(
-    String userId,
-  ) async {
-    final targetId = userId.trim().toLowerCase();
-    final encoded = Uri.encodeComponent(targetId);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'DELETE',
-        path: '/api/community/follow/account/$encoded',
-        actionType: 'unfollow',
-        entityType: 'profile',
-        entityId: targetId,
-      );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return FollowMutationRecord.fallback(isFollowing: true);
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: false,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/account/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unfollowAccount failed: $e');
-      rethrow;
-    }
-  }
+  Future<FollowMutationRecord?> unfollowAccountWithResponse(String userId) =>
+      _followAccount(userId, follow: false);
 
   /// Unfollow a user
   /// DELETE /api/community/follow/:walletAddress
   Future<FollowMutationRecord?> unfollowUserWithResponse(
     String walletAddress,
-  ) async {
-    final encoded = Uri.encodeComponent(walletAddress);
-    final canonicalTarget = WalletUtils.canonical(walletAddress);
+  ) =>
+      _follow(Uri.encodeComponent(walletAddress), walletAddress,
+          follow: false, wallet: WalletUtils.canonical(walletAddress));
+
+  Future<FollowMutationRecord?> _followAccount(String userId,
+      {required bool follow}) {
+    final targetId = userId.trim().toLowerCase();
+    return _follow('account/${Uri.encodeComponent(targetId)}', targetId,
+        follow: follow);
+  }
+
+  Future<FollowMutationRecord?> _follow(
+    String target,
+    String entityId, {
+    required bool follow,
+    String? wallet,
+  }) async {
+    final path = '/api/community/follow/$target';
+    final action = follow ? 'follow' : 'unfollow';
     try {
       final response = await _sendQueueablePublicAction(
-        method: 'DELETE',
-        path: '/api/community/follow/$encoded',
-        actionType: 'unfollow',
+        method: follow ? 'POST' : 'DELETE',
+        path: path,
+        actionType: action,
         entityType: 'profile',
-        entityId: walletAddress,
+        entityId: entityId,
       );
       if (response == null) {
         return FollowMutationRecord.fallback(
-          isFollowing: false,
-          targetWallet: canonicalTarget,
+          isFollowing: wallet != null ? follow : !follow,
+          targetWallet: wallet,
         );
       }
       if (!_isSuccessStatus(response.statusCode)) {
+        // The signed-action transport may queue a transient response and
+        // return its original HTTP response. Its body is not confirmation that
+        // the action was applied, even if it contains an `isFollowing` field.
         return FollowMutationRecord.fallback(
-          isFollowing: true,
-          targetWallet: canonicalTarget,
+          isFollowing: !follow,
+          targetWallet: wallet,
         );
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        fallbackIsFollowing: false,
-        fallbackTargetWallet: canonicalTarget,
+        fallbackIsFollowing: follow,
+        fallbackTargetWallet: wallet,
       );
       if (mutation.success == false) {
         throw BackendApiRequestException(
           statusCode: response.statusCode,
-          path: '/api/community/follow/$encoded',
+          path: path,
           body: response.body,
         );
       }
       return mutation;
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unfollowUser failed: $e');
+      AppConfig.debugPrint('BackendApiService.$action failed: $e');
       rethrow;
     }
   }
@@ -12247,7 +12130,6 @@ class BackendApiService
     required String fileType,
     Map<String, String>? metadata,
     bool compress = true,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) async {
     return _backendApiUploadAvatarToProfileImpl(
@@ -12257,7 +12139,6 @@ class BackendApiService
       fileType: fileType,
       metadata: metadata,
       compress: compress,
-      compressionPolicy: compressionPolicy,
       onCompressionProgress: onCompressionProgress,
     );
   }
@@ -12310,38 +12191,20 @@ class BackendApiService
 
   // ==================== Collections Endpoints ====================
 
-  /// Get user's collections
-  /// GET /api/collections?walletAddress=xxx
+  /// The first page of what one profile shows.
   ///
-  /// [walletAddress] is the owner key: a profile/account id (`ownerId`) or a
-  /// wallet. Collections created before the account became their owner have no
+  /// Collections created before the account became their owner have no
   /// `owner_id` (the backend never guessed legacy ownership), so an id lookup
   /// alone would hide them from a wallet artist. [legacyWalletAddress] is that
   /// same profile's own wallet: when the key is an id, the wallet lookup is
   /// merged in (deduplicated by collection id). It is never taken from anyone
   /// else, and a walletless profile simply has none.
-  ///
-  /// Throws on a failed read: an empty list always means there is nothing.
-  Future<List<Map<String, dynamic>>> getCollections({
-    String? walletAddress,
-    int page = 1,
+  Future<List<Map<String, dynamic>>> getCollectionsForProfile({
+    required String walletAddress,
     int limit = 20,
     String? legacyWalletAddress,
-  }) =>
-      _getOwnerCollections(
-        walletAddress: walletAddress,
-        page: page,
-        limit: limit,
-        legacyWalletAddress: legacyWalletAddress,
-      );
-
-  Future<List<Map<String, dynamic>>> _getOwnerCollections({
-    required String? walletAddress,
-    required int page,
-    required int limit,
-    required String? legacyWalletAddress,
   }) async {
-    final key = (walletAddress ?? '').trim();
+    final key = walletAddress.trim();
     final legacy = (legacyWalletAddress ?? '').trim();
     final hasLegacyWalletLookup = key.isNotEmpty &&
         legacy.isNotEmpty &&
@@ -12350,9 +12213,8 @@ class BackendApiService
     var primary = const <Map<String, dynamic>>[];
     (Object, StackTrace)? primaryFailure;
     try {
-      primary = await _getCollectionsByKey(
+      primary = await getCollections(
         walletAddress: walletAddress,
-        page: page,
         limit: limit,
       );
     } catch (error, stack) {
@@ -12363,9 +12225,8 @@ class BackendApiService
     if (!hasLegacyWalletLookup) {
       return primary;
     }
-    final legacyRows = await _getCollectionsByKey(
+    final legacyRows = await getCollections(
       walletAddress: legacy,
-      page: page,
       limit: limit,
     );
     // A failed account read with nothing under the wallet is a failure, never
@@ -12376,20 +12237,14 @@ class BackendApiService
     return mergeCollectionLists(primary, legacyRows, limit: limit);
   }
 
-  /// The first page of what one profile shows.
-  Future<List<Map<String, dynamic>>> getCollectionsForProfile({
-    required String walletAddress,
-    int limit = 20,
-    String? legacyWalletAddress,
-  }) =>
-      _getOwnerCollections(
-        walletAddress: walletAddress,
-        page: 1,
-        limit: limit,
-        legacyWalletAddress: legacyWalletAddress,
-      );
-
-  Future<List<Map<String, dynamic>>> _getCollectionsByKey({
+  /// Get user's collections
+  /// GET /api/collections?walletAddress=xxx
+  ///
+  /// [walletAddress] is the owner key: a profile/account id (`ownerId`) or a
+  /// wallet.
+  ///
+  /// Throws on a failed read: an empty list always means there is nothing.
+  Future<List<Map<String, dynamic>>> getCollections({
     String? walletAddress,
     int page = 1,
     int limit = 20,

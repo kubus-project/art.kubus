@@ -608,11 +608,6 @@ class _ArtworkPicture extends StatelessWidget {
         height: 55,
         child: ArtworkCoverFallback(recordId: recordId, small: true),
       ),
-      errorBuilder: (_, __, ___) => SizedBox(
-        width: 55,
-        height: 55,
-        child: ArtworkCoverFallback(recordId: recordId, small: true),
-      ),
     );
   }
 }

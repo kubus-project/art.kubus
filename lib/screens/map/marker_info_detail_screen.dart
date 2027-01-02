@@ -92,7 +92,7 @@ class MarkerInfoDetailScreen extends StatelessWidget {
                   cacheVersion: KubusCachedImage.versionTokenFromDate(
                     detail.coverUpdatedAt,
                   ),
-                  errorBuilder: (_, __, ___) => _drawing(detail),
+                  placeholderBuilder: (_) => _drawing(detail),
                 )
               : _drawing(detail),
         ),

@@ -79,7 +79,6 @@ class UserProfile {
     ProfilePreferences? preferences,
     UserStats? stats,
     PromotionMetadata? promotion,
-    DateTime? createdAt,
     DateTime? updatedAt,
   }) {
     return UserProfile(
@@ -99,7 +98,7 @@ class UserProfile {
       preferences: preferences ?? this.preferences,
       stats: stats ?? this.stats,
       promotion: promotion ?? this.promotion,
-      createdAt: createdAt ?? this.createdAt,
+      createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -278,7 +277,6 @@ class ProfilePreferences {
     String? privacy,
     bool? notifications,
     NotificationPreferenceSettings? notificationPreferences,
-    String? theme,
     bool? showActivityStatus,
     bool? showAchievements,
     bool? shareLastVisitedLocation,
@@ -291,7 +289,7 @@ class ProfilePreferences {
       notifications: notifications ?? this.notifications,
       notificationPreferences:
           notificationPreferences ?? this.notificationPreferences,
-      theme: theme ?? this.theme,
+      theme: theme,
       showActivityStatus: showActivityStatus ?? this.showActivityStatus,
       showAchievements: showAchievements ?? this.showAchievements,
       shareLastVisitedLocation:

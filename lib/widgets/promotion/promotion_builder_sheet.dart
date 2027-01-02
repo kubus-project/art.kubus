@@ -57,10 +57,6 @@ Future<void> showPromotionBuilderSheet({
       onRouteOpened?.call(ModalRoute.of(sheetContext));
       final height = MediaQuery.of(sheetContext).size.height * 0.8;
       return BackdropGlassSheet(
-        enableBlur: false,
-        // Opaque: a tint over the barrier reads muddy and drops contrast.
-        fallbackMinOpacity: 1,
-        backgroundColor: KubusFamilyColors.of(sheetContext).ground,
         padding: const EdgeInsets.only(top: KubusSpace.s13),
         child: SizedBox(
           height: height,
@@ -985,32 +981,16 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
     final provider = context.read<PromotionProvider>();
     final l10n = AppLocalizations.of(context)!;
 
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        widget.onRouteOpened?.call(ModalRoute.of(ctx));
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.promotionBuilderCancelDialogTitle),
-          content: Text(
-            l10n.promotionBuilderCancelDialogBody,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.promotionBuilderCancelKeepAction),
-            ),
-            FilledButton(
-              style: kubusDestructiveStyle(ctx),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l10n.promotionBuilderCancelConfirmAction),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.promotionBuilderCancelDialogTitle,
+      body: l10n.promotionBuilderCancelDialogBody,
+      action: l10n.promotionBuilderCancelConfirmAction,
+      cancel: l10n.promotionBuilderCancelKeepAction,
+      onShown: widget.onRouteOpened,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _cancelling = true);
     try {

@@ -65,8 +65,6 @@ class IntroductionJourneyStep {
   /// status surface and does not add a progress square.
   final int? progressIndex;
   final int? progressTotal;
-
-  bool get countsAsProgress => progressIndex != null;
 }
 
 class IntroductionJourneyPlan {

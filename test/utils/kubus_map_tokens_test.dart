@@ -1,6 +1,7 @@
 import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
 import 'package:art_kubus/features/map/shared/marker_overlay_card_metrics.dart';
 import 'package:art_kubus/utils/app_animations.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,10 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('KubusMapMetrics', () {
     test('keeps map controls at or above the useful touch target', () {
-      expect(KubusMapMetrics.minimumTouchTarget, greaterThanOrEqualTo(44));
+      expect(KubusHeaderMetrics.actionHitArea, greaterThanOrEqualTo(44));
       expect(
         KubusMapMetrics.mobileControlSize,
-        greaterThanOrEqualTo(KubusMapMetrics.minimumTouchTarget),
+        greaterThanOrEqualTo(KubusHeaderMetrics.actionHitArea),
       );
       expect(KubusMapMetrics.markerOverlayCardMinWidth, greaterThan(0));
       expect(

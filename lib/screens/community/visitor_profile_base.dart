@@ -47,6 +47,7 @@ import 'post_detail_screen.dart';
 import 'profile_posts_screen.dart';
 import 'profile_screen_methods.dart';
 import 'profile_section_order.dart';
+import '../../widgets/common/kubus_copy.dart';
 
 /// What both pages about another person are opened with.
 abstract class VisitorProfileWidget extends StatefulWidget {
@@ -476,27 +477,12 @@ mixin VisitorProfileBase<T extends VisitorProfileWidget> on State<T> {
 
   Future<void> _copyLink(ShareTarget target) async {
     final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
     final url = ShareService().buildShareUrl(
       target,
       locale: Localizations.localeOf(context).languageCode,
     );
-    var copied = true;
-    try {
-      await Clipboard.setData(ClipboardData(text: url.toString()));
-    } catch (e) {
-      debugPrint('VisitorProfileBase: failed to copy profile link: $e');
-      copied = false;
-    }
-    if (!mounted) return;
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(copied
-            ? l10n.userProfileLinkCopiedToast
-            : l10n.commonActionFailedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    await copyOrShow(context, url.toString(),
+        copied: l10n.userProfileLinkCopiedToast);
   }
 
   @override

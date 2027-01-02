@@ -19,6 +19,7 @@ import '../../services/spatial_web_delivery.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/spatial_review_action.dart';
+import '../../core/place_navigation.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -783,13 +784,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       options: [
         (
           _variantFull,
-          l10n.spatialReviewVariantFull(
-              NodeStatePresentation.formatBytes(_draft.sizeBytes)),
+          l10n.spatialReviewVariantFull(NodeStatePresentation.formatBytes(
+              _draft.sizeBytes,
+              locale: l10n.localeName)),
         ),
         (
           _variantLightweight,
           l10n.spatialReviewVariantLightweight(
-              NodeStatePresentation.formatBytes(companion.sizeBytes)),
+              NodeStatePresentation.formatBytes(companion.sizeBytes,
+                  locale: l10n.localeName)),
         ),
       ],
       selected: lightweightShown ? _variantLightweight : _variantFull,
@@ -1097,9 +1100,11 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                   ? null
                                   : Text(l10n.spatialReviewVariantsConfirmed(
                                       NodeStatePresentation.formatBytes(
-                                          _draft.sizeBytes),
+                                          _draft.sizeBytes,
+                                          locale: l10n.localeName),
                                       NodeStatePresentation.formatBytes(
-                                          companion.sizeBytes))),
+                                          companion.sizeBytes,
+                                          locale: l10n.localeName))),
                               onChanged: _busy
                                   ? null
                                   : (value) => setState(() {
@@ -1167,8 +1172,8 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                                   l10n.spatialReviewNoMarker)),
                                           HomeLink(
                                             l10n.commonOpenMap,
-                                            () => Navigator.of(context)
-                                                .pushNamed('/explore'),
+                                            () => unawaited(openPlaceOverShell(
+                                                context, KubusPlace.map)),
                                             start: true,
                                           ),
                                         ],

@@ -439,11 +439,13 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
         label: variant?.role == 'spatial_archive'
             ? ((variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadArchiveQualityWithSize(
-                    NodeStatePresentation.formatBytes(variant!.sizeBytes))
+                    NodeStatePresentation.formatBytes(variant!.sizeBytes,
+                        locale: l10n.localeName))
                 : l10n.spatialLoadArchiveQuality)
             : (variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadFullQualityWithSize(
-                    NodeStatePresentation.formatBytes(variant!.sizeBytes))
+                    NodeStatePresentation.formatBytes(variant!.sizeBytes,
+                        locale: l10n.localeName))
                 : l10n.spatialLoadFullQuality,
       );
 

@@ -149,36 +149,18 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final provider = context.read<ExhibitionsProvider>();
 
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surfaceContainerHighest,
-        title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-        content: KubusFamilyBrandText(
-          l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: KubusColorRoles.of(context).destructive),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.exhibitionDetailDeleteDialogTitle,
+      body: l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenExhibitionIds.remove(exhibition.id);
     });
-    if (confirmed != true) return;
+    if (!confirmed) return;
     if (_deleteInFlightExhibitionIds.contains(exhibition.id)) return;
 
     _deleteInFlightExhibitionIds.add(exhibition.id);
@@ -545,14 +527,11 @@ class _ShowRow extends StatelessWidget {
                   SizedBox.square(
                       key: ValueKey('show-cover-${exhibition.id}'),
                       dimension: 77,
-                      child: url == null || url.isEmpty
-                          ? fallback
-                          : KubusCachedImage(
-                              imageUrl: url,
-                              fit: BoxFit.cover,
-                              placeholderBuilder: (_) => fallback,
-                              errorBuilder: (_, __, ___) => fallback,
-                            )),
+                      child: KubusCachedImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        placeholderBuilder: (_) => fallback,
+                      )),
                   const SizedBox(width: 13),
                   Expanded(
                       child: Column(

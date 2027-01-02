@@ -12,7 +12,6 @@ import 'package:art_kubus/screens/node/my_nodes_screen.dart';
 import '../../support/messages_inbox_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
@@ -151,6 +150,7 @@ import '../../support/semantics_tree.dart';
 import '../../support/verification_fixtures.dart';
 import '../../support/security_page_fixture.dart';
 import '../../support/wide_page.dart';
+import '../../support/frames.dart';
 
 const _show = Exhibition(
     id: 'show',
@@ -1117,22 +1117,6 @@ void _expectClearCorner(WidgetTester tester, {String? reason}) {
   }
 }
 
-// Opt-in capture uses the same paint layer and local fonts as test/qa.
-Future<void> _capture(WidgetTester tester, String name) async {
-  final path = Platform.environment['QA_HEAD_SHOTS'];
-  if (path == null) return;
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final file = File('$path-$name.png');
-    file.parent.createSync(recursive: true);
-    file.writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
-
 /// The first wallet step alone offers the choices; the title stays on every step.
 Finder _walletChoice() =>
     find.text('Connect external wallet', findRichText: true);
@@ -1838,7 +1822,7 @@ void main() {
               _expectOneHead(tester, sample);
             }
             if (read == _Read.ready && _pictures.contains(sample.name)) {
-              await _capture(tester, '${sample.name}-${width.toInt()}-light');
+              await saveFrame(tester, '${sample.name}-${width.toInt()}-light');
             }
           }
           await tester.tap(find.byTooltip('Back'));
@@ -1981,7 +1965,7 @@ void main() {
           expect(find.byTooltip(l.desktopCommunityBackToFeedTooltip),
               findsNothing);
           _oneRailBack(tester);
-          await _capture(tester, '$pane-${pushed ? "pushed" : "main"}');
+          await saveFrame(tester, '$pane-${pushed ? "pushed" : "main"}');
           await tester.tap(find.byTooltip('Back'));
           await _settle(tester);
           expect(open, findsNothing);
@@ -3362,7 +3346,7 @@ void main() {
           Size(tester.getSize(find.byType(EventDetailScreen)).width, 4));
       // Reduced motion: still, and all of it is there.
       expect(tester.widget<LinearProgressIndicator>(line).value, 1);
-      await _capture(tester, 'event-loading-1440-light');
+      await saveFrame(tester, 'event-loading-1440-light');
     } finally {
       debugDefaultTargetPlatformOverride = null;
       await _dispose(tester);
@@ -4200,7 +4184,7 @@ void main() {
       expect(Theme.of(tester.element(find.byType(DesktopSubScreen))).brightness,
           Brightness.dark);
       _oneRailBack(tester);
-      await _capture(tester, 'exhibition-1440-dark');
+      await saveFrame(tester, 'exhibition-1440-dark');
     } finally {
       debugDefaultTargetPlatformOverride = null;
       await _dispose(tester);

@@ -11,17 +11,11 @@ import '../../../utils/grid_utils.dart';
 class KubusClusterActivationPlan {
   const KubusClusterActivationPlan({
     required this.center,
-    required this.southwest,
-    required this.northeast,
     required this.targetZoom,
-    required this.memberIds,
   });
 
   final LatLng center;
-  final LatLng southwest;
-  final LatLng northeast;
   final double targetZoom;
-  final Set<String> memberIds;
 }
 
 /// Resolves the cluster members from the same grid function used by rendering,
@@ -57,20 +51,11 @@ KubusClusterActivationPlan? resolveKubusClusterActivationPlan({
       .toList(growable: false);
   if (members.length < 2) return null;
 
-  var minLat = members.first.position.latitude;
-  var maxLat = minLat;
-  var minLng = members.first.position.longitude;
-  var maxLng = minLng;
   var sumLat = 0.0;
   var sumLng = 0.0;
   for (final marker in members) {
-    final position = marker.position;
-    minLat = math.min(minLat, position.latitude);
-    maxLat = math.max(maxLat, position.latitude);
-    minLng = math.min(minLng, position.longitude);
-    maxLng = math.max(maxLng, position.longitude);
-    sumLat += position.latitude;
-    sumLng += position.longitude;
+    sumLat += marker.position.latitude;
+    sumLng += marker.position.longitude;
   }
 
   final searchLimit = math.min(maxZoom, currentZoom + maxZoomTravel);
@@ -98,11 +83,6 @@ KubusClusterActivationPlan? resolveKubusClusterActivationPlan({
       .toDouble();
   return KubusClusterActivationPlan(
     center: LatLng(sumLat / members.length, sumLng / members.length),
-    southwest: LatLng(minLat, minLng),
-    northeast: LatLng(maxLat, maxLng),
     targetZoom: targetZoom,
-    memberIds: Set<String>.unmodifiable(
-      members.map((marker) => marker.id),
-    ),
   );
 }

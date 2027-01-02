@@ -330,4 +330,26 @@ void main() {
     );
     expect(attempts, 1);
   });
+
+  test('an upload answer with a null relativeUrl still finds its url',
+      () async {
+    BackendApiService().setHttpClient(
+      MockClient((request) async => http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'relativeUrl': null, 'url': '/uploads/only-url.jpg'}
+            }),
+            200,
+          )),
+    );
+
+    final result = await BackendApiService().uploadFile(
+      fileBytes: <int>[1, 2, 3],
+      fileName: 'a.bin',
+      fileType: 'file',
+      compress: false,
+    );
+
+    expect(result['uploadedUrl'], '/uploads/only-url.jpg');
+  });
 }

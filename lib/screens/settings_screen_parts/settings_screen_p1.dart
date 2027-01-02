@@ -78,8 +78,6 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
 // Part of signing out: it stays while the account leaves.
               closesWithAccount: false,
               size: KubusDialogSize.compact,
-              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-              shape: const RoundedRectangleBorder(),
               title: Text(l10n.desktopSettingsDisconnectWalletDialogTitle),
               content: Column(
                 mainAxisSize: MainAxisSize.min,

@@ -870,7 +870,6 @@ class _TrendingArtEntry {
 
   _TrendingArtEntry copyWith({
     String? title,
-    String? subtitle,
     int? likes,
     double? score,
     String? creatorWallet,
@@ -880,7 +879,7 @@ class _TrendingArtEntry {
       id: id,
       artworkId: artworkId,
       title: title ?? this.title,
-      subtitle: subtitle ?? this.subtitle,
+      subtitle: subtitle,
       likes: likes ?? this.likes,
       hasAR: hasAR,
       score: score ?? this.score,

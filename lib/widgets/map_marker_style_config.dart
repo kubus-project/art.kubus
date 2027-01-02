@@ -52,7 +52,6 @@ class MapMarkerStyleConfig {
   // The atlas uses a 56px square, bottom-centre anchored at the map point.
   static const double stableBaseScale = 0.72;
   static const double maxInstitutionSymbolScale = 7.5;
-  static const double maxArtworkSymbolScale = 3.4;
   static const double streetImageMinZoom = 17.0;
   static const double largeImageRasterScale = maxInstitutionSymbolScale;
   static const List<(double, double)> _institutionStops = [

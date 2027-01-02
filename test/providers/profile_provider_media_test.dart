@@ -446,4 +446,27 @@ void main() {
     expect(provider.heldProfile?.isArtist, isTrue);
     expect(provider.heldProfile?.isInstitution, isTrue);
   });
+
+  test('a legacy dicebear address shows the drawn portrait for its owner too',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = ProfileProvider(apiService: api);
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'username': 'artist_user',
+      'displayName': 'Artist User',
+      'avatar': 'https://api.dicebear.com/9.x/identicon/svg?seed=legacy',
+    };
+
+    await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      username: 'artist_user',
+      displayName: 'Artist User',
+      bio: '',
+      reloadStats: false,
+    );
+
+    expect(provider.heldProfile?.username, 'artist_user');
+    expect(provider.heldProfile?.avatar, '');
+  });
 }

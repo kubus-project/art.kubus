@@ -317,6 +317,7 @@ void main() {
     final wall = tester.getRect(find.byType(ArtworkWall));
     final exhibitionRow = tester.getRect(find.text('River rooms'));
     final postRow = tester.getRect(find.text('post number 0'));
+    expect(wall.left, postRow.left);
     expect(exhibitionRow.top, greaterThanOrEqualTo(wall.bottom));
     expect(postRow.top, greaterThanOrEqualTo(wall.bottom));
     final rowItems = provider.items

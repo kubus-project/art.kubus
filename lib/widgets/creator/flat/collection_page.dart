@@ -241,7 +241,7 @@ class CollectionCover extends StatelessWidget {
                     ? KubusCachedImage(
                         imageUrl: url,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => drawing,
+                        placeholderBuilder: (_) => drawing,
                       )
                     : drawing,
           ),

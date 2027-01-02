@@ -3,16 +3,10 @@ import '../utils/plain_credit.dart';
 import 'event.dart';
 import '../utils/uuid.dart';
 
-bool promotionBool(dynamic value, {bool fallback = false}) {
+bool promotionBool(dynamic value) {
   if (value is bool) return value;
   final normalized = (value ?? '').toString().trim().toLowerCase();
-  if (normalized == 'true' || normalized == '1' || normalized == 'yes') {
-    return true;
-  }
-  if (normalized == 'false' || normalized == '0' || normalized == 'no') {
-    return false;
-  }
-  return fallback;
+  return normalized == 'true' || normalized == '1' || normalized == 'yes';
 }
 
 enum PromotionEntityType {

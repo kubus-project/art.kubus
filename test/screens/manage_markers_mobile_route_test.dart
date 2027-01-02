@@ -530,8 +530,8 @@ void main() {
         tester.element(find.byType(Navigator).first),
       )!;
 
-      final institutionChoice = _kindChoices(tester).singleWhere(
-          (choice) => choice.label == l10n.mapMarkerLayerInstitution);
+      final institutionChoice = _kindChoices(tester)
+          .singleWhere((choice) => choice.label == l10n.mapFilterInstitution);
       expect(institutionChoice.selected, isTrue);
       expect(find.text('Gallery option'), findsNothing);
       // There is something to link, and it is not chosen for the person.
@@ -925,7 +925,7 @@ void main() {
       tester,
       _marker('Bench', type: ArtMarkerType.other),
     );
-    final kind = find.text(l10n.mapMarkerLayerInstitution).first;
+    final kind = find.text(l10n.mapFilterInstitution).first;
     await tester.ensureVisible(kind);
     await tester.pump();
     await tester.tap(kind);

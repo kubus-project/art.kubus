@@ -46,7 +46,6 @@ class TaskProgress {
   }
 
   TaskProgress copyWith({
-    String? taskId,
     int? completed,
     int? total,
     bool? isCompleted,
@@ -54,7 +53,7 @@ class TaskProgress {
     DateTime? lastUpdated,
   }) {
     return TaskProgress(
-      taskId: taskId ?? this.taskId,
+      taskId: taskId,
       completed: completed ?? this.completed,
       total: total ?? this.total,
       isCompleted: isCompleted ?? this.isCompleted,

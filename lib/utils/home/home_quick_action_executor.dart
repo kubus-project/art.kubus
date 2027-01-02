@@ -1,5 +1,6 @@
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
@@ -195,7 +196,8 @@ class HomeQuickActionExecutor {
       navigator.push(
         MaterialPageRoute(
           builder: (_) => DesktopShell(
-            initialIndex: _desktopIndexForRoute(route),
+            initialIndex:
+                math.max(0, DesktopShell.initialRoutes.indexOf(route)),
           ),
         ),
       ),
@@ -264,25 +266,6 @@ class HomeQuickActionExecutor {
         return 1;
       case 2:
         return 2;
-      default:
-        return 0;
-    }
-  }
-
-  static int _desktopIndexForRoute(String route) {
-    switch (route) {
-      case '/explore':
-        return 1;
-      case '/community':
-        return 2;
-      case '/artist-studio':
-        return 3;
-      case '/institution':
-        return 4;
-      case '/governance':
-        return 5;
-      case '/marketplace':
-        return 6;
       default:
         return 0;
     }

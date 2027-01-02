@@ -373,6 +373,11 @@ void main() {
       );
 
       expect(find.byType(ArtworkWall), findsOneWidget);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(NFTGallery)))!;
+      expect(find.textContaining(l10n.walletGalleryStatusMinted),
+          findsAtLeastNWidgets(1));
+      expect(find.textContaining('Issued as digital edition'), findsNothing);
       expect(tester.takeException(), isNull);
     }
   });
@@ -630,7 +635,7 @@ class _PageCollectiblesProvider extends CollectiblesProvider {
   List<Collectible> get allCollectibles => owned;
 
   @override
-  Future<void> initialize({bool loadMockIfEmpty = false}) async {}
+  Future<void> initialize() async {}
 
   @override
   Future<void> refreshWalletCollectibleIndex(

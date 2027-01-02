@@ -14,9 +14,6 @@ enum NodeOperationClass {
   /// and the bytes are private capture data.
   bulkUpload,
 
-  /// A large download — a reconstructed result coming back.
-  bulkDownload,
-
   /// A mutation that changes durable state. Ordinary size, but the cost of
   /// getting it wrong is not ordinary.
   mutation,
@@ -106,7 +103,6 @@ class TransportSelectionContext {
 
   bool get isBulkTransfer =>
       operationClass == NodeOperationClass.bulkUpload ||
-      operationClass == NodeOperationClass.bulkDownload ||
       totalBytes >= defaultBulkTransferThresholdBytes;
 
   bool get isMeteredNetwork => network.isMetered;
@@ -114,14 +110,12 @@ class TransportSelectionContext {
   TransportSelectionContext copyWith({
     NodeOperationClass? operationClass,
     int? expectedUploadBytes,
-    NetworkClass? network,
-    AppActivityState? activity,
   }) =>
       TransportSelectionContext(
         operationClass: operationClass ?? this.operationClass,
         expectedUploadBytes: expectedUploadBytes ?? this.expectedUploadBytes,
-        network: network ?? this.network,
-        activity: activity ?? this.activity,
+        network: network,
+        activity: activity,
         supportsWebRtc: supportsWebRtc,
       );
 }
