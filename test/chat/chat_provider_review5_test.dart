@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 
 const _me = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+const _mine = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
 const _other = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 
 http.Response _json(int status, Object body) =>
@@ -23,6 +24,7 @@ void main() {
 
   var members = 200;
   var readSuccess = true;
+  var reactions = 200;
 
   setUp(() {
     installEmptySecureStorage();
@@ -32,9 +34,13 @@ void main() {
     AccountIdentity.setAccountKey(_me);
     members = 200;
     readSuccess = true;
+    reactions = 200;
     BackendApiService().setHttpClient(MockClient((request) async {
       if (request.url.path.endsWith('/read')) {
         return _json(200, <String, Object?>{'success': readSuccess});
+      }
+      if (request.url.path.endsWith('/reactions')) {
+        return _json(reactions, <String, Object?>{});
       }
       if (request.url.path.endsWith('/members')) {
         return members == 200
@@ -74,6 +80,52 @@ void main() {
     chat.markMessageReadLocal('c', 'm1');
     await chat.markMessageRead('c', 'm1');
     expect(chat.unreadCounts['c'], 2);
+  });
+
+  test('a reaction the server refuses is not left standing', () async {
+    final chat = ChatProvider()..setCurrentWalletForTesting(_mine);
+    addTearDown(chat.dispose);
+    chat.handleIncomingMessageForTesting(<String, dynamic>{
+      'id': 'm1',
+      'conversation_id': 'c',
+      'sender_wallet': _other,
+      'message': 'Hello',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    chat.handleMessageReactionForTesting(<String, dynamic>{
+      'conversationId': 'c',
+      'messageId': 'm1',
+      'reactions': <Object?>[
+        <String, Object?>{
+          'emoji': 'a',
+          'count': 1,
+          'reactors': <String>[_other],
+        },
+      ],
+    });
+    List<List<Object>> shown() => [
+          for (final r in chat.messages['c']!.single.reactions)
+            [r.emoji, r.count, ...r.reactors],
+        ];
+
+    await chat.toggleReaction('c', 'm1', 'a');
+    expect(shown(), [
+      ['a', 2, _other, _mine],
+    ]);
+
+    reactions = 500;
+    // Neither taking it away nor a second one is accepted.
+    await chat.toggleReaction('c', 'm1', 'a');
+    await chat.toggleReaction('c', 'm1', 'b');
+    expect(shown(), [
+      ['a', 2, _other, _mine],
+    ]);
+
+    reactions = 200;
+    await chat.toggleReaction('c', 'm1', 'a');
+    expect(shown(), [
+      ['a', 1, _other],
+    ]);
   });
 
   test('a refused conversation read keeps the unread badge', () async {

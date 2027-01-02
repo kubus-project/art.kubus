@@ -6,6 +6,7 @@ import '../models/achievements.dart' as backend_achievements;
 import '../models/profile_identity_data.dart';
 import '../models/profile_package.dart' show ProfilePackageJson;
 import '../models/user.dart';
+import '../models/user_profile.dart';
 import 'backend_api_service.dart';
 import 'account_cache_store.dart';
 import 'account_identity.dart';
@@ -2067,20 +2068,11 @@ class UserService {
               postsCount: posts,
               isFollowing: isFollowing,
             )
-          : User(
-              isVerified: false,
-              id: normalizedWallet,
-              name: 'Unknown artist',
-              username: '',
-              bio: '',
-              followersCount: followers,
-              followingCount: following,
-              postsCount: posts,
-              isFollowing: isFollowing,
-              joinedDate: 'Joined recently',
-              achievementProgress: [],
-              profileImageUrl: null,
-            );
+          : _unknownPerson(normalizedWallet,
+              followers: followers,
+              following: following,
+              posts: posts,
+              isFollowing: isFollowing);
 
       setUsersInCache([updated], sessionEpoch: sessionEpoch);
     } catch (e) {
@@ -2089,6 +2081,56 @@ class UserService {
       }
     }
   }
+
+  /// A signed-in account's own [profile] as other pages know a person. The
+  /// profile carries no count of posts, so the one already known is kept.
+  static User personOf(UserProfile profile, {String? id}) => User(
+        id: id ?? profile.walletAddress,
+        name: profile.displayName,
+        username: profile.username,
+        bio: profile.bio,
+        profileImageUrl: profile.avatar,
+        coverImageUrl: MediaUrlResolver.resolve(profile.coverImage),
+        fieldOfWork: profile.artistInfo?.specialty ?? const <String>[],
+        yearsActive: profile.artistInfo?.yearsActive ?? 0,
+        followersCount: profile.stats?.followersCount ?? 0,
+        followingCount: profile.stats?.followingCount ?? 0,
+        postsCount: getCachedUser(profile.walletAddress)?.postsCount ?? 0,
+        isFollowing: false,
+        // The owner's own profile states all three roles, so a revocation must
+        // reach the shared cache.
+        isVerified: profile.artistInfo?.verified ?? false,
+        isVerifiedSpecified: true,
+        joinedDate: profile.createdAt.toIso8601String(),
+        achievementProgress: const [],
+        isArtist: profile.isArtist,
+        isArtistSpecified: true,
+        isInstitution: profile.isInstitution,
+        isInstitutionSpecified: true,
+      );
+
+  /// Somebody of whom only the address is known.
+  static User _unknownPerson(
+    String wallet, {
+    int followers = 0,
+    int following = 0,
+    int posts = 0,
+    bool isFollowing = false,
+  }) =>
+      User(
+        isVerified: false,
+        id: wallet,
+        name: 'Unknown artist',
+        username: '',
+        bio: '',
+        followersCount: followers,
+        followingCount: following,
+        postsCount: posts,
+        isFollowing: isFollowing,
+        joinedDate: 'Joined recently',
+        achievementProgress: [],
+        profileImageUrl: null,
+      );
 
   /// Fetches multiple users by wallet addresses. Returns a list of User objects (skips missing profiles).
   ///
@@ -2105,49 +2147,48 @@ class UserService {
     if (clean.isEmpty) return results;
     final followingSet =
         (await getFollowingUsers()).map(WalletUtils.canonical).toSet();
+    Future<Map<String, User>> ask(List<String> some) async {
+      final resp = await BackendApiService().getProfilesBatch(some);
+      final found = <String, User>{};
+      if (resp['success'] == true && resp['data'] != null) {
+        final list = resp['data'] as List<dynamic>;
+        for (final p in list) {
+          try {
+            final profile = p as Map<String, dynamic>;
+            final parsed = _parseBatchProfile(
+              profile,
+              followingWallets: followingSet,
+            );
+            if (parsed == null) continue;
+            final wallet = WalletUtils.canonical(parsed.walletAddress);
+            final user = _keepMediaChangedAfterRequest(
+              parsed,
+              mediaRevisionAtRequestStart,
+            );
+            found[wallet] = user;
+            _legacyCacheMissingCoverKey.remove(wallet);
+          } catch (e, st) {
+            if (kDebugMode) {
+              debugPrint(
+                  'UserService.getUsersByWallets: failed to parse profile entry: $e');
+              debugPrint('UserService.getUsersByWallets: stack trace: $st');
+            }
+          }
+        }
+      }
+
+      if (found.isNotEmpty) {
+        setUsersInCacheAuthoritative(found.values.toList(),
+            sessionEpoch: sessionEpoch);
+      }
+      return found;
+    }
+
     // If caller asked for fresh data (forceRefresh) or there are many wallets,
     // attempt the backend batch endpoint first to get the freshest data.
     if (forceRefresh || wallets.length >= batchFirstThreshold) {
       try {
-        final resp = await BackendApiService().getProfilesBatch(wallets);
-        final found = <String, User>{};
-        if (resp['success'] == true && resp['data'] != null) {
-          final list = resp['data'] as List<dynamic>;
-          for (final p in list) {
-            try {
-              final profile = p as Map<String, dynamic>;
-              final parsed = _parseBatchProfile(
-                profile,
-                followingWallets: followingSet,
-              );
-              if (parsed == null) continue;
-              final wallet = WalletUtils.canonical(parsed.walletAddress);
-              final user = _keepMediaChangedAfterRequest(
-                parsed,
-                mediaRevisionAtRequestStart,
-              );
-              found[wallet] = user;
-              _legacyCacheMissingCoverKey.remove(wallet);
-            } catch (e, st) {
-              if (kDebugMode) {
-                try {
-                  debugPrint(
-                      'UserService.getUsersByWallets (batch): failed to parse profile entry: $e');
-                } catch (_) {
-                  // Debug logging must not interrupt profile parsing.
-                }
-                debugPrint(
-                    'UserService.getUsersByWallets (batch): stack trace: $st');
-              }
-            }
-          }
-        }
-
-        // Populate internal cache with found users
-        if (found.isNotEmpty) {
-          setUsersInCacheAuthoritative(found.values.toList(),
-              sessionEpoch: sessionEpoch);
-        }
+        final found = await ask(wallets);
 
         // Build ordered results using found when present, otherwise cached or fallback
         for (final w in wallets) {
@@ -2159,20 +2200,8 @@ class UserService {
               isFollowing: followingSet.contains(WalletUtils.canonical(w)),
             ));
           } else {
-            results.add(User(
-              isVerified: false,
-              id: w,
-              name: 'Unknown artist',
-              username: '',
-              bio: '',
-              followersCount: 0,
-              followingCount: 0,
-              postsCount: 0,
-              isFollowing: followingSet.contains(WalletUtils.canonical(w)),
-              joinedDate: 'Joined recently',
-              achievementProgress: [],
-              profileImageUrl: null,
-            ));
+            results.add(_unknownPerson(w,
+                isFollowing: followingSet.contains(WalletUtils.canonical(w))));
           }
         }
         return results;
@@ -2222,45 +2251,7 @@ class UserService {
 
     // For missing wallets, call batch endpoint and merge with cached entries
     try {
-      final resp = await BackendApiService().getProfilesBatch(missing);
-      final found = <String, User>{};
-      if (resp['success'] == true && resp['data'] != null) {
-        final list = resp['data'] as List<dynamic>;
-        for (final p in list) {
-          try {
-            final profile = p as Map<String, dynamic>;
-            final parsed = _parseBatchProfile(
-              profile,
-              followingWallets: followingSet,
-            );
-            if (parsed == null) continue;
-            final wallet = WalletUtils.canonical(parsed.walletAddress);
-            final user = _keepMediaChangedAfterRequest(
-              parsed,
-              mediaRevisionAtRequestStart,
-            );
-            found[wallet] = user;
-            _legacyCacheMissingCoverKey.remove(wallet);
-          } catch (e, st) {
-            if (kDebugMode) {
-              try {
-                debugPrint(
-                    'UserService.getUsersByWallets (batch fallback): failed to parse profile entry: $e');
-              } catch (_) {
-                // Debug logging must not interrupt profile parsing.
-              }
-              debugPrint(
-                  'UserService.getUsersByWallets (batch fallback): stack trace: $st');
-            }
-          }
-        }
-      }
-
-      // Populate internal cache with found users
-      if (found.isNotEmpty) {
-        setUsersInCacheAuthoritative(found.values.toList(),
-            sessionEpoch: sessionEpoch);
-      }
+      final found = await ask(missing);
 
       // Build ordered results using cached values when present, found when present, otherwise minimal fallback
       for (final w in wallets) {
@@ -2273,20 +2264,8 @@ class UserService {
         } else if (found.containsKey(w)) {
           results.add(_cachedUserFor(w) ?? found[w]!);
         } else {
-          results.add(User(
-            isVerified: false,
-            id: w,
-            name: 'Unknown artist',
-            username: '',
-            bio: '',
-            followersCount: 0,
-            followingCount: 0,
-            postsCount: 0,
-            isFollowing: followingSet.contains(WalletUtils.canonical(w)),
-            joinedDate: 'Joined recently',
-            achievementProgress: [],
-            profileImageUrl: null,
-          ));
+          results.add(_unknownPerson(w,
+              isFollowing: followingSet.contains(WalletUtils.canonical(w))));
         }
       }
       return results;
@@ -2304,36 +2283,10 @@ class UserService {
         if (u != null) {
           results.add(u);
         } else {
-          results.add(User(
-            isVerified: false,
-            id: w,
-            name: 'Unknown artist',
-            username: '',
-            bio: '',
-            followersCount: 0,
-            followingCount: 0,
-            postsCount: 0,
-            isFollowing: false,
-            joinedDate: 'Joined recently',
-            achievementProgress: [],
-            profileImageUrl: null,
-          ));
+          results.add(_unknownPerson(w));
         }
       } catch (_) {
-        results.add(User(
-          isVerified: false,
-          id: w,
-          name: 'Unknown artist',
-          username: '',
-          bio: '',
-          followersCount: 0,
-          followingCount: 0,
-          postsCount: 0,
-          isFollowing: false,
-          joinedDate: 'Joined recently',
-          achievementProgress: [],
-          profileImageUrl: null,
-        ));
+        results.add(_unknownPerson(w));
       }
     }
     return results;

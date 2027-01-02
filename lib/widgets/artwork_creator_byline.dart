@@ -78,7 +78,7 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
   List<_CreatorRef> _creators = const <_CreatorRef>[];
   final Map<String, UserIdentityDisplay> _resolvedIdentityByUserId =
       <String, UserIdentityDisplay>{};
-  StreamSubscription<Map<String, dynamic>>? _profileUpdatedSub;
+  StreamSubscription<User>? _profileUpdatedSub;
 
   @override
   void initState() {
@@ -86,25 +86,9 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
     _refreshCreators();
 
     // If the local user updates their profile (displayName/avatar), refresh labels.
-    _profileUpdatedSub = EventBus().on('profile_updated').listen((event) {
-      if (!mounted) return;
-      final payload = event['payload'];
-      String? wallet;
-      try {
-        if (payload is Map) {
-          wallet = (payload['walletAddress'] ?? payload['wallet_address'])
-              ?.toString();
-        } else {
-          // UserProfile model is not imported here; best-effort extraction.
-          wallet =
-              (payload?.walletAddress ?? payload?.wallet_address)?.toString();
-        }
-      } catch (_) {
-        wallet = null;
-      }
-
-      final normalized = (wallet ?? '').trim();
-      if (normalized.isEmpty) return;
+    _profileUpdatedSub = EventBus().profileUpdated.listen((person) {
+      final normalized = person.id.trim();
+      if (!mounted || normalized.isEmpty) return;
       if (_creators.any(
         (c) => (c.userId ?? '').toLowerCase() == normalized.toLowerCase(),
       )) {

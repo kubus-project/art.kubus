@@ -1924,20 +1924,11 @@ class ProfilePackageController extends ChangeNotifier {
       }
 
       final conversation = outcome.conversation!;
-      final preloaded = chat.getPreloadedProfileMapsForConversation(
-        conversation.id,
-      );
-      final rawMembers = (preloaded['members'] as List<dynamic>?)
-              ?.whereType<String>()
-              .toList(growable: false) ??
-          <String>[];
-      final members = rawMembers.isNotEmpty ? rawMembers : <String>[target];
-      final avatars = Map<String, String?>.from(
-        (preloaded['avatars'] as Map<String, String?>?) ?? <String, String?>{},
-      );
-      final names = Map<String, String?>.from(
-        (preloaded['names'] as Map<String, String?>?) ?? <String, String?>{},
-      );
+      final known = chat.knownPeopleOf(conversation.id);
+      final members =
+          known.members.isNotEmpty ? known.members : <String>[target];
+      final avatars = Map<String, String?>.of(known.avatars);
+      final names = Map<String, String?>.of(known.names);
       final primary = members.first;
       if ((avatars[primary] ?? '').isEmpty &&
           (avatarUrl ?? '').trim().isNotEmpty) {

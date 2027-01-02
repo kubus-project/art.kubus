@@ -2,7 +2,7 @@ part of 'backend_api_service.dart';
 
 Map<String, dynamic> _authMap(http.Response response) {
   try {
-    final decoded = _backendApiDecodeResponseMap(response);
+    final decoded = _decodeResponseMap(response);
     if (decoded != null) return decoded;
   } on FormatException {
     // A decoder exception includes the original input.
@@ -13,11 +13,7 @@ Map<String, dynamic> _authMap(http.Response response) {
 /// The `data` of an account answer, or the refusal the server sent.
 Map<String, dynamic> _authResponseMap(http.Response response, String path) {
   if (response.statusCode != 200 && response.statusCode != 201) {
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   }
   final raw = _authMap(response);
   final data = raw['data'];
@@ -152,10 +148,10 @@ Future<Map<String, dynamic>> _finishAccountAction(
       if (!restored) throw const ConfirmationExpiredException();
       attempt.check();
       if (data.containsKey('token')) data['token'] = service._authToken;
-      _backendApiResponsePayload(data)['token'] = service._authToken;
+      _responsePayload(data)['token'] = service._authToken;
       data.remove('refreshToken');
       data.remove('refresh_token');
-      _backendApiResponsePayload(data)
+      _responsePayload(data)
         ..remove('refreshToken')
         ..remove('refresh_token');
     } else {
@@ -361,11 +357,7 @@ Future<Map<String, dynamic>> _limitedPost(
     service._markRateLimited(key, response);
     throw _limitedRequest(service, key, path);
   }
-  throw BackendApiRequestException(
-    statusCode: response.statusCode,
-    path: uri.path,
-    body: response.body,
-  );
+  throw BackendApiRequestException.of(response, uri.path);
 }
 
 Future<Map<String, dynamic>> _backendApiLoginWithEmail(
@@ -420,11 +412,7 @@ Future<Map<String, dynamic>> _backendApiGetPasskeyLoginOptions(
           ? data['data'] as Map<String, dynamic>
           : data;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getPasskeyLoginOptions failed (${e.runtimeType})',
@@ -465,11 +453,7 @@ Future<Map<String, dynamic>> _backendApiVerifyPasskeyLogin(
       return await _finishSignIn(
           service, attempt, data, AuthSignInMethod.passkey);
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.verifyPasskeyLogin failed (${e.runtimeType})');
@@ -629,11 +613,7 @@ Future<Map<String, dynamic>> _backendApiGetEmailVerificationStatus(
           : raw;
       return {'verified': data['verified'] == true};
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getEmailVerificationStatus failed (${e.runtimeType})',
@@ -669,7 +649,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
                   (data['email'] as String).trim().isEmpty))) {
         return <String, dynamic>{};
       }
-      final status = service._normalizeSecurityStatusMap(data);
+      final status = _normalizeSecurityStatusMap(data);
       if (account != null &&
           session == service._sessionStartEpoch &&
           account == service.pendingAuthAccountKey) {
@@ -678,11 +658,7 @@ Future<Map<String, dynamic>> _backendApiGetAccountSecurityStatus(
       }
       return status;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getAccountSecurityStatus failed (${e.runtimeType})',
@@ -742,11 +718,7 @@ Future<Map<String, dynamic>> _backendApiAddPasswordToCurrentAccount(
           sessionEpoch: sessionEpoch);
       return data;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.addPasswordToCurrentAccount failed (${e.runtimeType})',
@@ -782,11 +754,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
       service._markRateLimited(key, response);
       throw Exception(service._rateLimitMessage(key));
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.verifyEmail failed (${e.runtimeType})');
@@ -910,11 +878,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
       return await _finishSignIn(
           service, attempt, data, AuthSignInMethod.google);
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
         'BackendApiService.loginWithGoogle failed (${e.runtimeType})');
@@ -948,7 +912,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
       }
       final data = _authMap(response);
       final replacement = _browserSessionTokenOf(data);
-      final payload = _backendApiResponsePayload(data);
+      final payload = _responsePayload(data);
       final user = payload['user'] is Map ? payload['user'] as Map : payload;
       final id = user['userId'] ?? user['user_id'] ?? user['id'];
       final wallet = user['walletAddress'] ?? user['wallet_address'];
@@ -1018,11 +982,7 @@ Future<Map<String, dynamic>> _backendApiBindAuthenticatedWallet(
           sessionEpoch: sessionEpoch));
       return data;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.bindAuthenticatedWallet failed (${e.runtimeType})',
@@ -1057,11 +1017,7 @@ Future<EncryptedWalletBackupDefinition?> _backendApiGetEncryptedWalletBackup(
     if (response.statusCode == 404) {
       return null;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getEncryptedWalletBackup failed (${e.runtimeType})',
@@ -1089,11 +1045,7 @@ Future<EncryptedWalletBackupDefinition> _backendApiPutEncryptedWalletBackup(
           : raw;
       return EncryptedWalletBackupDefinition.fromJson(data);
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.putEncryptedWalletBackup failed (${e.runtimeType})',
@@ -1121,11 +1073,7 @@ Future<void> _backendApiDeleteEncryptedWalletBackup(
     if (response.statusCode == 200 || response.statusCode == 204) {
       return;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.deleteEncryptedWalletBackup failed (${e.runtimeType})',
@@ -1240,11 +1188,7 @@ Future<List<WalletBackupPasskeyDefinition>>
     if (response.statusCode == 404) {
       return const <WalletBackupPasskeyDefinition>[];
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.getWalletRecoveryPasskeys failed (${e.runtimeType})',
@@ -1285,11 +1229,7 @@ Future<Map<String, dynamic>> _backendApiRevokeWalletRecoveryPasskey(
           ? raw['data'] as Map<String, dynamic>
           : raw;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.revokeWalletRecoveryPasskey failed (${e.runtimeType})',
@@ -1367,11 +1307,7 @@ Future<void> _backendApiEmitWalletBackupEvent(
     if (response.statusCode == 200 || response.statusCode == 201) {
       return;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.emitWalletBackupEvent failed (${e.runtimeType})',

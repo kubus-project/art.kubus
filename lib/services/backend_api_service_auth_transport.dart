@@ -27,7 +27,7 @@ class AuthSessionPayload {
   final String? walletAddress;
 
   factory AuthSessionPayload.fromResponse(Map<String, dynamic> body) {
-    final payload = _backendApiResponsePayload(body);
+    final payload = _responsePayload(body);
     final token = (payload['token'] ?? body['token'] ?? '').toString().trim();
     final user = RecordValues.mapOrNull(payload['user']) ??
         RecordValues.mapOrNull(body['user']);
@@ -130,20 +130,12 @@ extension BackendApiAuthTransport on BackendApiService {
       final decoded = _authMap(response);
       final challenge = WalletAuthChallengeDto.fromJson(decoded);
       if (challenge.message.isEmpty) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
       return challenge;
     }
 
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   }
 
   /// [expectedEpoch] is the auth session the caller started under. The wallet

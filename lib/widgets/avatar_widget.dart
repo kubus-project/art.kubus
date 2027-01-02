@@ -92,7 +92,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
   late AnimationController _shimmerController;
   String? _currentHeroTag;
   int _setupGeneration = 0;
-  StreamSubscription<Map<String, dynamic>>? _profileUpdatedSub;
+  StreamSubscription<User>? _profileUpdatedSub;
   String? _presencePrefetchKey;
   DateTime? _presenceLastTouchAt;
   bool _presenceTouchScheduled = false;
@@ -104,7 +104,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
         vsync: this, duration: const Duration(milliseconds: 1000));
     _syncShimmerController();
     _profileUpdatedSub =
-        EventBus().on('profile_updated').listen(_handleProfileUpdated);
+        EventBus().profileUpdated.listen(_handleProfileUpdated);
     _setup();
   }
 
@@ -235,28 +235,8 @@ class _AvatarWidgetState extends State<AvatarWidget>
     }
   }
 
-  void _handleProfileUpdated(Map<String, dynamic> event) {
-    final payload = event['payload'];
-    String? updatedWallet;
-    try {
-      if (payload is User) {
-        updatedWallet = payload.id;
-      } else if (payload is Map) {
-        updatedWallet = (payload['walletAddress'] ??
-                payload['wallet_address'] ??
-                payload['id'])
-            ?.toString();
-      } else {
-        final dynamic value = payload;
-        updatedWallet =
-            (value?.walletAddress ?? value?.wallet_address ?? value?.id)
-                ?.toString();
-      }
-    } catch (_) {
-      updatedWallet = null;
-    }
-
-    final wallet = (updatedWallet ?? '').trim();
+  void _handleProfileUpdated(User person) {
+    final wallet = person.id.trim();
     final matchesIdentity = wallet.isNotEmpty &&
         <String>[widget.wallet, ...widget.walletAliases].any((candidate) {
           final id = candidate.trim();

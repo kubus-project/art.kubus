@@ -1,28 +1,21 @@
 import 'dart:async';
 
-/// Simple singleton event bus to broadcast app-wide events.
+import '../models/user.dart';
+
+/// Tells open pages and the chat that somebody's profile changed.
 class EventBus {
   static final EventBus _instance = EventBus._internal();
   factory EventBus() => _instance;
   EventBus._internal();
 
-  final StreamController<Map<String, dynamic>> _controller =
-      StreamController.broadcast();
+  final StreamController<User> _changed = StreamController.broadcast();
+  final StreamController<List<User>> _read = StreamController.broadcast();
 
-  void emit(String event, dynamic payload) {
-    try {
-      _controller.add({'event': event, 'payload': payload});
-    } catch (_) {
-      // A closed broadcast stream cannot deliver this event.
-    }
-  }
+  /// The profile of the signed-in account was loaded, saved or given a picture.
+  Stream<User> get profileUpdated => _changed.stream;
+  void emitProfileUpdated(User person) => _changed.add(person);
 
-  Stream<Map<String, dynamic>> on(String event) {
-    return _controller.stream.where((m) => m['event'] == event).map((m) => m);
-  }
-
-  // Convenience wrappers for common events
-  void emitProfileUpdated(dynamic payload) => emit('profile_updated', payload);
-  void emitProfilesUpdated(List<dynamic> payload) =>
-      emit('profiles_updated', payload);
+  /// Several people were read anew.
+  Stream<List<User>> get profilesUpdated => _read.stream;
+  void emitProfilesUpdated(List<User> people) => _read.add(people);
 }

@@ -14,14 +14,12 @@ import '../../providers/profile_provider.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/account_identity.dart';
 import '../../services/contextual_auth_gate.dart';
-import '../../services/event_bus.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_edit_error_messages.dart';
 import '../../utils/profile_edit_form_utils.dart';
 import '../../utils/profile_media_ref_utils.dart';
 import '../kubus_snackbar.dart';
 import 'profile_edit_form_body.dart';
-import 'profile_edit_page.dart';
 
 class ProfileEditImageSelection {
   const ProfileEditImageSelection({
@@ -678,19 +676,6 @@ class ProfileEditController {
             backgroundColor: Theme.of(_context()).colorScheme.primary,
           ),
         );
-        try {
-          final profile = profileProvider.currentUser;
-          if (profile != null) {
-            final updatedUser = ProfileEditPage.updatedUser(profile);
-            try {
-              EventBus().emitProfileUpdated(updatedUser);
-            } catch (_) {
-              // Keep the accepted save even if another screen misses refresh.
-            }
-          }
-        } catch (_) {
-          // A cache read failure must not block the successful save.
-        }
         await _onSaved();
       } else {
         throw Exception(profileProvider.error ?? l10n.commonActionFailedToast);

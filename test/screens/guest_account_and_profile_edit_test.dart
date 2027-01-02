@@ -10,7 +10,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
     as desktop;
-import 'package:art_kubus/services/event_bus.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/user_service.dart';
@@ -500,15 +499,7 @@ void main() {
       expect(provider.saves.single['wallet'], '');
     });
 
-    testWidgets('the refresh event keeps the posts count', (tester) async {
-      final events = <User>[];
-      final sub = EventBus().on('profile_updated').listen((event) {
-        final payload = event['payload'] ?? event['data'];
-        if (payload is User) events.add(payload);
-      });
-      addTearDown(sub.cancel);
-      final provider = _EditProvider();
-      await _pumpEdit(tester, provider);
+    test('a saved profile keeps the posts count already known', () {
       // What the account's own page last read.
       UserService.setUsersInCache(<User>[
         User(
@@ -525,8 +516,7 @@ void main() {
           achievementProgress: [],
         ),
       ]);
-      await _tap(tester, find.byKey(const Key('profile_edit_save_top')));
-      expect(events.last.postsCount, 7);
+      expect(UserService.personOf(_profile()).postsCount, 7);
     });
 
     testWidgets('a rejected field is brought into view', (tester) async {

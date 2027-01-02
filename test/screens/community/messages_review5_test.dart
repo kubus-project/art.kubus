@@ -124,13 +124,11 @@ class _Nameless extends InboxChat {
         ]);
 
   @override
-  Map<String, dynamic> getPreloadedProfileMapsForConversation(
-          String conversationId) =>
-      <String, dynamic>{
-        'members': <String>[threadOther],
-        'avatars': <String, String?>{},
-        'names': <String, String?>{},
-      };
+  ConversationPeople knownPeopleOf(String conversationId) => (
+        members: <String>[threadOther],
+        avatars: const <String, String?>{},
+        names: const <String, String?>{},
+      );
 
   @override
   User? getCachedUser(String wallet) => wallet == threadOther

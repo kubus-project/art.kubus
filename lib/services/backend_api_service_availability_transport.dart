@@ -95,11 +95,8 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
       }),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/availability/operator-tokens',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/availability/operator-tokens');
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     return RecordValues.mapOrNull(payload['data']) ?? payload;
@@ -134,11 +131,8 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
       body: jsonEncode(<String, dynamic>{'reason': 'user_revoked'}),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/availability/operator-tokens/$tokenId',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/availability/operator-tokens/$tokenId');
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     return RecordValues.mapOrNull(payload['data']) ?? payload;

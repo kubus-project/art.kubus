@@ -12,6 +12,7 @@ import '../models/profile_package.dart';
 import '../models/user.dart';
 import '../models/user_profile.dart';
 import '../utils/profile_showcase_normalizer.dart';
+import '../utils/public_record.dart';
 import '../utils/wallet_utils.dart';
 import 'backend_api_service.dart';
 import 'account_cache_store.dart';
@@ -886,79 +887,9 @@ class ProfilePackageService {
     Iterable<Map<String, dynamic>> records,
   ) =>
       records
-          .where(_isPublicProfileRecord)
+          .where(isPublicRecord)
           .map((record) => Map<String, dynamic>.from(record))
           .toList(growable: false);
-
-  static bool _isPublicProfileRecord(Map<String, dynamic> record) {
-    for (final key in const <String>[
-      'isPublic',
-      'is_public',
-      'public',
-      'published',
-      'isPublished',
-      'is_published',
-      'isActive',
-      'is_active',
-    ]) {
-      if (record.containsKey(key) && _explicitFalse(record[key])) return false;
-    }
-    for (final key in const <String>[
-      'isPrivate',
-      'is_private',
-      'private',
-      'isDraft',
-      'is_draft',
-      'draft',
-      'isHidden',
-      'is_hidden',
-      'deleted',
-      'isDeleted',
-      'is_deleted',
-    ]) {
-      if (record.containsKey(key) && _explicitTrue(record[key])) return false;
-    }
-    final visibility = (record['visibility'] ?? record['privacy'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    if (visibility.isNotEmpty &&
-        visibility != 'public' &&
-        visibility != 'published') {
-      return false;
-    }
-    final status = (record['status'] ??
-            record['publicationStatus'] ??
-            record['publication_status'] ??
-            record['moderationStatus'] ??
-            record['moderation_status'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    return !const <String>{
-      'draft',
-      'private',
-      'unpublished',
-      'pending',
-      'rejected',
-      'hidden',
-      'deleted',
-      'inactive',
-    }.contains(status);
-  }
-
-  static bool _explicitFalse(dynamic value) {
-    if (value == false || value == 0) return true;
-    final normalized = value?.toString().trim().toLowerCase();
-    return normalized == 'false' || normalized == '0' || normalized == 'no';
-  }
-
-  static bool _explicitTrue(dynamic value) {
-    if (value == true || value == 1) return true;
-    final normalized = value?.toString().trim().toLowerCase();
-    return normalized == 'true' || normalized == '1' || normalized == 'yes';
-  }
 
   /// Authored and documented artwork sections of a profile. Older backends
   /// ignore `relationship` and answer with the legacy mixed list; that list is

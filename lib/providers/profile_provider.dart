@@ -703,6 +703,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
   int? get knownWorksCount =>
       isSignedIn ? _knownProfileStats['artworks'] : null;
 
+  /// Open pages and the chat learn the account's new name and pictures.
+  void _announceProfile() {
+    if (_currentUser case final profile?) {
+      EventBus().emitProfileUpdated(UserService.personOf(profile));
+    }
+  }
+
   void setCurrentUser(UserProfile user) {
     if (_disposed) return;
     _currentUser = user;
@@ -710,11 +717,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _isAccountProfileHydrationPending =
         BackendApiService().hasAuthSession && !_heldProfileBelongsToSession;
     notifyListeners();
-    try {
-      EventBus().emitProfileUpdated(_currentUser);
-    } catch (_) {
-      // Profile state is updated; this event only informs other listeners.
-    }
+    _announceProfile();
   }
 
   Future<void> setUserPersona(
@@ -752,11 +755,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(preferences: nextPrefs);
       notifyListeners();
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {
-        // Profile state is updated; this event only informs other listeners.
-      }
+      _announceProfile();
     }
 
     await _persistPreferences(nextPrefs, sessionEpoch: sessionEpoch);
@@ -1489,12 +1488,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       // Persist to UserService cache (the source of truth for other surfaces)
       _publishSavedProfileToUserCache(sessionEpoch);
-      // Emit an application event indicating the profile was updated
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {
-        // Profile save succeeded; this event only informs other listeners.
-      }
+      _announceProfile();
       if (walletAddress.isNotEmpty) {
         ProfilePackageMutationTracker.profileChanged(walletAddress);
       }
@@ -1538,32 +1532,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     try {
       final u = _currentUser;
       if (u == null || u.walletAddress.trim().isEmpty) return;
-      final joinedDate = u.createdAt.toIso8601String();
-      final coverUrl = MediaUrlResolver.resolve(u.coverImage);
-      User userFor(String id) => User(
-            id: id,
-            name: u.displayName,
-            username: u.username,
-            bio: u.bio,
-            profileImageUrl: u.avatar,
-            coverImageUrl: coverUrl,
-            fieldOfWork: u.artistInfo?.specialty ?? const <String>[],
-            yearsActive: u.artistInfo?.yearsActive ?? 0,
-            followersCount: u.stats?.followersCount ?? 0,
-            followingCount: u.stats?.followingCount ?? 0,
-            postsCount: u.stats?.artworksCreated ?? 0,
-            isFollowing: false,
-            // The owner's own profile states all three roles, so a
-            // revocation must reach the shared cache.
-            isVerified: u.artistInfo?.verified ?? false,
-            isVerifiedSpecified: true,
-            joinedDate: joinedDate,
-            achievementProgress: [],
-            isArtist: u.isArtist,
-            isArtistSpecified: true,
-            isInstitution: u.isInstitution,
-            isInstitutionSpecified: true,
-          );
       final wallet = u.walletAddress.trim();
       final accountId = u.id.trim();
       final ids = <String>[
@@ -1571,7 +1539,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
         if (accountId.isNotEmpty && accountId != wallet) accountId,
       ];
       UserService.setUsersInCacheAuthoritative(
-        ids.map(userFor).toList(growable: false),
+        [for (final id in ids) UserService.personOf(u, id: id)],
         sessionEpoch: sessionEpoch,
       );
       UserService.markProfileMediaChanged(ids);
@@ -1623,11 +1591,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
         try {
           _currentUser = _currentUser!.copyWith(avatar: raster);
           notifyListeners();
-          try {
-            EventBus().emitProfileUpdated(_currentUser);
-          } catch (_) {
-            // Uploaded avatar state is local; this event only informs listeners.
-          }
+          _announceProfile();
         } catch (_) {
           // Return the uploaded raster even if local state notification fails.
         }

@@ -128,7 +128,7 @@ void main() {
     // one has to be read before the count moves.
     const stated = <String, (int, String)>{
       'lib/screens/art/ar_screen.dart': (
-        2,
+        1,
         'toast tone: the notice maps this background to its error square'
       ),
       'lib/widgets/profile/profile_edit_controller.dart': (

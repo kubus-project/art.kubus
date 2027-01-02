@@ -22,11 +22,7 @@ Future<Map<String, dynamic>> _backendApiGetWalletCollectibleIndex(
       includeAuth: includeAuth,
     );
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
 
     final decoded = jsonDecode(response.body);
@@ -36,10 +32,6 @@ Future<Map<String, dynamic>> _backendApiGetWalletCollectibleIndex(
     if (decoded is Map) {
       return Map<String, dynamic>.from(decoded);
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   });
 }

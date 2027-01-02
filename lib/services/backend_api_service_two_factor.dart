@@ -54,11 +54,7 @@ Future<Map<String, dynamic>> _backendApiCompleteTwoFactorSignIn(
       }),
     );
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     final data = _authMap(response);
     attempt.check();
@@ -105,11 +101,7 @@ Future<TwoFactorRecovery> _backendApiStartTwoFactorRecovery(
       : null;
   final recovery = TwoFactorRecovery.tryParse(decoded?['data']);
   if (recovery == null) {
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   }
   return recovery;
 }

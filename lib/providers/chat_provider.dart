@@ -12,7 +12,6 @@ import '../services/user_service.dart';
 import '../services/push_notification_service.dart';
 import '../models/message.dart';
 import '../models/user.dart';
-import '../models/user_profile.dart';
 import '../services/event_bus.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
@@ -37,6 +36,14 @@ class ConversationCreateOutcome {
 }
 
 /// Why the conversation list could not be read.
+/// Who is known to take part in a conversation, with the picture and the name
+/// of each by address.
+typedef ConversationPeople = ({
+  List<String> members,
+  Map<String, String?> avatars,
+  Map<String, String?> names,
+});
+
 enum ChatInboxFailure { offline, failed }
 
 /// A refused change of a group's members or owner. [code] is the server's
@@ -128,18 +135,11 @@ class ChatProvider extends ChangeNotifier {
 
   /// Returns a synchronous preloaded map of members, avatar URLs and display names for a conversation.
   /// This function avoids network calls and uses the provider's cached members and user cache when available.
-  Map<String, dynamic> getPreloadedProfileMapsForConversation(
-    String conversationId,
-  ) {
-    final result = <String, dynamic>{
-      'members': <String>[],
-      'avatars': <String, String?>{},
-      'names': <String, String?>{},
-    };
+  ConversationPeople knownPeopleOf(String conversationId) {
+    final wallets = <String>[];
+    final avatarsMap = <String, String?>{};
+    final namesMap = <String, String?>{};
     try {
-      final avatarsMap = result['avatars'] as Map<String, String?>;
-      final namesMap = result['names'] as Map<String, String?>;
-      final wallets = <String>[];
       final seenWallets = <String>{};
       final myWalletCanonical = WalletUtils.canonical(_currentWallet);
 
@@ -252,7 +252,6 @@ class ChatProvider extends ChangeNotifier {
         }
       }
       // Populate returned maps from provider cache (usercache)
-      result['members'] = wallets;
       for (final w in wallets) {
         final cu = _userCache[w];
         if (cu != null) {
@@ -271,11 +270,9 @@ class ChatProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint(
-        'ChatProvider.getPreloadedProfileMapsForConversation failed: $e',
-      );
+      debugPrint('ChatProvider.knownPeopleOf failed: $e');
     }
-    return result;
+    return (members: wallets, avatars: avatarsMap, names: namesMap);
   }
 
   List<User> _seedConversationMetadataCaches(Conversation conv) {
@@ -666,8 +663,8 @@ class ChatProvider extends ChangeNotifier {
       {};
   final Set<String> _participantHydrationInFlight = <String>{};
   int _participantIdentityRevision = 0;
-  StreamSubscription<Map<String, dynamic>>? _eventBusSub;
-  StreamSubscription<Map<String, dynamic>>? _eventBusProfilesSub;
+  StreamSubscription<User>? _eventBusSub;
+  StreamSubscription<List<User>>? _eventBusProfilesSub;
   String? _currentWallet;
 
   /// Wallet the chat session is currently bound to (test observation only).
@@ -1591,141 +1588,9 @@ class ChatProvider extends ChangeNotifier {
     // Start a periodic subscription monitor to ensure we stay subscribed to the user's room
     _startSubscriptionMonitor();
     // Subscribe to EventBus profile updates so that ChatProvider merges updated profiles
-    try {
-      _eventBusSub = EventBus().on('profile_updated').listen((m) {
-        try {
-          final payload = m['payload'];
-          if (payload == null) return;
-          User? u;
-          if (payload is UserProfile) {
-            final p = payload;
-            u = User(
-              id: p.walletAddress,
-              name: p.displayName,
-              username: p.username,
-              bio: p.bio,
-              profileImageUrl: p.avatar,
-              coverImageUrl: MediaUrlResolver.resolve(p.coverImage),
-              followersCount: p.stats?.followersCount ?? 0,
-              followingCount: p.stats?.followingCount ?? 0,
-              postsCount: p.stats?.artworksCreated ?? 0,
-              isFollowing: false,
-              isVerified: false,
-              joinedDate: p.createdAt.toIso8601String(),
-              achievementProgress: [],
-            );
-          } else if (payload is Map<String, dynamic>) {
-            final map = payload;
-            // attempt to parse as UserProfile-like map
-            try {
-              final p = UserProfile.fromJson(map);
-              u = User(
-                id: p.walletAddress,
-                name: p.displayName,
-                username: p.username,
-                bio: p.bio,
-                profileImageUrl: p.avatar,
-                coverImageUrl: MediaUrlResolver.resolve(p.coverImage),
-                followersCount: p.stats?.followersCount ?? 0,
-                followingCount: p.stats?.followingCount ?? 0,
-                postsCount: p.stats?.artworksCreated ?? 0,
-                isFollowing: false,
-                isVerified: false,
-                joinedDate: p.createdAt.toIso8601String(),
-                achievementProgress: [],
-              );
-            } catch (_) {
-              // An invalid participant payload is omitted from this profile cache.
-            }
-          } else if (payload is User) {
-            u = payload;
-          }
-          if (u != null) {
-            try {
-              mergeUserCache([u]);
-            } catch (_) {
-              // The conversation continues with the already loaded user data.
-            }
-          }
-        } catch (e) {
-          debugPrint(
-            'ChatProvider: EventBus profile_updated handler error: $e',
-          );
-        }
-      });
-    } catch (e) {
-      debugPrint('ChatProvider: EventBus subscription failed: $e');
-    }
-    try {
-      _eventBusProfilesSub = EventBus().on('profiles_updated').listen((m) {
-        try {
-          final payload = m['payload'];
-          if (payload is List) {
-            final users = <User>[];
-            for (final item in payload) {
-              if (item == null) continue;
-              if (item is User) {
-                users.add(item);
-              } else if (item is Map<String, dynamic>) {
-                try {
-                  // Attempt to parse minimal fields to User
-                  final id = (item['id'] ??
-                              item['wallet_address'] ??
-                              item['wallet'] ??
-                              item['username'])
-                          ?.toString() ??
-                      '';
-                  final name =
-                      (item['name'] ?? item['displayName'] ?? '')?.toString() ??
-                          '';
-                  final username = (item['username'] ?? '')?.toString() ?? '';
-                  final avatar = (item['profileImageUrl'] ??
-                          item['avatar'] ??
-                          item['avatar_url'] ??
-                          '')
-                      ?.toString();
-                  final followers = (item['followersCount'] ??
-                          item['followers_count'] ??
-                          0) as int? ??
-                      0;
-                  final following = (item['followingCount'] ??
-                          item['following_count'] ??
-                          0) as int? ??
-                      0;
-                  final posts = (item['postsCount'] ?? item['posts_count'] ?? 0)
-                          as int? ??
-                      0;
-                  final u = User(
-                    id: id,
-                    name: name,
-                    username: username,
-                    bio: (item['bio'] ?? '')?.toString() ?? '',
-                    profileImageUrl: avatar,
-                    followersCount: followers,
-                    followingCount: following,
-                    postsCount: posts,
-                    isFollowing: false,
-                    isVerified: false,
-                    joinedDate: '',
-                    achievementProgress: [],
-                  );
-                  users.add(u);
-                } catch (_) {
-                  // An invalid participant payload is omitted from this profile cache.
-                }
-              }
-            }
-            if (users.isNotEmpty) mergeUserCache(users);
-          }
-        } catch (e) {
-          debugPrint('ChatProvider: profiles_updated handler error: $e');
-        }
-      });
-    } catch (e) {
-      debugPrint(
-        'ChatProvider: EventBus profiles_updated subscription failed: $e',
-      );
-    }
+    _eventBusSub =
+        EventBus().profileUpdated.listen((person) => mergeUserCache([person]));
+    _eventBusProfilesSub = EventBus().profilesUpdated.listen(mergeUserCache);
     // Previously we relied on an internal cacheVersion notifier to trigger UI updates,
     // but that pattern caused repeated refreshes and UI update storms. We now avoid
     // relying on implicit cache notifications and prefer explicit API calls
@@ -1839,41 +1704,15 @@ class ChatProvider extends ChangeNotifier {
 
     final existing = _conversations[index];
     final lastAt = existing.lastMessageAt;
-    final shouldUpdateTimestamp = force ||
-        lastAt == null ||
-        message.createdAt.isAfter(lastAt) ||
-        message.createdAt.isAtSameMomentAs(lastAt);
+    if (!force && lastAt != null && message.createdAt.isBefore(lastAt)) return;
 
-    final updated = Conversation(
-      id: existing.id,
-      title: existing.title,
-      rawTitle: existing.rawTitle,
-      isGroup: existing.isGroup,
-      createdBy: existing.createdBy,
-      createdByUserId: existing.createdByUserId,
-      lastMessageAt:
-          shouldUpdateTimestamp ? message.createdAt : existing.lastMessageAt,
-      lastMessage:
-          shouldUpdateTimestamp ? message.message : existing.lastMessage,
-      displayAvatar: existing.displayAvatar,
-      memberWallets: existing.memberWallets,
-      memberUserIds: existing.memberUserIds,
-      memberProfiles: existing.memberProfiles,
-      memberCount: existing.memberCount,
-      counterpartProfile: existing.counterpartProfile,
+    _conversations.removeAt(index);
+    _conversations.insert(
+      0,
+      existing.copyWith(
+        preview: (words: message.message, at: message.createdAt),
+      ),
     );
-
-    if (!shouldUpdateTimestamp) {
-      _conversations[index] = updated;
-      return;
-    }
-
-    if (index == 0) {
-      _conversations[0] = updated;
-    } else {
-      _conversations.removeAt(index);
-      _conversations.insert(0, updated);
-    }
   }
 
   void _clearMatchingConversationPreview(
@@ -1888,22 +1727,7 @@ class ChatProvider extends ChangeNotifier {
         existing.lastMessage != message.message) {
       return;
     }
-    _conversations[index] = Conversation(
-      id: existing.id,
-      title: existing.title,
-      rawTitle: existing.rawTitle,
-      isGroup: existing.isGroup,
-      createdBy: existing.createdBy,
-      createdByUserId: existing.createdByUserId,
-      lastMessageAt: null,
-      lastMessage: null,
-      displayAvatar: existing.displayAvatar,
-      memberWallets: existing.memberWallets,
-      memberUserIds: existing.memberUserIds,
-      memberProfiles: existing.memberProfiles,
-      memberCount: existing.memberCount,
-      counterpartProfile: existing.counterpartProfile,
-    );
+    _conversations[index] = existing.copyWith(preview: (words: null, at: null));
   }
 
   /// Wallet named by a /profiles/me payload. The profile row `id` is not a
@@ -2269,87 +2093,34 @@ class ChatProvider extends ChangeNotifier {
         'ChatProvider._onMessageRead: convId=$convId, messageId=$messageId, reader=$reader',
       );
 
-      final list = _messages[convId];
-      if (list == null) {
-        debugPrint(
-          'ChatProvider._onMessageRead: No messages found for conv $convId',
-        );
-        return;
-      }
-
-      var messageFound = false;
-      for (var i = 0; i < list.length; i++) {
-        final m = list[i];
-        if (m.id != messageId) continue;
-
-        messageFound = true;
-
-        // Check if this reader is already in the list
-        final alreadyRegistered = m.readers.any((r) => isReaderEntryOf(
+      final byMe =
+          _isCurrentAccountActor(userId: readerUserId, wallet: readerWallet);
+      _changeMessage(convId, messageId, (m) {
+        if (m.readers.any((r) => isReaderEntryOf(
               r,
               accountId: readerUserId,
               wallet: readerWallet,
-            ));
-
-        if (alreadyRegistered) {
-          debugPrint(
-            'ChatProvider._onMessageRead: Reader $reader already registered for message $messageId',
-          );
-          break;
+            ))) {
+          return null;
         }
-
-        // Add reader to list
-        final newReaders = List<Map<String, dynamic>>.from(m.readers);
-        final readAt = (data['read_at'] ?? data['readAt'] ?? data['readAtUtc'])
-            ?.toString();
-        newReaders.add(
+        final readers = [
+          ...m.readers,
           _buildReaderMetadata(
             readerWallet ?? '',
             userId: readerUserId,
-            readAtOverride: readAt,
+            readAtOverride:
+                (data['read_at'] ?? data['readAt'] ?? data['readAtUtc'])
+                    ?.toString(),
             payload: data,
           ),
+        ];
+        if (byMe) _countOneRead(convId);
+        return m.copyWith(
+          readers: readers,
+          readersCount: readers.length,
+          readByCurrent: byMe || m.readByCurrent,
         );
-
-        final updatedMsg = m.copyWith(
-          readers: newReaders,
-          readersCount: newReaders.length,
-          readByCurrent: _isCurrentAccountActor(
-            userId: readerUserId,
-            wallet: readerWallet,
-          )
-              ? true
-              : m.readByCurrent,
-        );
-
-        // Create completely new list instance to ensure change detection
-        final newList = <ChatMessage>[];
-        for (var j = 0; j < list.length; j++) {
-          newList.add(j == i ? updatedMsg : list[j]);
-        }
-        _cacheMessages(convId, newList);
-
-        // Update unread count if current user is the reader
-        if (_isCurrentAccountActor(
-            userId: readerUserId, wallet: readerWallet)) {
-          final curr = _unreadCounts[convId] ?? 0;
-          if (curr > 0) _unreadCounts[convId] = curr - 1;
-        }
-
-        debugPrint(
-          'ChatProvider._onMessageRead: Updated message $messageId with new reader $reader, total readers: ${updatedMsg.readersCount}',
-        );
-
-        // Force immediate notification for read receipt updates
-        _safeNotifyListeners(force: true);
-        break;
-      }
-
-      if (!messageFound) {
-        debugPrint(
-          'ChatProvider._onMessageRead: Message $messageId not found in conversation $convId',
-        );
-      }
+      });
     } catch (e) {
       debugPrint('ChatProvider._onMessageRead error: $e');
     }
@@ -3635,32 +3406,8 @@ class ChatProvider extends ChangeNotifier {
           result['error']?.toString() ?? 'Rename conversation failed',
         );
       }
-      if (result['success'] == true) {
-        // Update local conversation
-        final index = _conversations.indexWhere((c) => c.id == conversationId);
-        if (index != -1) {
-          final old = _conversations[index];
-          final updated = Conversation(
-            id: old.id,
-            title: newTitle,
-            rawTitle: newTitle,
-            isGroup: old.isGroup,
-            createdBy: old.createdBy,
-            createdByUserId: old.createdByUserId,
-            lastMessageAt: old.lastMessageAt,
-            lastMessage: old.lastMessage,
-            displayAvatar: old.displayAvatar,
-            memberWallets: old.memberWallets,
-            memberUserIds: old.memberUserIds,
-            memberProfiles: old.memberProfiles,
-            memberCount: old.memberCount,
-            counterpartProfile: old.counterpartProfile,
-          );
-          _conversations[index] = updated;
-          _safeNotifyListeners(force: true);
-        }
-        await refreshConversations();
-      }
+      _showTitle(conversationId, newTitle);
+      await refreshConversations();
     } catch (e) {
       debugPrint('ChatProvider.renameConversation error: $e');
       rethrow;
@@ -3784,35 +3531,12 @@ class ChatProvider extends ChangeNotifier {
         }
         return;
       }
-      final list = _messages[conversationId];
-      if (list != null) {
-        for (var i = 0; i < list.length; i++) {
-          final m = list[i];
-          if (m.id == messageId) {
-            // Already read here, so already off the count.
-            if (m.readByCurrent) break;
-            final updatedMsg = m.copyWith(readByCurrent: true);
-            // Replace list instance to ensure UI consumers detect the change
-            try {
-              final oldList = _messages[conversationId] ?? <ChatMessage>[];
-              final newList = List<ChatMessage>.from(oldList);
-              newList[i] = updatedMsg;
-              _cacheMessages(conversationId, newList);
-            } catch (_) {
-              _messages[conversationId]![i] = updatedMsg;
-              _touchMessageCache(conversationId);
-            }
-            debugPrint(
-              'ChatProvider.markMessageRead: updated local message readByCurrent for conv=$conversationId msg=$messageId at index=$i',
-            );
-            // Decrease unread count for conversation if present
-            final curr = _unreadCounts[conversationId] ?? 0;
-            if (curr > 0) _unreadCounts[conversationId] = curr - 1;
-            _safeNotifyListeners(force: true);
-            break;
-          }
-        }
-      }
+      _changeMessage(conversationId, messageId, (m) {
+        // Already read here, so already off the count.
+        if (m.readByCurrent) return null;
+        _countOneRead(conversationId);
+        return m.copyWith(readByCurrent: true);
+      });
     } catch (e) {
       debugPrint('ChatProvider: markMessageRead failed: $e');
     }
@@ -3820,49 +3544,45 @@ class ChatProvider extends ChangeNotifier {
 
   /// Optimistically mark a message as read locally (UI only), will be persisted by markMessageRead
   void markMessageReadLocal(String conversationId, String messageId) {
-    final nid = conversationId;
-    final list = _messages[nid];
-    if (list == null) return;
-    for (var i = 0; i < list.length; i++) {
-      final m = list[i];
-      if (m.id == messageId) {
-        if (m.readByCurrent) break;
-        final existingReaders =
-            m.readers.map((e) => Map<String, dynamic>.from(e)).toList();
-        final readerWallet = WalletUtils.normalize(_currentWallet);
-        final readerAccountId = _socketSessionAccountId();
-        if ((readerWallet.isNotEmpty || readerAccountId.isNotEmpty) &&
-            !existingReaders.any((r) => isReaderEntryOf(
-                  r,
-                  accountId: readerAccountId,
-                  wallet: readerWallet,
-                ))) {
-          existingReaders.add(_buildReaderMetadata(
-            readerWallet,
-            userId: readerAccountId,
-          ));
-        }
-        final updatedMsg = m.copyWith(
-          readersCount: existingReaders.length,
-          readByCurrent: true,
-          readers: existingReaders,
-        );
-        try {
-          final oldList = _messages[nid] ?? <ChatMessage>[];
-          final newList = List<ChatMessage>.from(oldList);
-          newList[i] = updatedMsg;
-          _cacheMessages(nid, newList);
-        } catch (_) {
-          _messages[nid]![i] = updatedMsg;
-          _touchMessageCache(nid);
-        }
-        final curr = _unreadCounts[nid] ?? 0;
-        if (curr > 0) _unreadCounts[nid] = curr - 1;
-        // Force notify so the optimistic local read is reflected immediately
-        _safeNotifyListeners(force: true);
-        break;
-      }
-    }
+    _changeMessage(conversationId, messageId, (m) {
+      if (m.readByCurrent) return null;
+      final wallet = WalletUtils.normalize(_currentWallet);
+      final accountId = _socketSessionAccountId();
+      final readers = [
+        ...m.readers,
+        if ((wallet.isNotEmpty || accountId.isNotEmpty) &&
+            !m.readers.any((r) =>
+                isReaderEntryOf(r, accountId: accountId, wallet: wallet)))
+          _buildReaderMetadata(wallet, userId: accountId),
+      ];
+      _countOneRead(conversationId);
+      return m.copyWith(
+        readersCount: readers.length,
+        readByCurrent: true,
+        readers: readers,
+      );
+    });
+  }
+
+  void _countOneRead(String conversationId) {
+    final unread = _unreadCounts[conversationId] ?? 0;
+    if (unread > 0) _unreadCounts[conversationId] = unread - 1;
+  }
+
+  /// Shows a held message as [change] gives it back. Whether it did: not when
+  /// the message is not held, nor when [change] gives back nothing.
+  bool _changeMessage(
+    String conversationId,
+    String messageId,
+    ChatMessage? Function(ChatMessage message) change,
+  ) {
+    final held = _messages[conversationId] ?? const <ChatMessage>[];
+    final at = held.indexWhere((m) => m.id == messageId);
+    final changed = at < 0 ? null : change(held[at]);
+    if (changed == null) return false;
+    _cacheMessages(conversationId, [...held]..[at] = changed);
+    _safeNotifyListeners(force: true);
+    return true;
   }
 
   // Utility: get unread count total
@@ -3956,35 +3676,25 @@ class ChatProvider extends ChangeNotifier {
       if (convId.isEmpty || messageId.isEmpty) return;
       if (!_isSocketEventForCurrentSession(convId, data)) return;
 
-      final list = _messages[convId];
-      if (list == null) return;
-
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].id == messageId) {
-          // Parse reactions
-          List<MessageReaction> parsedReactions = [];
-          if (reactions is List) {
-            parsedReactions = reactions
-                .map(
-                  (r) => MessageReaction.fromJson(Map<String, dynamic>.from(r)),
-                )
-                .toList();
-          }
-
-          final updatedMsg = list[i].copyWith(reactions: parsedReactions);
-
-          // Update list
-          final newList = List<ChatMessage>.from(list);
-          newList[i] = updatedMsg;
-          _cacheMessages(convId, newList);
-
-          _safeNotifyListeners(force: true);
-          break;
-        }
-      }
+      _changeMessage(
+        convId,
+        messageId,
+        (m) => m.copyWith(reactions: [
+          if (reactions is List)
+            for (final r in reactions)
+              MessageReaction.fromJson(Map<String, dynamic>.from(r)),
+        ]),
+      );
     } catch (e) {
       debugPrint('ChatProvider._onMessageReaction error: $e');
     }
+  }
+
+  void _showTitle(String conversationId, String title) {
+    final index = _conversations.indexWhere((c) => c.id == conversationId);
+    if (index < 0) return;
+    _conversations[index] = _conversations[index].copyWith(title: title);
+    _safeNotifyListeners(force: true);
   }
 
   void _onConversationRenamed(Map<String, dynamic> data) {
@@ -3995,29 +3705,7 @@ class ChatProvider extends ChangeNotifier {
 
       if (convId.isEmpty) return;
 
-      // Update local conversation title
-      final index = _conversations.indexWhere((c) => c.id == convId);
-      if (index != -1) {
-        final old = _conversations[index];
-        final updated = Conversation(
-          id: old.id,
-          title: newTitle,
-          rawTitle: newTitle,
-          isGroup: old.isGroup,
-          createdBy: old.createdBy,
-          createdByUserId: old.createdByUserId,
-          lastMessageAt: old.lastMessageAt,
-          lastMessage: old.lastMessage,
-          displayAvatar: old.displayAvatar,
-          memberWallets: old.memberWallets,
-          memberUserIds: old.memberUserIds,
-          memberProfiles: old.memberProfiles,
-          memberCount: old.memberCount,
-          counterpartProfile: old.counterpartProfile,
-        );
-        _conversations[index] = updated;
-        _safeNotifyListeners(force: true);
-      }
+      _showTitle(convId, newTitle);
     } catch (e) {
       debugPrint('ChatProvider._onConversationRenamed error: $e');
     }
@@ -4028,92 +3716,55 @@ class ChatProvider extends ChangeNotifier {
     String messageId,
     String emoji,
   ) async {
-    // Optimistic update
-    final list = _messages[conversationId];
-    if (list != null) {
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].id == messageId) {
-          final msg = list[i];
-          final accountId = _socketSessionAccountId();
-          final wallet = (_currentWallet ?? '').trim();
-          // A reactor is stored as the wallet when there is one, else as the
-          // account id. A session with neither has no reaction to record.
-          final reactor = wallet.isNotEmpty ? wallet : accountId;
-          if (reactor.isEmpty) return;
+    final accountId = _socketSessionAccountId();
+    final wallet = (_currentWallet ?? '').trim();
+    // A reactor is stored as the wallet when there is one, else as the account
+    // id. A session with neither has no reaction to record.
+    final reactor = wallet.isNotEmpty ? wallet : accountId;
+    if (reactor.isEmpty) return;
 
-          // Check if already reacted
-          final existingReactionIndex = msg.reactions.indexWhere(
-            (r) => r.emoji == emoji,
-          );
-          bool isRemoving = false;
-
-          List<MessageReaction> newReactions = List.from(msg.reactions);
-
-          if (existingReactionIndex >= 0) {
-            final reaction = newReactions[existingReactionIndex];
-            if (reaction.isReactedBy(accountId: accountId, wallet: wallet)) {
-              // Remove reaction
-              isRemoving = true;
-              final newReactors = reaction.reactorsExcept(
-                accountId: accountId,
-                wallet: wallet,
-              );
-              if (newReactors.isEmpty) {
-                newReactions.removeAt(existingReactionIndex);
-              } else {
-                newReactions[existingReactionIndex] = MessageReaction(
-                  emoji: emoji,
-                  count: newReactors.length,
-                  reactors: newReactors,
-                );
-              }
-            } else {
-              // Add to existing reaction
-              final newReactors = List<String>.from(reaction.reactors)
-                ..add(reactor);
-              newReactions[existingReactionIndex] = MessageReaction(
-                emoji: emoji,
-                count: newReactors.length,
-                reactors: newReactors,
-              );
-            }
-          } else {
-            // Create new reaction
-            newReactions.add(
-              MessageReaction(
-                emoji: emoji,
-                count: 1,
-                reactors: [reactor],
-              ),
-            );
-          }
-
-          // Update local state
-          final updatedMsg = msg.copyWith(reactions: newReactions);
-          final newList = List<ChatMessage>.from(list);
-          newList[i] = updatedMsg;
-          _cacheMessages(conversationId, newList);
-          _safeNotifyListeners(force: true);
-
-          // Call API
-          try {
-            if (isRemoving) {
-              await _api.removeMessageReaction(
-                conversationId,
-                messageId,
-                emoji,
-              );
-            } else {
-              await _api.addMessageReaction(conversationId, messageId, emoji);
-            }
-          } catch (e) {
-            // Revert on failure (could be improved, but simple for now)
-            debugPrint('ChatProvider.toggleReaction failed: $e');
-            // Ideally we would revert the optimistic update here
-          }
-          break;
-        }
+    bool mine(MessageReaction reaction) =>
+        reaction.emoji == emoji &&
+        reaction.isReactedBy(accountId: accountId, wallet: wallet);
+    ChatMessage react(ChatMessage m, {required bool add}) {
+      final reactions = [...m.reactions];
+      final at = reactions.indexWhere((r) => r.emoji == emoji);
+      final others = at < 0
+          ? const <String>[]
+          : reactions[at].reactorsExcept(accountId: accountId, wallet: wallet);
+      final reactors = [...others, if (add) reactor];
+      final changed = MessageReaction(
+        emoji: emoji,
+        count: reactors.length,
+        reactors: reactors,
+      );
+      if (at < 0) {
+        if (add) reactions.add(changed);
+      } else if (reactors.isEmpty) {
+        reactions.removeAt(at);
+      } else {
+        reactions[at] = changed;
       }
+      return m.copyWith(reactions: reactions);
+    }
+
+    var add = true;
+    if (!_changeMessage(conversationId, messageId, (m) {
+      add = !m.reactions.any(mine);
+      return react(m, add: add);
+    })) {
+      return;
+    }
+    try {
+      await (add ? _api.addMessageReaction : _api.removeMessageReaction)(
+        conversationId,
+        messageId,
+        emoji,
+      );
+    } catch (e) {
+      debugPrint('ChatProvider.toggleReaction failed: $e');
+      // The server did not take it, so it is not shown as taken.
+      _changeMessage(conversationId, messageId, (m) => react(m, add: !add));
     }
   }
 }

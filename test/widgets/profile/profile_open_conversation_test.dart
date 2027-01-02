@@ -703,14 +703,11 @@ class _DeferredChatProvider extends ChatProvider {
   }
 
   @override
-  Map<String, dynamic> getPreloadedProfileMapsForConversation(
-    String conversationId,
-  ) =>
-      <String, dynamic>{
-        'members': <String>[],
-        'avatars': <String, String?>{},
-        'names': <String, String?>{},
-      };
+  ConversationPeople knownPeopleOf(String conversationId) => (
+        members: <String>[],
+        avatars: const <String, String?>{},
+        names: const <String, String?>{},
+      );
 
   @override
   Future<List<ChatMessage>> loadMessages(String conversationId) async {

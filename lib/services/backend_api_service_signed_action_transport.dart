@@ -164,7 +164,15 @@ void _backendApiThrowIfIpfsFallbackUnavailable(
   );
 }
 
-Map<String, dynamic>? _backendApiDecodeResponseMap(http.Response response) {
+/// The record of an answer that says it succeeded, else nothing.
+Map<String, dynamic>? _okData(http.Response response) {
+  if (response.statusCode != 200) return null;
+  final decoded = _decodeResponseMap(response);
+  final data = decoded?['success'] == true ? decoded!['data'] : null;
+  return data is Map<String, dynamic> ? data : null;
+}
+
+Map<String, dynamic>? _decodeResponseMap(http.Response response) {
   if (response.body.isEmpty) {
     return null;
   }
@@ -192,7 +200,7 @@ int? _backendApiTryIntValue(dynamic value) {
   return null;
 }
 
-bool? _backendApiTryBoolValue(dynamic value) {
+bool? _tryBoolValue(dynamic value) {
   if (value is bool) {
     return value;
   }
@@ -211,11 +219,11 @@ bool? _backendApiTryBoolValue(dynamic value) {
   return null;
 }
 
-int? _backendApiExtractIntFromResponse(
+int? _extractIntFromResponse(
   http.Response response,
   List<String> keys,
 ) {
-  final decoded = _backendApiDecodeResponseMap(response);
+  final decoded = _decodeResponseMap(response);
   if (decoded == null) {
     return null;
   }

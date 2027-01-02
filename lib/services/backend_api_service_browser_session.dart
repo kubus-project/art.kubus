@@ -32,7 +32,7 @@ BrowserSessionController? _browserSessionFor(BackendApiService service) {
 }
 
 String? _browserSessionTokenOf(Map<String, dynamic> body) {
-  final token = _backendApiResponsePayload(body)['token'] ?? body['token'];
+  final token = _responsePayload(body)['token'] ?? body['token'];
   if (token is! String) return null;
   final trimmed = token.trim();
   return trimmed.isEmpty ? null : trimmed;

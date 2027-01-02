@@ -23,11 +23,7 @@ Future<Map<String, dynamic>> _backendApiAccountSecurityRequest(
     throw StateError('Authentication session changed');
   }
   if (response.statusCode != 200) {
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   }
   final decoded = _authMap(response);
   return decoded;

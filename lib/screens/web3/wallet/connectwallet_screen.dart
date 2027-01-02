@@ -22,7 +22,6 @@ import '../../../services/user_service.dart';
 import '../../../services/telemetry/telemetry_service.dart';
 import '../../../services/wallet_session_sync_dependencies.dart';
 import '../../../services/wallet_session_sync_service.dart';
-import '../../../models/user.dart';
 import '../../../widgets/auth_entry_shell.dart' show AuthOtherWays;
 import '../../../widgets/auth_wallet_entry_menu.dart';
 import '../../../widgets/kubus_button.dart';
@@ -582,28 +581,8 @@ class _ConnectWalletState extends State<ConnectWallet>
       widget.authInline || _normalizedAuthFlow() != null;
 
   void _emitProfileUpdate(ProfileProvider profileProvider) {
-    final currentUser = profileProvider.heldProfile;
-    if (currentUser == null) return;
-
-    final user = User(
-      id: currentUser.walletAddress,
-      name: currentUser.displayName,
-      username: currentUser.username,
-      bio: currentUser.bio,
-      profileImageUrl: currentUser.avatar,
-      followersCount: currentUser.stats?.followersCount ?? 0,
-      followingCount: currentUser.stats?.followingCount ?? 0,
-      postsCount: currentUser.stats?.artworksCreated ?? 0,
-      isFollowing: false,
-      isVerified: false,
-      joinedDate: currentUser.createdAt.toIso8601String(),
-      achievementProgress: const [],
-    );
-
-    try {
-      EventBus().emitProfileUpdated(user);
-    } catch (_) {
-      // The profile event is a best-effort refresh after the wallet is ready.
+    if (profileProvider.heldProfile case final profile?) {
+      EventBus().emitProfileUpdated(UserService.personOf(profile));
     }
   }
 

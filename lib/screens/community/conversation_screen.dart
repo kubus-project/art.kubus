@@ -371,29 +371,17 @@ class _ConversationScreenState extends State<ConversationScreen>
     if ((_conversationMembers.isEmpty || _conversationAvatar == null) &&
         _headerAvatarUrlCache.isEmpty &&
         _headerDisplayNameCache.isEmpty) {
-      try {
-        final map = _chatProvider
-            .getPreloadedProfileMapsForConversation(widget.conversation.id);
-        final members =
-            (map['members'] as List<dynamic>?)?.cast<String>() ?? [];
-        final avatars = (map['avatars'] as Map<String, String?>?) ?? {};
-        final names = (map['names'] as Map<String, String?>?) ?? {};
-        if (members.isNotEmpty) {
-          _conversationMembers = members;
-          if (_headerAvatarUrlCache.isEmpty && avatars.isNotEmpty) {
-            _headerAvatarUrlCache.addAll(avatars);
-          }
-          if (_headerDisplayNameCache.isEmpty && names.isNotEmpty) {
-            _headerDisplayNameCache.addAll(names);
-          }
-          if (_conversationAvatar == null &&
-              _headerAvatarUrlCache.containsKey(members.first)) {
-            _conversationAvatar = _headerAvatarUrlCache[members.first];
-          }
-          _scheduleHeaderCacheParticipantSeed();
+      final (:members, :avatars, :names) =
+          _chatProvider.knownPeopleOf(widget.conversation.id);
+      if (members.isNotEmpty) {
+        _conversationMembers = members;
+        _headerAvatarUrlCache.addAll(avatars);
+        _headerDisplayNameCache.addAll(names);
+        if (_conversationAvatar == null &&
+            _headerAvatarUrlCache.containsKey(members.first)) {
+          _conversationAvatar = _headerAvatarUrlCache[members.first];
         }
-      } catch (_) {
-        // Header cache seeding is optional; the conversation provider can retry.
+        _scheduleHeaderCacheParticipantSeed();
       }
     }
 

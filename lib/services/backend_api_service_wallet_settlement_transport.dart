@@ -181,14 +181,10 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
       isIdempotent: true,
     );
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final payload = _backendApiResponsePayload(decoded);
+    final payload = _responsePayload(decoded);
     return BackendWalletFeeSplitterConfigDto.fromJson(payload);
   }
 
@@ -217,14 +213,10 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
       }),
     );
     if (response.statusCode != 200 && response.statusCode != 202) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final payload = _backendApiResponsePayload(decoded);
+    final payload = _responsePayload(decoded);
     return BackendSwapFeeSettlementStatusDto.fromJson(payload);
   }
 
@@ -241,14 +233,10 @@ extension BackendApiWalletSettlementTransport on BackendApiService {
       isIdempotent: true,
     );
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    final payload = _backendApiResponsePayload(decoded);
+    final payload = _responsePayload(decoded);
     return BackendSwapFeeSettlementStatusDto.fromJson(payload);
   }
 }

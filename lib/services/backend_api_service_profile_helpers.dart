@@ -135,11 +135,7 @@ Future<Map<String, dynamic>> _backendApiGetProfilesBatchImpl(
           isIdempotent: true,
         );
         if (response.statusCode != 200) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: '/api/profiles/batch',
-            body: response.body,
-          );
+          throw BackendApiRequestException.of(response, '/api/profiles/batch');
         }
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         return {'success': true, 'data': data['data'] ?? data};
@@ -174,11 +170,7 @@ Future<Map<String, dynamic>> _backendApiGetPresenceBatchImpl(
         return {'success': true, 'data': data['data'] ?? data};
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
       return {
         'success': false,
@@ -394,11 +386,7 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
         }
       }
 
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       if (e is DifferentAccountException) rethrow;
       if (e is TimeoutException) {
