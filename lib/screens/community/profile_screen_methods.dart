@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -11,6 +12,8 @@ import '../../providers/wallet_provider.dart';
 import '../../services/account_cache_store.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/profile_package_service.dart';
+import '../../services/share/share_service.dart';
+import '../../services/share/share_types.dart';
 import '../../services/user_service.dart';
 import '../../utils/artwork_author_key.dart';
 import '../../utils/artwork_navigation.dart';
@@ -23,6 +26,7 @@ import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/profile/profile_page_body.dart';
 import '../../widgets/states/kubus_product_states.dart';
+import '../../widgets/kubus_snackbar.dart';
 import '../art/ar_sheets.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'profile_people_screen.dart';
@@ -40,6 +44,34 @@ class _ProfileListCacheEntry {
 // Helper methods for ProfileScreen
 class ProfileScreenMethods {
   static const Duration _prefetchCacheTtl = Duration(minutes: 2);
+
+  static Future<void> copyProfileLink(
+    BuildContext context,
+    ShareTarget target,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final url = ShareService().buildShareUrl(
+      target,
+      locale: Localizations.localeOf(context).languageCode,
+    );
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: url.toString()));
+    } catch (e) {
+      debugPrint('ProfileScreenMethods: failed to copy profile link: $e');
+      copied = false;
+    }
+    if (!context.mounted) return;
+    messenger.showKubusSnackBar(
+      SnackBar(
+        content: Text(copied
+            ? l10n.userProfileLinkCopiedToast
+            : l10n.commonActionFailedToast),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   static final Map<String, _ProfileListCacheEntry> _followersCache =
       <String, _ProfileListCacheEntry>{};
@@ -62,6 +94,15 @@ class ProfileScreenMethods {
     return WalletUtils.canonical(walletAddress);
   }
 
+  static String _scopeCacheKey(
+    String canonicalWallet, {
+    AccountCacheScope? scope,
+  }) {
+    final captured = scope ?? AccountCacheScope.capture();
+    return '${captured.account.length}:${captured.account}:'
+        '${captured.generation}:$canonicalWallet';
+  }
+
   static bool _isFresh(DateTime fetchedAt) {
     return DateTime.now().difference(fetchedAt) <= _prefetchCacheTtl;
   }
@@ -80,7 +121,8 @@ class ProfileScreenMethods {
   }) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return null;
-    final cached = _followersCache[canonicalWallet];
+    final cacheKey = _scopeCacheKey(canonicalWallet);
+    final cached = _followersCache[cacheKey];
     if (cached == null) return null;
     if (!allowStale && !_isFresh(cached.fetchedAt)) {
       return null;
@@ -104,7 +146,8 @@ class ProfileScreenMethods {
   }) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return null;
-    final cached = _followingCache[canonicalWallet];
+    final cacheKey = _scopeCacheKey(canonicalWallet);
+    final cached = _followingCache[cacheKey];
     if (cached == null) return null;
     if (!allowStale && !_isFresh(cached.fetchedAt)) {
       return null;
@@ -125,31 +168,31 @@ class ProfileScreenMethods {
   static bool isFollowersLoading(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return false;
-    return _followersFetchInFlight.containsKey(canonicalWallet);
+    return _followersFetchInFlight.containsKey(_scopeCacheKey(canonicalWallet));
   }
 
   static bool isFollowingLoading(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return false;
-    return _followingFetchInFlight.containsKey(canonicalWallet);
+    return _followingFetchInFlight.containsKey(_scopeCacheKey(canonicalWallet));
   }
 
   static String? followersErrorForWallet(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return null;
-    return _followersErrors[canonicalWallet];
+    return _followersErrors[_scopeCacheKey(canonicalWallet)];
   }
 
   static String? followingErrorForWallet(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return null;
-    return _followingErrors[canonicalWallet];
+    return _followingErrors[_scopeCacheKey(canonicalWallet)];
   }
 
   static bool isFollowersCacheStale(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return true;
-    final cached = _followersCache[canonicalWallet];
+    final cached = _followersCache[_scopeCacheKey(canonicalWallet)];
     if (cached == null) return true;
     return !_isFresh(cached.fetchedAt);
   }
@@ -157,7 +200,7 @@ class ProfileScreenMethods {
   static bool isFollowingCacheStale(String walletAddress) {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return true;
-    final cached = _followingCache[canonicalWallet];
+    final cached = _followingCache[_scopeCacheKey(canonicalWallet)];
     if (cached == null) return true;
     return !_isFresh(cached.fetchedAt);
   }
@@ -171,12 +214,14 @@ class ProfileScreenMethods {
       return const <Map<String, dynamic>>[];
     }
 
-    final cached = _followersCache[canonicalWallet];
+    final scope = AccountCacheScope.capture();
+    final cacheKey = _scopeCacheKey(canonicalWallet, scope: scope);
+    final cached = _followersCache[cacheKey];
     if (!force && cached != null && _isFresh(cached.fetchedAt)) {
       return _cloneRows(cached.entries);
     }
 
-    final existingInFlight = _followersFetchInFlight[canonicalWallet];
+    final existingInFlight = _followersFetchInFlight[cacheKey];
     if (existingInFlight != null) {
       return existingInFlight;
     }
@@ -185,22 +230,25 @@ class ProfileScreenMethods {
       try {
         final rows = await BackendApiService()
             .getFollowers(walletAddress: canonicalWallet);
+        if (!scope.isCurrent) {
+          throw StateError('Authentication session changed');
+        }
         final normalizedRows = _cloneRows(rows);
-        _followersCache[canonicalWallet] = _ProfileListCacheEntry(
+        _followersCache[cacheKey] = _ProfileListCacheEntry(
           entries: normalizedRows,
           fetchedAt: DateTime.now(),
         );
-        _followersErrors.remove(canonicalWallet);
+        _followersErrors.remove(cacheKey);
         return _cloneRows(normalizedRows);
       } catch (e) {
-        _followersErrors[canonicalWallet] = e.toString();
+        if (scope.isCurrent) _followersErrors[cacheKey] = e.toString();
         rethrow;
       } finally {
-        _followersFetchInFlight.remove(canonicalWallet);
+        _followersFetchInFlight.remove(cacheKey);
       }
     })();
 
-    _followersFetchInFlight[canonicalWallet] = future;
+    _followersFetchInFlight[cacheKey] = future;
     return future;
   }
 
@@ -220,12 +268,14 @@ class ProfileScreenMethods {
       return const <Map<String, dynamic>>[];
     }
 
-    final cached = _followingCache[canonicalWallet];
+    final scope = AccountCacheScope.capture();
+    final cacheKey = _scopeCacheKey(canonicalWallet, scope: scope);
+    final cached = _followingCache[cacheKey];
     if (!force && cached != null && _isFresh(cached.fetchedAt)) {
       return _cloneRows(cached.entries);
     }
 
-    final existingInFlight = _followingFetchInFlight[canonicalWallet];
+    final existingInFlight = _followingFetchInFlight[cacheKey];
     if (existingInFlight != null) {
       return existingInFlight;
     }
@@ -234,22 +284,25 @@ class ProfileScreenMethods {
       try {
         final rows = await BackendApiService()
             .getFollowing(walletAddress: canonicalWallet);
+        if (!scope.isCurrent) {
+          throw StateError('Authentication session changed');
+        }
         final normalizedRows = _cloneRows(rows);
-        _followingCache[canonicalWallet] = _ProfileListCacheEntry(
+        _followingCache[cacheKey] = _ProfileListCacheEntry(
           entries: normalizedRows,
           fetchedAt: DateTime.now(),
         );
-        _followingErrors.remove(canonicalWallet);
+        _followingErrors.remove(cacheKey);
         return _cloneRows(normalizedRows);
       } catch (e) {
-        _followingErrors[canonicalWallet] = e.toString();
+        if (scope.isCurrent) _followingErrors[cacheKey] = e.toString();
         rethrow;
       } finally {
-        _followingFetchInFlight.remove(canonicalWallet);
+        _followingFetchInFlight.remove(cacheKey);
       }
     })();
 
-    _followingFetchInFlight[canonicalWallet] = future;
+    _followingFetchInFlight[cacheKey] = future;
     return future;
   }
 
@@ -268,17 +321,19 @@ class ProfileScreenMethods {
   }) async {
     final canonicalWallet = _canonicalWallet(walletAddress);
     if (canonicalWallet.isEmpty) return;
+    final scope = AccountCacheScope.capture();
+    final cacheKey = _scopeCacheKey(canonicalWallet, scope: scope);
 
     if (!force) {
-      final inFlight = _profilePrefetchInFlight[canonicalWallet];
+      final inFlight = _profilePrefetchInFlight[cacheKey];
       if (inFlight != null) {
         await inFlight;
         return;
       }
 
-      final lastPrefetchedAt = _profilePrefetchedAt[canonicalWallet];
-      final followersCached = _followersCache.containsKey(canonicalWallet);
-      final followingCached = _followingCache.containsKey(canonicalWallet);
+      final lastPrefetchedAt = _profilePrefetchedAt[cacheKey];
+      final followersCached = _followersCache.containsKey(cacheKey);
+      final followingCached = _followingCache.containsKey(cacheKey);
       if (lastPrefetchedAt != null &&
           _isFresh(lastPrefetchedAt) &&
           followersCached &&
@@ -351,12 +406,12 @@ class ProfileScreenMethods {
     }
 
     final inFlight = runPrefetch();
-    _profilePrefetchInFlight[canonicalWallet] = inFlight;
+    _profilePrefetchInFlight[cacheKey] = inFlight;
     try {
       await inFlight;
-      _profilePrefetchedAt[canonicalWallet] = DateTime.now();
+      if (scope.isCurrent) _profilePrefetchedAt[cacheKey] = DateTime.now();
     } finally {
-      _profilePrefetchInFlight.remove(canonicalWallet);
+      _profilePrefetchInFlight.remove(cacheKey);
     }
   }
 
@@ -497,6 +552,7 @@ class ProfileScreenMethods {
     BuildContext context, {
     required String profileKey,
     required int? knownTotal,
+    bool asOwner = false,
   }) {
     final title = AppLocalizations.of(context)!.profilePublicArtAddedTitle;
     showAccountKubusSheet<void>(
@@ -511,6 +567,7 @@ class ProfileScreenMethods {
       builder: (context) => _DocumentedArtworksSheet(
         profileKey: profileKey,
         knownTotal: knownTotal,
+        asOwner: asOwner,
       ),
     );
   }
@@ -528,10 +585,12 @@ class _DocumentedArtworksSheet extends StatefulWidget {
   const _DocumentedArtworksSheet({
     required this.profileKey,
     required this.knownTotal,
+    required this.asOwner,
   });
 
   final String profileKey;
   final int? knownTotal;
+  final bool asOwner;
 
   @override
   State<_DocumentedArtworksSheet> createState() =>
@@ -573,7 +632,7 @@ class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
         relationship: 'documented',
         limit: _pageSize,
         offset: _nextOffset,
-        includeAuth: false,
+        includeAuth: widget.asOwner,
       );
       if (!mounted || !_scope.isCurrent) return;
       if (!page.relationshipHonoured) {
@@ -691,6 +750,7 @@ class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
             alignment: AlignmentDirectional.centerStart,
             child: InkWell(
               onTap: _loading ? null : () => unawaited(_loadPage()),
+              focusColor: colors.active.withValues(alpha: 0.16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                 child: Align(

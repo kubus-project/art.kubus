@@ -124,7 +124,7 @@ void main() {
             tester.widget<GroupFeedScreen>(find.byType(GroupFeedScreen)).group;
         card.onOpenComments!();
         await pump();
-        await tester.tap(find.byIcon(Icons.arrow_back).first);
+        await tester.tap(find.byKey(const Key('page_back')).hitTestable());
         await pump();
         expect(find.byType(PostDetailScreen), findsNothing);
         expect(requests.any((q) => q.startsWith('DELETE')), false);

@@ -121,6 +121,87 @@ abstract final class MapSpatialFraming {
     );
   }
 
+  /// The camera that shows a whole box inside [free] of the screen on a turned
+  /// and tilted map.
+  ///
+  /// MapLibre's own fit reckons with a flat map. On a tilted one the ground
+  /// in front is drawn larger, so the near end of the box runs off the screen.
+  static ({LatLng center, double zoom}) cameraForBox({
+    required LatLng southWest,
+    required LatLng northEast,
+    required Rect free,
+    required Size viewport,
+    required double bearing,
+    required double pitch,
+    double maxZoom = artworkMinZoom + 1,
+  }) {
+    // Less room than this shows nothing; what covers the map may take the rest.
+    final room = Size(math.max(free.width, 89), math.max(free.height, 89));
+    final wanted = free.center - viewport.center(Offset.zero);
+    final distance = _cameraDistanceInViewportHeights * viewport.height;
+    final tilt = pitch * math.pi / 180, turn = bearing * math.pi / 180;
+    double north(LatLng at) =>
+        math.log(math.tan(math.pi / 4 + at.latitude * math.pi / 360)) /
+        (2 * math.pi);
+    final west = southWest.longitude / 360, east = northEast.longitude / 360;
+    final south = north(southWest), top = north(northEast);
+
+    (Offset, bool) at(double zoom) {
+      final world = 512.0 * math.pow(2, zoom);
+      var x = (west + east) / 2, y = (south + top) / 2;
+      var fits = false;
+      for (var i = 0; i < 48; i++) {
+        var left = double.infinity, up = double.infinity;
+        var right = -double.infinity, down = -double.infinity;
+        for (final (cx, cy) in [
+          (west, south),
+          (west, top),
+          (east, south),
+          (east, top)
+        ]) {
+          final dx = (cx - x) * world, dy = (y - cy) * world;
+          final across = dx * math.cos(turn) + dy * math.sin(turn);
+          final near = dy * math.cos(turn) - dx * math.sin(turn);
+          final depth = distance - near * math.sin(tilt);
+          // Beside or behind the camera: much too close.
+          if (depth < distance * .2) return (Offset(x, y), false);
+          final sx = across * distance / depth;
+          final sy = near * math.cos(tilt) * distance / depth;
+          left = math.min(left, sx);
+          right = math.max(right, sx);
+          up = math.min(up, sy);
+          down = math.max(down, sy);
+        }
+        fits = right - left <= room.width && down - up <= room.height;
+        final off = Offset((left + right) / 2, (up + down) / 2) - wanted;
+        if (off.distance < .5) break;
+        // Half a step: near the camera one pixel of ground is more than one
+        // of the screen.
+        final across = off.dx * .5, near = off.dy / math.cos(tilt) * .5;
+        x += (across * math.cos(turn) - near * math.sin(turn)) / world;
+        y -= (across * math.sin(turn) + near * math.cos(turn)) / world;
+      }
+      return (Offset(x, y), fits);
+    }
+
+    var low = flatMinZoom, high = maxZoom;
+    if (at(high).$2) low = high;
+    for (var i = 0; i < 16 && high - low > .01; i++) {
+      final middle = (low + high) / 2;
+      at(middle).$2 ? low = middle : high = middle;
+    }
+    final center = at(low).$1;
+    return (
+      center: LatLng(
+          ((2 * math.atan(math.exp(center.dy * 2 * math.pi)) - math.pi / 2) *
+                  180 /
+                  math.pi)
+              .clamp(-85.0, 85.0),
+          center.dx * 360),
+      zoom: low
+    );
+  }
+
   /// Diameter (logical px) of the visible globe disc at equator-zoom [zoom].
   static double globeDiscDiameter(double zoom, Size viewport) {
     final surface = 512.0 * math.pow(2, zoom) / math.pi;

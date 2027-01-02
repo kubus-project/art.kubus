@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../utils/design_tokens.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/creator/flat/creator_fields.dart' show CreatorLabel;
+import '../../widgets/forms/kubus_form.dart' show kubusPressedFieldPadding;
 
 class ExhibitionFormField extends StatelessWidget {
   const ExhibitionFormField(
@@ -31,12 +33,7 @@ class ExhibitionFormField extends StatelessWidget {
         borderRadius: BorderRadius.zero,
         borderSide: BorderSide(color: scheme.onSurface, width: 2));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(label,
-          style: KubusTypography.content(
-              fontSize: 15,
-              height: 1.4,
-              fontWeight: FontWeight.w800,
-              color: scheme.onSurfaceVariant)),
+      CreatorLabel(label),
       const SizedBox(height: 8),
       if (controller != null)
         Semantics(
@@ -73,7 +70,8 @@ class ExhibitionFormField extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 48),
                     decoration: BoxDecoration(
                         border: Border.all(width: 2, color: scheme.onSurface)),
-                    padding: const EdgeInsetsDirectional.only(start: 13),
+                    padding: const EdgeInsetsDirectional.only(
+                        start: kubusPressedFieldPadding),
                     child: Row(children: [
                       Expanded(child: Text(value ?? '', style: style)),
                       if (onClear != null)

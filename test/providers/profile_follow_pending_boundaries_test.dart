@@ -12,6 +12,8 @@ import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/follow_queue_signer.dart';
@@ -54,12 +56,38 @@ void main() {
     AccountIdentity.setAccountKey('profile-pending-boundaries-viewer-b');
     await AccountIdentity.notifyChanged();
 
+    // The page asks once more for the viewer who is here now.
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/profiles/$wallet') {
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <String, dynamic>{
+              'id': wallet,
+              'walletAddress': wallet,
+              'username': 'pending.boundaries.fixture',
+              'displayName': 'Asked again for viewer B',
+              'isFollowing': false,
+              'stats': <String, dynamic>{
+                'followersCount': 12,
+                'followingCount': 5,
+                'postsCount': 4,
+              },
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode(<String, dynamic>{'success': true}), 200);
+    }));
     initialCritical.complete(
       PublicEntityFound<ProfileCriticalPackage>(
         _critical(wallet: wallet, isFollowing: true),
       ),
     );
     await load;
+
+    expect(controller.user?.name, 'Asked again for viewer B');
 
     expect(
       controller.user?.isFollowing,

@@ -75,7 +75,6 @@ class StatsInteractiveBarChart extends StatelessWidget {
     final values =
         entries.map((e) => e.value.toDouble()).toList(growable: false);
     final bottomLabelStyle = KubusTextStyles.navMetaLabel.copyWith(
-      fontSize: math.max(KubusChromeMetrics.navMetaLabel - 1, 11),
       color: scheme.onSurface.withValues(alpha: 0.55),
     );
     final bottomLabelWidth =
@@ -251,8 +250,8 @@ class StatsInteractiveBarChart extends StatelessWidget {
                               color: barColor,
                               width: rodWidth,
                               borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(4),
-                                topRight: Radius.circular(4),
+                                topLeft: Radius.zero,
+                                topRight: Radius.zero,
                               ),
                               rodStackItems: domain.isClippedValue(values[i])
                                   ? _clipBreak(domain, scheme.surface)

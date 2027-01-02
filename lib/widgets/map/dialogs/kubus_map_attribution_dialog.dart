@@ -41,10 +41,10 @@ Future<void> showKubusMapAttributionDialog(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            item('MapLibre', 'Map rendering engine'),
-            item('OpenFreeMap', 'Basemap vector tiles and fonts'),
-            item('OpenMapTiles', 'Basemap tile schema'),
-            item('OpenStreetMap', 'Map data contributors'),
+            item('MapLibre', l10n.mapCreditsMapLibreDescription),
+            item('OpenFreeMap', l10n.mapCreditsOpenFreeMapDescription),
+            item('OpenMapTiles', l10n.mapCreditsOpenMapTilesDescription),
+            item('OpenStreetMap', l10n.mapCreditsOpenStreetMapDescription),
           ],
         ),
         actions: [

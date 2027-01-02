@@ -82,6 +82,69 @@ void main() {
     presenceProvider.dispose();
   });
 
+  testWidgets('a drawn profile shows the online square beside its word',
+      (tester) async {
+    const wallet = '0xDRAWN';
+    final now = DateTime.now();
+    final api = _FakePresenceApi(
+      presenceResponse: {
+        'success': true,
+        'data': [
+          {
+            'walletAddress': wallet,
+            'exists': true,
+            'visible': true,
+            'isOnline': true,
+            'lastSeenAt': now.toIso8601String(),
+            'observedAt': now.toIso8601String(),
+          }
+        ],
+      },
+    );
+    final presenceProvider = PresenceProvider(api: api);
+
+    try {
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: presenceProvider,
+          child: const MaterialApp(
+            locale: Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: UserActivityStatusLine(
+                walletAddress: wallet,
+                portraitIsDrawing: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Online'), findsOneWidget);
+      final row = find
+          .ancestor(
+            of: find.text('Online'),
+            matching: find.byType(Row),
+          )
+          .first;
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(
+            const ValueKey<String>('profile-online-square'),
+          ),
+        ),
+        findsOneWidget,
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      presenceProvider.dispose();
+    }
+  });
+
   testWidgets('UserActivityStatusLine ignores raw online without timestamp',
       (tester) async {
     const wallet = '0xRAWONLINE';

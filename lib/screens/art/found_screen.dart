@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -29,6 +28,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// The badges of the Found series and the finds each one asks for.
 const Set<String> _foundSeries = {
@@ -50,6 +50,13 @@ const Set<String> _foundSeries = {
   final awarded = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
   final poap = result.poap;
   final status = (poap?['status'] ?? '').toString().trim();
+  // Only what somebody can act on or already has; a record that is over or
+  // has not begun is no reward.
+  final recorded = switch (status) {
+    'claimable' => l10n.exhibitionDetailPoapNotClaimedStatus,
+    'claimed' => l10n.exhibitionDetailPoapClaimedStatus,
+    _ => null,
+  };
   final claim = Uri.tryParse(
       (poap?['claimUrl'] ?? poap?['claim_url'] ?? '').toString().trim());
   return (
@@ -57,8 +64,7 @@ const Set<String> _foundSeries = {
       if (awarded != null && awarded > 0)
         l10n.exhibitionDetailAttendanceRewardPending(
             awarded.toStringAsFixed(awarded % 1 == 0 ? 0 : 1)),
-      if (status.isNotEmpty && status != 'none' && status != 'not_configured')
-        '${l10n.exhibitionDetailPoapTitle}: $status',
+      if (recorded != null) '${l10n.exhibitionDetailPoapTitle}: $recorded',
     ],
     claim: claim != null &&
             claim.host.isNotEmpty &&
@@ -484,9 +490,7 @@ class _FoundScreenState extends State<FoundScreen>
     final find = widget.find;
     final line = _line(context);
     final secondary = line.copyWith(color: colors.secondary);
-    final date = l10n.localeName == 'en'
-        ? DateFormat('d MMMM', 'en').format(find.at)
-        : DateFormat.MMMMd(l10n.localeName).format(find.at);
+    final date = KubusDateFormat.dMMMM(l10n.localeName).format(find.at);
     final rewards = visitRewards(find.result, l10n);
     final badge = find.badge;
     return [

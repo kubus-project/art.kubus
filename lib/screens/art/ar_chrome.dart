@@ -45,11 +45,13 @@ class ArSecondaryAction {
     required this.label,
     required this.icon,
     this.onPressed,
+    this.hideWhenUnavailable = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
+  final bool hideWhenUnavailable;
 }
 
 /// Live capture readout shown inside the guidance surface.
@@ -413,7 +415,11 @@ class _ArContextualGuidanceState extends State<ArContextualGuidance>
             ),
           ],
           if (widget.linkLabel != null && widget.onLink != null) ...[
-            const SizedBox(height: KubusSpace.s8),
+            if (widget.message != null ||
+                widget.modeLabel != null ||
+                widget.capture != null ||
+                widget.transfer != null)
+              const SizedBox(height: KubusSpace.s8),
             KubusPressable(
               label: widget.linkLabel!,
               onPressed: widget.onLink,
@@ -649,7 +655,9 @@ class ArControlsRegion extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final secondary = <Widget>[
-      for (final item in secondaryActions) _secondaryButton(context, item),
+      for (final item in secondaryActions)
+        if (!item.hideWhenUnavailable || item.onPressed != null)
+          _secondaryButton(context, item),
     ];
 
     Widget primary(double width) => KubusOffsetBlock(
@@ -769,6 +777,7 @@ class ArScreenChrome extends StatelessWidget {
     this.cameraLabel,
     this.header,
     this.guidance,
+    this.guidanceChanges,
     this.overlay,
   });
 
@@ -777,8 +786,28 @@ class ArScreenChrome extends StatelessWidget {
   final Widget modeDock;
   final String? cameraLabel;
   final Widget? header;
-  final ArContextualGuidance? guidance;
+
+  /// Asked for its words again at every [guidanceChanges], so that they never
+  /// tell an older state than the header and the controls beside them.
+  final ArContextualGuidance? Function()? guidance;
+  final Listenable? guidanceChanges;
   final Widget? overlay;
+
+  Widget _guidance({double side = 0}) {
+    Widget build() {
+      final current = guidance?.call();
+      if (current == null || current.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: EdgeInsets.fromLTRB(side, 0, side, KubusSpace.s21),
+        child: current,
+      );
+    }
+
+    final changes = guidanceChanges;
+    return changes == null
+        ? build()
+        : ListenableBuilder(listenable: changes, builder: (_, __) => build());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -816,10 +845,7 @@ class ArScreenChrome extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (guidance != null && !guidance!.isEmpty) ...[
-                guidance!,
-                const SizedBox(height: KubusSpace.s21),
-              ],
+              _guidance(),
               controls,
             ],
           ),
@@ -856,15 +882,7 @@ class ArScreenChrome extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (guidance != null && !guidance!.isEmpty) ...[
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KubusSpace.s21,
-                            ),
-                            child: guidance!,
-                          ),
-                          const SizedBox(height: KubusSpace.s21),
-                        ],
+                        _guidance(side: KubusSpace.s21),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: KubusSpace.s21,

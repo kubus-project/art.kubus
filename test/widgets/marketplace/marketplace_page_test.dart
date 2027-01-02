@@ -7,6 +7,8 @@ import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/navigation_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -17,6 +19,7 @@ import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +59,11 @@ class _Wallet extends WalletProvider {
           recoveryNeeded: false,
         )
       : super.authority;
+}
+
+class _UnreadWorks extends ArtworkProvider {
+  @override
+  bool get artworksReadFailed => true;
 }
 
 class _SignedIn extends ProfileProvider {
@@ -121,6 +129,13 @@ Future<CollectiblesProvider> _seed(ArtworkProvider artworks) async {
         seriesId: series.id,
         ownerAddress: i == 2 && id != 'e' && id != 'd' ? 'someone' : _owner,
         transactionHash: 'tx-$id-$i',
+        // As the server's record of a wallet's editions brings them.
+        properties: {
+          'mint_address': 'mint-of-$id',
+          'ownership_state': 'creator_wallet_indexed_unverified',
+          'ownership_evidence': const {'currentOwnerVerified': false},
+          'collection_ids': const <String>[],
+        },
       );
       if (i == 0 && price != null) {
         await provider.listCollectibleForSale(
@@ -150,6 +165,8 @@ Future<void> _open(
   double textScale = 1,
   bool connected = true,
   CollectiblesProvider? collectibles,
+  ArtworkProvider? works,
+  bool waitForCovers = true,
 }) async {
   SharedPreferences.setMockInitialValues(const <String, Object>{});
   tester.view
@@ -157,10 +174,12 @@ Future<void> _open(
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  final artworks = ArtworkProvider();
+  final artworks = works ?? ArtworkProvider();
   final data = collectibles ?? await _seed(artworks);
   final theme = ThemeProvider();
   _boundary = GlobalKey();
@@ -172,6 +191,8 @@ Future<void> _open(
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<CollectiblesProvider>.value(value: data),
         ChangeNotifierProvider(create: (_) => NavigationProvider()),
+        ChangeNotifierProvider(create: (_) => MainTabProvider()),
+        ChangeNotifierProvider(create: (_) => MapDeepLinkProvider()),
         ChangeNotifierProvider(create: (_) => Web3Provider()),
         ChangeNotifierProvider<WalletProvider>(
             create: (_) => _Wallet(connected: connected)),
@@ -195,7 +216,11 @@ Future<void> _open(
       ),
     ),
   ));
-  await _settle(tester);
+  if (waitForCovers) {
+    await _settle(tester);
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _frame(WidgetTester tester, String name) async {
@@ -243,6 +268,13 @@ void main() {
       }
     }
   }
+
+  testWidgets('a person without a wallet is told of the test network too',
+      (tester) async {
+    await _open(tester, connected: false);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.walletHomeTestNetworkLabel), findsOneWidget);
+  });
 
   testWidgets('the sheet offers, and the offer asks for a price',
       (tester) async {
@@ -316,6 +348,25 @@ void main() {
     });
   }
 
+  testWidgets('the sheet of an own edition says only what a reader can use',
+      (tester) async {
+    await _open(tester);
+    await _section(tester, 2);
+    await tester.ensureVisible(find.text('Night garden').first);
+    await tester.pump();
+    await tester.tap(find.text('Night garden').first);
+    await _settle(tester);
+    expect(find.text('Share collection'), findsOneWidget);
+    expect(find.text('Address on Solana'), findsOneWidget);
+    expect(find.text('mint-of-a'), findsOneWidget);
+    // What the record keeps for itself, and a name that repeats the title.
+    expect(find.textContaining('Ownership'), findsNothing);
+    expect(find.textContaining('Artwork Id'), findsNothing);
+    expect(find.textContaining('creator_wallet'), findsNothing);
+    expect(find.text('Artwork'), findsNothing);
+    expect(find.text('Collection'), findsNothing);
+  });
+
   testWidgets('phone filter sheet narrows the wall', (tester) async {
     await _open(tester);
     await tester.tap(find.byKey(const ValueKey<String>('market-filter')));
@@ -349,6 +400,14 @@ void main() {
       expect(find.byType(KubusProblemLine), findsOneWidget);
     });
 
+    testWidgets('works that did not load are no empty Market $width',
+        (tester) async {
+      await _open(tester,
+          size: size, collectibles: _Collectibles(), works: _UnreadWorks());
+      expect(find.byType(KubusProblemLine), findsOneWidget);
+      expect(find.text('No editions here yet.'), findsNothing);
+    });
+
     testWidgets('empty and no wallet $width', (tester) async {
       await _open(tester,
           size: size, connected: false, collectibles: _Collectibles());
@@ -357,6 +416,36 @@ void main() {
       await _section(tester, 2);
       expect(find.text('Connect wallet'), findsWidgets);
       await _frame(tester, 'nowallet-$width-en');
+    });
+  }
+
+  for (final scale in const <double>[1, 1.3, 2]) {
+    testWidgets(
+        'empty Market keeps its real action above the island at x$scale',
+        (tester) async {
+      await _open(
+        tester,
+        size: const Size(360, 669),
+        textScale: scale,
+        connected: false,
+        collectibles: _Collectibles(),
+        waitForCovers: false,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Marketplace)))!;
+      final action = find.text(l10n.commonOpenMap);
+      final island = find.byType(KubusPhoneIsland);
+      expect(find.text(l10n.marketplaceEmpty), findsOneWidget);
+      expect(island, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.pump();
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getRect(action).bottom,
+          lessThanOrEqualTo(tester.getRect(island).top));
+
+      await tester.tap(action);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
   }
 

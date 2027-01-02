@@ -18,6 +18,7 @@ import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -438,7 +439,7 @@ void main() {
     final page = await _open(tester, 'event', server, presented: true);
     await _tap(tester, find.byTooltip(page.l10n.commonMore));
     await _tap(tester,
-        find.widgetWithText(PopupMenuItem<int>, page.l10n.eventAddToCalendar));
+        find.widgetWithText(KubusOptionRow, page.l10n.eventAddToCalendar));
     expect(share.calls, 1);
     _switchTo(page, 'account-b');
     await _settle(tester);

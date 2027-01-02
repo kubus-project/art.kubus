@@ -26,8 +26,9 @@ const List<String> _posterExtensions = <String>[
 /// hint and keep being classified by extension.
 const String kCommunityMediaVideoHint = 'kubus-media=video';
 
-/// Fragment key that carries a video's poster: an accepted still-image
-/// reference, percent-encoded once with `encodeURIComponent`.
+/// Fragment key that carries a video's poster: the name of a still image in the
+/// video's own folder. Posts of older apps carry a whole reference instead,
+/// percent-encoded once.
 ///
 /// It is honoured only together with [kCommunityMediaVideoHint]. Only the first
 /// occurrence counts, and an unknown or invalid value means no poster.
@@ -53,9 +54,9 @@ bool communityMediaUrlIsVideo(String url) {
 
 /// The poster declared on the video reference [url], or null.
 ///
-/// The poster counts only when the URL also carries the video hint. The raw
-/// fragment value is decoded exactly once; the decoded reference must pass
-/// [communityMediaPosterReferenceIsAccepted].
+/// The poster counts only when the URL also carries the video hint. A plain
+/// file name means the video's own folder; anything else is decoded exactly
+/// once. Both must pass [communityMediaPosterReferenceIsAccepted].
 String? communityMediaPosterReference(String url) {
   final uri = Uri.tryParse(url.trim());
   if (uri == null || !uri.hasFragment) return null;
@@ -65,9 +66,12 @@ String? communityMediaPosterReference(String url) {
     final separator = hint.indexOf('=');
     if (separator < 0) continue;
     if (hint.substring(0, separator) != kCommunityMediaPosterHintKey) continue;
-    final decoded = _decodeOnce(hint.substring(separator + 1));
-    if (decoded == null) return null;
-    return communityMediaPosterReferenceIsAccepted(decoded) ? decoded : null;
+    final raw = hint.substring(separator + 1);
+    final poster = _posterFileName.hasMatch(raw)
+        ? '${_folderOf(communityMediaVideoSourceUrl(url))}$raw'
+        : _decodeOnce(raw);
+    if (poster == null) return null;
+    return communityMediaPosterReferenceIsAccepted(poster) ? poster : null;
   }
   return null;
 }
@@ -78,6 +82,12 @@ String communityMediaVideoSourceUrl(String url) {
   final hashAt = trimmed.indexOf('#');
   return hashAt < 0 ? trimmed : trimmed.substring(0, hashAt);
 }
+
+/// A file name that cannot lead out of its folder.
+final RegExp _posterFileName = RegExp(r'^(?!\.{1,2}$)[A-Za-z0-9._-]{1,255}$');
+
+String _folderOf(String reference) =>
+    reference.substring(0, reference.lastIndexOf('/') + 1);
 
 /// Whether [raw] (already decoded) may be used as a video poster.
 ///
@@ -121,10 +131,11 @@ bool communityMediaPosterReferenceIsAccepted(String raw) {
 /// The reference to publish for an uploaded file.
 ///
 /// A video gets the explicit hint when its URL does not already say it is one,
-/// so the feed does not show it as a broken image. With a [posterUrl] that is
-/// accepted, the video reference carries the poster hint as well. Images, and
-/// videos with a recognisable extension and no poster, are published exactly as
-/// uploaded.
+/// so the feed does not show it as a broken image. An accepted [posterUrl] from
+/// the video's own folder travels as the poster hint, by file name only,
+/// because the server takes no other form; any other still is left out. Images,
+/// and videos with a recognisable extension and no poster, are published
+/// exactly as uploaded.
 String communityMediaReferenceForPost(
   String url, {
   required bool isVideo,
@@ -164,8 +175,13 @@ String _communityMediaReferenceForPost(
   final trimmed = url.trim();
   if (!isVideo) return trimmed;
   final poster = posterUrl?.trim() ?? '';
-  if (poster.isNotEmpty && communityMediaPosterReferenceIsAccepted(poster)) {
-    return _videoReferenceWithPoster(trimmed, poster);
+  final source = communityMediaVideoSourceUrl(trimmed);
+  final folder = _folderOf(source);
+  if (communityMediaPosterReferenceIsAccepted(poster) &&
+      poster.startsWith(folder) &&
+      _posterFileName.hasMatch(poster.substring(folder.length))) {
+    return '$source#$kCommunityMediaVideoHint'
+        '&$kCommunityMediaPosterHintKey=${poster.substring(folder.length)}';
   }
   if (communityMediaUrlIsVideo(trimmed)) return trimmed;
   final hashAt = trimmed.indexOf('#');
@@ -174,12 +190,6 @@ String _communityMediaReferenceForPost(
   return existing.isEmpty
       ? '$trimmed$kCommunityMediaVideoHint'
       : '$trimmed&$kCommunityMediaVideoHint';
-}
-
-String _videoReferenceWithPoster(String url, String poster) {
-  final base = communityMediaVideoSourceUrl(url);
-  final encoded = Uri.encodeComponent(poster);
-  return '$base#$kCommunityMediaVideoHint&$kCommunityMediaPosterHintKey=$encoded';
 }
 
 /// The still image that stands in for [post] where a picture is needed (the

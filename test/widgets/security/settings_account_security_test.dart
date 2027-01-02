@@ -61,6 +61,14 @@ AccountSecurityProvider _provider({
     )..bindAccount(
         accountId: 'sample', isSignedIn: true, hasAccountToken: true);
 
+/// The row may stand below the edge of the window.
+Future<void> _pressSignOutRow(WidgetTester tester, AppLocalizations l) async {
+  final row = find.text(l.securityHubSignOutEverywhereAction);
+  await tester.ensureVisible(row);
+  await tester.pumpAndSettle();
+  await tester.tap(row);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -154,10 +162,8 @@ void main() {
     var failed = true;
     final provider = _provider(
       fetch: () async {
-        if (failed) {
-          failed = false;
-          throw const AccountSecurityHttpException(503);
-        }
+        // Opening the page reads once more; that one fails too.
+        if (failed) throw const AccountSecurityHttpException(503);
         return _answer('standard');
       },
     );
@@ -171,6 +177,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    failed = false;
     await tester.tap(find.text(l.commonRetry));
     await tester.pumpAndSettle();
     expect(find.text(l.securityHubSignOutEverywhereAction), findsOneWidget);
@@ -181,11 +188,10 @@ void main() {
   testWidgets('a retry keeps the row present and inactive until it answers',
       (tester) async {
     final retryAnswer = Completer<Map<String, dynamic>>();
-    var reads = 0;
+    var failing = true;
     final provider = _provider(
       fetch: () {
-        reads++;
-        if (reads == 1) {
+        if (failing) {
           return Future<Map<String, dynamic>>.error(
             const AccountSecurityHttpException(503),
           );
@@ -203,6 +209,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.commonDidNotLoad), findsOneWidget);
+    failing = false;
     await tester.tap(find.text(l.commonRetry));
     await tester.pump();
 
@@ -252,7 +259,7 @@ void main() {
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
     expect(find.text(l.settingsPagePasskeys), findsNothing);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
 
     expect(
@@ -367,14 +374,14 @@ void main() {
       final l =
           AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-      await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+      await _pressSignOutRow(tester, l);
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
       await tester.pump();
-      await tester.pump(Duration(seconds: leaves ? 12 : 1));
 
+      // The line stands for a few seconds, whenever the sign-out is done.
       var told = false;
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < (leaves ? 140 : 30); i++) {
         told = told ||
             find
                 .text(l.securityHubSignedOutHereUnconfirmed)
@@ -444,7 +451,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     for (var i = 0; i < 12; i++) {
@@ -470,7 +477,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pump();
@@ -554,7 +561,7 @@ void main() {
         accountSecurityProvider: provider);
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pumpAndSettle();
@@ -565,7 +572,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     await tester.pumpAndSettle();
     expect(find.text(l.securityHubSigningOut), findsOneWidget);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_confirmation')), findsNothing);
     expect(calls, 1);
@@ -659,7 +666,7 @@ void main() {
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
 
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pumpAndSettle();
@@ -667,7 +674,7 @@ void main() {
     final progress = find.text(l.securityHubSigningOut);
     expect(progress, findsOneWidget);
     expect(tester.getSemantics(progress).flagsCollection.isLiveRegion, isTrue);
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings_confirmation')), findsNothing);
     expect(calls, 1);
@@ -886,7 +893,7 @@ void main() {
         accountSecurityProvider: provider);
     await openSetting(tester, 'settings_row_security');
     final l = AppLocalizations.of(tester.element(find.byType(SettingsScreen)))!;
-    await tester.tap(find.text(l.securityHubSignOutEverywhereAction));
+    await _pressSignOutRow(tester, l);
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.securityHubSignOutEverywhereAction).last);
     await tester.pump();

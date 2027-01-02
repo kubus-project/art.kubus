@@ -105,6 +105,31 @@ void main() {
     });
   });
 
+  group('no server and no public copy', () {
+    BackendApiService api() => BackendApiService();
+    final reads = <String, Future<Object?> Function()>{
+      'artworks': () => api().getArtworks(limit: 10),
+      'artwork comments': () => api().getArtworkComments(artworkId: id),
+      'exhibitions': () => api().listExhibitions(limit: 10),
+      'collections': () => api().getCollections(walletAddress: '0xabc'),
+      'one event': () => api().getEvent(id),
+      'one exhibition': () => api().getExhibition(id),
+    };
+    for (final MapEntry(key: name, value: read) in reads.entries) {
+      test('$name: a failure, never an empty answer', () async {
+        backend((host, orbit) => status(503));
+        await expectLater(read(), throwsA(isNot(isA<TestFailure>())));
+        expect(requests, isNotEmpty);
+      });
+    }
+
+    test('several profiles: not a success without them', () async {
+      backend((host, orbit) => status(503));
+      final answer = await api().getProfilesBatch(['0xabc']);
+      expect(answer['success'], isFalse);
+    });
+  });
+
   group('public author-profile artwork filter', () {
     const profileId = '10000000-0000-4000-8000-000000000010';
 
@@ -270,6 +295,83 @@ void main() {
       expect(result.toString(), contains('Request failed: 500'));
       expect(trace(), ['primary', 'primary+orbit']);
     });
+  });
+
+  test('community snapshot author filtering uses wallet identity rules',
+      () async {
+    const wallet = '0xABCDEF0123456789abcdef0123456789ABCDEF01';
+    final snapshot = PublicFallbackService();
+    for (var failure = 0;
+        failure < AppConfig.backendOutageFailureThreshold;
+        failure++) {
+      snapshot.recordBackendFailure();
+    }
+    snapshot.bindHttpClient(MockClient((request) async {
+      if (request.url.path.endsWith('/public-index.json')) {
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'version': 'test',
+            'datasets': <String, Object?>{
+              for (final key in PublicFallbackService.requiredDatasetKeys)
+                key: <String, String>{
+                  'cid': key == 'communityFeed' ? 'feed-cid' : 'unused-$key',
+                },
+            },
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/feed-cid')) {
+        return http.Response(
+          jsonEncode(<Map<String, Object?>>[
+            <String, Object?>{
+              'id': 'same-0x',
+              'content': 'Same Ethereum wallet',
+              'createdAt': '2026-01-03T00:00:00.000Z',
+              'author': <String, Object?>{
+                'walletAddress': wallet.toLowerCase(),
+                'displayName': 'Same author',
+              },
+            },
+            <String, Object?>{
+              'id': 'other-0x',
+              'content': 'Different Ethereum wallet',
+              'createdAt': '2026-01-02T00:00:00.000Z',
+              'author': <String, Object?>{
+                'walletAddress': '0xabcdef0123456789abcdef0123456789abcdef02',
+                'displayName': 'Other author',
+              },
+            },
+            <String, Object?>{
+              'id': 'walletless-account',
+              'content': 'Another account without a wallet',
+              'createdAt': '2026-01-01T00:00:00.000Z',
+              'author': <String, Object?>{
+                'userId': '44444444-4444-4444-8444-444444444444',
+                'displayName': 'Different walletless author',
+              },
+            },
+            <String, Object?>{
+              'id': 'unknown-author',
+              'content': 'An author without a usable identity',
+              'createdAt': '2025-12-31T00:00:00.000Z',
+              'author': <String, Object?>{'displayName': 'Unknown author'},
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    }));
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('offline', 503)),
+    );
+
+    final posts = await BackendApiService().getCommunityPosts(
+      authorWallet: wallet,
+    );
+
+    expect(posts.map((post) => post.id), ['same-0x']);
   });
 
   // The public-entry marker read. The public marker snapshot holds no markers

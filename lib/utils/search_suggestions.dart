@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../config/config.dart';
 import 'creator_display_format.dart';
 import 'wallet_utils.dart';
 
@@ -133,11 +134,8 @@ List<Map<String, dynamic>> normalizeSearchSuggestionsPayload(dynamic raw) {
       String? id;
 
       if (type == 'profile' || type == 'institution') {
-        final walletFallback = (wallet != null && wallet.trim().isNotEmpty)
-            ? maskWallet(wallet.trim())
-            : 'Unknown artist';
         final formatted = CreatorDisplayFormat.format(
-          fallbackLabel: walletFallback,
+          fallbackLabel: 'Unknown artist',
           displayName: rawDisplayName,
           username: rawUsername,
           wallet: wallet,
@@ -234,7 +232,9 @@ List<Map<String, dynamic>> normalizeSearchSuggestionsPayload(dynamic raw) {
             (subtitle ?? '').trim().isEmpty) {
           if (hasSafeUsername) {
             subtitle = '@$username';
-          } else if (ownWallet != null && ownWallet.isNotEmpty) {
+          } else if (AppConfig.web3Enabled &&
+              ownWallet != null &&
+              ownWallet.isNotEmpty) {
             subtitle = maskWallet(ownWallet);
           }
         }

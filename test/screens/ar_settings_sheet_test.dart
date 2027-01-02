@@ -1,8 +1,41 @@
 import 'package:art_kubus/screens/art/ar_sheets.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('flash state uses the family check square', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: ArSettingsSheet(
+            flashLabel: 'Flash',
+            flashEnabled: true,
+            onToggleFlash: () {},
+            clearAllLabel: 'Clear all',
+            onClearAll: () {},
+            resetLabel: 'Reset AR session',
+            onReset: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<KubusIcon>(find.descendant(
+              of: find.byType(KubusCheckSquare),
+              matching: find.byType(KubusIcon)))
+          .glyph,
+      KubusGlyph.check,
+    );
+  });
+
   testWidgets('settings expose only actions with real effects', (tester) async {
     var flashChanges = 0;
     var clears = 0;

@@ -5,7 +5,7 @@ import '../../../models/art_marker.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../utils/kubus_family_tokens.dart';
 
-import '../../common/kubus_icon.dart';
+import '../../common/kubus_check_square.dart';
 import '../../common/kubus_pressable.dart';
 
 class MapFilterCheck extends StatelessWidget {
@@ -21,7 +21,6 @@ class MapFilterCheck extends StatelessWidget {
   final Widget? leading;
   @override
   Widget build(BuildContext context) {
-    final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
     return Semantics(
         checked: active,
@@ -41,17 +40,7 @@ class MapFilterCheck extends StatelessWidget {
                           style: active
                               ? t.control
                               : t.body.copyWith(height: 21 / 17))),
-                  Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                          color: active ? c.ink : null,
-                          border: Border.all(
-                              width: 2, color: active ? c.ink : c.secondary)),
-                      child: active
-                          ? KubusIcon(KubusGlyph.check,
-                              color: c.ground, size: 20)
-                          : null)
+                  KubusCheckSquare(value: active),
                 ]))));
   }
 }

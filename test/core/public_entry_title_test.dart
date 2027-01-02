@@ -93,6 +93,24 @@ void main() {
     });
   }
 
+  testWidgets('trailing slash event entry keeps its title through navigation',
+      (tester) async {
+    final (observer, navigator) = await openEntry(
+      tester,
+      ShareEntityType.event,
+      '/en/events/one/',
+    );
+    expect(entry.shownEntryPath, '/en/events/one/');
+    expect(observer.title.value, serverTitle);
+
+    navigator.pushNamed('/settings');
+    await tester.pumpAndSettle();
+    expect(observer.title.value, isNull);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(observer.title.value, serverTitle);
+  });
+
   testWidgets('other pages above it get their own title, and Back restores it',
       (tester) async {
     final (observer, navigator) = await openEntry(

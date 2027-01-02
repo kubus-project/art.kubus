@@ -6,9 +6,12 @@ import 'package:art_kubus/utils/home/home_quick_action_registry.dart';
 import 'package:art_kubus/utils/home/home_quick_action_suggestions.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/product_surface_harness.dart';
 
 UserProfile _profile({bool artist = false, bool institution = false}) =>
     UserProfile(
@@ -117,7 +120,8 @@ void main() {
             }),
           ),
         ));
-        await tester.pumpAndSettle();
+        // The loading marks of the sections never come to rest.
+        await tester.pump(const Duration(milliseconds: 600));
 
         expect(expected, isNotEmpty);
         for (final id in expected) {
@@ -173,4 +177,44 @@ void main() {
     expect(firstControl.top, greaterThanOrEqualTo(nameRect.bottom));
     expect(tester.takeException(), isNull);
   });
+
+  for (final width in [390.0, 820.0]) {
+    testWidgets('the role sign stands inside the portrait at $width',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      addTearDown(tester.view.reset);
+      await pumpProductSurface(
+        tester,
+        size: Size(width, 900),
+        child: Scaffold(
+          body: HomeHeader(
+            name: 'Ana',
+            greeting: '',
+            photo: const HomeIdentityPortrait(
+              subjectId: 'ana',
+              displayName: 'Ana',
+              isArtist: true,
+            ),
+            unread: 0,
+            account: () {},
+            search: () {},
+            notifications: () {},
+            settings: () {},
+          ),
+        ),
+      );
+      final portrait = tester.getRect(find.byType(HomeIdentityPortrait));
+      final sign = tester.getRect(
+          find.byKey(const ValueKey<String>('profile-avatar-role-badge')));
+      expect(portrait.contains(sign.topLeft), isTrue);
+      expect(sign.right, lessThanOrEqualTo(portrait.right + .1));
+      expect(sign.bottom, lessThanOrEqualTo(portrait.bottom + .1));
+      // 40 percent of the picture, never less than 14.
+      expect(
+        sign.height,
+        closeTo(KubusAvatarRoleBadge.heightFor(portrait.width / 2), .1),
+      );
+    });
+  }
 }

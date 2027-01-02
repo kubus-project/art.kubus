@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -8,8 +10,12 @@ import 'package:art_kubus/services/saved_items_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-SavedItemRecord _item(String id) => SavedItemRecord(
-      type: SavedItemType.artwork,
+SavedItemRecord _item(
+  String id, {
+  SavedItemType type = SavedItemType.artwork,
+}) =>
+    SavedItemRecord(
+      type: type,
       id: id,
       savedAt: DateTime.utc(2026, 12, 1),
     );
@@ -22,21 +28,78 @@ class _UnusedBackendApi implements BackendApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _BookmarkedPostApi implements BackendApiService {
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const <String>[],
+    Iterable<String> commentIds = const <String>[],
+    Iterable<String> artworkIds = const <String>[],
+  }) async {
+    onDispatch?.call();
+    return CommunityInteractionStateBatch(
+      posts: <String, CommunityEntityInteractionState>{
+        for (final id in postIds)
+          id: CommunityEntityInteractionState(
+            id: id,
+            isLiked: false,
+            likeCount: 0,
+            commentCount: 0,
+            isBookmarked: true,
+          ),
+      },
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _ScriptedSavedItemsRepository extends SavedItemsRepository {
   _ScriptedSavedItemsRepository(this.artworkPages)
       : super(api: _UnusedBackendApi());
 
   final List<Object> artworkPages;
   final List<String?> artworkCursors = <String?>[];
+  final List<String> unsaved = <String>[];
+  final List<SavedItemRecord> saved = <SavedItemRecord>[];
+  final List<String> queuedDeletes = <String>[];
+  List<SavedItemRecord> pendingSaves = <SavedItemRecord>[];
+  bool failUnsave = false;
+  SavedItemType? heldType;
+  Completer<SavedItemsPage>? heldPage;
+  final heldPageStarted = Completer<void>();
+  Completer<Map<String, bool>>? statusAnswer;
+  Completer<void>? unsaveGate;
+  final unsaveStarted = Completer<void>();
+  Completer<void>? saveGate;
+  final saveStarted = Completer<void>();
   Completer<bool>? sessionGate;
   final postStarted = Completer<void>();
   Completer<SavedItemsPage>? postAnswer;
+  List<SavedItemRecord> eventItems = <SavedItemRecord>[];
 
   @override
-  Future<SavedItemRecord> save(SavedItemRecord item) async => item;
+  Future<SavedItemRecord> save(SavedItemRecord item) async {
+    saved.add(item);
+    final gate = saveGate;
+    if (gate != null) {
+      if (!saveStarted.isCompleted) saveStarted.complete();
+      await gate.future;
+    }
+    return item;
+  }
 
   @override
-  Future<void> unsave(SavedItemType type, String id) async {}
+  Future<void> unsave(SavedItemType type, String id) async {
+    unsaved.add('${type.storageKey}:$id');
+    final gate = unsaveGate;
+    if (gate != null) {
+      if (!unsaveStarted.isCompleted) unsaveStarted.complete();
+      await gate.future;
+    }
+    if (failUnsave) queuedDeletes.add('${type.storageKey}:$id');
+  }
 
   @override
   Future<bool> hasBackendSession() async =>
@@ -46,8 +109,7 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
   Future<void> replayPendingMutations() async {}
 
   @override
-  Future<List<SavedItemRecord>> loadPendingSaves() async =>
-      const <SavedItemRecord>[];
+  Future<List<SavedItemRecord>> loadPendingSaves() async => pendingSaves;
 
   @override
   Future<Set<String>> loadPendingDeleteKeys() async => <String>{};
@@ -61,9 +123,16 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
     int limit = 50,
     String? cursor,
   }) async {
+    if (type == heldType && heldPage != null) {
+      if (!heldPageStarted.isCompleted) heldPageStarted.complete();
+      return heldPage!.future;
+    }
     if (type == SavedItemType.communityPost && postAnswer != null) {
       postStarted.complete();
       return postAnswer!.future;
+    }
+    if (type == SavedItemType.event) {
+      return SavedItemsPage(items: eventItems);
     }
     if (type != SavedItemType.artwork) {
       return const SavedItemsPage(items: <SavedItemRecord>[]);
@@ -78,6 +147,14 @@ class _ScriptedSavedItemsRepository extends SavedItemsRepository {
     if (response is Error) throw response;
     if (response is Exception) throw response;
     throw StateError('Unexpected saved items page fixture');
+  }
+
+  @override
+  Future<Map<String, bool>> getSavedBatchStatus(
+      Iterable<SavedItemRecord> items) async {
+    final answer = statusAnswer;
+    if (answer != null) return answer.future;
+    return <String, bool>{};
   }
 
   @override
@@ -135,6 +212,42 @@ void main() {
 
     expect(repository.artworkCursors, <String?>[null, 'cursor-1']);
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
+  });
+
+  test('a failed load more keeps its cursor and rows until a successful retry',
+      () async {
+    final firstItems = _items('first', 100);
+    final retryItems = _items('retry', 4);
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: firstItems, nextCursor: 'cursor-1'),
+      StateError('page two unavailable'),
+      SavedItemsPage(items: retryItems, nextCursor: 'cursor-2'),
+      StateError('page three unavailable'),
+      SavedItemsPage(items: _items('refreshed', 100), nextCursor: 'fresh-1'),
+    ]);
+    addTearDown(provider.dispose);
+
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
+    expect(provider.savedArtworkIds, firstItems.map((item) => item.id).toSet());
+    expect(provider.hasMore(SavedItemType.artwork), isTrue);
+
+    expect(await provider.loadMore(SavedItemType.artwork), isTrue);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
+    expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-1']);
+    expect(provider.savedArtworkIds, <String>{
+      ...firstItems.map((item) => item.id),
+      ...retryItems.map((item) => item.id),
+    });
+
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
+    await provider.refreshFromBackend();
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
+
+    AccountIdentity.setAccountKey('account-b');
+    await provider.identityCleanupForTesting;
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
   });
 
   test('a held page returns cancelled after provider disposal', () async {
@@ -244,6 +357,284 @@ void main() {
     expect(provider.hasMore(SavedItemType.artwork), isFalse);
   });
 
+  test('status arriving during a removal cannot restore the item', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[]);
+    addTearDown(provider.dispose);
+    await provider.setPostSaved('pending-delete', true);
+    repository
+      ..unsaveGate = Completer<void>()
+      ..statusAnswer = Completer<Map<String, bool>>();
+
+    final removal = provider.setPostSaved('pending-delete', false);
+    await repository.unsaveStarted.future;
+    final status = provider.reconcileVisibleItems(<SavedItemRecord>[
+      SavedItemRecord(
+        type: SavedItemType.communityPost,
+        id: 'pending-delete',
+        savedAt: DateTime.utc(2026),
+      ),
+    ]);
+    repository.statusAnswer!.complete(<String, bool>{
+      '${SavedItemType.communityPost.storageKey}:pending-delete': true,
+    });
+    await status;
+    expect(provider.isPostSaved('pending-delete'), isFalse);
+
+    repository.unsaveGate!.complete();
+    await removal;
+    expect(provider.isPostSaved('pending-delete'), isFalse);
+  });
+
+  test('a pending save snapshot cannot restore a later removed item', () async {
+    final firstPage = _items('first', 100);
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: firstPage, nextCursor: 'page-2'),
+    ]);
+    addTearDown(provider.dispose);
+    final stalePending = _item('pending-save');
+    repository.pendingSaves = <SavedItemRecord>[stalePending];
+    final page = repository.heldPage = Completer<SavedItemsPage>();
+    repository.heldType = SavedItemType.artwork;
+
+    final load = provider.loadMore(SavedItemType.artwork);
+    await repository.heldPageStarted.future;
+    await provider.setArtworkSaved(stalePending.id, false);
+    page.complete(const SavedItemsPage(items: <SavedItemRecord>[]));
+    await load;
+
+    expect(provider.isArtworkSaved(stalePending.id), isFalse);
+  });
+
+  test('clear all reads and removes items beyond the first server page',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      const SavedItemsPage(items: <SavedItemRecord>[]),
+    ]);
+    addTearDown(provider.dispose);
+    repository.artworkPages.addAll(<Object>[
+      SavedItemsPage(items: _items('clear-first', 100), nextCursor: 'clear-2'),
+      SavedItemsPage(items: _items('clear-last', 1)),
+    ]);
+
+    await provider.clearAll();
+
+    expect(repository.unsaved, hasLength(101));
+    expect(repository.unsaved, contains('artwork:clear-last-0'));
+    expect(provider.savedArtworkIds, isEmpty);
+    expect(repository.artworkCursors, <String?>[null, null, 'clear-2']);
+    expect(repository.artworkPages, isEmpty);
+  });
+
+  test('clear all updates a loaded post and preserves a newer save', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[]);
+    final interactions =
+        CommunityInteractionsProvider(api: _BookmarkedPostApi());
+    addTearDown(provider.dispose);
+    addTearDown(interactions.dispose);
+    interactions.bindSavedItemsProvider(provider);
+    final post = CommunityPost(
+      id: 'bulk-clear-post',
+      authorId: 'author',
+      authorName: 'Author',
+      content: 'A saved community post.',
+      timestamp: DateTime.utc(2026, 12, 1),
+    );
+
+    await interactions.refreshPostStates(<CommunityPost>[post], force: true);
+    expect(post.isBookmarked, isTrue);
+    await provider.setPostSaved(post.id, true);
+    await provider.clearAll();
+
+    expect(post.isBookmarked, isFalse);
+    expect(interactions.cachedPostState(post.id)?.isBookmarked, isFalse);
+    await provider.setPostSaved(post.id, !post.isBookmarked);
+    expect(post.isBookmarked, isTrue);
+    expect(repository.saved.map((item) => item.id), contains(post.id));
+
+    repository
+      ..unsaveGate = Completer<void>()
+      ..saveGate = Completer<void>();
+    final clear = provider.clearAll();
+    await repository.unsaveStarted.future;
+    final laterSave = provider.setPostSaved(post.id, true);
+    // The DELETE is on the wire; the newer save is registered meanwhile.
+    await pumpEventQueue();
+    repository.unsaveGate!.complete();
+    await repository.saveStarted.future;
+    expect(post.isBookmarked, isTrue,
+        reason: 'the bulk removal cannot publish a stale false');
+    repository.saveGate!.complete();
+    await Future.wait<void>(<Future<void>>[clear, laterSave]);
+    expect(post.isBookmarked, isTrue);
+    expect(interactions.cachedPostState(post.id)?.isBookmarked, isTrue);
+  });
+
+  test('clear all follows the cursor when failed deletes repeat the first page',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[]);
+    addTearDown(provider.dispose);
+    repository.failUnsave = true;
+    repository.artworkPages.addAll(<Object>[
+      SavedItemsPage(items: _items('clear', 100), nextCursor: 'next-page'),
+      SavedItemsPage(items: <SavedItemRecord>[_item('clear-100')]),
+    ]);
+
+    await provider.clearAll();
+
+    expect(provider.savedArtworkIds, isEmpty);
+    expect(repository.queuedDeletes, hasLength(101));
+    expect(repository.queuedDeletes, contains('artwork:clear-100'));
+    // The first null is the load before the clear.
+    expect(repository.artworkCursors, <String?>[null, null, 'next-page']);
+    expect(repository.artworkPages, isEmpty);
+  });
+
+  test('clear all reports a repeated page without progress and keeps removals',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[]);
+    addTearDown(provider.dispose);
+    repository
+      ..failUnsave = true
+      ..artworkPages.addAll(<Object>[
+        SavedItemsPage(items: _items('stuck', 2), nextCursor: 'stuck-next'),
+        SavedItemsPage(items: _items('stuck', 2), nextCursor: 'stuck-next'),
+      ]);
+
+    await expectLater(provider.clearAll(), throwsStateError);
+
+    expect(provider.savedArtworkIds, isEmpty);
+    expect(
+      repository.queuedDeletes,
+      <String>['artwork:stuck-0', 'artwork:stuck-1'],
+    );
+  });
+
+  test('clear all leaves a save made after its boundary untouched', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[]);
+    addTearDown(provider.dispose);
+    final page = repository.heldPage = Completer<SavedItemsPage>();
+    repository.heldType = SavedItemType.artwork;
+
+    final clear = provider.clearAll();
+    await repository.heldPageStarted.future;
+    final laterSave = _item(
+      'saved-after-clear-started',
+      type: SavedItemType.event,
+    );
+    await provider.saveItem(laterSave);
+    repository.eventItems = <SavedItemRecord>[laterSave];
+    page.complete(const SavedItemsPage(items: <SavedItemRecord>[]));
+    await clear;
+
+    expect(provider.isEventSaved('saved-after-clear-started'), isTrue);
+    expect(
+      repository.unsaved,
+      isNot(contains('event:saved-after-clear-started')),
+    );
+  });
+
+  test('clear all says so when a page cannot be read, and restores nothing',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 2)),
+    ]);
+    addTearDown(provider.dispose);
+    repository.artworkPages.add(StateError('offline'));
+
+    await expectLater(provider.clearAll(), throwsStateError);
+
+    expect(repository.unsaved, hasLength(2));
+    expect(provider.savedArtworkIds, isEmpty);
+  });
+
+  test('clear all works for a guest, who has no list on the server', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      SavedItemsPage(items: _items('first', 2)),
+    ]);
+    addTearDown(provider.dispose);
+    repository
+      ..sessionGate = (Completer<bool>()..complete(false))
+      ..artworkPages.add(StateError('no session'));
+
+    await provider.clearAll();
+
+    expect(provider.savedArtworkIds, isEmpty);
+    expect(repository.artworkCursors, hasLength(1));
+  });
+
+  test('a page arriving after a marker save keeps the local save', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      const SavedItemsPage(items: <SavedItemRecord>[]),
+    ]);
+    addTearDown(provider.dispose);
+    repository
+      ..heldType = SavedItemType.marker
+      ..heldPage = Completer<SavedItemsPage>();
+
+    final refresh = provider.refreshFromBackend();
+    await repository.heldPageStarted.future;
+    await provider.setMarkerSaved('marker-race', true);
+    repository.heldPage!.complete(const SavedItemsPage(
+      items: <SavedItemRecord>[],
+    ));
+    await refresh;
+
+    expect(provider.isMarkerSaved('marker-race'), isTrue);
+  });
+
+  test('a stale marker page cannot restore an item being removed', () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      const SavedItemsPage(items: <SavedItemRecord>[]),
+    ]);
+    addTearDown(provider.dispose);
+    await provider.setMarkerSaved('marker-remove-race', true);
+    repository
+      ..heldType = SavedItemType.marker
+      ..heldPage = Completer<SavedItemsPage>()
+      ..unsaveGate = Completer<void>();
+
+    final refresh = provider.refreshFromBackend();
+    await repository.heldPageStarted.future;
+    final removal = provider.setMarkerSaved('marker-remove-race', false);
+    await repository.unsaveStarted.future;
+    repository.heldPage!.complete(SavedItemsPage(
+      items: <SavedItemRecord>[
+        SavedItemRecord(
+          type: SavedItemType.marker,
+          id: 'marker-remove-race',
+          savedAt: DateTime.utc(2026, 12, 1),
+        ),
+      ],
+    ));
+    // Let the serialized unsave finish before refresh's queued cache write.
+    repository.unsaveGate!.complete();
+    await removal;
+    await refresh;
+    expect(provider.isMarkerSaved('marker-remove-race'), isFalse);
+  });
+
+  test('a status answer requested before a marker save cannot clear it',
+      () async {
+    final (provider, repository) = await _loadSavedItems(<Object>[
+      const SavedItemsPage(items: <SavedItemRecord>[]),
+    ]);
+    addTearDown(provider.dispose);
+    repository.statusAnswer = Completer<Map<String, bool>>();
+
+    final statusRead =
+        provider.hydrateSavedBatchStatus(<SavedItemType, Iterable<String>>{
+      SavedItemType.marker: <String>['marker-status-race'],
+    });
+    await Future<void>.delayed(Duration.zero);
+    await provider.setMarkerSaved('marker-status-race', true);
+    repository.statusAnswer!.complete(<String, bool>{
+      'marker:marker-status-race': false,
+    });
+    await statusRead;
+
+    expect(provider.isMarkerSaved('marker-status-race'), isTrue);
+  });
+
   test('cursor paging works without a total until the next empty page',
       () async {
     final (provider, repository) = await _loadSavedItems(<Object>[
@@ -272,12 +663,11 @@ void main() {
     ]);
     addTearDown(provider.dispose);
 
-    await expectLater(
-      provider.loadMore(SavedItemType.artwork),
-      throwsA(isA<StateError>()),
-    );
+    expect(await provider.loadMore(SavedItemType.artwork), isFalse);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isTrue);
     expect(provider.hasMore(SavedItemType.artwork), isTrue);
     await provider.loadMore(SavedItemType.artwork);
+    expect(provider.loadMoreFailed(SavedItemType.artwork), isFalse);
 
     expect(repository.artworkCursors, <String?>[null, 'cursor-1', 'cursor-1']);
     expect(provider.hasMore(SavedItemType.artwork), isTrue);

@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
+import '../../../widgets/profile/absent_own_profile.dart';
 import '../../../widgets/profile/profile_cover_field.dart';
 import '../../../widgets/profile/profile_owner_roles.dart';
 import '../../../widgets/profile/profile_owner_identity.dart';
@@ -11,6 +13,7 @@ import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../utils/profile_data_key.dart';
+import '../../../utils/wallet_utils.dart';
 import 'package:provider/provider.dart';
 import '../../../l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -52,10 +55,8 @@ import '../../../widgets/profile/profile_badges_verification_section.dart';
 import '../../../widgets/profile/profile_page_body.dart';
 import '../../../widgets/profile/profile_opening.dart';
 import '../../../widgets/profile/profile_desktop_board.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/profile/family_page_measure.dart';
-import '../../../widgets/states/kubus_product_states.dart';
 import '../components/desktop_widgets.dart';
 import '../desktop_shell.dart';
 import '../../art/collection_detail_screen.dart';
@@ -72,6 +73,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_offset_block.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/navigation/kubus_rail_ground.dart';
 import 'desktop_user_profile_screen.dart' as desktop_public;
 
 /// The owner's desktop profile on the shared family page grid.
@@ -97,7 +99,7 @@ class _ProfileBody extends StatelessWidget with DesktopPageHead {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final GlobalKey _figuresKey = GlobalKey(debugLabel: 'desktop owner figures');
-  final _scrollController = RestoringScrollController();
+  final _scrollController = RestoringScrollController('own-profile');
   Future<List<CommunityPost>>? _postsFuture;
   String _postsScope = '';
   int _postsReadCount = 0;
@@ -231,33 +233,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: _buildProfileWithGallery,
       );
 
-  /// No profile of this account is held: it is being read, or the read failed.
-  /// Nothing of a former account is painted in either case.
-  Widget _buildAbsentProfile(ProfileProvider provider) {
-    final l10n = AppLocalizations.of(context)!;
-    final failed = provider.currentUser == null &&
-        !provider.isLoading &&
-        !provider.isAccountProfileHydrationPending &&
-        provider.error != null;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Padding(
-        padding: EdgeInsets.only(
-          left: KubusIslandScope.maybeOf(context)?.uprightInset ?? 0,
-        ),
-        child: failed
-            ? KubusStateView.reading(
-                kind: KubusFailureKind.unknown,
-                title: l10n.stateReadFailedTitle,
-                onRetry: () => unawaited(
-                  provider.loadAuthenticatedProfile().catchError((Object _) {}),
-                ),
-              )
-            : KubusPageLoading(label: l10n.commonLoading),
-      ),
-    );
-  }
-
   Widget _buildProfileWithGallery(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final profileProvider = Provider.of<ProfileProvider>(context);
@@ -266,7 +241,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final isEmbeddedSubScreen =
         !hosted && (DesktopShellScope.of(context)?.canPop ?? false);
     if (!profileProvider.isSignedIn || profileProvider.currentUser == null) {
-      final absent = _buildAbsentProfile(profileProvider);
+      const absent = AbsentOwnProfile(hosted: true);
       if (!isEmbeddedSubScreen) return absent;
       return DesktopSubScreen(
         title: AppLocalizations.of(context)!.commonYou,
@@ -281,42 +256,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
         backgroundColor: Colors.transparent,
         body: CommunityMediaViewport(
           child: ContentRise(
-            child: RefreshIndicator(
-              onRefresh: _handleRefresh,
-              color: KubusColorRoles.of(context).active,
-              child: SingleChildScrollView(
-                key: const PageStorageKey<String>('own-profile'),
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: LayoutBuilder(builder: (context, constraints) {
-                  final useDesktopBoard = constraints.maxWidth >= 1024;
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: useDesktopBoard ? double.infinity : 534,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildOwnerHead(
-                            themeProvider,
-                            profileProvider,
-                            isArtist,
-                            isInstitution,
-                            useDesktopBoard: useDesktopBoard,
-                          ),
-                          if (!useDesktopBoard)
-                            _buildOwnerPhoneSections(
-                              themeProvider: themeProvider,
-                              isArtist: isArtist,
-                              isInstitution: isInstitution,
+            child: KubusStatusGround(
+              child: RefreshIndicator(
+                onRefresh: _handleRefresh,
+                color: KubusColorRoles.of(context).active,
+                child: SingleChildScrollView(
+                  key: const ValueKey<String>('own-profile'),
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final useDesktopBoard = constraints.maxWidth >= 1024;
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: useDesktopBoard ? double.infinity : 534,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildOwnerHead(
+                              themeProvider,
+                              profileProvider,
+                              isArtist,
+                              isInstitution,
+                              useDesktopBoard: useDesktopBoard,
                             ),
-                          const SizedBox(height: KubusSpace.s55),
-                        ],
+                            if (!useDesktopBoard)
+                              _buildOwnerPhoneSections(
+                                themeProvider: themeProvider,
+                                isArtist: isArtist,
+                                isInstitution: isInstitution,
+                              ),
+                            const SizedBox(height: KubusSpace.s55),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                ),
               ),
             ),
           ),
@@ -384,7 +361,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     .trim()
                     .isNotEmpty)
               HomeLink(
-                l10n.navigationScreenAnalytics,
+                l10n.profileFiguresAll,
                 () {
                   Navigator.of(sheetContext).pop();
                   _openFigures();
@@ -502,18 +479,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final scheme = Theme.of(dialogContext).colorScheme;
         return KubusAlertDialog(
           backgroundColor: scheme.surface,
-          title: Text(
-            l10n.navigationScreenAnalytics,
-            style: KubusTypography.inter(fontWeight: FontWeight.w700),
-          ),
+          title: Text(l10n.navigationScreenAnalytics),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l10n.desktopProfileAnalyticsDialogIntro,
-                style: KubusFamilyType.of(dialogContext).small,
-              ),
+              Text(l10n.desktopProfileAnalyticsDialogIntro),
               const SizedBox(height: KubusSpace.s21),
               HomeLink(
                 l10n.profileAnalyticsProfileTitle,
@@ -594,9 +565,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isInstitution: isInstitution,
     );
     final wallet = user?.walletAddress ?? '';
-    final displayName = user?.displayName ?? user?.username ?? 'Art Enthusiast';
+    final displayName =
+        user?.displayName ?? user?.username ?? l10n.profilePersonaArtEnthusiast;
     return ProfileOpening(
-      portraitIsDrawing: user?.avatar.trim().isNotEmpty != true,
       desktop: useDesktopBoard,
       coverImageUrl: media.imageUrl,
       figuresKey: _figuresKey,
@@ -667,11 +638,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         desktop: useDesktopBoard,
       ),
       below: useDesktopBoard
-          ? (context, overhang) => _buildBoardSections(
-                themeProvider: themeProvider,
-                isArtist: isArtist,
-                isInstitution: isInstitution,
-                overhang: overhang,
+          ? (context, overhang) => FutureBuilder<List<CommunityPost>>(
+                future: _postsFuture ?? _loadUserPosts(),
+                builder: (context, postsSnapshot) => _buildBoardSections(
+                  themeProvider: themeProvider,
+                  isArtist: isArtist,
+                  isInstitution: isInstitution,
+                  overhang: overhang,
+                  postsSnapshot: postsSnapshot,
+                ),
               )
           : null,
     );
@@ -683,7 +658,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required bool isArtist,
     required bool isInstitution,
     required double overhang,
+    required AsyncSnapshot<List<CommunityPost>> postsSnapshot,
   }) {
+    final l10n = AppLocalizations.of(context)!;
+    final successfulEmptyPosts =
+        postsSnapshot.connectionState == ConnectionState.done &&
+            postsSnapshot.hasData &&
+            postsSnapshot.data!.isEmpty &&
+            !postsSnapshot.hasError;
     final loadingRelations = _artistDataLoading && !_artistDataLoaded;
     final documentedIsVisible = _artistDocumentedArtworks.isNotEmpty ||
         _artistDocumentedUnavailable ||
@@ -743,12 +725,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
       overhang: overhang,
       hasWorks: hasWorks,
       works: works,
-      posts: _buildPostsSection(
-        themeProvider,
-        desktop: true,
-        sideBySideDesktop: !hasWorks,
-        showHeading: false,
-      ),
+      posts: successfulEmptyPosts
+          ? null
+          : _buildPostsSection(
+              themeProvider,
+              desktop: true,
+              showHeading: false,
+            ),
+      emptyPosts: successfulEmptyPosts
+          ? ProfilePostsPreviewBlock(
+              posts: const <CommunityPost>[],
+              isLoading: false,
+              error: null,
+              totalCount: 0,
+              emptyText: l10n.profileNoPostsYetDescription,
+              accentColor: themeProvider.accentColor,
+              onRetry: () async => setState(() {
+                _postsFuture = _loadUserPosts()..ignore();
+              }),
+              onOpenPost: (post) =>
+                  _openDesktopShellAwareScreen(PostDetailScreen(post: post)),
+              onViewAll: () {},
+              desktop: true,
+              showHeading: false,
+            )
+          : null,
       lists: lists,
       badges: badges,
       account: Column(
@@ -815,8 +816,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final showAttestations = ProfileBadgesVerificationSection.isVisible(
       context.watch<AttestationProvider>(),
     );
-    final work =
-        (isArtist || authoredIsVisible) ? _buildArtistPortfolioSection() : null;
+    // A part that shows nothing takes no distance either.
+    final work = authoredIsVisible ? _buildArtistPortfolioSection() : null;
     final listParts = _buildOwnerLists(
       isArtist: isArtist,
       isInstitution: isInstitution,
@@ -827,7 +828,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final posts = _buildPostsSection(
       themeProvider,
       desktop: false,
-      sideBySideDesktop: false,
       showHeading: true,
     );
     final badges = <Widget>[
@@ -981,6 +981,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     authorKey.profileId ??
                     authorKey.accountId!,
                 knownTotal: _artistDocumentedTotal,
+                asOwner: true,
               ),
       onOpen: (id) => openArtwork(context, id, source: 'desktop_profile'),
     );
@@ -1195,7 +1196,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             DesktopSectionHeader(title: l10n.profilePerformanceSectionTitle),
             const SizedBox(height: KubusSpace.s13),
             if (items.isEmpty)
-              Text(
+              KubusFamilyBrandText(
                 l10n.homeNoStatsAvailableDescription,
                 style: KubusFamilyType.of(context).small,
               )
@@ -1236,7 +1237,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildPostsSection(
     ThemeProvider themeProvider, {
     bool desktop = true,
-    bool sideBySideDesktop = false,
     bool showHeading = true,
   }) {
     final l10n = AppLocalizations.of(context)!;
@@ -1247,7 +1247,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final posts = snapshot.data ?? const <CommunityPost>[];
         return ProfilePostsPreviewBlock(
           desktop: desktop,
-          sideBySideDesktop: sideBySideDesktop,
           showHeading: showHeading,
           posts: posts,
           isLoading: snapshot.connectionState == ConnectionState.waiting &&
@@ -1257,8 +1256,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               complete: posts.length < ownerPostsPageSize),
           emptyText: l10n.profileNoPostsYetDescription,
           accentColor: themeProvider.accentColor,
-          onRetry: () async =>
-              setState(() => _postsFuture = _loadUserPosts()..ignore()),
+          onRetry: () async => setState(() {
+            _postsFuture = _loadUserPosts()..ignore();
+          }),
           onOpenPost: (post) =>
               _openDesktopShellAwareScreen(PostDetailScreen(post: post)),
           onViewAll: () {
@@ -1469,6 +1469,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         sections = await ProfilePackageService.loadProfileArtworkSections(
           walletAddress,
           limit: 6,
+          asOwner: context.read<ProfileProvider>().preferences.isPrivate,
           authorProfileId: authorProfileId,
           legacyWalletAddress:
               linkedWallet.isNotEmpty ? linkedWallet : legacyWallet,
@@ -1644,9 +1645,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openPublicPreview() {
     final profile = context.read<ProfileProvider>().currentUser;
     if (profile == null) return;
-    final wallet = profile.walletAddress.trim();
-    final targetId =
-        wallet.isNotEmpty ? wallet : profile.accountId ?? profile.id;
+    final targetId = profile.publicProfileLookupId;
+    if (targetId.isEmpty) return;
     final preview = desktop_public.UserProfileScreen(
       userId: targetId,
       username: profile.username,
@@ -1697,12 +1697,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final wallet = (profileProvider.currentUser?.walletAddress ?? '').trim();
     final profile = profileProvider.currentUser;
     final profileId = (profile?.id ?? '').trim();
-    if (wallet.isEmpty && profileId.isEmpty) return;
+    if (wallet.isEmpty && !WalletUtils.isAccountUuid(profileId)) return;
     ShareService().showShareSheet(
       context,
       target: ShareTarget.profile(
         walletAddress: wallet.isEmpty ? null : wallet,
-        profileId: wallet.isEmpty ? profileId : null,
+        profileId: WalletUtils.isAccountUuid(profileId) ? profileId : null,
         title: profile?.displayName ?? profile?.username,
       ),
       sourceScreen: 'desktop_profile',

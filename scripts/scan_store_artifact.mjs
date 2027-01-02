@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import {
   FORBIDDEN_STORE_ARTIFACT_PATTERNS,
+  LIBRARY_NAMES_HOLDING_A_FORBIDDEN_WORD,
 } from './store_profile_contract.mjs';
 
 const MAX_ARCHIVE_BYTES = 300 * 1024 * 1024;
@@ -228,7 +229,7 @@ function scanRawBytes(bytes, entry, kind, hits, baseOffset = 0) {
       let offset = parity;
       while (offset + needle.length * width <= bytes.length) {
         if (matchesAt(offset)) {
-          hits.push(makeContext(offset));
+          if (width === 2 || !isLibraryName(bytes, offset, pattern)) hits.push(makeContext(offset));
           offset += width === 2 ? 2 : 1;
           continue;
         }
@@ -252,6 +253,18 @@ function scanRawBytes(bytes, entry, kind, hits, baseOffset = 0) {
     search(candidate.pattern, 1);
     search(candidate.pattern, 2);
   }
+}
+
+function isLibraryName(bytes, offset, pattern) {
+  const wordCharacter = (byte) => byte !== undefined && /[A-Za-z0-9_$]/.test(String.fromCharCode(byte));
+  return LIBRARY_NAMES_HOLDING_A_FORBIDDEN_WORD.some((known) => {
+    if (known.pattern !== pattern) return false;
+    const start = offset - known.name.toLowerCase().indexOf(pattern);
+    const end = start + known.name.length;
+    if (start < 0 || bytes.toString('latin1', start, end) !== known.name) return false;
+    return !wordCharacter(bytes[start - 1]) &&
+      (known.name.endsWith('/') || !wordCharacter(bytes[end]));
+  });
 }
 
 function asciiLowerByte(byte) {

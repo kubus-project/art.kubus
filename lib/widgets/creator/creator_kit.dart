@@ -10,6 +10,7 @@ import '../../utils/kubus_family_tokens.dart';
 import '../collaboration_panel.dart';
 import '../glass_components.dart';
 import '../common/kubus_flat_link.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
@@ -853,13 +854,9 @@ class _CreatorDropdownState<T> extends State<CreatorDropdown<T>> {
               width: showFocus ? 2 : 1,
             ),
           ),
-          child: DropdownButton<T>(
+          child: KubusDropdown<T>(
             value: widget.value,
-            isExpanded: true,
-            underline: const SizedBox.shrink(),
-            borderRadius: BorderRadius.circular(KubusRadius.surface),
             focusColor: Colors.transparent,
-            dropdownColor: roles.surfaceRaised,
             style: kubusFieldTextStyle(context, enabled: enabled),
             items: widget.items,
             onChanged: enabled ? widget.onChanged : null,
@@ -1570,7 +1567,7 @@ class DesktopCreatorReadinessChecklist extends StatelessWidget {
                   TextSpan(
                     text: '/${items.length}',
                     style: KubusTextStyles.machineValue.copyWith(
-                      fontSize: 14,
+                      fontSize: 15,
                       color: scheme.onSurface.withValues(alpha: 0.6),
                     ),
                   ),
@@ -1851,7 +1848,7 @@ class DesktopCreatorSummaryRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: KubusSpacing.sm),
-          Flexible(
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,

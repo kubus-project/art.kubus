@@ -7,6 +7,7 @@ import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
 import '../../models/profile_identity_data.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/home_following_provider.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
@@ -501,9 +502,7 @@ class HomeProgrammeChapter extends StatelessWidget {
     return FutureBuilder(
         future: data.events,
         builder: (_, snapshot) {
-          final events = (snapshot.data?.rows ?? <KubusEvent>[])
-              .where((event) => !followedEventIds.contains(event.id))
-              .toList(growable: false);
+          final events = snapshot.data?.rows ?? <KubusEvent>[];
           final cities = events
               .map((e) => e.city)
               .whereType<String>()
@@ -520,6 +519,7 @@ class HomeProgrammeChapter extends StatelessWidget {
                       children: [
                           HomeProgramme(events, open,
                               now: now,
+                              elsewhere: followedEventIds,
                               more: more,
                               hasMore: snapshot.data?.hasMore ?? false,
                               save: (event) => _EventSave(event)),
@@ -541,10 +541,19 @@ void _open(BuildContext context, CommunityPost post) =>
 
 class HomeFollow extends StatelessWidget {
   const HomeFollow(this.data, this.more, this.retryPeople,
-      {super.key, this.quiet = false});
+      {super.key,
+      this.quiet = false,
+      this.arriving = false,
+      this.readAccountAgain});
 
   /// Home has already said that nothing loaded.
   final bool quiet;
+
+  /// Somebody is signed in and their profile is still on its way.
+  final bool arriving;
+
+  /// Set while the profile of whoever is signed in could not be read.
+  final VoidCallback? readAccountAgain;
   final HomeStories data;
   final VoidCallback more;
   final VoidCallback retryPeople;
@@ -571,6 +580,15 @@ class HomeFollow extends StatelessWidget {
         (following.posts.items.isNotEmpty || following.events.items.isNotEmpty);
     final explore = HomeLink(l10n.homeExploreCommunity, more,
         ink: !KubusGrid.of(context).isDesktop);
+    if (arriving) {
+      return HomeChapter(l10n.homeBoardFollow, HomeMessage(l10n.commonLoading));
+    }
+    if (readAccountAgain != null) {
+      return quiet
+          ? const SizedBox.shrink()
+          : HomeChapter(l10n.homeBoardFollow,
+              HomeMessage(l10n.commonDidNotLoad, retry: readAccountAgain));
+    }
     if (!data.signedIn) {
       // A guest meets the community once, at the end of the feed.
       return HomeChapter(
@@ -578,7 +596,7 @@ class HomeFollow extends StatelessWidget {
         HomeMessage(l10n.homeFollowGuest,
             action: HomeLink(l10n.commonSignIn,
                 () => Navigator.of(context).pushNamed('/sign-in'),
-                ink: !KubusGrid.of(context).isDesktop)),
+                ink: true)),
       );
     }
     return FutureBuilder<HomePage<Map<String, dynamic>>>(
@@ -601,6 +619,7 @@ class HomeFollow extends StatelessWidget {
           people.add(KubusCubeItem.person(
             label: name,
             id: id,
+            keepsStartEdge: people.isEmpty && !KubusGrid.of(context).isDesktop,
             photo: HomeIdentityPortrait.fromIdentity(identity),
             onPressed: () => UserProfileNavigation.open(context, userId: id),
           ));
@@ -871,8 +890,14 @@ class _HomeFeedState extends State<HomeFeed> {
       future: widget.data.posts,
       builder: (context, snapshot) {
         final allPosts = snapshot.data ?? const <CommunityPost>[];
-        final posts = allPosts
+        final visiblePosts = context
+                .watch<CommunityInteractionsProvider?>()
+                ?.withoutDeletedPosts(allPosts) ??
+            allPosts;
+        final known = visiblePosts
             .where((post) => !CommunityTimeline.isBlocked(post))
+            .toList(growable: false);
+        final posts = known
             .where((post) => !followedIds.contains(post.id))
             .toList(growable: false);
         return Column(
@@ -889,7 +914,7 @@ class _HomeFeedState extends State<HomeFeed> {
               HomeMessage(l10n.commonLoading),
             if (_blocksReady &&
                 snapshot.hasData &&
-                posts.isEmpty &&
+                known.isEmpty &&
                 !snapshot.hasError)
               HomeMessage(l10n.userProfileNoPostsTitle),
             if (_blocksReady && posts.isNotEmpty)

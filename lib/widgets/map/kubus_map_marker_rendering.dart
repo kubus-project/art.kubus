@@ -14,6 +14,7 @@ import '../../utils/grid_utils.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/map_marker_icon_ids.dart';
 import '../art_marker_cube.dart';
+import 'map_cluster_stack.dart';
 import 'marker_model.dart';
 
 /// A grouped set of markers for pseudo-clustering.
@@ -224,6 +225,17 @@ List<KubusClusterBucket> kubusClusterMarkersByCrowding(
 
   final projected = <({double x, double y, double halfWidth})>[];
   final cellSize = (512.0 * math.pow(2.0, zoom.clamp(0.0, 24.0))).toDouble();
+  (double, double) onMap(LatLng position) {
+    final latitude =
+        position.latitude.clamp(-85.05112878, 85.05112878).toDouble();
+    final sinLatitude = math.sin(latitude * math.pi / 180.0);
+    return (
+      (position.longitude + 180.0) / 360.0 * cellSize,
+      (0.5 - math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * math.pi)) *
+          cellSize,
+    );
+  }
+
   final bins = <(int, int), List<int>>{};
   final order = List<ArtMarker>.of(markers)
     ..sort((a, b) {
@@ -234,13 +246,7 @@ List<KubusClusterBucket> kubusClusterMarkersByCrowding(
   // Bins hold the anchors only; [groups] has one entry per anchor.
   final groups = <List<ArtMarker>>[];
   for (final marker in order) {
-    final latitude =
-        marker.position.latitude.clamp(-85.05112878, 85.05112878).toDouble();
-    final sinLatitude = math.sin(latitude * math.pi / 180.0);
-    final x = (marker.position.longitude + 180.0) / 360.0 * cellSize;
-    final y = (0.5 -
-            math.log((1 + sinLatitude) / (1 - sinLatitude)) / (4 * math.pi)) *
-        cellSize;
+    final (x, y) = onMap(marker.position);
     final halfWidth = MapMarkerStyleConfig.symbolSquareWidthPx(
           zoom,
           institution: marker.type == ArtMarkerType.institution,
@@ -276,6 +282,13 @@ List<KubusClusterBucket> kubusClusterMarkersByCrowding(
     groups.add(<ArtMarker>[marker]);
   }
 
+  _joinHiddenCounts(
+    groups,
+    onMap,
+    MapMarkerStyleConfig.symbolSquareWidthPx(zoom, pitched: true) /
+        MapClusterStack.cityWidth(2),
+  );
+
   final buckets = <KubusClusterBucket>[];
   for (final group in groups) {
     double latitude = 0;
@@ -302,6 +315,57 @@ List<KubusClusterBucket> kubusClusterMarkersByCrowding(
     buckets.sort((a, b) => b.markers.length.compareTo(a.markers.length));
   }
   return buckets;
+}
+
+/// A stack stands at the middle of its markers, so two stacks can stand closer
+/// than their anchors do. Where one count would hide the other they become one
+/// stack, which splits again on the way in.
+///
+/// Measured in the map's own view, north up and tilted by 54.736 degrees: the
+/// tilt brings stacks that stand north of each other closer together.
+void _joinHiddenCounts(
+  List<List<ArtMarker>> groups,
+  (double, double) Function(LatLng position) onMap,
+  double unit,
+) {
+  (double, double) middle(List<ArtMarker> group) {
+    var x = 0.0;
+    var y = 0.0;
+    for (final marker in group) {
+      final (markerX, markerY) = onMap(marker.position);
+      x += markerX;
+      y += markerY;
+    }
+    final kinds = kubusClusterCategoryBreakdown(group).length;
+    return (
+      x / group.length + MapClusterStack.cityFaceShift(kinds) * unit,
+      y / group.length,
+    );
+  }
+
+  final middles = <(double, double)>[for (final group in groups) middle(group)];
+  var joined = true;
+  while (joined) {
+    joined = false;
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].length < 2) continue;
+      for (var j = groups.length - 1; j > i; j--) {
+        if (groups[j].length < 2) continue;
+        final wide = (MapClusterStack.cityFaceWidth(groups[i].length) +
+                MapClusterStack.cityFaceWidth(groups[j].length)) /
+            2;
+        final x = (middles[i].$1 - middles[j].$1).abs();
+        final y = (middles[i].$2 - middles[j].$2).abs() * .577;
+        if (x >= wide * unit || y >= MapClusterStack.cityFaceHeight * unit) {
+          continue;
+        }
+        groups[i].addAll(groups.removeAt(j));
+        middles.removeAt(j);
+        middles[i] = middle(groups[i]);
+        joined = true;
+      }
+    }
+  }
 }
 
 /// Keeps a selected marker visible while preserving count stacks for the

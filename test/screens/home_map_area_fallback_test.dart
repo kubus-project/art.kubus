@@ -1,6 +1,7 @@
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/features/map/session/kubus_map_session_memory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -46,7 +47,8 @@ void main() {
       currentPosition: const LatLng(46.05, 14.5),
       mapCamera: camera,
     );
-    expect(deviceScope.detailLabel(l10n, 840), l10n.homeBoardDistance(840));
+    expect(deviceScope.detailLabel(l10n, 840), '840 m');
+    expect(deviceScope.detailLabel(AppLocalizationsSl(), 4812), '4,8 km');
   });
 
   test('session memory exposes the last remembered camera', () {

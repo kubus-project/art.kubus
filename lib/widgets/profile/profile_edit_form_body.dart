@@ -6,10 +6,12 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/profile_edit_form_utils.dart';
 import '../common/kubus_square_button.dart';
+import '../common/kubus_inputs_while_busy.dart';
 import '../forms/kubus_form.dart';
 import '../inline_loading.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_kind_square.dart';
 
 /// Privacy switches edited on the profile form.
 enum ProfilePrivacyField {
@@ -91,6 +93,7 @@ class ProfileEditFormBody extends StatelessWidget {
     required this.controllers,
     required this.isArtist,
     required this.isInstitution,
+    this.isSaving = false,
     required this.privacy,
     required this.onPrivacyChanged,
     required this.coverPreview,
@@ -109,6 +112,7 @@ class ProfileEditFormBody extends StatelessWidget {
   final ProfileEditControllers controllers;
   final bool isArtist;
   final bool isInstitution;
+  final bool isSaving;
   final ProfilePrivacyDraft privacy;
   final void Function(ProfilePrivacyField field, bool value) onPrivacyChanged;
 
@@ -346,12 +350,8 @@ class ProfileEditFormBody extends StatelessWidget {
                   ? l10n.profileEditVerifiedInstitutionTitle
                   : l10n.profileEditVerifiedArtistTitle,
               subtitle: isInstitution
-                  ? (AppConfig.enableWeb3
-                      ? l10n.profileEditVerifiedInstitutionSubtitle
-                      : l10n.profileEditVerifiedInstitutionReview)
-                  : (AppConfig.enableWeb3
-                      ? l10n.profileEditVerifiedArtistSubtitle
-                      : l10n.profileEditVerifiedArtistReview),
+                  ? l10n.profileEditVerifiedInstitutionReview
+                  : l10n.profileEditVerifiedArtistReview,
             ),
           ],
         ),
@@ -432,10 +432,18 @@ class ProfileEditFormBody extends StatelessWidget {
           Text(description, style: type.body),
         ],
         const SizedBox(height: KubusSpace.s21),
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: spacing),
-          children[i],
-        ],
+        KubusInputsWhileBusy(
+          busy: isSaving,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                children[i],
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -550,7 +558,9 @@ class _FormNotice extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            padding: EdgeInsets.only(
+                top: KubusKindSquare.topBeside(
+                    context, KubusFamilyType.of(context).body)),
             child: ExcludeSemantics(
               child: ColoredBox(
                 color: KubusColorRoles.of(context).destructive,

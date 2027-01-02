@@ -3,17 +3,19 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_offset_block.dart';
+import '../common/kubus_pressable.dart';
+import '../common/kubus_pointer_shield.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
 
 class TutorialStepDefinition {
   final GlobalKey? targetKey;
+  final String? targetLabel;
   final String title;
   final String body;
 
@@ -37,6 +39,7 @@ class TutorialStepDefinition {
     required this.title,
     required this.body,
     this.targetKey,
+    this.targetLabel,
     this.onTargetTap,
     this.advanceOnTargetTap = false,
     this.dismissOnTargetTapWhenLast = false,
@@ -50,6 +53,7 @@ class InteractiveTutorialOverlay extends StatefulWidget {
   final List<TutorialStepDefinition> steps;
   final int currentIndex;
   final String sessionKey;
+  final FocusNode? mainActionFocusNode;
 
   final VoidCallback onNext;
   final VoidCallback onBack;
@@ -63,6 +67,7 @@ class InteractiveTutorialOverlay extends StatefulWidget {
   const InteractiveTutorialOverlay({
     super.key,
     this.sessionKey = 'default',
+    this.mainActionFocusNode,
     required this.steps,
     required this.currentIndex,
     required this.onNext,
@@ -102,12 +107,35 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   Rect? _lastValidTargetRectLocal;
   int _geometryRetryCount = 0;
   bool _geometryRetryScheduled = false;
+  final FocusNode _targetFocusNode =
+      FocusNode(debugLabel: 'tutorial highlighted target');
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
   }
+
+  /// The page under the tour may still be arriving when a step is measured:
+  /// after every frame drawn anyway the ring goes where its target stands.
+  void _followTarget(Duration _) {
+    if (!mounted) return;
+    final steps = widget.steps;
+    final index = widget.currentIndex;
+    final drawn = _lastValidTargetRectGlobal;
+    if (drawn != null && index >= 0 && index < steps.length) {
+      final now = _targetRectGlobal(steps[index], quiet: true);
+      if (now != null && !_sameRect(now, drawn)) setState(() {});
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_followTarget);
+  }
+
+  bool _sameRect(Rect a, Rect b) =>
+      (a.left - b.left).abs() < .5 &&
+      (a.top - b.top).abs() < .5 &&
+      (a.right - b.right).abs() < .5 &&
+      (a.bottom - b.bottom).abs() < .5;
 
   @override
   void didUpdateWidget(covariant InteractiveTutorialOverlay oldWidget) {
@@ -151,6 +179,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
   @override
   void dispose() {
     _clearCachedGeometry();
+    _targetFocusNode.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -181,7 +210,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
     return true;
   }
 
-  Rect? _targetRectGlobal(TutorialStepDefinition step) {
+  Rect? _targetRectGlobal(TutorialStepDefinition step, {bool quiet = false}) {
     final key = step.targetKey;
     if (key == null) {
       _debugLog('targetRect: no targetKey step="${step.title}"');
@@ -236,7 +265,9 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         _debugLog('targetRect: unusable rect=$rect step="${step.title}"');
         return null;
       }
-      _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      if (!quiet) {
+        _debugLog('targetRect: valid global=$rect step="${step.title}"');
+      }
       return rect;
     } catch (error) {
       // Web can briefly surface detached/invalid transforms during layout.
@@ -469,7 +500,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         return SizedBox.expand(
           key: InteractiveTutorialOverlay.overlayRootKey,
           // The guide lies over the map, which would take its taps on the web.
-          child: PointerInterceptor(
+          child: KubusPointerShield(
               intercepting: kIsWeb,
               child: Stack(
                 clipBehavior: Clip.none,
@@ -495,10 +526,12 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                   if (shouldHandleTargetTap)
                     Positioned.fromRect(
                       rect: highlightRect,
-                      child: GestureDetector(
+                      child: KubusPressable(
                         key: InteractiveTutorialOverlay.highlightTapRegionKey,
-                        behavior: HitTestBehavior.translucent,
-                        onTap: handleTargetTap,
+                        label: step.targetLabel ?? step.title,
+                        onPressed: handleTargetTap,
+                        focusNode: _targetFocusNode,
+                        focusGap: 0,
                         child: const SizedBox.expand(),
                       ),
                     ),
@@ -509,7 +542,17 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                       // The card ends on the line where the page content ends, so it
                       // covers the Nearby control whole instead of leaving a sliver.
                       bottomInset: math.max(islandBottomClearance, 14.0),
+                      // On a tablet that control is wider than the card, so the
+                      // card stands clear above it.
+                      footLift: size.width >= 600 &&
+                              size.width < KubusIslandMetrics.uprightFrom
+                          ? KubusSpace.s55 + KubusSpace.s21
+                          : 0,
                       leftInset: islandLeftClearance,
+                      // The discovery path at the wide map's right edge.
+                      rightInset: size.width < KubusIslandMetrics.uprightFrom
+                          ? 0
+                          : 40 + 324 + KubusSpace.s13,
                       offsetDepth: KubusOffsetBlock.depthOf(context),
                       alignRightEdge: step.tooltipAlignToTargetRightEdge,
                     ),
@@ -523,6 +566,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                         backLabel: widget.backLabel,
                         nextLabel: isLast ? widget.doneLabel : widget.nextLabel,
                         showBack: widget.currentIndex > 0,
+                        mainActionFocusNode: widget.mainActionFocusNode,
                         onSkip: handleSkipTap,
                         onBack: handleBackTap,
                         onNext: handleNextTap,
@@ -619,6 +663,7 @@ class _TutorialTooltipCard extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onSkip;
   final VoidCallback onNext;
+  final FocusNode? mainActionFocusNode;
 
   const _TutorialTooltipCard({
     required this.title,
@@ -631,50 +676,78 @@ class _TutorialTooltipCard extends StatelessWidget {
     required this.onSkip,
     required this.onBack,
     required this.onNext,
+    required this.mainActionFocusNode,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: KubusFamilyBrandText(title, style: type.rowTitle)),
+            const SizedBox(width: 13),
+            Text(stepLabel, style: type.small),
+          ],
+        ),
+        const SizedBox(height: 13),
+        KubusFamilyBrandText(body, style: type.body),
+      ],
+    );
+    final actions = Wrap(
+      spacing: 13,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        HomeLink(skipLabel, onSkip, start: true),
+        if (showBack) HomeLink(backLabel, onBack, start: true),
+        KubusSquareButton(
+          label: nextLabel,
+          onPressed: onNext,
+          focusNode: mainActionFocusNode,
+        ),
+      ],
+    );
     return KubusOffsetBlock(
       child: Material(
         color: colors.ground,
         child: Padding(
           padding: const EdgeInsets.all(21),
-          child: SingleChildScrollView(
-            child: Column(
+          child: LayoutBuilder(builder: (context, room) {
+            // On a low window the words scroll and the way on stands. Only
+            // large text in such a window leaves no room for both: then all of
+            // it scrolls.
+            final stands =
+                room.maxHeight >= MediaQuery.textScalerOf(context).scale(150);
+            return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Expanded(
-                        child:
-                            KubusFamilyBrandText(title, style: type.rowTitle)),
-                    const SizedBox(width: 13),
-                    Text(stepLabel, style: type.small),
-                  ],
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: stands
+                        ? words
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                                words,
+                                const SizedBox(height: 21),
+                                actions
+                              ]),
+                  ),
                 ),
-                const SizedBox(height: 13),
-                KubusFamilyBrandText(body, style: type.body),
-                const SizedBox(height: 21),
-                Wrap(
-                  spacing: 13,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    HomeLink(skipLabel, onSkip, start: true),
-                    if (showBack) HomeLink(backLabel, onBack, start: true),
-                    KubusSquareButton(label: nextLabel, onPressed: onNext),
-                  ],
-                ),
+                if (stands) ...[const SizedBox(height: 21), actions],
               ],
-            ),
-          ),
+            );
+          }),
         ),
       ),
     );
@@ -686,7 +759,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     required this.targetRect,
     required this.topInset,
     required this.bottomInset,
+    required this.footLift,
     required this.leftInset,
+    required this.rightInset,
     required this.offsetDepth,
     required this.alignRightEdge,
   });
@@ -696,7 +771,13 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
   final Rect? targetRect;
   final double topInset;
   final double bottomInset;
+
+  /// How far a card at the foot of the page stands above its end.
+  final double footLift;
   final double leftInset;
+
+  /// What a card at the foot of the page leaves free at the right.
+  final double rightInset;
   final double offsetDepth;
   final bool alignRightEdge;
 
@@ -720,7 +801,12 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final below = _below(constraints.maxHeight);
     final hasClearSide = math.max(above, below) > 0;
     final height = targetRect == null || !hasClearSide
-        ? constraints.maxHeight - topInset - bottomInset
+        ? constraints.maxHeight -
+            topInset -
+            bottomInset -
+            // A low window has no room to spare: its card may stand on the row
+            // at the foot.
+            (targetRect == null || constraints.maxHeight < 440 ? 0 : footLift)
         : math.max(above, below);
     return BoxConstraints(
       minWidth: width,
@@ -742,18 +828,33 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
     final maxX = math
         .max(minX, size.width - childSize.width - _edge - offsetDepth)
         .toDouble();
-    final x = preferredX.clamp(minX, maxX).toDouble();
-
     final above = _above();
     final below = _below(size.height);
     final hasClearSide = math.max(above, below) > 0;
+    final x = preferredX
+        .clamp(
+          minX,
+          target == null || hasClearSide
+              ? maxX
+              : math.max(minX, maxX + _edge - math.max(_edge, rightInset)),
+        )
+        .toDouble();
     final placeBelow = target != null && below >= above;
     // A target that fills the page, as the map does, leaves no side free. Its
-    // card stands at the foot, clear of the search at the head.
+    // card stands at the foot, clear of the search at the head. On a low phone
+    // it would lie on the middle of the map, where the markers it speaks of
+    // stand, so it goes to the head there.
+    final foot = size.height - bottomInset - footLift - childSize.height;
+    final middle = size.height / 2;
+    final low = size.height < 700 &&
+        foot < middle + KubusSpace.s21 &&
+        topInset + childSize.height + offsetDepth + KubusSpace.s21 <= middle;
     final preferredY = target == null
         ? topInset
         : !hasClearSide
-            ? size.height
+            ? low
+                ? topInset
+                : foot
             : placeBelow
                 ? target.bottom + _gap
                 : target.top - _gap - childSize.height;
@@ -772,7 +873,9 @@ class _TutorialCardLayout extends SingleChildLayoutDelegate {
       oldDelegate.targetRect != targetRect ||
       oldDelegate.topInset != topInset ||
       oldDelegate.bottomInset != bottomInset ||
+      oldDelegate.footLift != footLift ||
       oldDelegate.leftInset != leftInset ||
+      oldDelegate.rightInset != rightInset ||
       oldDelegate.offsetDepth != offsetDepth ||
       oldDelegate.alignRightEdge != alignRightEdge;
 }

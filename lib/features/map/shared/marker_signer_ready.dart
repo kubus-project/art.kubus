@@ -7,6 +7,8 @@ import '../../../core/place_navigation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/contextual_auth_gate.dart';
+import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_place.dart';
@@ -36,16 +38,24 @@ Future<bool> ensureMarkerSignerReady(
 
   // Trying again helps nobody without a wallet here: the way out is the wallet
   // page. An edited place keeps its form, so it only says what is missing.
-  SnackBarAction? walletAction(String label) => editing || messenger != null
-      ? null
-      : SnackBarAction(
-          label: label,
-          onPressed: () {
-            if (flowIsCurrent()) {
-              unawaited(openKubusPlace(context, KubusPlace.wallet));
-            }
-          },
-        );
+  // A wallet that is here but not linked goes to the link step instead.
+  SnackBarAction? walletAction(String label, {bool toLinkStep = false}) =>
+      editing || messenger != null
+          ? null
+          : SnackBarAction(
+              label: label,
+              onPressed: () {
+                if (!flowIsCurrent()) return;
+                unawaited(toLinkStep
+                    ? const ContextualAuthGate().ensureAuthenticated(
+                        context,
+                        actionLabel: label,
+                        returnRoute: '/map',
+                        requirements: ProtectedActionRequirements.wallet,
+                      )
+                    : openKubusPlace(context, KubusPlace.wallet));
+              },
+            );
 
   void showFailure(String message, KubusSnackBarTone tone,
       {SnackBarAction? action}) {
@@ -62,6 +72,7 @@ Future<bool> ensureMarkerSignerReady(
                   )),
       ),
       tone: tone,
+      overMap: true,
     );
   }
 
@@ -74,7 +85,21 @@ Future<bool> ensureMarkerSignerReady(
         action: walletAction(l10n.walletPromptSetUpAction));
     return false;
   }
-  if (!wallet.canTransact) {
+  // Null when it cannot be known now: the signature itself asks again.
+  final own = wallet.canTransact ? await wallet.readAccountWallet() : null;
+  if (!flowIsCurrent()) return false;
+  if (own == '') {
+    showFailure(
+      editing
+          ? l10n.mapMarkerEditWalletRequired
+          : l10n.mapMarkerCreateWalletRequired,
+      KubusSnackBarTone.warning,
+      action: walletAction(l10n.walletPromptSetUpAction, toLinkStep: true),
+    );
+    return false;
+  }
+  if (!wallet.canTransact ||
+      (own != null && !WalletUtils.equals(own, walletAddress))) {
     showFailure(
         editing ? l10n.mapMarkerEditWalletNotHere : l10n.mapMarkerWalletNotHere,
         KubusSnackBarTone.warning,

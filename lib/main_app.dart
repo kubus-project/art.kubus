@@ -160,8 +160,10 @@ class _MainAppState extends State<MainApp> {
       _tabProvider?.addListener(_handleTabProviderChanged);
     }
 
-    final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+    final isHolding = CreatorUnsavedGuard.isHolding;
+    final isDesktopLayout = isHolding && _previousDesktopLayout != null
+        ? _previousDesktopLayout!
+        : DesktopBreakpoints.isDesktop(context);
     final wasDesktopLayout = _lastObservedDesktopLayout;
     _lastObservedDesktopLayout = isDesktopLayout;
     if (!kIsWeb || wasDesktopLayout == null) {
@@ -179,7 +181,7 @@ class _MainAppState extends State<MainApp> {
           listen: false,
         )?.target;
         final pendingTarget = deepLinks?.pending;
-        final browserUri = Uri.base;
+        final browserUri = PublicEntryNavigation.instance.browserUri;
         if (deepLinks != null &&
             pendingTarget != null &&
             entry != null &&
@@ -212,7 +214,7 @@ class _MainAppState extends State<MainApp> {
       context,
       listen: false,
     )?.target;
-    final browserUri = Uri.base;
+    final browserUri = PublicEntryNavigation.instance.browserUri;
     final target = const ShareDeepLinkParser().parse(browserUri);
     final navigation = PublicEntryNavigation.instance;
     final addressStillNamesEntry = target != null &&
@@ -291,9 +293,11 @@ class _MainAppState extends State<MainApp> {
         return;
       }
 
-      final isDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-          (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
-      final browserUri = Uri.base;
+      final isHolding = CreatorUnsavedGuard.isHolding;
+      final isDesktopLayout = isHolding && _previousDesktopLayout != null
+          ? _previousDesktopLayout!
+          : DesktopBreakpoints.isDesktop(context);
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final entry = Provider.of<PublicEntityTakeoverProvider?>(
         context,
         listen: false,
@@ -377,8 +381,10 @@ class _MainAppState extends State<MainApp> {
   Widget build(BuildContext context) {
     // Use screen-based breakpoints (not platform) so large tablets get desktop
     // UI and mobile browsers on web stay on the phone layout.
-    final useDesktopLayout = DesktopBreakpoints.isDesktop(context) ||
-        (_previousDesktopLayout == true && CreatorUnsavedGuard.isHolding);
+    final isHolding = CreatorUnsavedGuard.isHolding;
+    final useDesktopLayout = isHolding && _previousDesktopLayout != null
+        ? _previousDesktopLayout!
+        : DesktopBreakpoints.isDesktop(context);
     final leftDesktopLayout =
         _previousDesktopLayout == true && !useDesktopLayout;
     _previousDesktopLayout = useDesktopLayout;
@@ -390,7 +396,7 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      final browserUri = Uri.base;
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final target = const ShareDeepLinkParser().parse(browserUri);
       if (entry != null &&
           target != null &&
@@ -402,9 +408,11 @@ class _MainAppState extends State<MainApp> {
         if (!PublicEntryNavigation.instance.entryRouteIsActive) {
           _deferInitialMapForEntityEntry =
               kIsWeb && ShellRoutes.shouldDeferInitialMapForEntityEntry(target);
+          PublicEntryNavigation.instance.holdEntry();
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             if (DesktopBreakpoints.isDesktop(context)) {
+              PublicEntryNavigation.instance.letEntryGo();
               _resumeMapAfterEntityEntry();
               return;
             }
@@ -559,7 +567,7 @@ class _MainAppState extends State<MainApp> {
         context,
         listen: false,
       )?.target;
-      final browserUri = Uri.base;
+      final browserUri = PublicEntryNavigation.instance.browserUri;
       final target = const ShareDeepLinkParser().parse(browserUri);
       if (entry == null ||
           target == null ||
@@ -592,7 +600,7 @@ class _MainAppState extends State<MainApp> {
       context,
       listen: false,
     )?.target;
-    final browserUri = Uri.base;
+    final browserUri = PublicEntryNavigation.instance.browserUri;
     if (entry == null ||
         !matchesLocalizedCanonicalPublicEntryAddress(
           seededTarget: entry,
@@ -721,7 +729,7 @@ class _MainAppState extends State<MainApp> {
         route = '/main/tab/home';
         break;
       case 4:
-        if (!profileProvider.isSignedIn) {
+        if (profileProvider.isGuest) {
           name = 'GuestAccount';
           route = '/main/tab/account';
         } else {
@@ -786,7 +794,7 @@ class ProfileScreenWrapper extends StatelessWidget {
   Widget build(BuildContext context) {
     final profileProvider = Provider.of<ProfileProvider>(context);
 
-    if (!profileProvider.isSignedIn) {
+    if (profileProvider.isGuest) {
       return const GuestAccountScreen();
     }
 

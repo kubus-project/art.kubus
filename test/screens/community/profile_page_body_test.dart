@@ -1,19 +1,30 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
+import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/presence_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/profile_section_order.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/profile_package_service.dart';
+import 'package:art_kubus/services/presence_api.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/public_entity_load_outcome.dart';
+import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:art_kubus/widgets/profile/profile_desktop_board.dart';
 import 'package:art_kubus/widgets/profile/profile_avatar_mount.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
+import 'package:art_kubus/widgets/profile/profile_portrait_photo_visibility.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
@@ -21,29 +32,108 @@ import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
+import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/qa_font_loader.dart';
+import '../../support/account_session_fixture.dart';
 import '../../support/profile_fixtures.dart';
+import '../../support/profile_image_http_fixture.dart';
 import '../../support/profile_screen_harness.dart';
+
+/// A heading of the desktop board: a slanted word is drawn, not written.
+Finder _boardWord(String word) => find.byWidgetPredicate(
+    (widget) => widget is ProfileSlantedWord && widget.word == word);
+
+class _PagePresenceApi implements PresenceApi {
+  _PagePresenceApi(String wallet) : wallet = wallet.toLowerCase();
+
+  /// Presence is asked and answered in lower case.
+  final String wallet;
+  final List<List<String>> requestedWallets = <List<String>>[];
+
+  @override
+  Future<Map<String, dynamic>> getPresenceBatch(List<String> wallets) async {
+    requestedWallets.add(List<String>.unmodifiable(wallets));
+    final now = DateTime.now();
+    return <String, dynamic>{
+      'success': true,
+      'data': wallets.contains(wallet)
+          ? <Map<String, dynamic>>[
+              <String, dynamic>{
+                'walletAddress': wallet,
+                'exists': true,
+                'visible': true,
+                'isOnline': true,
+                'lastSeenAt': now.toIso8601String(),
+                'observedAt': now.toIso8601String(),
+              },
+            ]
+          : <Map<String, dynamic>>[],
+    };
+  }
+
+  @override
+  Future<void> ensureAuthLoaded({String? walletAddress}) async {}
+
+  @override
+  Future<Map<String, dynamic>> pingPresence({String? walletAddress}) async =>
+      <String, dynamic>{'success': true};
+
+  @override
+  Future<Map<String, dynamic>> recordPresenceVisit({
+    required String type,
+    required String id,
+    String? walletAddress,
+  }) async =>
+      <String, dynamic>{'success': true, 'stored': false};
+}
 
 void main() {
   // The figures are measured: the family's own faces decide what fits.
-  setUpAll(QaFontLoader.ensureLoaded);
+  late ProfileImageHttpFixture profileImages;
+  setUpAll(() async {
+    await QaFontLoader.ensureLoaded();
+    profileImages = ProfileImageHttpFixture();
+    await profileImages.prepare();
+    profileImages.registerImage(
+      'portrait.png',
+      await profileImages.imageBytes(width: 128, height: 128),
+    );
+    profileImages.keepPending('pending.png');
+  });
 
   TestWidgetsFlutterBinding.ensureInitialized();
   late BackendApiService api;
 
-  setUp(() {
+  setUp(() async {
+    // Without a mock store a cache read waits on a platform channel that only
+    // answers in real time, and every later read queues behind it.
+    await PublicFallbackService().resetForTesting();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    AccountSessionFixture.end();
+    AccountIdentity.resetForTesting();
     ProfilePackageService.clearMemoryCacheForTesting();
     api = BackendApiService();
+    // The credential queue lives on the shared service; the last test's clock
+    // is gone, so a read queued behind it would never end.
+    api.resetCredentialStoreForTesting();
     api.setHttpClient(legacyProfileClient());
   });
-  tearDown(() => api.setHttpClient(http.Client()));
+  tearDown(() async {
+    AccountSessionFixture.end();
+    AccountIdentity.resetForTesting();
+    api.setHttpClient(http.Client());
+    await PublicFallbackService().resetForTesting();
+  });
 
   test('one full page of posts is never called the total', () {
     expect(ownerPostsTotal(0, 7, complete: true), 0);
@@ -164,6 +254,68 @@ void main() {
     expect(find.text('Report user'), findsNothing);
   });
 
+  for (final (surface, size) in [
+    (ProfileSurface.mobilePublic, const Size(390, 844)),
+    (ProfileSurface.desktopPublic, const Size(1440, 900)),
+  ]) {
+    testWidgets('a blocked person is offered Unblock in ${surface.name}',
+        (tester) async {
+      final blocks = BlockListService()
+        ..setReadAccountSetOverrideForTesting(null);
+      final user = ProfileFixtures.user(isArtist: true);
+      await blocks.blockWallet(user.messageTargetId!);
+      addTearDown(() => blocks.setReadAccountSetOverrideForTesting(null));
+      await pumpProfileSurface(tester,
+          surface: surface,
+          user: user,
+          size: size,
+          phoneMenu: surface == ProfileSurface.mobilePublic);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      Future<void> openMenu() async {
+        await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+        await tester.pumpAndSettle();
+      }
+
+      await openMenu();
+      expect(find.text(l10n.userProfileMoreOptionsBlockUser), findsNothing);
+      await tester.tap(find.text(l10n.userProfileMoreOptionsUnblockUser));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsBlockedPeopleUnblocked(user.name)),
+          findsOneWidget);
+      expect(blocks.currentlyBlocks(wallet: user.messageTargetId), isFalse);
+
+      await openMenu();
+      expect(find.text(l10n.userProfileMoreOptionsBlockUser), findsOneWidget);
+      expect(find.text(l10n.userProfileMoreOptionsUnblockUser), findsNothing);
+    });
+  }
+
+  for (final (surface, size) in [
+    (ProfileSurface.mobilePublic, const Size(390, 844)),
+    (ProfileSurface.mobilePublic, const Size(800, 1024)),
+    (ProfileSurface.desktopPublic, const Size(1440, 900)),
+  ]) {
+    testWidgets(
+        'a public profile can copy its link in ${surface.name} at ${size.width}',
+        (tester) async {
+      await pumpProfileSurface(
+        tester,
+        surface: surface,
+        // A person with a public address.
+        user: ProfileFixtures.user(isArtist: true)
+            .copyWith(walletAddress: ProfileFixtures.wallet),
+        size: size,
+        phoneMenu: surface == ProfileSurface.mobilePublic,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.userProfileMoreOptionsCopyLink), findsOneWidget);
+    });
+  }
+
   testWidgets('a failed critical read has Retry and no empty invitation',
       (tester) async {
     await pumpProfileSurface(
@@ -183,6 +335,286 @@ void main() {
     expect(find.text(l10n.userProfileLoadFailedBody), findsNothing);
     expect(find.byType(ProfilePageBody), findsNothing);
     expectNoUnexpectedRenderErrors();
+  });
+
+  for (final (label, outcome)
+      in <(String, PublicEntityLoadOutcome<ProfileCriticalPackage>)>[
+    (
+      'transient failure',
+      const PublicEntityTransientFailure<ProfileCriticalPackage>(
+        reason: 'desktop profile test failure',
+      ),
+    ),
+    ('gone', const PublicEntityNotFound<ProfileCriticalPackage>()),
+  ]) {
+    testWidgets('the real desktop profile uses one shared $label state',
+        (tester) async {
+      final requests = <String>[];
+      api.setHttpClient(legacyProfileClient((request) async {
+        requests.add(request.url.path);
+        return http.Response(
+          '{"success":false,"message":"not found"}',
+          404,
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+        );
+      }));
+      addTearDown(AccountIdentity.resetForTesting);
+      final profile = ProfileFixtures.user(id: 'desktop-shared-state-profile');
+      final profileProvider = ProfileProvider();
+      addTearDown(profileProvider.dispose);
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopPublicInShellStack,
+        user: profile,
+        size: const Size(1440, 900),
+        injectedProfileProvider: profileProvider,
+        loadOutcome:
+            Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>.value(
+          outcome,
+        ),
+      );
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+
+      expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+      expect(find.byType(ProfilePageBody), findsNothing);
+      expect(find.byKey(const Key('page_back')), findsOneWidget);
+      if (label == 'transient failure') {
+        expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
+        expect(find.text(l10n.commonRetry), findsOneWidget);
+        expect(find.text(l10n.commonOpenMap), findsNothing);
+      } else {
+        expect(find.text(l10n.commonRetry), findsNothing);
+        expect(find.text(l10n.commonOpenMap), findsOneWidget);
+        final title = tester.widget<KubusSquareTitle>(
+          find.byType(KubusSquareTitle),
+        );
+        expect(title.title, l10n.goneTitle);
+
+        final currentViewer = ProfileFixtures.user();
+        AccountSessionFixture.start(accountId: currentViewer.id);
+        addTearDown(AccountSessionFixture.end);
+        // The real session start changes the credential; the profile provider
+        // publishes the resolved viewer that KubusAccountWatch listens to.
+        profileProvider.setCurrentUser(
+          UserProfile(
+            id: currentViewer.id,
+            userId: currentViewer.id,
+            walletAddress: currentViewer.id,
+            username: currentViewer.username,
+            displayName: currentViewer.name,
+            bio: currentViewer.bio,
+            avatar: currentViewer.profileImageUrl ?? '',
+            createdAt: DateTime(2026, 1, 1),
+            updatedAt: DateTime(2026, 1, 1),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await pumpProfileFrames(tester, count: 5);
+        expect(requests, isNotEmpty,
+            reason:
+                'the shared gone state retries once when account scope changes');
+      }
+
+      await tester.tap(find.byKey(const Key('page_back')));
+      await tester.pump();
+      expect(find.byType(UnavailableEntityScaffold), findsNothing);
+      expectNoUnexpectedRenderErrors();
+    });
+  }
+
+  for (final (sizeLabel, size, surface)
+      in const <(String, Size, ProfileSurface)>[
+    ('320 square', Size(320, 320), ProfileSurface.mobilePublicInShellStack),
+    ('390 phone', Size(390, 320), ProfileSurface.mobilePublicInShellStack),
+    (
+      '1440 short desktop',
+      Size(1440, 400),
+      ProfileSurface.desktopPublicInShellStack
+    ),
+  ]) {
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final (label, outcome)
+          in <(String, PublicEntityLoadOutcome<ProfileCriticalPackage>)>[
+        (
+          'missing',
+          const PublicEntityNotFound<ProfileCriticalPackage>(),
+        ),
+        (
+          'failed',
+          const PublicEntityTransientFailure<ProfileCriticalPackage>(
+            reason: 'large text retry fixture',
+          ),
+        ),
+      ]) {
+        testWidgets(
+            'profile $label action stays reachable after drag at $sizeLabel in ${locale.languageCode}',
+            (tester) async {
+          var retryReads = 0;
+          api.setHttpClient(legacyProfileClient((request) async {
+            retryReads++;
+            return http.Response('{}', 503);
+          }));
+          final places = <KubusPlace>[];
+          final profile = ProfileFixtures.user(id: 'profile-scroll-subject');
+          final profileProvider = ProfileProvider();
+          addTearDown(profileProvider.dispose);
+          await pumpProfileSurface(
+            tester,
+            surface: surface,
+            user: profile,
+            size: size,
+            locale: locale,
+            textScale: 2,
+            injectedProfileProvider: profileProvider,
+            onOpenPlace: places.add,
+            loadOutcome:
+                Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>.value(
+              outcome,
+            ),
+          );
+          await pumpProfileFrames(tester, count: 6);
+          final l10n = await AppLocalizations.delegate.load(locale);
+          final action = find.text(
+            label == 'missing' ? l10n.commonOpenMap : l10n.commonRetry,
+          );
+          expect(action, findsOneWidget);
+          final scrollable = find
+              .ancestor(of: action, matching: find.byType(Scrollable))
+              .first;
+          await tester.dragUntilVisible(
+            action,
+            scrollable,
+            const Offset(0, -80),
+          );
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action.hitTestable());
+          await pumpProfileFrames(tester, count: 8);
+          if (label == 'missing') {
+            expect(places, contains(KubusPlace.map));
+          } else {
+            expect(retryReads, greaterThan(0));
+          }
+          expectNoUnexpectedRenderErrors();
+        });
+      }
+    }
+  }
+
+  testWidgets(
+      'each real profile puts online beside exactly one visible portrait state',
+      (tester) async {
+    final previousImageClient = debugNetworkImageHttpClientProvider;
+    debugNetworkImageHttpClientProvider =
+        () => profileImages.createHttpClient(null);
+    try {
+      for (final (surface, size) in const <(ProfileSurface, Size)>[
+        (ProfileSurface.mobilePublic, Size(390, 844)),
+        (ProfileSurface.desktopPublic, Size(1440, 900)),
+        (ProfileSurface.mobileOwner, Size(390, 844)),
+        (ProfileSurface.desktopOwner, Size(1440, 900)),
+      ]) {
+        for (final (state, imageUrl) in const <(String, String?)>[
+          ('loading', 'https://images.example.test/pending.png'),
+          ('failed', 'https://images.example.test/failure.png'),
+          ('absent', null),
+          ('shown', 'https://images.example.test/portrait.png'),
+        ]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await UserService.clearCache();
+          final presenceApi = _PagePresenceApi(ProfileFixtures.wallet);
+          final presence = PresenceProvider(api: presenceApi);
+          try {
+            // Presence answers only for the requested wallet; the public id
+            // stays distinct so it cannot impersonate a wallet request.
+            final publicSurface = surface == ProfileSurface.mobilePublic ||
+                surface == ProfileSurface.desktopPublic;
+            final user = ProfileFixtures.user(
+              profileImageUrl: imageUrl,
+              bio: 'A visible profile with current presence.',
+            ).copyWith(
+              id: publicSurface
+                  ? 'public-profile-subject'
+                  : ProfileFixtures.wallet,
+              walletAddress: ProfileFixtures.wallet,
+            );
+            await pumpProfileSurface(
+              tester,
+              surface: surface,
+              user: user,
+              posts: surface == ProfileSurface.desktopPublic ||
+                      surface == ProfileSurface.desktopOwner
+                  ? ProfileFixtures.posts(count: 1)
+                  : const [],
+              size: size,
+              phoneMenu: surface == ProfileSurface.mobilePublic,
+              presenceProvider: presence,
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 600));
+            await pumpProfileFrames(tester, count: 6);
+            // The engine decodes a picture in real time; a frame then shows it.
+            for (var i = 0; i < 3; i++) {
+              await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 20)));
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+
+            // The portrait's own; the posts below carry portraits as well.
+            final indicator = find.descendant(
+              of: find.byType(ProfilePortraitPhotoVisibility),
+              matching: find.byKey(
+                const ValueKey<String>('avatar_presence_indicator'),
+              ),
+            );
+            final lineSquare = find.byKey(
+              const ValueKey<String>('profile-online-square'),
+            );
+            if (state == 'shown') {
+              expect(indicator, findsOneWidget, reason: '$surface $state');
+              expect(lineSquare, findsNothing, reason: '$surface $state');
+            } else {
+              expect(indicator, findsNothing, reason: '$surface $state');
+              expect(lineSquare, findsOneWidget, reason: '$surface $state');
+            }
+            expect(find.text('Online'), findsOneWidget,
+                reason: '$surface $state');
+            expect(
+              presenceApi.requestedWallets
+                  .any((wallets) => wallets.contains(presenceApi.wallet)),
+              isTrue,
+              reason: '$surface $state requests the profile wallet',
+            );
+            if (publicSurface) {
+              expect(
+                presenceApi.requestedWallets
+                    .every((wallets) => !wallets.contains(user.id)),
+                isTrue,
+                reason:
+                    '$surface $state does not request the public profile id',
+              );
+            } else {
+              expect(
+                presenceApi.requestedWallets
+                    .any((wallets) => wallets.contains(user.id.toLowerCase())),
+                isTrue,
+                reason: '$surface $state requests the owner wallet',
+              );
+            }
+            expectNoUnexpectedRenderErrors();
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump();
+            presence.dispose();
+          }
+        }
+      }
+    } finally {
+      debugNetworkImageHttpClientProvider = previousImageClient;
+    }
   });
 
   testWidgets('a failed second read on phone and desktop retries into lists',
@@ -216,6 +648,7 @@ void main() {
         // A page keeps its state unless it leaves the tree between profiles.
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
+        await PublicFallbackService().resetForTesting();
         ProfilePackageService.clearMemoryCacheForTesting();
         final user = profile.user;
         api.setHttpClient(legacyProfileClient((request) async {
@@ -289,7 +722,11 @@ void main() {
               headers: jsonUtf8,
             );
           }
-          return http.Response('', 404);
+          // A 404 for the profile itself would mean it is gone.
+          return http.Response(
+            '',
+            request.url.path.startsWith('/api/profiles/') ? 400 : 404,
+          );
         }));
 
         await pumpProfileSurface(
@@ -350,6 +787,8 @@ void main() {
         expectNoUnexpectedRenderErrors();
       }
     }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('one failed list keeps its heading beside lists that read',
@@ -458,7 +897,11 @@ void main() {
             headers: headers,
           );
         }
-        return http.Response('', 404);
+        // A 404 for the profile itself would mean it is gone.
+        return http.Response(
+          '',
+          request.url.path.startsWith('/api/profiles/') ? 400 : 404,
+        );
       }));
       await pumpProfileSurface(
         tester,
@@ -660,6 +1103,107 @@ void main() {
     );
   });
 
+  testWidgets('actionable profile figures get 44 px targets at either edge',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      for (final width in <double>[360, 390]) {
+        final opened = <String>[];
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        final firstLabel = locale.languageCode == 'sl' ? 'Sledi' : 'Follows';
+        final lastLabel = locale.languageCode == 'sl' ? 'Dela' : 'Works';
+        Widget harness(List<ProfileFactValue> items) => MaterialApp(
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(
+                    width: width,
+                    child: ProfileFactsStatistics.items(
+                      items: items,
+                      desktop: false,
+                    ),
+                  ),
+                ),
+              ),
+            );
+        await tester.pumpWidget(harness([
+          ProfileFactValue(label: firstLabel, value: 1),
+          ProfileFactValue(label: lastLabel, value: 0),
+        ]));
+        await tester.pump();
+        final originalLastTextRight =
+            tester.getRect(find.text(lastLabel)).right;
+
+        await tester.pumpWidget(harness([
+          ProfileFactValue(
+            label: firstLabel,
+            value: 1,
+            onTap: () => opened.add('first'),
+          ),
+          ProfileFactValue(
+            label: lastLabel,
+            value: 0,
+            onTap: () => opened.add('last'),
+          ),
+        ]));
+        await tester.pump();
+
+        final first = find.bySemanticsLabel('1 $firstLabel');
+        final last = find.bySemanticsLabel('0 $lastLabel');
+        final firstRect = tester.getRect(first);
+        final lastRect = tester.getRect(last);
+        expect(firstRect.width, greaterThanOrEqualTo(44),
+            reason: '$locale, $width first');
+        expect(lastRect.width, greaterThanOrEqualTo(44),
+            reason: '$locale, $width last');
+        final lastText = tester.getRect(find.text(lastLabel));
+        expect(lastRect.right, closeTo(lastText.right, 1),
+            reason: 'the last caption keeps its right edge (whole pixels)');
+        expect(lastText.right, closeTo(originalLastTextRight, 0.5),
+            reason: 'adding press room does not move the painted caption');
+
+        await tester.tapAt(Offset(firstRect.left + 1, firstRect.center.dy));
+        await tester.tapAt(Offset(firstRect.right - 1, firstRect.center.dy));
+        await tester.tapAt(Offset(lastRect.left + 1, lastRect.center.dy));
+        await tester.tapAt(Offset(lastRect.right - 1, lastRect.center.dy));
+        expect(opened, <String>['first', 'first', 'last', 'last'],
+            reason: '$locale, $width edges invoke only their own counter');
+      }
+    }
+    handle.dispose();
+    tester.view.reset();
+  });
+
+  testWidgets('one\'s own page says whom I follow, another\'s whom they do',
+      (tester) async {
+    for (final own in [true, false]) {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('sl'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ProfileFactsStatistics(
+              facts: ProfileFacts(
+            user: ProfileFixtures.user(),
+            isOwn: own,
+            postsCount: null,
+            followersCount: 2,
+            followingCount: 3,
+            worksCount: null,
+            hasPublicWork: false,
+          )),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text('Sledim'), own ? findsOneWidget : findsNothing);
+      expect(find.text('Sledi'), own ? findsNothing : findsOneWidget);
+    }
+  });
+
   testWidgets('gone and private public profiles use the no-retry gone state',
       (tester) async {
     for (final state in const <String>['gone', 'private']) {
@@ -672,7 +1216,8 @@ void main() {
           const PublicEntityNotFound<ProfileCriticalPackage>(),
         ),
       );
-      expect(find.byType(ProfileGoneBody), findsOneWidget, reason: state);
+      expect(find.byType(UnavailableEntityScaffold), findsOneWidget,
+          reason: state);
       expect(find.text('Retry'), findsNothing, reason: state);
     }
   });
@@ -1024,6 +1569,81 @@ void main() {
     }
   });
 
+  for (final width in const <double>[1024, 1280, 1440]) {
+    testWidgets(
+        'successful empty public posts keep their column beside the collection at ${width.toInt()}',
+        (tester) async {
+      final geometry = ProfileOpeningGeometry.desktop(width: width);
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopPublic,
+        size: Size(width, 4200),
+        user: ProfileFixtures.user(postsCount: 0),
+        artistCollections: const <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'empty-post-collection',
+            'name': 'Collection after empty posts',
+            'artworkCount': 1,
+          },
+        ],
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfilePageBody)),
+      )!;
+      expect(
+        _boardWord(l10n.userProfilePostsTitle),
+        findsOneWidget,
+      );
+      final list = find.ancestor(
+        of: find.text('Collection after empty posts'),
+        matching: find.byType(ProfileRelationSection),
+      );
+      expect(list, findsOneWidget);
+      // The posts column is there with its word and its short line, and the
+      // lists stand beside it on the same line (29 December, point 4).
+      expect(
+          tester.getRect(list).left, greaterThan(geometry.contentLeft + 100));
+      // The first heading of that column starts where the short line does.
+      expect(tester.getRect(find.text('Public art added')).top,
+          closeTo(tester.getRect(find.text('No posts yet.')).top, 4));
+      expect(find.byType(ProfileDesktopBoard), findsOneWidget);
+      expectNoUnexpectedRenderErrors();
+    });
+
+    testWidgets(
+        'successful empty owner posts keep the short sentence at ${width.toInt()}',
+        (tester) async {
+      final geometry = ProfileOpeningGeometry.desktop(width: width);
+      api.setHttpClient(legacyProfileClient((_) async => http.Response(
+            jsonEncode(<String, Object?>{
+              'data': <Object>[],
+              'pagination': <String, Object?>{'total': 0},
+            }),
+            200,
+            headers: const <String, String>{
+              'content-type': 'application/json; charset=utf-8',
+            },
+          )));
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopOwner,
+        size: Size(width, 4200),
+        user: ProfileFixtures.user(postsCount: 0),
+      );
+      final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(find.text(l10n.profileNoPostsYetDescription), findsOneWidget);
+      expect(
+        _boardWord(l10n.userProfilePostsTitle),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.text(l10n.profileNoPostsYetDescription)).left,
+        closeTo(geometry.contentLeft, 1),
+      );
+      expectNoUnexpectedRenderErrors();
+    });
+  }
+
   testWidgets('desktop hosted profile leaves its only Back to the shell',
       (tester) async {
     await pumpProfileSurface(
@@ -1043,5 +1663,165 @@ void main() {
     await tester.pump();
     expect(find.byType(ProfilePageBody), findsNothing);
     expectNoUnexpectedRenderErrors();
+  });
+
+  testWidgets(
+      'owner Posts follows the current read and keeps the empty sentence beside works',
+      (tester) async {
+    final retryPosts = Completer<http.Response>();
+    final owner = ProfileFixtures.user(isArtist: true, postsCount: 0);
+    var postReads = 0;
+    const jsonUtf8 = <String, String>{
+      'content-type': 'application/json; charset=utf-8',
+    };
+    api.setHttpClient(legacyProfileClient((request) async {
+      if (request.url.path == '/api/community/posts') {
+        postReads++;
+        if (postReads == 1) {
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'data': <Object>[],
+              'pagination': <String, Object?>{'total': 0},
+            }),
+            200,
+            headers: jsonUtf8,
+          );
+        }
+        if (postReads == 2) return retryPosts.future;
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'data': <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 'owner-post-after-retry',
+                'content': 'Owner post after Retry',
+                'createdAt': '2026-12-24T12:00:00Z',
+                'authorId': owner.id,
+                'authorWallet': owner.id,
+                'authorName': owner.name,
+              },
+            ],
+            'pagination': <String, Object?>{'total': 1},
+          }),
+          200,
+          headers: jsonUtf8,
+        );
+      }
+      if (request.url.path.endsWith('/artworks')) {
+        final relationship =
+            request.url.queryParameters['relationship'] ?? 'authored';
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'relationship': relationship,
+            'data': relationship == 'authored'
+                ? <Map<String, Object?>>[
+                    <String, Object?>{
+                      'id': 'owner-empty-post-work',
+                      'title': 'Owner artwork beside empty posts',
+                      'relationship': 'authored',
+                      'artistName': 'Owner',
+                    },
+                  ]
+                : <Object>[],
+            'pagination': <String, int>{
+              'total': relationship == 'authored' ? 1 : 0,
+            },
+          }),
+          200,
+          headers: jsonUtf8,
+        );
+      }
+      if (request.url.path == '/api/collections') {
+        return http.Response(
+          jsonEncode(<String, Object?>{
+            'data': <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 'owner-empty-post-collection',
+                'name': 'Owner collection beside empty posts',
+              },
+            ],
+          }),
+          200,
+          headers: jsonUtf8,
+        );
+      }
+      if (request.url.path == '/api/events') {
+        return http.Response(
+          jsonEncode(<String, Object?>{'data': <Object>[]}),
+          200,
+          headers: jsonUtf8,
+        );
+      }
+      return http.Response(
+        jsonEncode(<String, Object?>{'data': <Object>[]}),
+        200,
+        headers: jsonUtf8,
+      );
+    }));
+
+    try {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.desktopOwner,
+        size: const Size(1440, 4200),
+        user: owner,
+      );
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfileDesktopBoard)),
+      )!;
+      final postsRetry = find.descendant(
+        of: find.byType(ProfilePostsPreviewBlock),
+        matching: find.text(l10n.commonRetry),
+      );
+      expect(postReads, 1);
+      expect(find.text('Owner artwork beside empty posts'), findsOneWidget);
+      expect(find.text('Owner collection beside empty posts'), findsOneWidget);
+      expect(find.text(l10n.profileNoPostsYetDescription), findsOneWidget);
+      expect(
+        _boardWord(l10n.userProfilePostsTitle),
+        findsOneWidget,
+      );
+
+      final emptyBlock = tester.widget<ProfilePostsPreviewBlock>(
+        find.byType(ProfilePostsPreviewBlock),
+      );
+      await emptyBlock.onRetry();
+      await tester.pump();
+      for (var frame = 0; frame < 8 && postReads < 2; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(postReads, 2);
+      expect(
+        _boardWord(l10n.userProfilePostsTitle),
+        findsOneWidget,
+      );
+
+      retryPosts.complete(http.Response('{}', 503));
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(_boardWord(l10n.userProfilePostsTitle), findsOneWidget);
+      expect(postsRetry, findsOneWidget);
+
+      await tester.tap(postsRetry);
+      for (var frame = 0; frame < 12 && postReads < 3; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(postReads, 3);
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Owner post after Retry'), findsOneWidget);
+      expect(postsRetry, findsNothing);
+      expect(tester.takeException(), isNull);
+      expectNoUnexpectedRenderErrors();
+    } finally {
+      if (!retryPosts.isCompleted) {
+        retryPosts.complete(http.Response('{}', 503));
+      }
+    }
   });
 }

@@ -8,6 +8,7 @@ import '../../models/dao.dart';
 import '../../providers/dao_provider.dart';
 import '../../providers/web3provider.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/token_amount_display.dart';
 import '../common/kubus_sheet.dart';
 import '../glass_components.dart';
 import '../kubus_button.dart';
@@ -60,7 +61,7 @@ void showGovernanceDelegateSelection(
     title: l10n.daoDelegationSelectDelegateTitle,
     builder: (sheetContext) => Consumer<DAOProvider>(
       builder: (context, dao, _) {
-        final delegates = dao.delegates.take(10).toList();
+        final delegates = dao.delegates;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,6 +73,7 @@ void showGovernanceDelegateSelection(
             const SizedBox(height: KubusSpace.s21),
             GovernanceRead(
               dao: dao,
+              list: DaoList.delegates,
               isEmpty: delegates.isEmpty,
               empty: GovernanceSentence(l10n.daoTopDelegatesEmptyDescription),
               builder: (_) => Column(
@@ -101,17 +103,15 @@ void confirmGovernanceDelegation(
   VoidCallback onConfirm,
 ) {
   final l10n = AppLocalizations.of(context)!;
+  final balance = context.read<Web3Provider>().kub8Balance;
   final votingPowerDisplay =
-      '${context.read<Web3Provider>().kub8Balance?.toStringAsFixed(2) ?? '–'} KUB8';
+      '${balance == null ? '–' : formatTokenAmount(balance)} KUB8';
   showKubusDialog<void>(
     context: context,
     builder: (context) {
       final type = KubusFamilyType.of(context);
       return KubusAlertDialog(
-        title: Text(
-          l10n.daoDelegateVotingPowerDialogTitle,
-          style: type.subheading,
-        ),
+        title: Text(l10n.daoDelegateVotingPowerDialogTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,7 +130,7 @@ void confirmGovernanceDelegation(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () {
               Navigator.of(context).pop();
               onConfirm();

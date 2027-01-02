@@ -3,8 +3,6 @@
   "@@locale": "en",
   "homeBoardPeople": "People",
   "homeBoardStudio": "Studio",
-  "homeBoardDistance": "{meters} m",
-  "@homeBoardDistance": {"placeholders":{"meters":{"type":"int"}}},
   "homeBoardLately": "Lately",
   "homeBoardNumbers": "Your numbers",
   "homeBoardNear": "Near",
@@ -39,7 +37,7 @@
   "homeBoardClosing": "Closing",
   "homeBoardNow": "On now",
   "homeBoardLastDay": "Last day",
-  "homeBoardAllWeek": "{count, plural, one{All {count} event this week} other{All {count} events this week}}",
+  "homeBoardAllWeek": "{count, plural, one{{count} event this week} other{All {count} events this week}}",
   "@homeBoardAllWeek": {
     "placeholders": {
       "count": {
@@ -48,8 +46,8 @@
     }
   },
   "homeBoardNoEvents": "No events for this choice.",
-  "homeBoardLabs": "Labs, on devnet",
-  "homeBoardLabsShort": "Labs, devnet",
+  "homeBoardLabs": "Test network",
+  "homeBoardLabsShort": "Test network",
   "homeBoardCollect": "Archive and collect",
   "homeBoardProposals": "Proposals",
   "homeBoardTrending": "Trending art",
@@ -84,7 +82,7 @@
   "homeBoardReady": "ready for AR",
   "homeBoardPosts": "posts",
   "homeBoardGroups": "active groups",
-  "homeBoardYesterday": "yesterday",
+  "homeBoardYesterday": "Yesterday",
   "homeBoardHours": "{count} h",
   "@homeBoardHours": {
     "placeholders": {
@@ -579,23 +577,32 @@
   "goneTitle": "Oops",
   "commonOpenMap": "Open the map",
   "modeUnavailableBody": "This isn't available right now.",
-  "modeUnavailableSnapshotBody": "This isn't available while you are seeing a saved public copy.",
+  "modeUnavailableSnapshotBody": "We cannot reach kubus right now. The map still shows what was saved earlier.",
   "stateReadFailedTitle": "This did not load.",
+  "stateReadFailedSentence": "The page may be available in a moment.",
   "activationGateSaveArtworkTitle": "Save this artwork to your collection",
   "activationGateSaveEventTitle": "Save this event to your collection",
   "activationGateSaveInstitutionTitle": "Save this institution to your collection",
-  "activationGateSaveExhibitionTitle": "Add this place to your collection",
+  "activationGateSaveExhibitionTitle": "Save this exhibition to your collection",
   "activationGateSaveCollectionTitle": "Save this collection for later",
   "activationGateSavePostTitle": "Save this post to your collection",
   "activationGateLikeArtworkTitle": "Like this artwork",
   "activationGateLikePostTitle": "Like this post",
-  "activationGateFollowTitle": "Follow this artist",
+  "activationGateFollowTitle": "Follow this account",
   "activationGateFollowVenueTitle": "See this venue’s events in Following",
+  "activationGateFollowVenueAgainBody": "Create an account or sign in. After that press {button} again.",
+  "@activationGateFollowVenueAgainBody": {
+    "placeholders": {
+      "button": {
+        "type": "String"
+      }
+    }
+  },
   "activationGateCommentTitle": "Join this discussion",
   "activationGateContributeTitle": "Contribute to the public art map",
   "activationGateAddMarkerTitle": "Add a place to the map",
   "activationGateClaimMarkerTitle": "Claim this place",
-  "activationGateClaimInstitutionTitle": "Claim this institution",
+  "activationGateClaimInstitutionTitle": "Claim this profile",
   "activationGateBody": "Create a free account to save artworks, follow artists and return to places you want to visit.",
   "activationGateKeepBrowsingHint": "The public map stays open.",
   "activationGateContinueWithGoogle": "Continue with Google",
@@ -606,12 +613,12 @@
   "activationConfirmSaveArtwork": "Save this artwork?",
   "activationConfirmSaveEvent": "Save this event?",
   "activationConfirmSaveInstitution": "Save this institution?",
-  "activationConfirmSaveExhibition": "Save this place?",
+  "activationConfirmSaveExhibition": "Save this exhibition?",
   "activationConfirmSaveCollection": "Save this collection?",
   "activationConfirmSavePost": "Save this post?",
   "activationConfirmLikeArtwork": "Like this artwork?",
   "activationConfirmLikePost": "Like this post?",
-  "activationConfirmFollow": "Follow this artist?",
+  "activationConfirmFollow": "Follow this account?",
   "activationConfirmComment": "Write your comment?",
   "activationConfirmClaimInstitution": "Open the institution claim form?",
   "activationConfirmClaimMarker": "Open the marker claim form?",
@@ -771,9 +778,9 @@
   "commonAdd": "Add",
   "commonUpload": "Upload",
   "uploadCompressionProcessing": "Preparing media…",
-  "uploadCompressionImageProcessing": "Optimizing image…",
-  "uploadCompressionVideoProcessing": "Optimizing video…",
-  "uploadCompressionModelProcessing": "Optimizing 3D asset…",
+  "uploadCompressionImageProcessing": "Optimising image…",
+  "uploadCompressionVideoProcessing": "Optimising video…",
+  "uploadCompressionModelProcessing": "Optimising 3D asset…",
   "uploadCompressionDone": "Media ready",
   "uploadCompressionSkipped": "Using original file",
   "commonViewInAr": "View in AR",
@@ -789,6 +796,7 @@
   "commentEditTitle": "Edit comment",
   "commentUpdatedToast": "Comment updated",
   "commentEditFailedToast": "Failed to update comment. Please try again.",
+  "commentEditStillSaving": "Your earlier change is still being saved. Try again in a moment.",
   "commentDeleteConfirmTitle": "Delete comment?",
   "commentDeleteConfirmMessage": "This will delete the comment and all replies.",
   "commentDeletedToast": "Comment deleted",
@@ -819,13 +827,11 @@
   "exhibitionCreatorAttendanceBadge": "Attendance badge",
   "exhibitionCreatorAttendanceHint": "Optional. Visitors confirm on site.",
   "exhibitionCreatorBasicsHint": "Title, about, place name",
-  "exhibitionCreatorWhenHint": "Opens, closes, program",
+  "exhibitionCreatorWhenHint": "Opens, closes, programme",
   "exhibitionCreatorWorksHint": "Link artworks",
   "exhibitionCreatorPublishHint": "Draft or visible, cover, badge",
   "exhibitionCreatorProgramKinds": "Openings, talks, tours",
-  "exhibitionCreatorStepCount": "{current} of {total} · {step}",
   "exhibitionCreatorNextStep": "Next: {step}",
-  "@exhibitionCreatorStepCount": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"},"step":{"type":"String"}}},
   "@exhibitionCreatorNextStep": {"placeholders":{"step":{"type":"String"}}},
   "exhibitionCreatorScheduleTitle": "When",
   "exhibitionCreatorStartsLabel": "Opens",
@@ -834,8 +840,7 @@
   "exhibitionCreatorPublishTitle": "Publish",
   "exhibitionCreatorPublishVisible": "Visible to everyone",
   "exhibitionCreatorPublishDraft": "Save as draft",
-  "exhibitionCreatorCollabHint": "After creating, you can invite collaborators from the exhibition detail screen.",
-  "exhibitionDetailInvitesTooltip": "Invites",
+  "exhibitionCreatorCollabHint": "Once it is saved, you can invite collaborators on the exhibition's page.",
   "exhibitionDetailRefreshTooltip": "Refresh",
   "exhibitionDetailOverviewTitle": "Overview",
   "exhibitionDetailArtworksTitle": "Artworks",
@@ -897,7 +902,7 @@
   "exhibitionCreatorQuickActionOpen": "Open exhibition",
   "exhibitionCreatorCollaborationTitle": "Collaboration",
   "exhibitionCreatorCollaborationReadySubtitle": "Invite co-curators without leaving the workspace.",
-  "exhibitionCreatorCollaborationLockedSubtitle": "Save once to unlock collaboration.",
+  "exhibitionCreatorCollaborationLockedSubtitle": "Save it once, then you can invite collaborators.",
   "exhibitionCreatorCollaborationLockedMessage": "Once saved, collaborators can be invited here so curation stays in context.",
   "lockAppLockedTitle": "App locked",
   "lockAppLockedDescription": "Confirm it's you to continue.",
@@ -922,7 +927,6 @@
   "authRegistrationFree": "Creating an account is free",
   "authStoreDiscovery": "Discover local art, artists and institutions.",
   "authStoreCommunity": "Take part in the community",
-  "settingsStoreSecurityNote": "Critical account security emails are always enabled.",
   "settingsStoreEssentialNote": "These emails protect your account and confirm your actions. You cannot turn them off.",
   "authHighlightOnboardingOptions": "Choose email, Google, or a wallet",
   "authHighlightKeysLocal": "Private keys stay with you",
@@ -935,7 +939,7 @@
   "postAuthSyncingSavedItems": "Syncing saved items",
   "postAuthCheckingOnboarding": "Checking onboarding",
   "postAuthOpeningWorkspace": "Opening workspace",
-  "postAuthPreparingSessionBody": "Finalizing your sign-in and preparing the workspace.",
+  "postAuthPreparingSessionBody": "Finalising your sign-in and preparing the workspace.",
   "postAuthSecuringWalletBody": "Verifying wallet access and device security.",
   "postAuthSecuringAccountBody": "Checking your session and account access.",
   "postAuthLoadingProfileBody": "Loading your account profile and preferences.",
@@ -959,6 +963,7 @@
     "description": "Title of the dialog shown after the backend reports that the signed-in account is suspended and the app has signed the user out."
   },
   "authAccountSuspendedMessage": "Access to this account has been suspended, so you have been signed out. Your wallet on this device is not affected. If you think this is a mistake, contact support.",
+  "authAccountSuspendedMessageStore": "Access to this account has been disabled, so you have been signed out. If you think this is a mistake, contact support.",
   "@authAccountSuspendedMessage": {
     "description": "Message of the dialog shown after the backend reports that the signed-in account is suspended and the app has signed the user out."
   },
@@ -1072,8 +1077,8 @@
   "authWalletOptionOtherWallets": "Other wallets",
   "authOrLogInWithEmailOrUsername": "Or sign in with your email or username",
   "authOrUseEmail": "Or use email",
-  "authNeedAccountRegister": "Need an account? Register",
-  "authHaveAccountSignIn": "Have an account? Sign in",
+  "authNeedAccountRegister": "No account yet? Create one",
+  "authHaveAccountSignIn": "Already have an account? Sign in",
   "authSignInWithEmail": "Sign in with email",
   "authContinueWithEmail": "Continue with email",
   "authContinueWithPasskey": "Continue with passkey",
@@ -1123,7 +1128,7 @@
   "onboardingStepWalletSetupTitle": "Set up your wallet",
   "onboardingStepWalletSecurityTitle": "Secure your wallet",
   "onboardingFlowWalletBackupIntroRecoveryPhraseLabel": "Recovery phrase",
-  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Copy the recovery phrase and store it safely offline. It is the only way to restore this wallet if you lose the device.",
+  "onboardingFlowWalletBackupIntroRecoveryPhraseBody": "Back up your wallet by copying its recovery phrase and storing it safely offline.",
   "onboardingFlowWalletBackupIntroEncryptedBackupLabel": "Encrypted server backup",
   "onboardingFlowWalletBackupIntroEncryptedBackupBody": "Create an encrypted server backup as a second recovery path, then store the recovery password separately and just as carefully.",
   "onboardingFlowWalletBackupIntroPasskeyLabel": "Passkey protection",
@@ -1268,7 +1273,7 @@
   "desktopSettingsLocationHint": "City, Country",
   "desktopSettingsViewWalletButton": "View wallet",
   "desktopSettingsDisconnectWalletDialogTitle": "Disconnect wallet",
-  "desktopSettingsDisconnectWalletDialogBody": "Disconnect your wallet from this device? You can reconnect anytime.",
+  "desktopSettingsDisconnectWalletDialogBody": "Disconnect your wallet from this device? You can reconnect it anytime with its recovery phrase or your wallet app.",
   "desktopSettingsWalletDisconnectedToast": "Wallet disconnected",
   "desktopSettingsDisconnectButton": "Disconnect",
   "desktopSettingsExportingDataToast": "Exporting data…",
@@ -1302,7 +1307,7 @@
   "desktopSettingsAboutSubtitle": "Open art platform connecting artists, institutions, and public space",
   "desktopSettingsFeaturesSectionTitle": "Features",
   "desktopSettingsFeatureArDiscoveryTitle": "AR layers in development",
-  "desktopSettingsFeatureArDiscoveryDescription": "Prepare AR previews as pilots become available.",
+  "desktopSettingsFeatureArDiscoveryDescription": "Prepare AR previews as pilot projects open.",
   "desktopSettingsFeatureWeb3IntegrationTitle": "Wallet and Web3 access",
   "desktopSettingsFeatureWeb3IntegrationDescription": "Connect a wallet for attribution, digital editions or future participation tools. Basic discovery and community do not require it.",
   "desktopSettingsFeatureNftMintingTitle": "Digital editions",
@@ -1362,6 +1367,7 @@
   "settingsWalletConnectionTileTitle": "Wallet connection",
   "settingsWalletConnectionConnected": "Connected",
   "settingsWalletConnectionNotConnected": "Not connected",
+  "settingsWalletConnectionViewOnly": "View only",
   "walletSessionAccountSignedIn": "Signed in",
   "walletSessionAccountSignedOut": "Signed out",
   "walletSessionSignerReady": "Signing available",
@@ -1377,12 +1383,13 @@
   "walletActionSignInRequiredToast": "Sign in to continue.",
   "walletActionConnectWalletRequiredToast": "Connect a wallet to continue with this wallet-linked action.",
   "walletActionAccountShellNeedsWalletToast": "Your account is signed in without a wallet. Connect one to continue with this action.",
+  "walletActionOtherWalletToast": "The wallet on this device is not the wallet of your account. Restore your account wallet first.",
   "walletActionEncryptedBackupRestoreToast": "An encrypted backup is available. Restore wallet access on this device before continuing.",
   "walletActionRecoveryNeededToast": "Reconnect your wallet or import your recovery phrase on this device before continuing.",
   "walletActionReadOnlyReconnectToast": "Reconnect with your wallet provider or import your recovery phrase on this device before continuing.",
   "walletBackupStatusUnavailableHint": "Backup status is unavailable right now. Try again in a moment.",
   "settingsNetworkDevnetTitle": "Network",
-  "settingsNetworkDevnetSubtitle": "Devnet. kubus web3 runs on a test network only.",
+  "settingsNetworkDevnetSubtitle": "kubus web3 runs on a test network only.",
   "settingsTransactionHistoryTileTitle": "Transaction history",
   "settingsTransactionHistoryTileSubtitle": "View all transactions",
   "settingsBackupSettingsTileTitle": "Backup protection",
@@ -1410,11 +1417,12 @@
   "settingsUseBiometricsOnUnlockTitle": "Use biometrics on unlock",
   "settingsUseBiometricsOnUnlockSubtitle": "Prefer biometrics when unlocking the app",
   "settingsRequirePinTileTitle": "Require PIN",
-  "settingsRequirePinTileSubtitle": "Require PIN to unlock the app",
+  "settingsRequirePinTileSubtitle": "To unlock the app on this device",
   "settingsSetPinTileTitle": "Set app PIN",
   "settingsAutoLockTileTitle": "Auto-lock",
   "settingsAutoLockTileSubtitle": "Lock app after inactivity",
   "settingsAutoLockNotSignOutHint": "This locks the app. It does not sign you out.",
+  "settingsAutoLockNeedsPinHint": "Works once the app asks for your PIN.",
   "settingsDataAnalyticsSectionTitle": "Data & analytics",
   "settingsAnalyticsTileTitle": "Analytics",
   "settingsAnalyticsTileSubtitle": "Help improve the app",
@@ -1433,11 +1441,11 @@
   "settingsAboutPrivacyTileSubtitle": "Read our privacy policy",
   "settingsAboutSupportTileTitle": "Support",
   "settingsAboutSupportTileSubtitle": "Get help or report issues",
-  "settingsAboutLicensesTileTitle": "Open source licenses",
-  "settingsAboutLicensesTileSubtitle": "View third-party licenses",
+  "settingsAboutLicensesTileTitle": "Open source licences",
+  "settingsAboutLicensesTileSubtitle": "View third-party licences",
   "settingsDangerZoneSectionTitle": "Danger zone",
   "settingsLogoutTileTitle": "Sign out",
-  "settingsLogoutTileSubtitle": "Sign out and clear this device session",
+  "settingsLogoutTileSubtitle": "You will need to sign in again on this device.",
   "settingsResetAppTileTitle": "Reset the app",
   "settingsDeleteAccountTileTitle": "Delete account",
   "settingsConnectWalletFirstToast": "Please connect your wallet first",
@@ -1483,6 +1491,7 @@
   "settingsPinMismatchError": "PINs do not match",
   "settingsPinSetSuccessToast": "PIN set successfully",
   "settingsPinSetFailedToast": "Failed to set PIN",
+  "settingsPinRecoveryPhraseRetainedToast": "While local security cleanup is pending, this device has no app PIN.",
   "settingsPinInvalidFormatError": "A PIN must be 4 to 12 digits",
   "settingsPinClearFailedToast": "Could not remove the PIN",
   "settingsExportDataDialogTitle": "Download a copy of my data",
@@ -1504,13 +1513,15 @@
   "settingsDeleteAccountBackendFailedToast": "Closure could not be confirmed. Check its status before trying again.",
   "settingsDeleteAccountBusy": "Deleting your account. This can take a moment.",
   "settingsDeleteAccountPendingToast": "Account closure is being processed. You have been signed out. Its status is shown here.",
+  "accountClosureRequestPendingNotice": "You're signed out. Check whether we received your request to close the account.",
+  "accountClosureRequestNotReceivedNotice": "We have not received a request to close this account. You can sign in again, or check once more.",
   "settingsDeleteAccountNotStartedToast": "Account closure did not start. Nothing was deleted. You can try again.",
   "settingsDeleteAccountRefusedToast": "The server declined the closure. Nothing was deleted and you are still signed in. You can try again.",
   "settingsAccountDeletedToast": "Account closure requested. Some data may require further review or be retained.",
   "settingsEnableNotificationsInSystemToast": "Enable notifications in system settings to receive alerts.",
   "settingsLogoutDialogTitle": "Sign out on this device?",
-  "settingsLogoutDialogBody": "Disconnect your wallet and clear your session on this device?",
-  "settingsLogoutDialogBodyAccountOnly": "Clear your session on this device?",
+  "settingsLogoutDialogBody": "Your wallet will be disconnected, and you will need to sign in again on this device.",
+  "settingsLogoutDialogBodyAccountOnly": "You will need to sign in again on this device.",
   "settingsLogoutButton": "Log out",
   "settingsBrowserLogoutPending": "You are signed out on this device. The browser could not confirm server sign-out; it will retry before restoring a session.",
   "@settingsBrowserLogoutPending": {"description": "Message shown when local sign-out completed but cookie revocation is pending."},
@@ -1519,20 +1530,9 @@
   "browserSessionLogoutUnresolved": "We couldn't confirm that your earlier browser session ended. Sign out again when the connection is back.",
   "@browserSessionLogoutUnresolved": {"description": "Message shown when a web sign-out could not be confirmed on the server."},
   "settingsTransactionHistoryDialogTitle": "Transaction history",
-  "settingsRecentTransactionsTitle": "Recent transactions",
-  "settingsNoTransactionsTitle": "No transactions found",
   "settingsNoTransactionsDescription": "Your transaction history will appear here when you start making transactions.",
   "settingsTxReceivedLabel": "Received",
   "settingsTxSentLabel": "Sent",
-  "settingsTxFromLabel": "From",
-  "settingsTxToLabel": "To",
-  "settingsTxFromToLabel": "{directionLabel}: {addressPrefix}...",
-  "@settingsTxFromToLabel": {
-    "placeholders": {
-      "directionLabel": {},
-      "addressPrefix": {}
-    }
-  },
   "settingsAppVersionDialogTitle": "App version",
   "settingsVersionValue": "Version: {version}",
   "@settingsVersionValue": {
@@ -1551,7 +1551,7 @@
   "settingsTermsDialogBody": "By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform and research-development prototype.\n2. You are responsible for protecting any wallet, recovery phrase, and recovery passwords you choose to use.\n3. Wallet-based actions can be final and irreversible.\n4. Discovery, community participation, and public cultural access should be used responsibly.\n5. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n6. We may update these terms over time.\n\nFor the complete terms, visit our website.",
   "settingsTermsDialogBodyStore": "By using art.kubus, you agree to these terms:\n\n1. art.kubus is an open art platform.\n2. Discovery, community participation, and public cultural access should be used responsibly.\n3. If you hold rights in something shown here, or you appear in it, you can ask us to remove it: write to support@kubus.site (any content, no account needed) or use the report control on a post or profile. It costs nothing and needs no legal action. A person reads each notice, we may hide the content while we review it, and we tell you what we decided.\n4. We may update these terms over time.\n\nFor the complete terms, visit our website.",
   "settingsPrivacyPolicyDialogTitle": "Privacy policy",
-  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• We may collect anonymous usage statistics to improve the app\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
+  "settingsPrivacyPolicyDialogBody": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• Your wallet keys and recovery phrase stay under your control\n• With your consent we collect usage statistics to improve the app. While you are signed in they are linked to your account\n• When something fails, the app sends us a technical error report so that we can fix it\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
   "settingsPrivacyPolicyDialogBodyStore": "Your privacy matters to us:\n\n• We only collect personal data when it is needed, with your consent or on another legal basis set out in the full policy\n• With your consent we collect usage statistics to improve the app. While you are signed in they are linked to your account\n• When something fails, the app sends us a technical error report so that we can fix it\n• We do not sell your data. We share it only with service providers that process it for us and with authorities where the law requires it\n• You can turn analytics off in Settings, under Data and storage\n• A takedown notice holds your name, contact details and explanation. Moderators and support staff read it. The providers that run our email and servers process it on our behalf. The person concerned sees our decision and reasons, not who you are or what you wrote, unless disclosure is necessary to deal with a counter-notice or the law requires it. We keep it as long as needed to handle it, any appeal and any later claim about the same content; no fixed period is set yet\n\nFor our complete privacy policy, visit our website.",
   "settingsLegalOpenFullTerms": "Read full terms",
   "settingsLegalOpenFullPrivacy": "Read full privacy policy",
@@ -1563,8 +1563,8 @@
   "settingsViewFaqButton": "View FAQ",
   "settingsOpeningEmailClientToast": "Opening email client…",
   "settingsContactSupportButton": "Contact support",
-  "settingsLicensesDialogTitle": "Open source licenses",
-  "settingsLicensesDialogBody": "This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull license texts are available in the app repository.",
+  "settingsLicensesDialogTitle": "Open source licences",
+  "settingsLicensesDialogBody": "This app uses the following open source libraries:\n\n• Flutter SDK (BSD License)\n• Material Design Icons (Apache 2.0)\n• SharedPreferences (BSD License)\n• HTTP (BSD License)\n• Path Provider (BSD License)\n\nFull licence texts are available in the app repository.",
   "settingsPrivacySettingsDialogTitle": "Privacy settings",
   "settingsAutoLockTimeTitle": "Auto-lock time",
   "settingsAutoLockTimeSubtitle": "Lock app after inactivity",
@@ -1586,7 +1586,7 @@
   "settingsPushNotificationsSubtitle": "Show alerts on this device. Turning this off stops new alerts here and clears the scheduled ones. Your notifications stay in the app.",
   "settingsEmailPreferencesSectionTitle": "Email preferences",
   "settingsEmailPreferencesLoadFailed": "Your email settings could not be loaded.",
-  "settingsEmailPreferencesTransactionalNote": "Critical account and wallet security emails are always enabled.",
+  "settingsEmailPreferencesTransactionalNote": "Choose which emails you get.",
   "settingsEmailPreferencesProductUpdatesTitle": "Product updates",
   "settingsEmailPreferencesProductUpdatesSubtitle": "Occasional announcements about new features",
   "settingsEmailPreferencesNewsletterTitle": "Newsletter",
@@ -1599,53 +1599,53 @@
   "settingsEmailPreferencesActivityCommunitySubtitle": "Replies, mentions, and updates from community spaces",
   "settingsEmailPreferencesActivityDaoTitle": "Governance activity",
   "settingsEmailPreferencesActivityDaoSubtitle": "Updates about governance review, proposals, and community participation",
-  "settingsEmailPreferencesActivityArtistHubTitle": "Artist Hub activity",
-  "settingsEmailPreferencesActivityArtistHubSubtitle": "Updates from Artist Hub features and workflows",
-  "settingsEmailPreferencesActivityInstitutionHubTitle": "Institution Hub activity",
-  "settingsEmailPreferencesActivityInstitutionHubSubtitle": "Updates from Institution Hub features and collaborations",
+  "settingsEmailPreferencesActivityArtistHubTitle": "Artist studio activity",
+  "settingsEmailPreferencesActivityArtistHubSubtitle": "News about your studio and your works",
+  "settingsEmailPreferencesActivityInstitutionHubTitle": "Institution hub activity",
+  "settingsEmailPreferencesActivityInstitutionHubSubtitle": "News about your venue, its programme and your team",
   "settingsEmailPreferencesActivityPromotionTitle": "Promotion activity",
-  "settingsEmailPreferencesActivityPromotionSubtitle": "Status changes and lifecycle updates for your promotions",
+  "settingsEmailPreferencesActivityPromotionSubtitle": "Changes to your promotions",
   "settingsEmailPreferencesSecurityAlertsTitle": "Security alerts",
   "settingsEmailPreferencesSecurityAlertsSubtitle": "Important account security notifications",
-  "settingsEmailPreferencesCriticalAccountSecurityTitle": "Critical account security",
-  "settingsEmailPreferencesCriticalAccountSecuritySubtitle": "Account security alerts and suspicious activity notices (always on)",
-  "settingsEmailPreferencesCriticalWalletSecurityTitle": "Critical wallet security",
-  "settingsEmailPreferencesCriticalWalletSecuritySubtitle": "Wallet and custody security alerts (always on)",
+  "settingsEmailPreferencesCriticalAccountSecurityTitle": "Account security",
+  "settingsEmailPreferencesCriticalAccountSecuritySubtitle": "Security alerts and notices about suspicious activity",
+  "settingsEmailPreferencesCriticalWalletSecurityTitle": "Wallet security",
+  "settingsEmailPreferencesCriticalWalletSecuritySubtitle": "Security alerts for your wallet",
   "settingsEmailPreferencesTransactionalTitle": "Account emails",
-  "settingsEmailPreferencesTransactionalSubtitle": "Transactional emails (verification, reset, and recovery) are always enabled",
+  "settingsEmailPreferencesTransactionalSubtitle": "Confirming your address, resetting your password and recovering your account",
   "settingsEmailGroupMarketing": "Marketing",
   "settingsEmailGroupActivity": "Activity",
   "settingsEmailGroupEssential": "Essential",
   "settingsEmailGroupEssentialNote": "Always on. These emails protect your account and wallet and confirm what you do, so they cannot be turned off.",
   "settingsAppNotificationsSectionTitle": "App notifications",
-  "settingsAppNotificationsSectionSubtitle": "Push and in-app alerts on this device",
+  "settingsAppNotificationsSectionSubtitle": "Alerts on this device and in the app",
   "settingsInAppNotificationsMasterTitle": "All app notifications",
-  "settingsInAppNotificationsMasterSubtitle": "Master switch for in-app and push notification categories.",
+  "settingsInAppNotificationsMasterSubtitle": "Turns every kind of notification below on or off.",
   "settingsInAppNotificationsArtTitle": "Art notifications",
-  "settingsInAppNotificationsArtSubtitle": "In-app notifications for artwork activity and badges.",
+  "settingsInAppNotificationsArtSubtitle": "What happens with your artworks, and your badges.",
   "settingsInAppNotificationsCommunityTitle": "Community notifications",
-  "settingsInAppNotificationsCommunitySubtitle": "In-app notifications for comments, likes, follows, and shares.",
+  "settingsInAppNotificationsCommunitySubtitle": "Comments, likes, follows and shares.",
   "settingsInAppNotificationsDaoTitle": "Governance notifications",
-  "settingsInAppNotificationsDaoSubtitle": "In-app notifications for governance review and platform decisions.",
-  "settingsInAppNotificationsArtistHubTitle": "Artist hub notifications",
-  "settingsInAppNotificationsArtistHubSubtitle": "In-app notifications for artist workflow and studio updates.",
+  "settingsInAppNotificationsDaoSubtitle": "Reviews and decisions in governance.",
+  "settingsInAppNotificationsArtistHubTitle": "Artist studio notifications",
+  "settingsInAppNotificationsArtistHubSubtitle": "News from your studio.",
   "settingsInAppNotificationsInstitutionHubTitle": "Institution hub notifications",
-  "settingsInAppNotificationsInstitutionHubSubtitle": "In-app notifications for institution workflow and review updates.",
+  "settingsInAppNotificationsInstitutionHubSubtitle": "News about your institution and its reviews.",
   "settingsInAppNotificationsAccountTitle": "Account notifications",
-  "settingsInAppNotificationsAccountSubtitle": "In-app notifications for security, access, and account updates.",
+  "settingsInAppNotificationsAccountSubtitle": "Security, access and changes to your account.",
   "settingsInAppNotificationsPromotionTitle": "Promotion notifications",
-  "settingsInAppNotificationsPromotionSubtitle": "In-app notifications for promotion outcomes and upcoming campaign milestones.",
+  "settingsInAppNotificationsPromotionSubtitle": "Results of your promotions and what comes next.",
   "settingsProfilePrivacySectionTitle": "Profile privacy",
   "settingsPrivateProfileTitle": "Private profile",
-  "settingsPrivateProfileSubtitle": "Only approved followers can see your posts",
+  "settingsPrivateProfileSubtitle": "Only people who already follow you can see your posts. Nobody new can follow you while your profile is private.",
   "settingsShowActivityStatusTitle": "Show when you’re online",
-  "settingsShowActivityStatusSubtitle": "Let others see when you're online",
+  "settingsShowActivityStatusSubtitle": "Others see whether you’re here now and when you last were",
   "settingsShareLastVisitedLocationTitle": "Share the last place you visited",
-  "settingsShareLastVisitedLocationSubtitle": "Let others see what you last visited",
+  "settingsShareLastVisitedLocationSubtitle": "Others see its name: an artwork, an exhibition or an event",
   "settingsShowCollectionTitle": "Show digital editions",
-  "settingsShowCollectionSubtitle": "Show your digital editions publicly on your profile",
+  "settingsShowCollectionSubtitle": "Visitors to your profile can see them",
   "settingsAllowMessagesTitle": "Allow direct messages",
-  "settingsAllowMessagesSubtitle": "Receive direct messages from others",
+  "settingsAllowMessagesSubtitle": "Let people start new conversations with you. Existing conversations stay open.",
   "commonStepOfTotal": "{current} of {total}",
   "@commonStepOfTotal": {
     "placeholders": {
@@ -1691,7 +1691,7 @@
   "web3ArtistStudioP1Feature4": "Showcase and share with the community",
   "web3ArtistStudioP2Title": "Artwork gallery",
   "web3ArtistStudioP2Description": "Present artworks and digital editions. Upload, organise and describe your practice.",
-  "web3ArtistStudioP2Feature1": "Upload and organize artworks",
+  "web3ArtistStudioP2Feature1": "Upload and organise artworks",
   "web3ArtistStudioP2Feature2": "Add titles and descriptions",
   "web3ArtistStudioP2Feature3": "Choose visibility and availability",
   "web3ArtistStudioP2Feature4": "Track views and engagement",
@@ -1714,13 +1714,13 @@
   "web3ArtistStudioP5Feature3": "Explore community creations",
   "web3ArtistStudioP5Feature4": "Build contribution recognition",
   "web3InstitutionHubP1Title": "Welcome to institution hub",
-  "web3InstitutionHubP1Description": "Manage events, exhibitions, and educational programs. Connect your institution with the art community.",
+  "web3InstitutionHubP1Description": "Manage events, exhibitions, and educational programmes. Connect your institution with the art community.",
   "web3InstitutionHubP1Feature1": "Create and manage events",
   "web3InstitutionHubP1Feature2": "Host exhibitions",
   "web3InstitutionHubP1Feature3": "Engage with the community",
   "web3InstitutionHubP1Feature4": "Track reach and engagement",
   "web3InstitutionHubP2Title": "Event management",
-  "web3InstitutionHubP2Description": "Organize exhibitions, workshops, and events. Manage scheduling, registrations, and updates.",
+  "web3InstitutionHubP2Description": "Organise exhibitions, workshops, and events. Manage scheduling, registrations, and updates.",
   "web3InstitutionHubP2Feature1": "Schedule exhibitions and workshops",
   "web3InstitutionHubP2Feature2": "Manage registrations",
   "web3InstitutionHubP2Feature3": "Send updates to attendees",
@@ -1735,7 +1735,7 @@
   "web3InstitutionHubP4Description": "Measure success with insights on attendance, engagement, and community impact.",
   "web3InstitutionHubP4Feature1": "Track attendance and engagement",
   "web3InstitutionHubP4Feature2": "Monitor community interest",
-  "web3InstitutionHubP4Feature3": "Analyze participant feedback",
+  "web3InstitutionHubP4Feature3": "Analyse participant feedback",
   "web3InstitutionHubP4Feature4": "Export reports",
   "web3InstitutionHubP5Title": "Launch your events",
   "web3InstitutionHubP5Description": "Ready to connect with the art community? Create your first event or explore ongoing exhibitions.",
@@ -1780,7 +1780,7 @@
   "web3MarketplaceP2Feature1": "Filter by category and rarity",
   "web3MarketplaceP2Feature2": "View detailed artwork info",
   "web3MarketplaceP2Feature3": "Check provenance and authenticity",
-  "web3MarketplaceP2Feature4": "Save favorites to a wishlist",
+  "web3MarketplaceP2Feature4": "Save favourites to a wishlist",
   "web3MarketplaceP3Title": "Support artists carefully",
   "web3MarketplaceP3Description": "When enabled, offers and listings support artist projects and cultural archiving. They are not the core app experience.",
   "web3MarketplaceP3Feature1": "Upload your digital artwork",
@@ -1799,16 +1799,16 @@
   "web3FeaturesP1Feature2": "Digital editions, visit proofs, and future rights research",
   "web3FeaturesP1Feature3": "Keys stay with you",
   "web3FeaturesP1Feature4": "Access you can restore and move",
-  "web3FeaturesP2Title": "Digital edition catalog",
+  "web3FeaturesP2Title": "Digital edition catalogue",
   "web3FeaturesP2Description": "Browse digital editions connected to artists, artworks, institutions and provenance.",
   "web3FeaturesP2Feature1": "Browse featured digital editions",
   "web3FeaturesP2Feature2": "Search by artist, artwork, or context",
   "web3FeaturesP2Feature3": "View details and provenance",
   "web3FeaturesP2Feature4": "Support artists when enabled",
-  "web3FeaturesP2Feature5": "Save favorites for later",
+  "web3FeaturesP2Feature5": "Save favourites for later",
   "web3FeaturesP3Title": "Artist studio",
   "web3FeaturesP3Description": "Create and manage artworks, build your portfolio, and publish digital editions when a project calls for them.",
-  "web3FeaturesP3Feature1": "Upload and organize artworks",
+  "web3FeaturesP3Feature1": "Upload and organise artworks",
   "web3FeaturesP3Feature2": "Create AR markers",
   "web3FeaturesP3Feature3": "Publish digital editions",
   "web3FeaturesP3Feature4": "Track discovery and response",
@@ -1821,7 +1821,7 @@
   "web3FeaturesP4Feature4": "Follow discussions and outcomes",
   "web3FeaturesP4Feature5": "Help shape community guidelines",
   "web3FeaturesP5Title": "Institution hub",
-  "web3FeaturesP5Description": "Work with galleries and cultural institutions on events, exhibitions, and longer-term programs.",
+  "web3FeaturesP5Description": "Work with galleries and cultural institutions on events, exhibitions, and longer-term programmes.",
   "web3FeaturesP5Feature1": "Partner with verified institutions",
   "web3FeaturesP5Feature2": "Host events and exhibitions",
   "web3FeaturesP5Feature3": "Curate collections together",
@@ -1836,6 +1836,7 @@
   "web3FeaturesP6Feature5": "Non-transferable participation records",
   "commonApply": "Apply",
   "commonView": "View",
+  "commonViewProfile": "View profile",
   "commonViewDetails": "View details",
   "commonContinueExploring": "Continue exploring",
   "commonByArtist": "by {artist}",
@@ -1862,6 +1863,7 @@
       "value": {}
     }
   },
+  "detailSamePlace": "At the same place",
   "commonPercentComplete": "{percent}% complete",
   "@commonPercentComplete": {
     "placeholders": {
@@ -1895,7 +1897,7 @@
   "mapTargetNotFoundToast": "This item is not available on the map.",
   "mapMarkerCreateWalletRequired": "To add a place, set up your wallet first.",
   "mapAddPlaceGateWalletNote": "Adding a place also needs a wallet. After you sign in, you can make one in one step.",
-  "mapMarkerWalletNotHere": "Your wallet is not set up on this device. Restore it, then add the place.",
+  "mapMarkerWalletNotHere": "Your wallet is not set up on this device. Restore it, then add the marker.",
   "mapMarkerEditWalletRequired": "To change a place, set up your wallet first.",
   "mapMarkerEditWalletNotHere": "Your wallet is not set up on this device. Restore it, then try again.",
   "mapMarkerSignNotConfirmed": "We could not confirm your wallet. Try again.",
@@ -1922,8 +1924,8 @@
       "subjectType": {}
     }
   },
-  "mapMarkerDialogMiscHint": "Misc markers do not need a linked subject. Provide a custom title and description below.",
-  "mapMarkerDialogLinkedArAssetTitle": "Linked AR asset",
+  "mapMarkerDialogMiscHint": "Nothing has to be linked here. Give it a title and a few words below.",
+  "mapMarkerDialogLinkedArAssetTitle": "Linked AR scene",
   "mapMarkerDialogNoArEnabledArtworksHint": "No AR-enabled artworks available. Create one first.",
   "mapMarkerDialogMarkerTitleLabel": "Marker title *",
   "mapMarkerDialogDescriptionLabel": "Description *",
@@ -1933,7 +1935,7 @@
   "mapMarkerDialogPublicMarkerSubtitle": "Visible to all explorers on the map",
   "mapMarkerDialogLatitudeLabel": "Latitude *",
   "mapMarkerDialogLongitudeLabel": "Longitude *",
-  "mapMarkerDialogUseMapCenterButton": "Use map center",
+  "mapMarkerDialogUseMapCenterButton": "Use map centre",
   "mapMarkerDialogCreateButton": "Create marker",
   "mapMarkerDialogSelectSubjectToast": "Select a subject to continue",
   "mapMarkerDialogSelectArArtworkToast": "Select an AR-enabled artwork to link",
@@ -1953,7 +1955,7 @@
   },
   "mapMarkerDialogValidLatitudeError": "Enter a valid latitude",
   "mapMarkerDialogValidLongitudeError": "Enter a valid longitude",
-  "mapMarkerDialogStreetArtHint": "Street art markers do not need a linked subject. Add a title and description for the public artwork you found.",
+  "mapMarkerDialogStreetArtHint": "Street art needs no linked record. Give the work you found a title and a few words below.",
   "mapMarkerDialogCoverImageTitle": "Cover image *",
   "mapMarkerDialogUploadCover": "Upload cover",
   "mapMarkerDialogChangeCover": "Change cover",
@@ -1966,9 +1968,9 @@
   "mapMarkerDialogImageAuthorLabel": "Photo author",
   "mapMarkerDialogImageAuthorHint": "Who took the photo?",
   "mapMarkerDialogImageAuthorRequiredError": "Photo author is required for street art.",
-  "mapMarkerDialogImageLicenseLabel": "Photo license",
+  "mapMarkerDialogImageLicenseLabel": "Photo licence",
   "mapMarkerDialogImageLicenseHint": "e.g. CC BY-SA 4.0",
-  "mapMarkerDialogImageLicenseRequiredError": "Photo license is required for street art.",
+  "mapMarkerDialogImageLicenseRequiredError": "Photo licence is required for street art.",
   "markerAttributionArtistLabel": "Artist",
   "markerAttributionPhotoLabel": "Photo",
   "markerAttributionSourceLabel": "Source",
@@ -2009,14 +2011,14 @@
   "mapMarkerClaimStageDaoReview": "Governance review",
   "mapMarkerClaimStageResolved": "Resolved",
   "mapMarkerSubjectTypeArtwork": "Artwork",
-  "mapMarkerSubjectTypeStreetArt": "Street Art",
+  "mapMarkerSubjectTypeStreetArt": "Street art",
   "mapMarkerSubjectTypeExhibition": "Exhibition",
   "mapMarkerSubjectTypeInstitution": "Institution",
   "mapMarkerSubjectTypeEvent": "Event",
   "mapMarkerSubjectTypeGroup": "Group",
-  "mapMarkerSubjectTypeMisc": "Misc",
+  "mapMarkerSubjectTypeMisc": "Other",
   "mapMarkerLayerArtwork": "Artwork",
-  "mapMarkerLayerStreetArt": "Street Art",
+  "mapMarkerLayerStreetArt": "Street art",
   "mapMarkerLayerInstitution": "Institution",
   "mapMarkerLayerEvent": "Event",
   "mapMarkerLayerResidency": "Residency",
@@ -2046,7 +2048,7 @@
   "mapFilterDiscovered": "Discovered",
   "mapFilterUndiscovered": "Undiscovered",
   "mapFilterArEnabled": "AR ready",
-  "mapFilterFavorites": "Favorites",
+  "mapFilterFavorites": "Favourites",
   "mapFilterScopeTitle": "Area",
   "mapFilterScopeCurrentViewport": "Map area",
   "mapFilterScopeNearMe": "Near me",
@@ -2140,16 +2142,20 @@
   "mapShowListViewTooltip": "Show list view",
   "mapShowGridViewTooltip": "Show grid view",
   "mapSortResultsTooltip": "Sort results",
-  "mapCenterOnMeTooltip": "Center on me",
+  "mapCenterOnMeTooltip": "Centre on me",
   "mapCenterOnMeLocating": "Finding your location…",
-  "mapCenterOnMePermissionDenied": "Allow location access to center the map on you.",
-  "mapCenterOnMePermissionBlocked": "Location access is blocked for art.kubus. Enable it in app settings to center the map on you.",
+  "mapCenterOnMePermissionDenied": "Allow location access to centre the map on you.",
+  "mapCenterOnMePermissionBlocked": "Location access is blocked for art.kubus. Enable it in app settings to centre the map on you.",
   "mapCenterOnMePermissionBlockedBrowser": "Location is blocked in this browser. You can allow it in the site settings.",
-  "mapCenterOnMeServicesDisabled": "Turn on location services to center the map on you.",
+  "mapCenterOnMeServicesDisabled": "Turn on location services to centre the map on you.",
   "mapCenterOnMeTimedOut": "Finding your location took too long. Try again.",
   "mapAddMapMarkerTooltip": "Add map marker",
   "mapToolsTitle": "Map tools",
-  "mapAttributionsTitle": "Map attributions",
+  "mapAttributionsTitle": "Map credits",
+  "mapCreditsMapLibreDescription": "Map rendering engine",
+  "mapCreditsOpenFreeMapDescription": "Basemap vector tiles and fonts",
+  "mapCreditsOpenMapTilesDescription": "How the map data is organised",
+  "mapCreditsOpenStreetMapDescription": "Map data contributors",
   "mapZoomInTooltip": "Zoom in",
   "mapIsometricViewEnableTooltip": "Tilt the map",
   "@mapIsometricViewEnableTooltip": {
@@ -2179,7 +2185,7 @@
   "@mapTutorialStepMarkersTitle": {
     "description": "Title for the markers/types step of the interactive map tutorial."
   },
-  "mapTutorialStepMarkersBody": "Markers can represent artworks, exhibitions, events, institutions, and more. Colors/icons help you spot what's what.",
+  "mapTutorialStepMarkersBody": "Shape and colour tell you what the marker represents.",
   "@mapTutorialStepMarkersBody": {
     "description": "Body text for the markers/types step of the interactive map tutorial."
   },
@@ -2187,7 +2193,7 @@
   "@mapTutorialStepCreateMarkerTitle": {
     "description": "Title for the create-marker step of the interactive map tutorial."
   },
-  "mapTutorialStepCreateMarkerBody": "Tap this to add a marker at the current location (or the last long-press point).",
+  "mapTutorialStepCreateMarkerBody": "Tap + to add a marker where you are. For another place, press and hold it on the map.",
   "@mapTutorialStepCreateMarkerBody": {
     "description": "Body text for the create-marker step of the interactive map tutorial."
   },
@@ -2215,15 +2221,15 @@
   "@mapTutorialStepFiltersTitle": {
     "description": "Title for the filters step of the interactive map tutorial."
   },
-  "mapTutorialStepFiltersBody": "Use filters to narrow down what you see on the map and in the list.",
+  "mapTutorialStepFiltersBody": "Filters narrow the map and list by place kind, distance, and discovery state.",
   "@mapTutorialStepFiltersBody": {
     "description": "Body text for the filters step of the interactive map tutorial (mobile)."
   },
-  "mapTutorialStepFiltersDesktopBody": "Open the Filters panel to refine results (type, distance, discovery status, and more).",
+  "mapTutorialStepFiltersDesktopBody": "Filters narrow places by kind, distance, and discovery state.",
   "@mapTutorialStepFiltersDesktopBody": {
     "description": "Body text for the filters step of the interactive map tutorial (desktop)."
   },
-  "mapTutorialStepRecenterTitle": "Recenter",
+  "mapTutorialStepRecenterTitle": "Recentre",
   "@mapTutorialStepRecenterTitle": {
     "description": "Title for the recenter step of the interactive map tutorial (mobile)."
   },
@@ -2290,8 +2296,8 @@
   "mapMarkerTypeResidencies": "Residencies",
   "mapMarkerTypeDrops": "Drops",
   "mapMarkerTypeExperiences": "Experiences",
-  "mapMarkerTypeMisc": "Misc",
-  "mapMarkerTypeStreetArt": "Street Art",
+  "mapMarkerTypeMisc": "Other",
+  "mapMarkerTypeStreetArt": "Street art",
   "mapSortNearest": "Nearest",
   "mapSortNewest": "Newest",
   "mapSortHighestRewards": "Most recognition",
@@ -2314,7 +2320,7 @@
       "name": {}
     }
   },
-  "arInitializingTitle": "Initializing AR…",
+  "arInitializingTitle": "Initialising AR…",
   "arReadyStatus": "AR is ready",
   "arSettingUpStatus": "Setting things up…",
   "arNoArtworksYetTitle": "No artworks yet",
@@ -2384,14 +2390,16 @@
   "subjectActionsProvenanceHeading": "Provenance",
   "subjectSpatialArchiveEmpty": "No spatial record yet.",
   "artworkProvenanceImageCreator": "Image creator",
-  "artworkProvenanceLicense": "Image license",
+  "artworkProvenanceLicense": "Image licence",
   "artworkProvenanceCredit": "Image credit",
   "artworkProvenanceSource": "Image source",
   "commonCurrentlyOn": "Currently ON",
   "commonCurrentlyOff": "Currently OFF",
   "commonOk": "OK",
   "commonDidNotLoad": "This did not load.",
-  "commonOffline": "You are offline.",
+  "updatesNotMarkedRead": "These updates were not marked as read.",
+  "updatesChoiceNotSaved": "Your choice was not saved.",
+  "commonOffline": "We cannot reach kubus right now.",
   "homeNothingCounted": "Nothing counted yet.",
   "homeGuestNotCounted": "Without an account there is nothing to count here yet.",
   "homeNumbersNotCounted": "Your numbers are not counted for this account yet.",
@@ -2432,6 +2440,18 @@
   "savedItemsCollectionLabel": "collections",
   "savedItemsExhibitionLabel": "exhibitions",
   "savedItemsPostLabel": "posts",
+  "savedItemsPostByAuthor": "by {author}",
+  "@savedItemsPostByAuthor": {
+    "placeholders": {
+      "author": {}
+    }
+  },
+  "savedItemsPostSharedBy": "Shared by {name}",
+  "@savedItemsPostSharedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsArtistLabel": "artists",
   "savedItemsInstitutionLabel": "institutions",
   "savedItemsFilterPlaces": "Places",
@@ -2452,6 +2472,9 @@
   "messagesWriteFirst": "Write the first message.",
   "messagesDayYesterday": "Yesterday",
   "messagesUnreadCount": "{count} unread",
+  "messagesReceiptSent": "Sent",
+  "messageStateSending": "Sending",
+  "messagesReceiptRead": "Read",
   "messagesGuestTitle": "Sign in to write to people",
   "messagesGuestDescription": "You can write to artists, institutions and other members once you are signed in.",
   "messagesLoadFailed": "Your messages did not load.",
@@ -2462,7 +2485,7 @@
       }
     }
   },
-  "messagesEmptyNoConversationsDescription": "Your private conversations with artists, institutions and other members appear here.",
+  "messagesEmptyNoConversationsDescription": "No conversations yet; your private conversations with artists, institutions and other members appear here.",
   "messagesEmptyStartChatAction": "Start a chat",
   "messagesFallbackGroupTitle": "Group",
   "messagesFallbackConversationTitle": "Conversation",
@@ -2547,10 +2570,10 @@
   },
   "userProfileMessageButtonLabel": "Message",
   "userProfileArtistPortfolioTitle": "Artist portfolio",
-  "userProfileInstitutionHighlightsDesktopSubtitle": "Featured exhibitions and programs",
+  "userProfileInstitutionHighlightsDesktopSubtitle": "Featured exhibitions and programmes",
   "userProfileArtistPortfolioDesktopSubtitle": "Latest artworks and collections",
   "userProfileNoCreatorContentTitle": "No content available",
-  "userProfileNoInstitutionContentDescription": "No exhibitions or programs to display yet",
+  "userProfileNoInstitutionContentDescription": "No exhibitions or programmes to display yet",
   "userProfileNoArtistContentDescription": "No artworks or collections to display yet",
   "userProfileFollowButton": "Follow",
   "userProfileFollowingButton": "Following",
@@ -2587,7 +2610,7 @@
   "walletBadgesVerificationTitle": "Wallet badges",
   "walletBadgesVerificationSubtitle": "Badges linked to this wallet and its activity on art.kubus.",
   "profileAchievementsPreviewTitle": "Badges",
-  "profileAchievementsPreviewSubtitle": "Milestones recognized through activity across art.kubus.",
+  "profileAchievementsPreviewSubtitle": "Milestones recognised through activity across art.kubus.",
   "userProfileAchievementsProgressLabel": "{completed} of {total} unlocked",
   "@userProfileAchievementsProgressLabel": {
     "placeholders": {
@@ -2630,7 +2653,7 @@
     }
   },
   "userProfileInstitutionHighlightsTitle": "Institution highlights",
-  "userProfileInstitutionHighlightsSubtitle": "Programs and collections curated by {name}.",
+  "userProfileInstitutionHighlightsSubtitle": "Programmes and collections curated by {name}.",
   "@userProfileInstitutionHighlightsSubtitle": {
     "placeholders": {
       "name": {}
@@ -2692,7 +2715,7 @@
   },
   "userProfileCollectionFallbackTitle": "Collection",
   "userProfileEventFallbackTitle": "Event",
-  "collectionSettingsTitle": "Collection Settings",
+  "collectionSettingsTitle": "Collection settings",
   "artistStudioCreatePrompt": "What would you like to create?",
   "artistStudioCreateOptionArtworkTitle": "Create artwork",
   "artistStudioCreateOptionArtworkSubtitle": "Upload media, set details, and publish.",
@@ -2786,7 +2809,7 @@
       "name": {}
     }
   },
-  "collectionSettingsDeleteDialogTitle": "Delete Collection",
+  "collectionSettingsDeleteDialogTitle": "Delete collection",
   "collectionSettingsDeleteDialogContent": "Are you sure you want to delete \"{name}\"? This action cannot be undone.",
   "@collectionSettingsDeleteDialogContent": {
     "placeholders": {
@@ -2795,6 +2818,7 @@
   },
   "collectionSettingsDeletedToast": "Collection deleted",
   "userProfileMoreOptionsBlockUser": "Block user",
+  "userProfileMoreOptionsUnblockUser": "Unblock user",
   "userProfileMoreOptionsReportUser": "Report user",
   "userProfileMoreOptionsCopyLink": "Copy profile link",
   "userProfileLinkCopiedToast": "Profile link copied to clipboard",
@@ -2805,6 +2829,7 @@
     }
   },
   "userProfileBlockDialogDescription": "Their posts will be hidden from your feed on this device.",
+  "userProfileBlockDialogAccountDescription": "This person will not be able to message you, follow you or send you notifications. Their posts will be hidden from you.",
   "userProfileUnableToBlockToast": "Unable to block user.",
   "userProfileBlockFailedToast": "Failed to block user. Please try again.",
   "userProfileBlockedToast": "Blocked {name}",
@@ -2932,7 +2957,7 @@
   "connectWalletChooseTitle": "Connect wallet",
   "connectWalletChooseDescription": "Choose how to set up your account wallet. Create or import a local recovery phrase, or connect an external wallet for signing.",
   "connectWalletOptionWalletConnectTitle": "Connect external wallet",
-  "connectWalletOptionWalletConnectDescription": "Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase",
+  "connectWalletOptionWalletConnectDescription": "Use Phantom, Solflare, Backpack, or another compatible Solana wallet without importing a recovery phrase.",
   "connectWalletOptionSignInTitle": "Sign in",
   "connectWalletOptionSignInDescription": "Sign in with your e-mail and password",
   "connectWalletOptionRegisterTitle": "Register account",
@@ -2941,12 +2966,12 @@
   "connectWalletLinkExistingTitle": "Link existing wallet",
   "connectWalletAdvancedBadge": "Advanced",
   "connectWalletImportTitle": "Import wallet",
-  "connectWalletImportDescription": "Enter the 12-word recovery phrase to restore a wallet from another device and reconnect your art.kubus account.",
-  "connectWalletImportHint": "Enter 12 words separated by spaces",
+  "connectWalletImportDescription": "Enter the 12- or 24-word recovery phrase to restore a wallet from another device and reconnect your account.",
+  "connectWalletImportHint": "Enter 12 or 24 words separated by spaces",
   "connectWalletImportWarning": "Never share your recovery phrase. Anyone with it can take control of your wallet and the access tied to it.",
   "connectWalletImportButton": "Import wallet",
   "connectWalletImportEmptyMnemonicError": "Please enter your recovery phrase",
-  "connectWalletImportInvalidMnemonicWordCountError": "Expected 12 words, got {count}.",
+  "connectWalletImportInvalidMnemonicWordCountError": "Expected 12 or 24 words, got {count}.",
   "@connectWalletImportInvalidMnemonicWordCountError": {
     "placeholders": {
       "count": {}
@@ -2970,6 +2995,7 @@
   "connectWalletCreateAlreadyHaveWalletLink": "Import it",
   "connectWalletCreateSuccessToast": "Wallet created and profile set up.",
   "connectWalletCreateFailedToast": "Failed to create wallet. Please try again.",
+  "connectWalletSignOutFirst": "To use another wallet, sign out first.",
   "connectWalletMnemonicDialogTitle": "Save your recovery phrase",
   "connectWalletMnemonicDialogWarning": "Write this down and keep it safe!",
   "connectWalletMnemonicDialogConfirmPrompt": "Confirm by typing your recovery phrase:",
@@ -3055,6 +3081,8 @@
   "walletHomeDigitalEditionsLabel": "Digital editions",
   "walletHomeSafetyHeading": "Is it safe?",
   "walletHomeSafetySignLabel": "This device can sign",
+  "walletHomeSafetySignNotYet": "Not yet",
+  "walletHomeSafetySignYes": "Yes",
   "walletHomeSafetyBackupLabel": "Backup copy",
   "walletHomeLatelyHeading": "Lately",
   "walletHomeAllActivity": "All activity",
@@ -3085,7 +3113,7 @@
   "walletHomeActionSend": "Send",
   "walletHomeActionReceive": "Receive",
   "walletHomeActionSwap": "Swap",
-  "walletHomeActionNfts": "Digital Editions",
+  "walletHomeActionNfts": "Digital editions",
   "walletHomeQuickActionsTitle": "Wallet actions",
   "walletHomeQuickActionsSubtitle": "Send, receive, swap, or open digital editions from one place when wallet tools are enabled.",
   "walletHomeSendAction": "Send",
@@ -3120,7 +3148,7 @@
   "kubusNodeRecords": "Public records",
   "kubusNodeRetrievalHealth": "Retrieval health",
   "kubusNodeSpatialTitle": "Process spatial archives locally",
-  "kubusNodeSpatialBody": "Turn a capture into an optimized spatial record without uploading the source material to a processing server.",
+  "kubusNodeSpatialBody": "Turn a capture into an optimised spatial record without uploading the source material to a processing server.",
   "kubusNodeWorker": "Spatial worker",
   "kubusNodeGpu": "GPU capability",
   "kubusNodeRunningJobs": "Running jobs",
@@ -3135,7 +3163,6 @@
   "kubusNodePairAction": "Pair kubus Node",
   "kubusNodeUnpairAction": "Forget paired node",
   "kubusNodePairedToast": "kubus Node paired",
-  "kubusNodePairFailed": "Pairing failed",
   "kubusNodeStateContributing": "Contributing",
   "kubusNodeStateContributingBody": "Archive participation is active.",
   "kubusNodeStateJoining": "Joining network",
@@ -3161,7 +3188,7 @@
   "kubusNodeEntryFeatureArchive": "Keep the public archive available",
   "kubusNodeEntryFeatureSpatial": "Process spatial captures locally",
   "kubusNodeEntryFeatureNetwork": "Use network GPU capacity when needed",
-  "kubusNodeEntryFeatureContribution": "Receive verified KUB8 contribution records",
+  "kubusNodeEntryFeatureContribution": "Once connected, your Node shows its pending KUB8 contributions.",
   "kubusNodeEntryConnectCta": "Connect or set up a kubus Node",
   "kubusNodeEntryOpenCta": "Open kubus Node",
   "kubusNodeEntryAttention": "Node needs attention",
@@ -3291,6 +3318,7 @@
   "availabilityNodeCreateFailedToast": "Failed to create operator token",
   "availabilityNodeConnectWalletToast": "Connect a wallet first",
   "availabilityNodeSigningRequiredToast": "A wallet-signed session is required to create an operator token.",
+  "availabilityNodeRevokeFailedToast": "We could not confirm that this token was revoked. Try again.",
   "availabilityNodeRevokeTitle": "Revoke token?",
   "availabilityNodeRevokeBody": "Revoke \"{label}\"? This token will stop working immediately.",
   "@availabilityNodeRevokeBody": {
@@ -3372,13 +3400,16 @@
   "receiveTokenTitle": "Receive tokens",
   "receiveTokenSelectTokenTitle": "Select token to receive",
   "receiveTokenBalanceLabel": "Bal. {amount}",
+  "receiveTokenBalanceDidNotLoad": "Your wallet balance did not load.",
+  "receiveTokenListDidNotLoad": "Your token list did not load.",
+  "receiveTokenActivityDidNotLoad": "Your transaction history did not load.",
   "@receiveTokenBalanceLabel": {
     "placeholders": {
       "amount": {}
     }
   },
   "receiveTokenQrError": "QR error\nGeneration failed",
-  "receiveTokenQrRequiresWallet": "Create or import a wallet\nto generate a QR code",
+  "receiveTokenQrRequiresWallet": "Create or import a wallet to generate a QR code.",
   "receiveTokenScanToSend": "Scan to send {token}",
   "@receiveTokenScanToSend": {
     "placeholders": {
@@ -3435,7 +3466,6 @@
     }
   },
   "receiveTokenNoTokensMessage": "Connect or import a wallet to display available tokens.",
-  "receiveTokenSidebarShareTitle": "Share your receive details",
   "receiveTokenSidebarShareSubtitle": "Copy the address or share the QR-ready payload.",
   "receiveTokenSidebarShareAction": "Share",
   "receiveTokenSidebarActivityTitle": "Recent inbound",
@@ -3452,7 +3482,6 @@
   },
   "sendTokenTitle": "Send token",
   "sendTokenScanQrTooltip": "Scan QR code",
-  "sendTokenQrScannerUnavailableTooltip": "QR scanner not available",
   "sendTokenSelectTokenTitle": "Select token",
   "sendTokenRecipientAddressTitle": "Recipient address",
   "sendTokenRecipientAddressHint": "Enter recipient address",
@@ -3483,16 +3512,16 @@
   "sendTokenSidebarSummarySubtitle": "Review available balance, fee estimate, and destination at a glance.",
   "sendTokenSidebarSecuritySubtitle": "Wallet access and recovery status for this transfer.",
   "sendTokenSummaryAmountLabel": "Amount",
-  "sendTokenSummaryFeesLabel": "kubus fees (~{percent}%)",
+  "sendTokenSummaryFeesLabel": "kubus fee ({percent}%)",
   "@sendTokenSummaryFeesLabel": {
     "placeholders": {
       "percent": {}
     }
   },
-  "sendTokenSummaryEstimatedDebitLabel": "Estimated token debit",
+  "sendTokenSummaryEstimatedDebitLabel": "Total",
   "sendTokenSummaryUsdValueLabel": "USD value",
   "sendTokenSummaryNetworkFeeLabel": "Network fee",
-  "sendTokenNetworkFeeNote": "Network fees are paid in SOL. Keep a small SOL balance for gas.",
+  "sendTokenNetworkFeeNote": "Network fees are paid in SOL. Keep a little SOL for them.",
   "sendTokenNoTokensMessage": "Connect or create a wallet to select tokens for sending.",
   "walletTokenMissing": "This token is not in your wallet. Choose another token.",
   "walletFeeIncomplete": "The transaction was submitted, but part of the fee failed. Do not send it again.",
@@ -3514,9 +3543,6 @@
   "sendTokenInsufficientBalanceError": "Insufficient balance",
   "sendTokenNoBalanceToast": "No balance available for this token",
   "sendTokenMaxAmountComputeFailedToast": "Unable to compute max amount. Keep some balance for fees.",
-  "sendTokenQrScannerUnsupportedWeb": "QR code scanning is not available on web browsers. Please use the mobile or desktop app for this feature.",
-  "sendTokenQrScannerUnsupportedDesktop": "QR code scanning is not available on desktop platforms. Please use the mobile app for this feature.",
-  "sendTokenQrScannerUnsupportedPlatform": "QR code scanning is not supported on this platform.",
   "sendTokenQrUnreadableToast": "Unable to read QR code payload.",
   "sendTokenQrInvalidAddressToast": "QR code did not include a valid address.",
   "sendTokenQrScannedAddressLabel": "Address scanned",
@@ -3533,19 +3559,12 @@
     }
   },
   "sendTokenQrScanErrorToast": "Error scanning QR code. Please try again.",
-  "sendTokenSendSuccessToast": "Sent {amount} {token} successfully",
+  "sendTokenSendSuccessToast": "{amount} {token} sent to {address}.",
   "@sendTokenSendSuccessToast": {
     "placeholders": {
       "amount": {},
-      "token": {}
-    }
-  },
-  "sendTokenSendSuccessWithSignatureToast": "{amount} {token} submitted. Tx: {signature}",
-  "@sendTokenSendSuccessWithSignatureToast": {
-    "placeholders": {
-      "amount": {},
       "token": {},
-      "signature": {}
+      "address": {}
     }
   },
   "sendTokenSendFailedToast": "Failed to send tokens. Please try again.",
@@ -3581,7 +3600,8 @@
   "commentUnlikeTooltip": "Unlike comment",
   "artworkNotFound": "Artwork not found",
   "publicEntityNotFoundMessage": "Oops, this is no longer on kubus. But there is a lot of art that is. Come and find some.",
-  "web3DashboardComingSoon": "Web3 dashboard - coming soon",
+  "publicEntityGoneSentence": "This is no longer available.",
+  "publicEntityGoneReason": "It may have been removed or made private.",
   "artDetailLoadingTitle": "Loading artwork",
   "artDetailTitle": "Artwork",
   "artDetailLoadFailedMessage": "We couldn’t load this artwork.",
@@ -3819,7 +3839,7 @@
   "eventCreatorQuickActionUpdateEvent": "Update event",
   "eventCreatorQuickActionOpenEvent": "Open event",
   "eventCreatorCollaborationReadySubtitle": "Invite collaborators without leaving the creator.",
-  "eventCreatorCollaborationLockedSubtitle": "Save once to unlock collaboration.",
+  "eventCreatorCollaborationLockedSubtitle": "Save it once, then you can invite collaborators.",
   "eventCreatorCollaborationLockedMessage": "Once saved, collaborators can be invited here so event planning stays in context.",
   "eventCreatorStepLabel": "Step {step} of 4",
   "@eventCreatorStepLabel": {
@@ -3969,8 +3989,8 @@
   "artistStudioTabGallery": "Gallery",
   "artistStudioTabExhibitions": "Exhibitions",
   "artistStudioTabAnalytics": "Figures",
-  "artistStudioUnlocksAfterDaoApprovalToast": "Artist Studio unlocks once your application is approved.",
-  "artistStudioLockedTitle": "Artist Studio is locked",
+  "artistStudioUnlocksAfterDaoApprovalToast": "Artist studio unlocks once your application is approved.",
+  "artistStudioLockedTitle": "Artist studio is locked",
   "artistStudioLockedDescription": "Apply as an artist to unlock tools for publishing, showcasing and tracking your work.",
   "institutionHubLockedTitle": "Institution Hub is locked",
   "institutionHubLockedDescription": "Claim your institution or request a new presence to unlock tools for events, exhibitions and programme analytics.",
@@ -4025,13 +4045,13 @@
   "desktopArtistStudioStatSales": "Sales",
   "desktopInstitutionPromotionWalletRequiredReason": "Connect a wallet to create promotions.",
   "desktopInstitutionPromotionRequiresApprovalReason": "Institution approval is required before creating promotions.",
-  "desktopInstitutionPromoteProfileTitle": "Promote Institution",
+  "desktopInstitutionPromoteProfileTitle": "Promote institution",
   "desktopInstitutionPromoteProfileSubtitle": "Boost institution visibility with priority placement",
   "desktopInstitutionCreatorWorkspaceSubtitle": "Launch institution creator workspaces as dedicated desktop flows.",
   "desktopInstitutionCreateEventTitle": "Create Event",
   "desktopInstitutionCreateEventSubtitle": "Save a draft or publish an event",
   "desktopInstitutionCreateExhibitionSubtitle": "Create a curated exhibition experience",
-  "desktopInstitutionManageEventsTitle": "Manage Events",
+  "desktopInstitutionManageEventsTitle": "Manage events",
   "desktopInstitutionManageEventsSubtitle": "Edit upcoming events and attendance details",
   "desktopInstitutionMyExhibitionsTitle": "My Exhibitions",
   "desktopInstitutionMyExhibitionsSubtitle": "Review and update institution exhibitions",
@@ -4086,7 +4106,7 @@
     }
   },
   "eventManagerSearchHint": "Enter event name or keyword...",
-  "eventManagerDeleteTitle": "Delete Event",
+  "eventManagerDeleteTitle": "Delete event",
   "eventManagerDeleteBody": "Delete \"{title}\"? This cannot be undone.",
   "@eventManagerDeleteBody": {
     "placeholders": {
@@ -4119,7 +4139,7 @@
   "@exhibitionListEnded": { "placeholders": { "date": { "type": "String" } } },
   "exhibitionListMyExhibitionsTab": "Mine",
   "exhibitionListCollaboratingTab": "With others",
-  "exhibitionListCreateTitle": "Create Exhibition",
+  "exhibitionListCreateTitle": "Create exhibition",
   "exhibitionListCreateSubtitle": "Curate artworks and invite collaborators",
   "exhibitionListCreateNewButton": "New",
   "exhibitionListEmptyMineTitle": "No exhibitions yet",
@@ -4133,6 +4153,14 @@
   "collabPanelEnterUsernameOrEmail": "Enter a username or email.",
   "collabPanelUseUsernameOrEmail": "Use a username or email to invite someone.",
   "collabPanelInviteSent": "Invite sent.",
+  "collabInviteByAddressSent": "{count, plural, one{If this address has an account, it will receive the invitation.} other{If these addresses have accounts, they will receive the invitation.}}",
+  "@collabInviteByAddressSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collabPanelInviteFailed": "Could not send invite. Try again.",
   "collabPanelRoleUpdated": "Role updated.",
   "collabPanelRoleUpdateFailed": "Could not update role.",
@@ -4209,7 +4237,7 @@
   },
   "marketplacePriceRequiredError": "Enter a price.",
   "marketplacePriceInvalidError": "Enter a price greater than 0.",
-  "marketplacePropertyMintTimestampLabel": "Issued at",
+  "marketplacePropertyMintAddressLabel": "Address on Solana",
   "marketplacePropertyMintedByLabel": "Issued by",
   "collectibleRarityCommon": "Common",
   "collectibleRarityUncommon": "Uncommon",
@@ -4240,14 +4268,10 @@
   "daoProposalSubmittedToast": "Proposal submitted to DAO",
   "daoProposalSubmitFailedToast": "Unable to submit proposal right now.",
   "daoVoteWalletRequiredToast": "Connect a wallet before voting.",
-  "daoVoteSubmittedYesToast": "Vote Yes submitted",
-  "daoVoteSubmittedNoToast": "Vote No submitted",
   "daoVoteSubmitFailedToast": "Unable to submit vote right now.",
   "daoVoteYesButton": "Vote yes",
   "daoVoteNoButton": "Vote no",
-  "daoVotingHistoryUnknownProposal": "Unknown Proposal",
-  "daoVotingResultPassing": "Passing",
-  "daoVotingResultNotPassing": "Not Passing",
+  "daoVotingHistoryUnknownProposal": "Unknown proposal",
   "daoVotingHistoryYourPowerLabel": "Your power: {power}",
   "@daoVotingHistoryYourPowerLabel": {
     "placeholders": {
@@ -4290,7 +4314,7 @@
   "daoTreasuryProposalsTitle": "Treasury proposals",
   "daoTopDelegatesEmptyDescription": "No delegates have been registered yet.",
   "daoDelegateActiveLabel": "Active",
-  "daoDelegateVotingPowerDialogTitle": "Delegate Voting Power",
+  "daoDelegateVotingPowerDialogTitle": "Delegate voting power",
   "daoDelegateVotingPowerDialogBody": "Are you sure you want to delegate your {votingPower} voting power to {delegateName}?",
   "@daoDelegateVotingPowerDialogBody": {
     "placeholders": {
@@ -4298,7 +4322,7 @@
       "delegateName": {}
     }
   },
-  "daoConfirmDelegationButton": "Confirm Delegation",
+  "daoConfirmDelegationButton": "Confirm delegation",
   "daoDelegationSuccessToast": "Voting power successfully delegated to {delegateName}",
   "@daoDelegationSuccessToast": {
     "placeholders": {
@@ -4318,6 +4342,7 @@
   "profileExitPublicViewLabel": "Exit preview",
   "profileAddCoverLabel": "Add a cover",
   "profileFiguresLabel": "Figures",
+  "profileFiguresAll": "All figures",
   "profileCollectionKindLine": "Collection · {count, plural, =1{1 work} other{{count} works}}",
   "@profileCollectionKindLine": {
     "placeholders": {
@@ -4404,7 +4429,7 @@
   "postDetailUpdateCommentLikeFailedToast": "Failed to update like.",
   "postDetailLoadLikesFailedMessage": "Failed to load likes.",
   "postDetailNoLikesTitle": "No likes yet",
-  "postDetailNoLikesDescription": "Be the first to like this",
+  "postDetailNoLikesDescription": "Be the first to like this.",
   "postDetailSharePostTitle": "Share post",
   "postDetailSearchProfilesHint": "Search for profiles…",
   "postDetailCopyLink": "Copy link",
@@ -4428,7 +4453,7 @@
   "postDetailRepostThoughtsHint": "Add your thoughts (optional)",
   "postDetailRepostingLabel": "Reposting:",
   "postDetailNoCommentsTitle": "No comments yet",
-  "postDetailNoCommentsDescription": "Be the first to start the conversation",
+  "postDetailNoCommentsDescription": "Be the first to start the conversation.",
   "postDetailReplyingToLabel": "Replying to {author}",
   "@postDetailReplyingToLabel": {
     "placeholders": {
@@ -4452,7 +4477,7 @@
   "communityArtFeedLocationPermissionRequiredError": "Location permission is required for the art feed.",
   "communityArtFeedLoadFailedError": "Unable to load the art feed.",
   "communityArtFeedLoadFailedToast": "Unable to load the art feed right now.",
-  "communityFollowingFeedUnavailableToast": "Following feed is unavailable. Please try again later.",
+  "communityFollowingFeedUnavailableToast": "Posts by people you follow are not available right now. Please try again later.",
   "communityDiscoverFeedUnavailableToast": "Your feed is unavailable. Please try again later.",
   "communityScreenTitle": "Community",
   "communityFollowingTab": "Following",
@@ -4496,15 +4521,16 @@
   "communityGroupPublicHeading": "Public groups",
   "communityGroupPrivateHeading": "Private groups",
   "communityCreateGroupTitle": "Create Group",
-  "communityCreateGroupNameLabel": "Group Name",
+  "communityCreateGroupNameLabel": "Group name",
   "communityCreateGroupNameHint": "e.g. Ljubljana creators",
   "communityCreateGroupDescriptionLabel": "Description",
   "communityCreateGroupDescriptionHint": "What is this group about?",
-  "communityCreateGroupPublicLabel": "Public Group",
+  "communityCreateGroupPublicLabel": "Public group",
   "communityCreateGroupPublicHint": "Anyone can join and see posts.",
   "communityCreateGroupPrivateHint": "Only the owner and members can see the group and its posts.",
   "communityCreateGroupButton": "Create group",
   "communityCreateGroupFailedToast": "Unable to create group right now.",
+  "communityCreateGroupNameMinLengthError": "Group name must be at least 3 characters",
   "communityGroupCreatedToast": "Group \"{name}\" created.",
   "@communityGroupCreatedToast": {
     "placeholders": {
@@ -4550,7 +4576,7 @@
   "communityComposerSendFailedInline": "Post could not be sent. Your draft is still here.",
   "communityComposerTextHint": "Share what you are discovering, making, documenting, or discussing...",
   "communityComposerTagsLabel": "Tags",
-  "communityComposerTagsHint": "Add topic (e.g. public-art, archive)",
+  "communityComposerTagsHint": "Add a tag (e.g. public-art, archive)",
   "communityComposerMentionsLabel": "Mentions",
   "communityComposerMentionsHint": "Add @handle",
   "communityComposerNoChipsYet": "No {label} yet",
@@ -4623,7 +4649,7 @@
       "radius": {}
     }
   },
-  "communityArtFeedCenterSubtitle": "Center: {lat}, {lng}",
+  "communityArtFeedCenterSubtitle": "Centre: {lat}, {lng}",
   "@communityArtFeedCenterSubtitle": {
     "placeholders": {
       "lat": {},
@@ -4646,6 +4672,7 @@
     }
   },
   "communityNameThisPlaceTitle": "Name this place",
+  "communityPlaceNameWriteHint": "Write a name for the place.",
   "communityNamePlaceHint": "e.g. City park",
   "communityConnectWalletFirstToast": "Sign in first; wallet access is only needed for wallet-linked actions.",
   "communityPostingNeedsWalletToast": "Publishing community posts needs a connected wallet. You can connect one in Wallet.",
@@ -4662,7 +4689,7 @@
   "communityGroupPickerJoinFirstToast": "Join a group to target your drop.",
   "communityComposerPostCreatedToast": "Post created",
   "communityComposerCreatePostFailedToast": "Failed to create post.",
-  "communityUploadRateLimitedSeconds": "Upload limit reached. Try again in {seconds} seconds.",
+  "communityUploadRateLimitedSeconds": "Upload limit reached. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}.",
   "@communityUploadRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
@@ -4670,7 +4697,7 @@
       }
     }
   },
-  "communityUploadRateLimitedMinutes": "Upload limit reached. Try again in about {minutes} minutes.",
+  "communityUploadRateLimitedMinutes": "Upload limit reached. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}.",
   "@communityUploadRateLimitedMinutes": {
     "placeholders": {
       "minutes": {
@@ -4743,7 +4770,7 @@
   "@communityComposerMediaRetry": {
     "description": "0.8.2 community media"
   },
-  "communityComposerMediaUploadFailed": "{count} files could not be uploaded. Your draft is kept, so you can retry.",
+  "communityComposerMediaUploadFailed": "{count, plural, =1{1 file} other{{count} files}} could not be uploaded. Your draft is kept, so you can retry.",
   "@communityComposerMediaUploadFailed": {
     "placeholders": {
       "count": {
@@ -4767,7 +4794,7 @@
   "@communityComposerMediaStatusDone": {
     "description": "0.8.2 community media"
   },
-  "communityComposerCharactersRemaining": "{count} characters left",
+  "communityComposerCharactersRemaining": "{count, plural, =1{1 character left} other{{count} characters left}}",
   "@communityComposerCharactersRemaining": {
     "placeholders": {
       "count": {
@@ -4894,7 +4921,7 @@
   "communityRepostedByTitle": "Reposted by",
   "communityRepostsLoadFailedMessage": "Failed to load reposts.",
   "communityNoRepostsTitle": "No reposts yet",
-  "communityNoRepostsDescription": "Be the first to repost this",
+  "communityNoRepostsDescription": "Be the first to repost this.",
   "communityUnrepostAction": "Unrepost",
   "communityUnrepostTitle": "Remove repost?",
   "communityUnrepostConfirmBody": "Remove your repost of this post?",
@@ -4927,7 +4954,7 @@
   "homeIntroExploreMapAction": "Explore the map",
   "homeExploreWeb3Button": "Wallet and Web3 access",
   "homeQuickActionsTitle": "Start here",
-  "homeRecentlyUsedLabel": "Recently Used",
+  "homeRecentlyUsedLabel": "Recently used",
   "homeQuickActionsEmptyDescription": "Start exploring and kubus will keep your useful shortcuts here.",
   "homeYourStatsTitle": "Your Cultural Activity",
   "homeNoStatsAvailableTitle": "Start discovering local art.",
@@ -4937,27 +4964,27 @@
   "homeStatViews": "Views",
   "homeStatLikes": "Likes",
   "homeStatVisitors": "Visitors",
-  "homeStatEventsHosted": "Events Hosted",
+  "homeStatEventsHosted": "Events hosted",
   "homeStatExhibitions": "Exhibitions",
-  "homeStatProgramViews": "Program Views",
+  "homeStatProgramViews": "Programme views",
   "homeStatDiscovered": "Discovered",
   "homeStatArSessions": "AR layers",
   "homeStatFollowing": "Following",
-  "homeStatLikesGiven": "Likes Given",
+  "homeStatLikesGiven": "Likes given",
   "homeStatsDialogTitle": "{statName} Details",
   "@homeStatsDialogTitle": {
     "placeholders": {
       "statName": {}
     }
   },
-  "homeStatsTrendTitle": "{statName} Trend",
+  "homeStatsTrendTitle": "{statName} trend",
   "@homeStatsTrendTitle": {
     "placeholders": {
       "statName": {}
     }
   },
   "homeViewAdvancedButton": "View details",
-  "homeRecentMilestonesTitle": "Recent Recognition",
+  "homeRecentMilestonesTitle": "Recent recognition",
   "homeStatsNoMilestonesYet": "No milestones yet",
   "homeStatsMilestoneArtworks1": "1st artwork created",
   "homeStatsMilestoneArtworks2": "5 artworks created",
@@ -4978,7 +5005,7 @@
   "homeMarkAllReadButton": "Mark all read",
   "homeUnableToLoadNotificationsTitle": "Unable to load notifications",
   "homeNotificationsMayBeOutOfDate": "You might not see the latest notifications here yet.",
-  "homeNoNotificationsTitle": "No notifications",
+  "homeNoNotificationsTitle": "No notifications.",
   "homeAllCaughtUpDescription": "You're all caught up.",
   "homeMockNotificationNewArtworkTitle": "New artwork added",
   "homeMockNotificationNewArtworkBody": "A new piece has been added to the gallery.",
@@ -4988,6 +5015,7 @@
   "homeMockNotificationRewardsBody": "You have new participation recognition to review.",
   "commonExplore": "Explore",
   "searchFailed": "Search did not work.",
+  "searchIncomplete": "Some results are missing.",
   "searchTryAgain": "Try again",
   "searchNothingHint": "Try another word, or look around the map.",
   "searchOpenMap": "Open the map",
@@ -5029,6 +5057,11 @@
   "homeRailArtistsTitle": "Artists",
   "homeRailInstitutionsTitle": "Institutions",
   "homeRailEventsTitle": "Events",
+  "homeFollowEventsTitle": "Their events",
+  "@homeFollowEventsTitle": {
+    "description": "Heading of the events of the places a person follows, inside the chapter Follow on Home. It stands beside a choice of period, so it is short."
+  },
+  "homeRailMoreEventsTitle": "More events",
   "homeRailExhibitionsTitle": "Exhibitions",
   "desktopHomePostsCount": "{count, plural, =1{1 post} other{{count} posts}}",
   "@desktopHomePostsCount": {
@@ -5050,7 +5083,7 @@
   "homeWeb3ArtistTitle": "Artist Studio",
   "homeWeb3ArtistSubtitle": "Publish and document",
   "homeWeb3InstitutionTitle": "Institution",
-  "homeWeb3InstitutionSubtitle": "Programs and exhibitions",
+  "homeWeb3InstitutionSubtitle": "Programmes and exhibitions",
   "homeWeb3MarketplaceTitle": "Digital editions",
   "homeWeb3MarketplaceSubtitle": "Archive and collect",
   "homeMockNotificationFriendRequestTitle": "New friend request",
@@ -5059,10 +5092,10 @@
   "homeMockNotificationFeaturedBody": "Check out today's featured artwork.",
   "commonReset": "Reset",
   "season0BannerTitle": "Season 0, Ljubljana (beta)",
-  "season0BannerTap": "Read more about the launch program",
+  "season0BannerTap": "Read more about the launch programme",
   "season0ScreenTitle": "Season 0",
   "season0ScreenSubtitle": "Ljubljana beta launch",
-  "season0ScreenDescription": "Join the founding program of art.kubus in Ljubljana. Apply as an artist or institution to shape the first season of the platform.",
+  "season0ScreenDescription": "Join the founding programme of art.kubus in Ljubljana. Apply as an artist or institution to shape the first season of the platform.",
   "season0ApplyArtistCta": "Apply as artist",
   "season0ApplyArtistSubtitle": "Join as a creator or collective",
   "season0ApplyInstitutionCta": "Apply as institution",
@@ -5072,15 +5105,17 @@
   "season0PointsLabel": "KUB8 recognition",
   "season0PointsTooltip": "Off-chain progress points",
   "season0OnChainNote": "On-chain features available on dev-net for now",
-  "mnemonicRevealPageTitle": "Your words",
-  "mnemonicRevealTitle": "Reveal Recovery Phrase",
-  "mnemonicRevealPrivacyWarning": "Your recovery phrase (keep it private)",
+  "mnemonicRevealPageTitle": "Phrase",
+  "mnemonicRevealTitle": "Reveal recovery phrase",
+  "mnemonicRevealPrivacyWarning": "Keep this recovery phrase private",
   "mnemonicRevealBiometricUnavailable": "Biometric unlock unavailable. Enter PIN to reveal your recovery phrase.",
   "mnemonicRevealPinError": "PIN must be at least 4 digits",
-  "mnemonicRevealPinLockedError": "PIN locked for {seconds} seconds",
+  "mnemonicRevealPinLockedError": "PIN locked for {seconds, plural, =1{1 second} other{{seconds} seconds}}",
   "@mnemonicRevealPinLockedError": {
     "placeholders": {
-      "seconds": {}
+      "seconds": {
+        "type": "int"
+      }
     }
   },
   "securityPinAttemptsRemaining": "Attempts remaining: {remaining} / {max}",
@@ -5093,9 +5128,28 @@
   "mnemonicRevealIncorrectPinError": "Incorrect PIN",
   "mnemonicRevealCopiedToast": "Mnemonic copied to clipboard",
   "mnemonicRevealShowButton": "Show",
+  "mnemonicRevealHideButton": "Hide",
+  "mnemonicRevealNotFound": "We did not find a recovery phrase on this device.",
+  "mnemonicRevealForWallet": "This phrase opens wallet {address}.",
+  "@mnemonicRevealForWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mnemonicRevealShowOtherWallet": "Show the phrase of wallet {address}",
+  "@mnemonicRevealShowOtherWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "mnemonicRevealEnterPinDialogTitle": "Enter PIN",
   "walletBackupConfirmAction": "I backed it up safely",
   "walletBackupMarkedCompleteToast": "Recovery phrase backup marked as complete.",
+  "walletBackupNotSavedToast": "Recovery phrase backup was not saved. Try again.",
   "walletBackupProtectionNoWalletHeadline": "No wallet is connected on this device yet.",
   "walletBackupProtectionNoWalletBody": "Connect a wallet on this device before managing backup protection.",
   "walletBackupProtectionCheckingHeadline": "Checking wallet status…",
@@ -5126,10 +5180,10 @@
   "walletSecuritySignerStatusLabel": "Wallet access status",
   "walletSecurityLocalSignerLabel": "Wallet access on this device",
   "walletSecurityExternalWalletLabel": "External wallet",
-  "walletSecurityEncryptedBackupLabel": "Encrypted backup",
-  "walletSecurityPasskeyLabel": "Passkey",
+  "walletSecurityEncryptedBackupLabel": "Backup copy",
+  "walletSecurityPasskeyLabel": "Wallet passkey",
   "walletSecurityRecoveryNeededLabel": "Recovery",
-  "walletSecurityBackendBackupClarifier": "Email or Google sign-in can restore account access only. Transfers still require Wallet access on this device or a connected external wallet. Encrypted backend backup supports recovery and never gives the backend control of your wallet.",
+  "walletSecurityBackendBackupClarifier": "Email or Google sign-in can restore account access only. Transfers still require wallet access on this device or a connected external wallet. An encrypted copy on our server helps you recover; it never lets us use your wallet.",
   "walletSecuritySignedOutMethod": "Signed out",
   "walletSecuritySignInMethodEmail": "Email",
   "walletSecuritySignInMethodEmailWithAddress": "Email ({email})",
@@ -5160,7 +5214,7 @@
   "walletSecuritySignerLocalReadyValue": "Wallet access ready on this device",
   "walletSecuritySignerExternalReadyValue": "External wallet ready",
   "walletSecuritySignerRestoreAvailableValue": "Restore available from encrypted backup",
-  "walletSecuritySignerMissingValue": "Wallet access missing",
+  "walletSecuritySignerMissingValue": "Not on this device",
   "walletSecurityExternalWalletConnectedValue": "Connected: {walletName}",
   "@walletSecurityExternalWalletConnectedValue": {
     "placeholders": {
@@ -5227,7 +5281,7 @@
   "securityHubTitle": "Security hub",
   "securityHubPinLocalLock": "PIN / local lock",
   "securityHubAccountSignInGroup": "Account sign-in",
-  "securityHubSignInLengthTitle": "Sign in again after",
+  "securityHubSignInLengthTitle": "Sign-in length",
   "securityHubSignInLengthDescription": "After this time, every device asks you to sign in again. This is not the app lock.",
   "securityHubSignInLengthStandard": "Standard",
   "securityHubSignInLengthStandardHint": "7 days in the app. In a browser: 7 days without use, 30 days at most.",
@@ -5364,7 +5418,7 @@
   "securityHubSecureThisDevice": "Secure this device",
   "securityHubConfirmRequired": "Confirm required",
   "securityHubNever": "Never",
-  "securityHubLastUsedNever": "Last used never",
+  "securityHubLastUsedNever": "Never used",
   "securityHubLinkedDevice": "Linked device",
   "securityHubRecoveryAvailable": "Recovery available",
   "securityHubAccountOnly": "Account only",
@@ -5381,7 +5435,7 @@
   "securityHubPinDescription": "Protects sensitive account and wallet actions on this device.",
   "securityHubPinStoreDescription": "Protects sensitive account actions on this device.",
   "securityHubCreateBackupDescription": "Choose a recovery password. It decrypts the wallet backup on a new device.",
-  "securityHubVerifyBackupDescription": "Enter the recovery password to verify this backup can be decrypted locally.",
+  "securityHubVerifyBackupDescription": "Enter the recovery password. This device then checks that it can open the backup.",
   "securityHubBiometricUnlockPromptDescription": "Enable biometric unlock on this device, or skip it for now.",
   "securityHubEncryptedBackupDescription": "Create a password-protected encrypted backup for recovery.",
   "securityHubRecoveryPhraseOfflineDescription": "Store the recovery phrase offline before you rely on this wallet.",
@@ -5405,13 +5459,9 @@
   "securityHubNoWalletConnectedOnDevice": "No wallet is connected on this device.",
   "securityHubNoWalletRecoveryPasskeys": "No wallet recovery passkeys are registered.",
   "securityHubPinStaysOnDevice": "PIN stays on this device and protects sensitive wallet actions.",
-  "securityHubPrfSupported": "PRF supported",
-  "securityHubPrfNotSupported": "PRF not supported",
-  "securityHubRecoveryMaterialEncrypted": "Recovery material encrypted",
-  "securityHubNoEncryptedRecoveryMaterial": "No encrypted recovery material",
   "securityHubWalletRecoveryPasskeyUnfinished": "This passkey was not finished and cannot open the backup.",
   "securityHubSignInRecoverySeparate": "Sign-in and wallet recovery are managed separately",
-  "securityHubPrfUnsupportedBrowser": "This browser does not expose wallet-recovery PRF support.",
+  "securityHubPrfUnsupportedBrowser": "This browser cannot restore a wallet with a passkey.",
   "securityHubThisDeviceCanSign": "This device can sign wallet actions.",
   "securityHubWalletAccessReadOnlyOrNotConnected": "Wallet access is read-only or not connected.",
   "securityHubWalletRecoveryPasskeyAdded": "Wallet recovery passkey \"{passkeyName}\" added.",
@@ -5445,14 +5495,6 @@
       "date": {}
     }
   },
-  "securityHubPasskeyStatusSummary": "{lastActivity}. {prfLabel}. {recoveryMaterial}.",
-  "@securityHubPasskeyStatusSummary": {
-    "placeholders": {
-      "lastActivity": {},
-      "prfLabel": {},
-      "recoveryMaterial": {}
-    }
-  },
   "securityHubPasskeyCounts": "{accountCount} account / {recoveryCount} recovery",
   "@securityHubPasskeyCounts": {
     "placeholders": {
@@ -5472,18 +5514,6 @@
       }
     }
   },
-  "securityHubPasskeyPurpose": "Purpose: {purpose}",
-  "@securityHubPasskeyPurpose": {
-    "placeholders": {
-      "purpose": {}
-    }
-  },
-  "securityHubPasskeyPurposePrfCapable": "Purpose: {purpose} - PRF capable",
-  "@securityHubPasskeyPurposePrfCapable": {
-    "placeholders": {
-      "purpose": {}
-    }
-  },
   "securityHubExternalWalletHelper": "External wallet: {walletName}",
   "@securityHubExternalWalletHelper": {
     "placeholders": {
@@ -5493,24 +5523,64 @@
   "securityHubExternalWalletConnected": "External wallet connected.",
   "securityHubExternalSignerConnected": "External signer connected",
   "securityHubDeleteBackupAction": "Delete backup",
-  "securityHubBiometricUnlockDescription": "Uses this device biometric prompt after a local PIN exists.",
+  "securityHubBiometricUnlockDescription": "To unlock with your face or fingerprint, set a PIN first.",
   "walletRecoveryFallbackTitle": "Restore wallet access",
   "walletRecoveryPasskeyFailedTitle": "Passkey recovery failed",
   "walletRecoveryPasskeyUnavailableTitle": "Passkey recovery unavailable",
-  "walletRecoveryPasswordFailedTitle": "Recovery password failed",
+  "walletRecoveryPasswordFailedTitle": "The backup did not open",
+  "walletBackupPasswordRefused": "The backup did not open. Check the password and try again.",
   "walletRecoveryNoBackupTitle": "No encrypted backup found",
+  "walletRecoveryBackupLookupFailed": "The encrypted backup could not be checked. You can still import the recovery phrase or continue without a wallet.",
   "walletRecoveryFallbackDescription": "Choose another way to restore wallet signing on this device.",
   "walletRecoveryPasskeyUnavailableDeviceDescription": "Passkey recovery is unavailable on this device. Use the recovery password or recovery phrase to restore wallet access.",
+  "walletRecoveryUsePasskeyAction": "Use a passkey",
   "walletRecoveryUsePasswordAction": "Use recovery password",
   "walletRecoveryImportPhraseAction": "Import recovery phrase",
   "walletRecoveryContinueReadOnlyAction": "Continue without wallet",
   "walletRecoveryReadOnlyDescription": "You can still browse your account, but wallet actions will stay locked until you restore the signer.",
   "walletRecoveryPhraseMustMatchDescription": "The imported recovery phrase must match your account wallet.",
   "walletRecoveryPhraseOtherWalletDescription": "This recovery phrase belongs to a different wallet.",
+  "walletRecoveryPhraseOtherWalletTitle": "Recovery phrase",
+  "walletRecoveryPhraseOtherWalletNotice": "This phrase opens wallet {address}. On a shared device, continue only if you recognise it as yours.",
+  "@walletRecoveryPhraseOtherWalletNotice": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletRecoveryPhraseWalletUnknown": "We could not confirm which wallet this phrase opens. Try again before marking it saved.",
+  "walletRecoveryPhraseBelongsToWallet": "The recovery phrase on this device belongs to wallet {address}, not to the wallet of this account.",
+  "@walletRecoveryPhraseBelongsToWallet": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletRecoveryPhraseSecureStorageFailed": "This device could not store the recovery phrase safely. Try again or use another device.",
+  "walletCreationRecoveryPhraseStorageFailed": "This device could not store your recovery phrase. Write it down now. Without it you cannot open this wallet after you close the app.",
+  "walletImportRecoveryPhraseStorageFailed": "The wallet is open, but this device could not store its recovery phrase. After you close the app you will need to import it again.",
+  "walletPhraseLossWarningTitle": "Without its phrase this wallet is lost",
+  "walletPhraseLossUnknownBody": "We could not check the recovery phrase on this device, so we cannot tell whether it is saved. This step deletes it. Without the phrase the wallet is lost.",
+  "walletPhraseLossWarningBody": "We do not know whether you have the phrase for wallet {address} saved anywhere else. If you continue, we will delete it from this device. Without it, you could lose access to the wallet.",
+  "@walletPhraseLossWarningBody": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "walletPhraseLossSaveAction": "Save recovery phrase",
+  "walletPhraseLossUnlockFirst": "To save the phrase, unlock the app first. You then find it in Settings.",
+  "walletPhraseLossContinueAction": "Continue without saving",
+  "walletPhraseLossConfirmTitle": "Delete this recovery phrase?",
+  "walletPhraseLossConfirmBody": "Without it the wallet cannot be recovered. This cannot be undone.",
+  "walletPhraseLossDeleteAction": "Delete phrase",
   "walletRecoveryPhraseLabel": "Recovery phrase",
   "walletBackupProtectionAddPasskeyTitle": "Add a passkey",
   "walletBackupProtectionPasskeyNameLabel": "Passkey name",
-  "walletBackupProtectionAddPasskeyDescription": "Give this passkey a label so you can recognize the device or browser later.",
+  "walletBackupProtectionAddPasskeyDescription": "Give this passkey a label so you can recognise the device or browser later.",
   "walletBackupProtectionDefaultPasskeyName": "This device",
   "walletBackupProtectionAddPasskeyAction": "Add passkey",
   "walletBackupProtectionPasskeyAddedToast": "Passkey \"{passkey}\" added.",
@@ -5609,7 +5679,7 @@
       "signature": {}
     }
   },
-  "walletTransactionConfirmationsLabel": "{count} confirmations",
+  "walletTransactionConfirmationsLabel": "{count, plural, =1{1 confirmation} other{{count} confirmations}}",
   "@walletTransactionConfirmationsLabel": {
     "placeholders": {
       "count": {
@@ -5617,18 +5687,23 @@
       }
     }
   },
-  "walletTransactionExplorerAction": "Open explorer",
+  "walletTransactionExplorerAction": "Open block explorer",
   "walletTransactionSignatureLabel": "Transaction ID",
   "walletTransactionFromLabel": "From",
   "walletTransactionToLabel": "To",
   "walletTransactionCounterpartyLabel": "Counterparty",
   "walletTransactionSlotLabel": "Slot",
   "walletTransactionFinalityLabel": "Finality",
+  "walletTransactionFeeModeLabel": "Fee settlement",
+  "walletTransactionFeeStatusLabel": "Fee settlement status",
+  "walletTransactionFeeDetailLabel": "Fee settlement details",
+  "walletTransactionFeeSignatureLabel": "Fee transaction ID",
+  "kubusNodePeerIdLabel": "Peer ID",
   "walletTransactionNetworkFeeLabel": "Network fee",
   "walletTransactionAssetChangesLabel": "Asset changes",
   "walletTransactionRelatedActionsLabel": "Related actions",
   "walletTransactionCopiedToast": "Transaction ID copied.",
-  "walletTransactionExplorerUnavailableToast": "Unable to open explorer.",
+  "walletTransactionExplorerUnavailableToast": "Unable to open the block explorer.",
   "walletTransactionFeeTransferTitle": "Fee transfer",
   "walletTransactionMovedTitle": "Moved",
   "walletTransactionSwapSubtitle": "{fromToken} to {toToken}",
@@ -5641,12 +5716,12 @@
   "walletTransactionStatusSubmitted": "Submitted",
   "walletTransactionStatusPending": "Pending",
   "walletTransactionStatusConfirmed": "Confirmed",
-  "walletTransactionStatusFinalized": "Finalized",
+  "walletTransactionStatusFinalized": "Finalised",
   "walletTransactionStatusFailed": "Failed",
   "walletTransactionFinalityUnknown": "Unknown",
   "walletTransactionFinalityProcessed": "Processed",
   "walletTransactionFinalityConfirmed": "Confirmed",
-  "walletTransactionFinalityFinalized": "Finalized",
+  "walletTransactionFinalityFinalized": "Finalised",
   "walletTransactionCopySignatureTooltip": "Copy transaction ID",
   "walletSwapFailedToast": "Swap failed: {message}",
   "@walletSwapFailedToast": {
@@ -5707,8 +5782,8 @@
   "manageMarkersPickGroupSentence": "Choose a group.",
   "manageMarkersPickMiscSentence": "Choose another place.",
   "manageMarkersSearchSubjectsHint": "Search subjects",
-  "manageMarkersPickArAssetTitle": "Pick AR asset",
-  "manageMarkersSearchArAssetsHint": "Search AR assets",
+  "manageMarkersPickArAssetTitle": "Choose an artwork with an AR scene",
+  "manageMarkersSearchArAssetsHint": "Search artworks",
   "manageMarkersClearSelectionTooltip": "Clear selection",
   "artworkCommentAddButton": "Add Comment",
   "artworkCommentAddTitle": "Add Comment",
@@ -5727,7 +5802,7 @@
       }
     }
   },
-  "manageMarkersPickArAssetPlaceholder": "Select an AR asset",
+  "manageMarkersPickArAssetPlaceholder": "Choose an artwork",
   "commonExhibition": "Exhibition",
   "commonCollection": "Collection",
   "commonInstitution": "Institution",
@@ -5778,24 +5853,24 @@
   "desktopShellNavConnect": "Connect",
   "desktopShellNavMessages": "Messages",
   "desktopShellNavCreate": "Create",
-  "desktopShellNavOrganize": "Organize",
+  "desktopShellNavOrganize": "Organise",
   "desktopShellNavGovern": "Govern",
   "desktopShellNavTrade": "Digital editions",
   "desktopShellNavNode": "Node",
   "desktopShellNavWeb3": "Infrastructure",
   "navigationScreenCreateAr": "Create AR",
-  "navigationScreenExploreMap": "Explore Map",
+  "navigationScreenExploreMap": "Explore map",
   "navigationScreenCommunity": "Community",
   "navigationScreenProfile": "Profile",
-  "navigationScreenMarketplace": "Digital Editions",
+  "navigationScreenMarketplace": "Digital editions",
   "navigationScreenWallet": "Wallet",
-  "navigationScreenAnalytics": "Analytics",
+  "navigationScreenAnalytics": "Figures",
   "navigationScreenSettings": "Settings",
-  "navigationScreenMyStats": "My Stats",
+  "navigationScreenMyStats": "My stats",
   "navigationScreenAchievements": "Badges",
   "navigationScreenDaoHub": "Community Governance",
-  "navigationScreenArtistStudio": "Artist Studio",
-  "navigationScreenInstitutionHub": "Institution Hub",
+  "navigationScreenArtistStudio": "Artist studio",
+  "navigationScreenInstitutionHub": "Institution hub",
   "mobileNavMap": "Map",
   "mobileNavAr": "AR",
   "mobileNavCommunity": "Community",
@@ -5831,9 +5906,8 @@
   "notificationMessagesChannelName": "Messages",
   "messagesNotificationConversationUnavailable": "This conversation is no longer available.",
   "desktopNavWalletEntry": "Wallet",
-  "daoHubAppBarTitle": "Community governance",
   "labsDaoSemanticLabel": "Community Governance",
-  "labsMarketplaceSemanticLabel": "Digital Editions",
+  "labsMarketplaceSemanticLabel": "Digital editions",
   "daoHubInfoDialogTitle": "How community governance works",
   "daoHubInfoDialogBody": "This lab gives the community a transparent way to propose, review, and discuss platform decisions. KUB8 records participation and recognition; it is not financial value.",
   "daoHubTabActiveProposals": "Proposals",
@@ -5852,7 +5926,7 @@
   "desktopGovernanceQuickActionVoteSubtitle": "Shape the platform",
   "desktopGovernanceQuickActionAnalyticsTitle": "Analytics",
   "desktopGovernanceQuickActionAnalyticsSubtitle": "View participation signals",
-  "desktopGovernanceAnalyticsScreenTitle": "Governance Analytics",
+  "desktopGovernanceAnalyticsScreenTitle": "Governance analytics",
   "desktopGovernanceSidebarStatisticsTitle": "Research Statistics",
   "desktopGovernanceSidebarRecentActivityTitle": "Recent Activity",
   "desktopGovernanceAcquireKub8Hint": "Build participation and recognition to take part in governance",
@@ -5897,9 +5971,9 @@
   "profileEditSocialWebsiteHint": "example.com",
   "profileEditSocialUrlInvalidError": "Enter a valid website URL",
   "profileEditArtistInformationTitle": "Artist information",
-  "profileEditArtistSpecialtiesLabel": "Specialties",
+  "profileEditArtistSpecialtiesLabel": "Field of work",
   "profileEditArtistSpecialtiesHint": "e.g. sculpture",
-  "profileEditArtistSpecialtiesHelper": "Separate multiple specialties with commas",
+  "profileEditArtistSpecialtiesHelper": "Separate several with commas",
   "profileEditArtistYearsActiveLabel": "Years active",
   "profileEditArtistYearsActiveHint": "e.g. 8",
   "profileEditArtistYearsActiveInvalidError": "Please enter a valid number",
@@ -5915,8 +5989,6 @@
   "profileEditVerifiedStatusTitle": "Verified status",
   "profileEditVerifiedArtistTitle": "Verified artist",
   "profileEditVerifiedInstitutionTitle": "Verified institution",
-  "profileEditVerifiedArtistSubtitle": "The DAO confirms your artist status",
-  "profileEditVerifiedInstitutionSubtitle": "The DAO confirms your institution status",
   "profileEditVerifiedArtistReview": "Your artist status is confirmed after a review.",
   "profileEditVerifiedInstitutionReview": "Your institution status is confirmed after a review.",
   "profileEditProfileUpdatedToast": "Profile updated successfully!",
@@ -6026,7 +6098,7 @@
   "desktopNavigationExpandTooltip": "Expand navigation",
   "desktopNavigationCollapseTooltip": "Collapse navigation",
   "desktopNavigationSubtitle": "Art platform",
-  "profilePersonaArtEnthusiast": "Art Enthusiast",
+  "profilePersonaArtEnthusiast": "Art enthusiast",
   "userProfileAchievementCategoryEvents": "Events",
   "userProfileAchievementCategoryDiscovery": "Discovery",
   "userProfileAchievementCategoryAr": "AR",
@@ -6035,7 +6107,7 @@
   "userProfileAchievementCategorySocial": "Social",
   "userProfileAchievementCategoryTrading": "Trading",
   "userProfileAchievementCategorySpecial": "Special",
-  "userProfileAchievementCategoryStreetArt": "Street Art",
+  "userProfileAchievementCategoryStreetArt": "Street art",
   "daoHubStatYourVotingPowerLabel": "Your voting power",
   "commonDialogSemanticLabel": "Dialog",
   "commonFailedToLoadLabel": "Failed to load",
@@ -6072,12 +6144,6 @@
   "communityRepostedWithCommentToast": "Reposted with comment",
   "desktopCommunityActiveCommunitiesTitle": "Active communities",
   "desktopCommunityNoCommunitiesFoundLabel": "No communities found",
-  "desktopCommunityViewAllCommunitiesButtonLabel": "View all {count, plural, =1{1 community} other{{count} communities}}",
-  "@desktopCommunityViewAllCommunitiesButtonLabel": {
-    "placeholders": {
-      "count": {}
-    }
-  },
   "desktopCommunityGroupJoinedLabel": "Joined",
   "desktopCommunityGroupsSearchHint": "Search community groups",
   "desktopCommunityGroupMembersLabel": "{count, plural, =1{1 member} other{{count} members}}",
@@ -6122,8 +6188,31 @@
   "desktopCommunityBrowseTagsTooltip": "Browse tags",
   "desktopCommunityFindProfilesTooltip": "Find profiles",
   "desktopCommunityAddToPostTooltip": "Add to post",
+  "desktopCommunityViewAllSection": "View all {section}",
+  "@desktopCommunityViewAllSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityRefreshSection": "Refresh {section}",
+  "@desktopCommunityRefreshSection": {
+    "placeholders": {
+      "section": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopCommunityAddTagToPost": "Add {tag} to post",
+  "@desktopCommunityAddTagToPost": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "desktopCommunityTagLocationButtonLabel": "Tag a location",
-  "desktopCommunityTagLocationDialogTitle": "Tag a location",
   "desktopCommunityLocationSearchHint": "e.g. Ljubljana, Slovenia",
   "desktopCommunityClearSelectionButtonLabel": "Clear selection",
   "desktopCommunityJoinGroupToPostToast": "Join a group to post.",
@@ -6206,7 +6295,7 @@
   "desktopCommunityTrendingBasedOnRecentPostsLabel": "Based on recent posts",
   "desktopCommunityWhoToFollowTitle": "Who to follow",
   "desktopCommunitySuggestionsLoadFailedTapToRetry": "Unable to load suggestions. Tap to retry.",
-  "desktopCommunitySuggestionsEmptyLabel": "Follow artists to personalize your feed.",
+  "desktopCommunitySuggestionsEmptyLabel": "Follow artists to personalise your feed.",
   "profileInvitesTooltip": "Invites",
   "profileConnectWalletToSeeProfileLabel": "Connect wallet to see profile",
   "profileMoreOptionsTitle": "More options",
@@ -6215,7 +6304,7 @@
   "profileNoPostsYetDescription": "No posts yet.",
   "profileUpcomingEventsTitle": "Upcoming events",
   "profileUpcomingEventsEmptyLabel": "Plan an event or workshop to engage your audience.",
-  "profileArtistHighlightsSubtitle": "Keep your artworks and collections front and center.",
+  "profileArtistHighlightsSubtitle": "Keep your artworks and collections front and centre.",
   "profileArtistArtworksEmptyLabel": "Upload your first artwork to showcase it here.",
   "profileArtistCollectionsEmptyLabel": "Create a collection to curate your story.",
   "profileInstitutionHighlightsSubtitle": "Show upcoming events and chosen collections.",
@@ -6264,6 +6353,12 @@
   "savedItemsRemoveDialogMessage": "Remove this saved item from your saved items?",
   "savedItemsRemoveDialogAction": "Remove",
   "savedItemsRemovedToast": "Removed from saved items",
+  "savedItemsRemoveNamed": "Remove {name} from Saved",
+  "@savedItemsRemoveNamed": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "savedItemsGone": "No longer available.",
   "savedMarkersHeading": "Markers",
   "savedItemsSavedAtLabel": "Saved {timestamp}",
@@ -6310,8 +6405,8 @@
   "profileReportBugSubtitle": "Describe the issue you encountered:",
   "profileReportBugHint": "Enter bug description...",
   "profileReportBugEmailSubject": "Bug report",
-  "profileAnalyticsProfileTitle": "Profile analytics",
-  "profileAnalyticsCommunityTitle": "Community analytics",
+  "profileAnalyticsProfileTitle": "Profile figures",
+  "profileAnalyticsCommunityTitle": "Community figures",
   "profileAboutTitle": "About art.kubus",
   "profileAboutVersionLabel": "Version {version}",
   "@profileAboutVersionLabel": {
@@ -6322,7 +6417,7 @@
   "profileAboutDescription": "Open art platform for discovering public art and connecting artists, institutions, and communities. AR layers are in development.",
   "profileAboutCopyright": "Copyright (c) 2024 kubus Project",
   "groupFeedSignInToPostLabel": "Sign in to post.",
-  "communityOfflinePosting": "You are offline. Your post stays here.",
+  "communityOfflinePosting": "We cannot reach kubus right now. Your post stays here.",
   "groupFeedJoinToPostLabel": "Join this group to post.",
   "analyticsNoDataYetTitle": "No data yet",
   "analyticsMetricLikesReceivedLabel": "Likes received",
@@ -6361,16 +6456,16 @@
   "desktopProfileShareProfileLabel": "Share profile",
   "desktopProfilePortfolioTitle": "Portfolio",
   "desktopProfilePortfolioSubtitle": "Your artworks and creative works",
-  "desktopProfileNoCollectionsDescription": "Create collections to organize and curate your work.",
+  "desktopProfileNoCollectionsDescription": "Create collections to organise and curate your work.",
   "desktopProfileEventsTitle": "Events",
   "desktopProfileEventsSubtitle": "Your upcoming and past events",
   "desktopProfileNoEventsTitle": "No events yet",
   "desktopProfileNoEventsDescription": "Plan exhibitions, workshops, or meetups to engage with collectors.",
-  "desktopProfileInstitutionProgramsTitle": "Exhibitions & Programs",
+  "desktopProfileInstitutionProgramsTitle": "Exhibitions & Programmes",
   "desktopProfileInstitutionProgramsSubtitle": "Your featured exhibitions and events",
   "desktopProfileNoExhibitionsTitle": "No exhibitions yet",
-  "desktopProfileNoExhibitionsDescription": "Create exhibitions and programs to showcase your institutional activities.",
-  "desktopProfilePermanentCollectionTitle": "Permanent Collection",
+  "desktopProfileNoExhibitionsDescription": "Create exhibitions and programmes to showcase your institutional activities.",
+  "desktopProfilePermanentCollectionTitle": "Permanent collection",
   "desktopProfilePermanentCollectionSubtitle": "Featured works in your collection",
   "desktopProfilePermanentCollectionEmptyDescription": "Curate collections to highlight your institutional holdings.",
   "desktopProfileRecentlyViewedTitle": "Recently viewed",
@@ -6384,13 +6479,7 @@
   "desktopProfileYourPostsTitle": "Your posts",
   "desktopProfileYourPostsSubtitle": "Content you've shared with the community",
   "commonUnknownArtist": "Unknown artist",
-  "daoDelegationSelectDelegateTitle": "Select a Delegate",
-  "daoDelegationParticipationRateLabel": "{percent}% participation",
-  "@daoDelegationParticipationRateLabel": {
-    "placeholders": {
-      "percent": {}
-    }
-  },
+  "daoDelegationSelectDelegateTitle": "Choose a delegate",
   "commonSearchHint": "Search…",
   "onboardingWelcomeDiscoverTitle": "Discover art with kubus",
   "onboardingWelcomeDiscoverBody": "Explore artworks, exhibitions, public works, institutions, and creative spaces on the open art map.",
@@ -6403,7 +6492,7 @@
     "description": "Title for the promotion builder sheet"
   },
   "promotionBuilderSelectTierTitle": "Select placement tier",
-  "promotionBuilderTierPremium": "Premium Spot",
+  "promotionBuilderTierPremium": "Premium spot",
   "promotionBuilderTierPremiumDesc": "Top 3 guaranteed positions on home screen",
   "promotionBuilderTierFeatured": "Featured",
   "promotionBuilderTierFeaturedDesc": "Priority placement after premium slots",
@@ -6456,7 +6545,7 @@
   "promotionBuilderStartDateTitle": "Start date",
   "promotionBuilderStartImmediately": "Start immediately",
   "promotionBuilderStartScheduled": "Schedule for later",
-  "promotionBuilderPriceSummaryTitle": "Price Summary",
+  "promotionBuilderPriceSummaryTitle": "Price summary",
   "promotionBuilderPriceBaseRate": "Base rate",
   "promotionBuilderPriceSubtotal": "Subtotal",
   "promotionBuilderPriceDiscount": "Volume discount",
@@ -6470,7 +6559,7 @@
     }
   },
   "promotionBuilderCancellationNote": "Full refund if cancelled 24+ hours before start",
-  "promotionBuilderSubmitButton": "Submit for Review",
+  "promotionBuilderSubmitButton": "Submit for review",
   "promotionBuilderSubmitting": "Submitting...",
   "promotionBuilderSubmitSuccess": "Promotion request submitted!",
   "promotionBuilderSubmitError": "Failed to submit. Please try again.",
@@ -6487,11 +6576,11 @@
   "promotionBuilderOpeningCheckout": "Opening payment checkout...",
   "promotionBuilderCheckoutOpenFailed": "Request created but checkout could not be opened. Please try again.",
   "promotionBuilderContinuePayment": "Continue to payment",
-  "promotionBuilderScheduledTitle": "Scheduled Promotions",
-  "promotionBuilderCancelDialogTitle": "Cancel Promotion?",
+  "promotionBuilderScheduledTitle": "Scheduled promotions",
+  "promotionBuilderCancelDialogTitle": "Cancel promotion?",
   "promotionBuilderCancelDialogBody": "Are you sure you want to cancel this promotion? A full refund will be issued if cancelled 24+ hours before start.",
   "promotionBuilderCancelKeepAction": "Keep",
-  "promotionBuilderCancelConfirmAction": "Cancel Promotion",
+  "promotionBuilderCancelConfirmAction": "Cancel promotion",
   "promotionBuilderCancelRefundProcessed": "Cancelled and refund processed",
   "promotionBuilderCancelSuccess": "Promotion cancelled",
   "promotionBuilderCancelFailed": "Failed to cancel promotion",
@@ -6532,7 +6621,7 @@
   "promotionCheckoutLabel": "Checkout",
   "profileAchievementsProgressOnlyTitle": "Milestone recorded",
   "recognitionBadgePanelLoadFailed": "Could not load recognition right now.",
-  "recognitionBadgePanelEmpty": "No recognition yet. Visit events and take part in approvals to receive badges.",
+  "recognitionBadgePanelEmpty": "No badges in this wallet yet. Confirm a visit to an event and its badge appears here.",
   "recognitionBadgePanelAttendance": "Visits",
   "recognitionBadgePanelParticipation": "Participation",
   "recognitionBadgePanelApproval": "Approvals",
@@ -6544,14 +6633,13 @@
   "eventDetailPromoteLabel": "Promote",
   "eventDetailPromoteTooltip": "Promote event",
   "eventDetailInvitesLabel": "Invites",
-  "eventDetailInvitesTooltip": "Share invite options",
   "eventDetailLinkedExhibitionsLabel": "Linked exhibitions",
   "eventScheduleStatus": "{status, select, scheduled{Scheduled} postponed{Postponed} cancelled{Cancelled} other{}}",
   "@eventScheduleStatus": {
     "description": "Reported schedule state of an event. Unspecified states have no label.",
     "placeholders": { "status": { "type": "String" } }
   },
-  "eventDataAdaptation": "Adapted to event facts.",
+  "eventDataAdaptation": "Data adapted to show the event.",
   "eventDetailOfficialSource": "Official source · {source}",
   "@eventDetailOfficialSource": {
     "placeholders": {
@@ -6587,7 +6675,7 @@
   "@programmeUntilTime": { "placeholders": { "time": { "type": "String" } } },
   "programmeBadgeLoadFailed": "The badge could not be loaded.",
   "programmeLinkedExhibitionsLoadFailed": "Linked exhibitions could not be loaded.",
-  "programmeProgramLoadFailed": "The program could not be loaded.",
+  "programmeProgramLoadFailed": "The programme could not be loaded.",
   "programmeWorksLoadFailed": "Works could not be loaded.",
   "programmeEndsDay": "ends {day}",
   "@programmeEndsDay": {
@@ -6608,6 +6696,12 @@
       "name": {}
     }
   },
+  "recordOpensAt": "Opens at {time}",
+  "@recordOpensAt": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "recordOnView": "On view",
+  "institutionFollowDidNotLoad": "Follow did not load.",
   "recordFactStarts": "Starts",
   "recordFactEnds": "Ends",
   "recordSoonTitle": "Soon",
@@ -6628,25 +6722,25 @@
   "exhibitionDetailPoapClaimAction": "Claim badge",
   "exhibitionDetailPoapClaimingAction": "Claiming…",
   "exhibitionDetailPoapClaimSuccessToast": "Attendance record saved.",
-  "exhibitionDetailPoapClaimFailedToast": "Unable to save attendance record right now.",
+  "exhibitionDetailPoapClaimFailedToast": "The badge could not be claimed. Try again.",
   "scanProofDetectedToast": "Scan detected.",
   "scanProofVerifiedToast": "Proof verified.",
   "scanProofClaimingToast": "Claiming visit proof.",
   "scanProofAlreadyClaimedToast": "Visit proof already recorded.",
   "scanProofExpiredToast": "Proof expired. Scan again.",
-  "exhibitionDetailPoapAttendanceHint": "Confirm your visit at the venue.",
+  "exhibitionDetailPoapAttendanceHint": "Visit the exhibition or scan its code to confirm your attendance.",
   "exhibitionDetailPoapEligibilityClaimed": "Already recorded",
   "exhibitionDetailPoapEligibilityVerified": "Attendance verified",
   "exhibitionDetailPoapEligibilityVisitRequired": "Visit required",
   "exhibitionDetailPoapEligibilitySignedOut": "Sign in required",
-  "exhibitionDetailPoapEligibilityClaimReadyHint": "Your attendance is verified. You can save this badge now.",
+  "exhibitionDetailPoapEligibilityClaimReadyHint": "Your attendance is verified. You can claim this badge now.",
   "exhibitionDetailPoapEligibilityNotPublished": "Not published",
   "exhibitionDetailPoapEligibilityNotPublishedHint": "Publish this exhibition before attendees can save the badge.",
   "exhibitionDetailPoapEligibilityMarkerLinkRequired": "Marker link required",
   "exhibitionDetailPoapEligibilityMarkerLinkHint": "Open the linked marker or QR path to unlock badge eligibility.",
   "exhibitionDetailPoapEligibilityAttendanceRequired": "Attendance required",
-  "exhibitionDetailPoapEligibilityAttendanceHint": "Confirm your visit at the venue before claiming the badge.",
-  "exhibitionDetailPoapProofTypeMarkerAttendance": "Marker attendance",
+  "exhibitionDetailPoapEligibilityAttendanceHint": "Visit the exhibition or scan its code to claim this badge.",
+  "exhibitionDetailPoapProofTypeMarkerAttendance": "Exhibition visit or code scan",
   "exhibitionDetailPoapLinkedMarkersLabel": "Linked markers",
   "exhibitionDetailPoapLatestCheckInLabel": "Latest check-in",
   "exhibitionDetailAttendanceConfirmAction": "Confirm attendance",
@@ -6665,13 +6759,12 @@
   "mapMarkerMoreInfo": "More info",
   "exhibitionDetailOpenPageCta": "Open exhibition page",
   "exhibitionNotFound": "Exhibition not found",
-  "exhibitionDetailProgramTitle": "Program",
+  "exhibitionDetailProgramTitle": "Programme",
   "exhibitionDetailProgramEmpty": "No events linked to this exhibition yet.",
   "exhibitionDetailProgramOpenEvent": "Open event",
   "exhibitionDetailProgramLinkEvent": "Link event",
   "exhibitionDetailProgramCreateEvent": "Create event",
-  "exhibitionDetailProgramManage": "Manage program",
-  "exhibitionDetailProgramRemoveEvent": "Remove from program",
+  "exhibitionDetailProgramRemoveEvent": "Remove from programme",
   "exhibitionDetailPoapNoneConfiguredOwnerHint": "No attendance record is set up yet. Turn one on in the exhibition editor.",
   "eventRelationTypeOpening": "Opening",
   "eventRelationTypeArtistTalk": "Artist talk",
@@ -6680,7 +6773,7 @@
   "eventRelationTypePerformance": "Performance",
   "eventRelationTypeLecture": "Lecture",
   "eventRelationTypeScreening": "Screening",
-  "eventRelationTypeProgram": "Program",
+  "eventRelationTypeProgram": "Programme",
   "eventRelationTypeOther": "Other",
   "eventDetailLinkedExhibitionsTitle": "Linked exhibitions",
   "eventDetailOpenExhibitionCta": "Open exhibition",
@@ -6705,12 +6798,10 @@
   "creatorPoapDescriptionLabel": "Badge description",
   "creatorPoapIconLabel": "Badge icon",
   "creatorPoapRarityLabel": "Rarity",
-  "creatorPoapRewardLabel": "KUB8 reward",
-  "creatorPoapProofTypeLabel": "Claim proof",
-  "creatorPoapProofMarkerAttendance": "Marker attendance",
-  "creatorPoapProofScan": "QR / scan proof",
+  "creatorPoapEventProof": "Confirmed visit to the event",
   "creatorPoapPreviewLabel": "Preview",
   "creatorPoapTitleRequired": "Badge title is required",
+  "creatorPoapTitleTooLong": "At most 100 characters.",
   "creatorPoapSyncFailedWarning": "Saved, but the attendance badge could not be updated. Try again from the editor.",
   "creatorRelationSyncFailedWarning": "Saved, but linking could not be completed. Try again from the editor.",
   "creatorDescriptionTooLongError": "Description is too long (maximum 10,000 characters).",
@@ -6733,7 +6824,7 @@
   "eventCreatorAddExhibition": "Link exhibition",
   "eventCreatorCreateExhibitionForEvent": "Create exhibition for this event",
   "eventCreatorNoExhibitionsToLink": "You don't manage any exhibitions yet.",
-  "exhibitionCreatorProgramTitle": "Program",
+  "exhibitionCreatorProgramTitle": "Programme",
   "exhibitionCreatorProgramSubtitle": "Add openings, talks, tours and other events to this exhibition.",
   "exhibitionCreatorProgramEmpty": "No events linked yet.",
   "exhibitionCreatorAttachEvent": "Link an event",
@@ -6763,6 +6854,16 @@
   },
   "authVerifyEmailContinueNow": "Continue now",
   "authVerifyEmailContinue": "Continue",
+  "authVerifyEmailContinueAs": "Continue as {email}",
+  "@authVerifyEmailContinueAs": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authVerifyEmailChooseAccountBody": "This address is confirmed. Do you want to continue with this account?",
+  "authVerifyEmailNotMe": "Not me",
   "authVerifyEmailSessionFailed": "Could not continue from verification. Try again.",
   "walletSetupTitle": "Secure your art.kubus identity",
   "walletSetupSubtitle": "Create your wallet. You stay in control.",
@@ -6791,6 +6892,7 @@
   "walletSetupDisabledError": "Wallet connection is disabled right now.",
   "walletSetupSessionMissingError": "Your account session could not be confirmed. Go back to the account step and sign in again — do not create a new account.",
   "walletSetupGenericLinkError": "We could not confirm whether this wallet was linked. Check your account wallet status before trying again.",
+  "walletSetupUnsavedPhraseError": "This device holds the phrase for another wallet. Save it in Settings first.",
   "walletSetupStatusLoginAccount": "Login account",
   "walletSetupStatusAccountId": "Account ID {id}",
   "@walletSetupStatusAccountId": {
@@ -6981,9 +7083,9 @@
   "analyticsTimeframeLabel30d": "Last 30 days",
   "analyticsTimeframeLabel90d": "Last 90 days",
   "analyticsTimeframeLabel1y": "Last year",
-  "desktopProfileAnalyticsDialogIntro": "Open the unified analytics experience and start in the context you want to review.",
-  "desktopProfileAnalyticsProfileSubtitle": "Profile reach, follower growth, views, and owned signals.",
-  "desktopProfileAnalyticsCommunitySubtitle": "Community posting, likes, and engagement in the same analytics UI.",
+  "desktopProfileAnalyticsDialogIntro": "Which figures would you like to see?",
+  "desktopProfileAnalyticsProfileSubtitle": "How often you are seen and how your followers grow.",
+  "desktopProfileAnalyticsCommunitySubtitle": "Your posts, likes and comments.",
   "profileAccountHealthTitle": "Account health",
   "profileAccountHealthAdvisoryLabel": "Account suggestions",
   "commonNotNow": "Not now",
@@ -6993,7 +7095,7 @@
   "spatialProcessLocalTitle": "This kubus Node",
   "spatialProcessLocalPrivacy": "Source capture stays on hardware you control.",
   "spatialProcessNetworkTitle": "kubus network",
-  "spatialProcessNetworkAvailable": "{count} compatible nodes available",
+  "spatialProcessNetworkAvailable": "{count, plural, =1{1 compatible node available} other{{count} compatible nodes available}}",
   "@spatialProcessNetworkAvailable": {
     "placeholders": {
       "count": {
@@ -7009,7 +7111,7 @@
   "spatialProcessAutoSelect": "Auto-select best node",
   "spatialProcessAdvanced": "Choose a node",
   "spatialProcessReady": "Ready",
-  "spatialProcessJobsAhead": "{count} jobs ahead",
+  "spatialProcessJobsAhead": "{count, plural, =1{1 job ahead} other{{count} jobs ahead}}",
   "@spatialProcessJobsAhead": {
     "placeholders": {
       "count": {
@@ -7117,7 +7219,7 @@
   "spatialCaptureGuideReady": "Coverage is ready. You can finish or add a few more angles.",
   "spatialCaptureDepthAvailable": "depth available",
   "spatialCaptureRgbPose": "RGB and pose",
-  "spatialCaptureTrackedViews": "{count} tracked views · {detail}",
+  "spatialCaptureTrackedViews": "{count, plural, =1{1 tracked view} other{{count} tracked views}} · {detail}",
   "@spatialCaptureTrackedViews": {
     "placeholders": {
       "count": {
@@ -7163,7 +7265,7 @@
   "spatialCaptureRetryTransfer": "Retry transfer",
   "spatialTransferPreparing": "Preparing capture…",
   "spatialTransferCommitting": "Finalising on your node…",
-  "spatialTransferUploading": "Uploading {done} of {total} files",
+  "spatialTransferUploading": "Uploading {done} of {total} {total, plural, =1{file} other{files}}",
   "@spatialTransferUploading": {
     "placeholders": {
       "done": {
@@ -7178,7 +7280,7 @@
   "spatialArchiveEmptyBody": "Published and locally processed spatial records will appear here over time.",
   "spatialArchiveRecord": "Spatial record",
   "spatialRecoveryTitle": "Unfinished capture",
-  "spatialRecoveryBody": "{count} tracked views from an interrupted capture are still on this device.",
+  "spatialRecoveryBody": "{count, plural, =1{1 tracked view from an interrupted capture is} other{{count} tracked views from an interrupted capture are}} still on this device.",
   "@spatialRecoveryBody": {
     "placeholders": {
       "count": {
@@ -7201,8 +7303,8 @@
   "spatialCaptureDiscardAndRestart": "Discard and start over",
   "spatialCaptureGuideFullUnusable": "Capture reached its limit before covering enough of the artwork. Start over and move around it more.",
   "arCaptureFrameFailed": "Could not capture a frame. Try again.",
-  "spatialCaptureSaved": "Captured privately on this phone. Process it now or later from Spatial Library.",
-  "spatialLibraryTitle": "Spatial Library",
+  "spatialCaptureSaved": "Captured privately on this phone. Process it now or later from the spatial library.",
+  "spatialLibraryTitle": "Spatial library",
   "spatialLibraryOpen": "Open library",
   "spatialLibraryOnPhone": "3D recordings stay on the phone that made them.",
   "spatialLibrarySignIn": "Sign in to see your recordings.",
@@ -7223,7 +7325,8 @@
   },
   "spatialLibraryFilterNoHit": "No recording fits this filter.",
   "spatialLibraryFilterClear": "Clear the filter",
-  "spatialLibraryEmpty": "Nothing recorded yet.",
+  "spatialLibraryEmpty": "Your scans are saved here.",
+  "spatialLibraryEmptyNoAr": "Your scans are saved here; start one on an AR-capable phone or tablet.",
   "spatialLibraryFilterAll": "All",
   "spatialLibraryFilterCaptured": "Captured",
   "spatialLibraryFilterProcessing": "Processing",
@@ -7404,7 +7507,7 @@
   "spatialFailureRequestExpired": "The request expired before a processor took it",
   "spatialFailureGeneric": "Something went wrong",
   "spatialFailureRawIntact": "Your raw capture is untouched.",
-  "spatialCaptureSavedTitle": "Saved to Spatial Library",
+  "spatialCaptureSavedTitle": "Saved to the spatial library",
   "spatialCaptureContinueLater": "Continue later",
   "spatialCaptureTargetRequired": "Choose an artwork before starting a capture.",
   "spatialCaptureTargetLabel": "Capturing for {title}",
@@ -7501,7 +7604,6 @@
       "hash": {}
     }
   },
-  "walletGalleryTransactionUnavailable": "Transaction unavailable",
   "walletGalleryStatusMinted": "Issued",
   "walletGalleryStatusListed": "Listed",
   "walletGalleryStatusSold": "Sold",
@@ -7513,13 +7615,15 @@
   "kubusNodeConnectHandoffBody": "Open your Node and it shows a one-time code. Scan it once and this account is paired. You will not need it again.",
   "kubusConnectionNearby": "Connected nearby",
   "kubusConnectionRemote": "Connected remotely",
-  "kubusComputeAuthorizationRequired": "Compute authorization required. Update this Node’s permissions to use network compute. Your Node stays paired.",
+  "kubusComputeAuthorizationRequired": "Compute authorisation required. Update this Node’s permissions to use network compute. Your Node stays paired.",
   "kubusConnectionIdentityMismatch": "Node identity verification failed. The connection was refused and your saved identity was preserved.",
   "kubusNetworkStagingExplanation": "Network processing currently uses your kubus Node to securely stage the encrypted capture.",
   "kubusMyNodesDiscoveryFailed": "Could not load your Nodes. Check your connection and sign in, then retry.",
+  "kubusMyNodesGuest": "Sign in to see the Nodes on your account.",
+  "kubusMyNodesGuestAction": "See the Nodes on your account",
   "kubusMyNodesEmpty": "This account has no registered Nodes. Set up a kubus Node to continue.",
   "kubusMyNodesAvailable": "Available to connect remotely",
-  "kubusMyNodesUnavailable": "Remote connection is unavailable. Start your Node and check that it has current software and signaling permissions.",
+  "kubusMyNodesUnavailable": "Remote connection is unavailable. Start your Node and check that it has current software and signalling permissions.",
   "kubusMyNodesAttaching": "Connecting securely…",
   "kubusMyNodesAttachFailed": "Could not connect securely. Your saved pairing has been preserved.",
   "kubusMyNodesLocalPairing": "Pair locally with a QR code",
@@ -7532,19 +7636,19 @@
   "kubusAddNodeCodeLabel": "Setup code",
   "kubusAddNodeLookup": "Find Node",
   "kubusAddNodeNotFound": "No Node is waiting for that code. Check the code on the setup page, or start setup again.",
-  "kubusAddNodeReview": "Authorize this Node?",
+  "kubusAddNodeReview": "Authorise this Node?",
   "kubusAddNodeFingerprint": "Node fingerprint",
-  "kubusAddNodeGrants": "Authorizing issues this Node a credential for archive availability, connection signaling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.",
-  "kubusAddNodeAuthorize": "Authorize",
+  "kubusAddNodeGrants": "Authorising issues this Node a credential for archive availability, connection signalling and network compute. Your captures are processed on your node. They leave it only if you choose network processing, as an encrypted copy.",
+  "kubusAddNodeAuthorize": "Authorise",
   "kubusAddNodeDecline": "Decline",
-  "kubusAddNodeAuthorized": "Authorized. Your Node is finishing setup and will appear in My Nodes shortly.",
+  "kubusAddNodeAuthorized": "Authorised. Your Node is finishing setup and will appear in My Nodes shortly.",
   "kubusAddNodeDeclined": "Declined. No credential was issued.",
-  "kubusAddNodeFailed": "Could not complete authorization. Nothing was issued; try again.",
+  "kubusAddNodeFailed": "Could not complete authorisation. Nothing was issued; try again.",
   "kubusNodeDidNotLoad": "This did not load.",
   "kubusAddNodeUnknown": "It is not known whether it worked.",
   "kubusAddNodeLookAgain": "Look again",
   "kubusPermissionUpdateTitle": "Update permissions",
-  "kubusPermissionUpdateBody": "This Node was set up before the current permissions. Authorize an updated credential to use network compute. Its identity, pairings, captures and archive stay exactly as they are.",
+  "kubusPermissionUpdateBody": "This Node was set up before the current permissions. Authorise an updated credential to use network compute. Its identity, pairings, captures and archive stay exactly as they are.",
   "kubusPermissionUpdateAction": "Update permissions",
   "kubusPermissionUpdateWorking": "Updating this Node's permissions…",
   "kubusPermissionUpdateDone": "Permissions updated. Your Node is restarting to use them.",
@@ -7583,7 +7687,7 @@
       }
     }
   },
-  "spatialTransferFiles": "{done} / {total} files",
+  "spatialTransferFiles": "{done} / {total} {total, plural, =1{file} other{files}}",
   "@spatialTransferFiles": {
     "description": "Files delivered over total.",
     "placeholders": {
@@ -7639,7 +7743,7 @@
       }
     }
   },
-  "spatialUploadAvailableFiles": "{available} / {expected} files available",
+  "spatialUploadAvailableFiles": "{available} / {expected} {expected, plural, =1{file} other{files}} available",
   "@spatialUploadAvailableFiles": {
     "placeholders": {
       "available": {
@@ -7766,6 +7870,9 @@
   },
   "studioNotionPractice": "Practice",
   "institutionNotionProgramme": "Programme",
+  "venueProgrammeExhibitionsDidNotLoad": "Exhibitions did not load.",
+  "venueProgrammeEventsDidNotLoad": "Events did not load.",
+  "venueProgrammeBothDidNotLoad": "Exhibitions and events did not load.",
   "venueProgrammeExhibitionsCount": "{count, plural, =1{1 exhibition} other{{count} exhibitions}}",
   "@venueProgrammeExhibitionsCount": {
     "placeholders": {
@@ -7895,7 +8002,7 @@
       "count": {}
     }
   },
-  "communityComposerRateLimitedSeconds": "Posting is temporarily limited. Try again in {seconds} seconds. Your draft is kept.",
+  "communityComposerRateLimitedSeconds": "Posting is temporarily limited. Try again in {seconds, plural, =1{1 second} other{{seconds} seconds}}. Your draft is kept.",
   "@communityComposerRateLimitedSeconds": {
     "placeholders": {
       "seconds": {
@@ -7903,9 +8010,18 @@
       }
     }
   },
+  "communityComposerRateLimitedMinutes": "Posting is temporarily limited. Try again in about {minutes, plural, =1{1 minute} other{{minutes} minutes}}. Your draft is kept.",
+  "@communityComposerRateLimitedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "communityComposerRateLimitedGeneric": "Posting is temporarily limited. Wait before trying again. Your draft is kept.",
   "communityComposerDiscardDraft": "Discard this draft?",
   "communityComposerAlreadyCommitted": "Your post may already be published. Your draft is kept. Check your feed before clearing it or starting a new post.",
+  "communityComposerEarlierVersionPublished": "An earlier version of this post is already published. Check your feed. If you press \"Post\" again, this version becomes a new post.",
   "communityComposerCheckFeed": "Check feed",
   "supportCenterSectionFaq": "Questions",
   "supportCenterSectionContact": "Write to us",
@@ -7918,9 +8034,9 @@
   "supportFaqQuestion3": "Do I need a wallet?",
   "supportFaqAnswer3": "No wallet is needed to browse the public art map.",
   "supportFaqQuestion4": "How do I report an issue?",
-  "supportFaqAnswer4": "Choose Report a problem and describe the steps to reproduce it. You can follow the report under Your requests.",
+  "supportFaqAnswer4": "Choose “Report a problem” and describe the steps to reproduce it. You can follow the report under “Your requests”.",
   "supportFaqQuestion5": "Where are support replies?",
-  "supportFaqAnswer5": "Open Your requests and select a request to read replies and respond.",
+  "supportFaqAnswer5": "Open “Your requests” and select a request to read replies and respond.",
   "supportFaqQuestion6": "I hold rights in something shown here. How do I ask for its removal?",
   "supportFaqAnswer6": "Write to support@kubus.site, or use the report control on a post or profile and choose Copyright or other rights. Say what the work is, what right you hold and where it appears. It costs nothing and needs no legal action. The Terms of service describe what happens next.",
   "supportFormSubjectLabel": "Subject",
@@ -7937,7 +8053,7 @@
   "supportBugExpectedLabel": "Expected behaviour",
   "supportBugActualLabel": "Actual behaviour",
   "supportBugPlatformLabel": "Include device platform",
-  "supportBugPlatformHint": "Optional. Adds this line to your report: Platform (consented): {platform}",
+  "supportBugPlatformHint": "Optional. Adds this line to your report: Platform: {platform}",
   "@supportBugPlatformHint": {
     "description": "The exact line a problem report adds.",
     "placeholders": {
@@ -8004,7 +8120,7 @@
   "communityArtDiscoverySubtitleDevice": "Around your location",
   "communityArtDiscoverySubtitleSaved": "Around the last area you used",
   "communityArtDiscoverySubtitlePublic": "Art and conversations from across the platform",
-  "communityArtDiscoveryWithin": "Within {distance}",
+  "communityArtDiscoveryWithin": "within {distance}",
   "@communityArtDiscoveryWithin": {
     "placeholders": {
       "distance": {}
@@ -8087,10 +8203,10 @@
   "arMarkerManagerDownloadButton": "Download marker",
   "arMarkerManagerSavedToast": "AR setup saved.",
   "arMarkerManagerSaveFailedToast": "The AR setup was not saved. Your selection is still here. Try again.",
-  "promotionCheckoutOpenAppButton": "Open app",
+  "promotionCheckoutOpenAppButton": "Home",
   "arCreateArtworkLocationMarkerTitle": "Create artwork location marker",
   "mnemonicRevealCopyUnavailableToast": "Unable to copy the recovery phrase on this device.",
-  "promotionCheckoutReturnAppBarTitle": "Promotion Checkout",
+  "promotionCheckoutReturnAppBarTitle": "Promotion",
   "@promotionCheckoutReturnAppBarTitle": {
     "description": "App bar title of the screen shown after returning from Stripe promotion checkout."
   },
@@ -8102,7 +8218,7 @@
   "@promotionCheckoutReturnSuccessTitle": {
     "description": "Status title after a successful promotion checkout return."
   },
-  "promotionCheckoutReturnSuccessBody": "Your payment was received. The promotion request is now waiting for admin review.",
+  "promotionCheckoutReturnSuccessBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnSuccessBody": {
     "description": "Explanatory body text after a successful promotion checkout return."
   },
@@ -8110,11 +8226,11 @@
   "@promotionCheckoutReturnCancelledTitle": {
     "description": "Status title when the user cancels promotion checkout."
   },
-  "promotionCheckoutReturnCancelledBody": "No payment was captured. You can return to the app and submit the promotion again when ready.",
+  "promotionCheckoutReturnCancelledBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnCancelledBody": {
     "description": "Explanatory body text when the user cancels promotion checkout."
   },
-  "promotionCheckoutReturnDefaultBody": "Return to the app to review the current status of your promotion request.",
+  "promotionCheckoutReturnDefaultBody": "Check your promotion request to see whether payment went through.",
   "@promotionCheckoutReturnDefaultBody": {
     "description": "Explanatory body text when the promotion checkout return status is unknown or still pending."
   },
@@ -8147,6 +8263,10 @@
   "institutionDetailKindArtsCentre": "Arts centre",
   "institutionDetailKindExhibitionSpace": "Exhibition space",
   "institutionDetailKindCulturalCentre": "Cultural centre",
+  "institutionDetailKindArtistRunSpace": "Artist-run space",
+  "institutionDetailKindFoundation": "Foundation",
+  "institutionDetailKindArchive": "Archive",
+  "institutionDetailKindLibrary": "Library",
   "institutionDetailKindOther": "Other venue",
   "institutionDetailVerifiedChip": "Verified",
   "institutionDetailCoverSemanticLabel": "Cover image of {name}",
@@ -8278,13 +8398,13 @@
   "accountClosureProcessing": "Processing",
   "accountClosureReviewRequired": "Review required",
   "accountClosureCompletedManaged": "Completed within managed systems",
-  "accountClosureLimitations": "Closure covers systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.",
+  "accountClosureLimitations": "Closing your account covers the systems we manage. Some records may need lawful retention or review. Independently held copies and previously distributed public content may remain.",
   "accountClosureLawfulRetention": "Some records are retained under a documented lawful basis and retention review.",
   "accountClosureStatusUnavailable": "Status could not be confirmed. Try again later or check the receipt. This does not confirm completion.",
   "accountClosureCopyReceipt": "Copy your receipt",
   "accountClosureReceiptPrivacy": "Keep this receipt privately. Anyone holding it can view the closure status. In a browser, save a copy before closing or reloading the page; the browser keeps it only in memory.",
   "accountClosureRefresh": "Check status",
-  "accountClosurePasteReceipt": "Have a receipt? Paste it here",
+  "accountClosurePasteReceipt": "Paste your account closure receipt here",
   "accountClosureContinue": "Continue to welcome",
   "accountClosureRemoveReceipt": "Remove this receipt from this device",
   "accountClosureRemoveReceiptHint": "While this receipt is stored here, signing in to its account is blocked. Removing it lifts that block, and this device can no longer check the closure status.",
@@ -8306,6 +8426,7 @@
   "reportContentRightsNote": "A person on our team reads this report. If it looks well founded we may hide the content while we review it, and we tell you what we decided. It costs nothing and needs no legal action. You can also write to support@kubus.site.",
   "reportContentAccountNote": "Your report is linked to your account so that we can tell you what was decided.",
   "reportContentSubmit": "Send report",
+  "reportContentNotSent": "The report was not sent. Try again.",
   "moderationScreenTitle": "Reports and decisions",
   "moderationEntrySubtitle": "Reports you filed and decisions about your content",
   "moderationReportsHeading": "Reports you filed",
@@ -8424,7 +8545,7 @@
   "artworkAuthoredBySelfUnavailable": "Sign in and add a display name to your profile to attribute this artwork to yourself.",
   "artworkAuthoredBySelfFieldHelper": "Set from your profile name.",
   "analyticsConsentPromptTitle": "Allow optional analytics?",
-  "analyticsConsentPromptBody": "May we record how this app is used, such as the screens you open and steps like signing up, to improve it? Nothing is collected unless you accept. You can change this at any time in Settings.",
+  "analyticsConsentPromptBody": "May we record how this app is used, such as the screens you open and steps like signing up, to improve it? Your use is recorded only if you accept. You can change this at any time in Settings.",
   "analyticsConsentPromptAccept": "Accept",
   "analyticsConsentPromptDecline": "Decline",
   "analyticsConsentPromptSemanticsLabel": "Optional analytics choice",
@@ -8449,6 +8570,7 @@
   "galleryDiscardPrompt": "Discard your unsaved changes to the gallery?",
   "galleryConflict": "This gallery changed elsewhere. Reload before saving again.",
   "galleryUnavailable": "Gallery unavailable.",
+  "galleryWorksPartlyLoaded": "Some works could not be loaded.",
   "galleryArtworkUnavailable": "Artwork unavailable",
   "galleryEmpty": "No artworks to display.",
   "galleryMore": "Show more artworks",
@@ -8692,6 +8814,7 @@
   "spatialReviewGrantRequired": "An active permission record is required before submission.",
   "spatialReviewMarker": "Artwork marker",
   "spatialReviewDate": "Capture date",
+  "spatialReviewTime": "Capture time",
   "spatialReviewAttribution": "Public capture credit (optional)",
   "spatialReviewEvidence": "Private rights summary",
   "spatialReviewDocument": "Private permission record reference",
@@ -8763,7 +8886,7 @@
   "@islandGroupYours": {
     "description": "Heading in the open island: the person's own work, saved things, notifications and settings."
   },
-  "islandGroupLabs": "Labs, devnet",
+  "islandGroupLabs": "Test network",
   "@islandGroupLabs": {
     "description": "Heading in the open island: web3 features that run on the devnet test network only."
   },
@@ -9040,6 +9163,7 @@
     "description": "Map search accessibility label on the map."
   },
   "mapComingBack": "The map is coming back.",
+  "mapStillLoading": "The map is still loading.",
   "mapCredits": "Map credits",
   "@mapCredits": {
     "description": "Phone and desktop credits on the map."
@@ -9047,6 +9171,15 @@
   "mapViewPlace": "View place",
   "@mapViewPlace": {
     "description": "Institution card on the map."
+  },
+  "mapCardOthersNearby": "{count} more nearby",
+  "@mapCardOthersNearby": {
+    "description": "On a map card: how many other places are near this one.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "mapCardNearbyCount": "{count, plural, one{{count} nearby} other{{count} nearby}}",
   "@mapCardNearbyCount": {
@@ -9339,7 +9472,7 @@
   "@workEditionUnavailable": {
     "description": "Artwork detail. workEditionUnavailable"
   },
-  "workArtistUnknown": "Artist unknown",
+  "workArtistUnknown": "Unknown artist",
   "@workArtistUnknown": {
     "description": "Artwork detail. workArtistUnknown"
   },
@@ -9583,7 +9716,7 @@
   "@workPosted": {
     "description": "Artwork detail. workPosted"
   },
-  "workSignInForLike": "Sign in to like this comment.",
+  "workSignInForLike": "Like this comment",
   "@workSignInForLike": {
     "description": "Artwork detail. workSignInForLike"
   },
@@ -9705,7 +9838,7 @@
   "@workCollaborators": {
     "description": "Artwork detail. workCollaborators"
   },
-  "workEditionTest": "This edition uses the devnet test network.",
+  "workEditionTest": "This edition is a test. It is kept on this device and nobody else sees it.",
   "@workEditionTest": {
     "description": "Artwork detail. workEditionTest"
   },
@@ -9856,6 +9989,25 @@
     "description": "Settings page."
   },
   "settingsPageAllowHelp": "Your notification settings stay the same.",
+  "settingsBlockedPeopleTitle": "Blocked people",
+  "settingsBlockedPeopleNone": "You have not blocked anybody.",
+  "settingsBlockedPeopleSince": "Blocked on {date}",
+  "@settingsBlockedPeopleSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsBlockedPeopleUnblock": "Unblock",
+  "settingsBlockedPeopleUnblocked": "{name} is no longer blocked.",
+  "@settingsBlockedPeopleUnblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@settingsPageAllowHelp": {
     "description": "Settings page."
   },
@@ -10224,7 +10376,7 @@
     }
   },
   "artworkCreatorAfterPublishing": "After publishing: AR marker and spatial archive.",
-  "artworkCreatorAfterPublishingWeb3": "After publishing: AR marker, spatial archive and digital edition (devnet).",
+  "artworkCreatorAfterPublishingWeb3": "After publishing: AR marker, spatial archive and digital edition (a test).",
   "artworkCreatorAfterTitle": "After publishing",
   "artworkCreatorAfterLead": "Publish the artwork first, then add what supports it.",
   "artworkCreatorAfterAr": "AR marker",
@@ -10232,7 +10384,7 @@
   "artworkCreatorAfterSpatial": "Spatial archive",
   "artworkCreatorAfterSpatialHelp": "Layers captured on site",
   "artworkCreatorAfterEdition": "Digital edition",
-  "artworkCreatorAfterEditionHelp": "Devnet only · needs a wallet",
+  "artworkCreatorAfterEditionHelp": "A test kept on this device · needs a wallet",
   "artworkCreatorAddLocation": "Add location now",
   "artworkCreatorAddLocationHelp": "You can turn this on later and pin it to the map.",
   "artworkCreatorMapHint": "Tap the map to set the pin.",
@@ -10501,7 +10653,7 @@
   "@reportsDiscardLeave": {
     "description": "Help, Reports and account closure pages."
   },
-  "reportsCharactersLeft": "{count} characters left",
+  "reportsCharactersLeft": "{count, plural, =1{1 character left} other{{count} characters left}}",
   "@reportsCharactersLeft": {
     "description": "Help, Reports and account closure pages.",
     "placeholders": {
@@ -10807,7 +10959,7 @@
       }
     }
   },
-  "badgesStartHere": "Start here",
+  "badgesStartHere": "Find your first work of art.",
   "@badgesStartHere": {
     "description": "Badges."
   },
@@ -11051,7 +11203,7 @@
   "reachNoSeries": "Time data is not available yet.",
   "reachActiveCount": "{active} of {total}",
   "@reachActiveCount": {"placeholders": {"active": {"type": "int"}, "total": {"type": "int"}}},
-  "reachExhibitionWorks": "works in exhibitions",
+  "reachExhibitionWorks": "Works in exhibitions",
   "reachNotAvailable": "Not available",
   "reachDateRange": "From {start} to {end}",
   "@reachDateRange": {"placeholders": {"start": {}, "end": {}}},
@@ -11253,7 +11405,7 @@
   "introWalletCreate": "Create a wallet",
   "introWalletConnect": "Connect a wallet",
   "introWalletLater": "Continue without a wallet",
-  "introWalletBackupTitle": "Back up your wallet",
+  "introWalletBackupTitle": "Backup",
   "introWalletPhrase": "Recovery phrase",
   "introWalletStorePhrase": "Keep your recovery phrase somewhere safe and offline.",
   "introWalletBackupDone": "Backup complete",
@@ -11272,13 +11424,13 @@
   "introWalletBackupNotDone": "Not done",
   "eventDetailEntryPrice": "Entry {price}",
   "@eventDetailEntryPrice": {"placeholders": {"price": {"type": "String"}}},
-  "eventDetailCapacity": "Up to {count, plural, one{# person} other{# people}}",
-  "@eventDetailCapacity": {"placeholders": {"count": {"type": "num"}}},
+  "eventDetailCapacity": "Up to {count, plural, =1{1 person} other{{count} people}}",
+  "@eventDetailCapacity": {"placeholders": {"count": {"type": "int"}}},
   "eventDetailRegister": "Sign up",
   "@eventDetailRegister": {"description": "Event registration button."},
   "eventDetailRegisterOpens": "Opens {host}",
   "@eventDetailRegisterOpens": {"placeholders": {"host": {"type": "String"}}},
-  "introActionBeforeMethod": "What you started is kept. It goes on once you have an account.",
+  "introActionBeforeMethod": "What you started is kept. Create an account or sign in to go on.",
   "profileCoverPlacementTitle": "Cover picture",
   "profileCoverPlacementInstruction": "Zoom in, then drag either picture.",
   "profileCoverPlacementDesktop": "Desktop",
@@ -11334,7 +11486,7 @@
   "governanceVotedNo": "You voted no.",
   "governanceVotedAbstain": "You abstained.",
   "governanceChangeVote": "Change your vote",
-  "governanceVotesCast": "{count} votes cast",
+  "governanceVotesCast": "{count, plural, =1{1 vote cast} other{{count} votes cast}}",
   "@governanceVotesCast": {
     "placeholders": {
       "count": {
@@ -11453,7 +11605,7 @@
   },
   "analyticsNothingInPeriod": "Nothing yet in this period.",
   "analyticsPeriodBeforeLabel": "The period before",
-  "analyticsChartReadout": "{date}: {value}, before that {previous}",
+  "analyticsChartReadout": "{date}: {value}, {previous} in the period before",
   "@analyticsChartReadout": {
     "placeholders": {
       "date": { "type": "String" },
@@ -11501,25 +11653,25 @@
       "quiet": { "type": "int" }
     }
   },
-  "analyticsFindingPeakDay": "The busiest day had {value}",
+  "analyticsFindingPeakDay": "Most in one day: {value}",
   "@analyticsFindingPeakDay": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakHour": "The busiest hour had {value}",
+  "analyticsFindingPeakHour": "Most in one hour: {value}",
   "@analyticsFindingPeakHour": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakWeek": "The busiest week had {value}",
+  "analyticsFindingPeakWeek": "Most in one week: {value}",
   "@analyticsFindingPeakWeek": {
     "placeholders": {
       "value": { "type": "String" }
     }
   },
-  "analyticsFindingPeakBody": "That was {date}.",
+  "analyticsFindingPeakBody": "When: {date}",
   "@analyticsFindingPeakBody": {
     "placeholders": {
       "date": { "type": "String" }

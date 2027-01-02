@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:art_kubus/widgets/identity/default_portrait.dart';
-
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -12,7 +12,10 @@ import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dar
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/saved_items_repository.dart';
-import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+import 'package:art_kubus/widgets/institution/institution_logo_mark.dart';
+import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -83,6 +86,18 @@ class _InstitutionRecordsProvider extends SavedItemsProvider {
     notifyListeners();
     return wasPresent;
   }
+}
+
+class _Places extends InstitutionProvider {
+  _Places(this.places);
+
+  final List<Institution> places;
+
+  @override
+  List<Institution> get institutions => places;
+
+  @override
+  Future<void> refreshData() async {}
 }
 
 class _GatedSavedInstitutionRepository extends SavedItemsRepository {
@@ -305,8 +320,88 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(InstitutionDetailScreen), findsOneWidget);
-    expect(find.byType(ProfileGoneBody), findsOneWidget);
+    expect(find.byType(UnavailableEntityScaffold), findsOneWidget);
+    final goneTitle = tester.widget<KubusSquareTitle>(
+      find.byType(KubusSquareTitle),
+    );
+    expect(
+      goneTitle.title,
+      AppLocalizations.of(tester.element(find.byType(KubusSquareTitle)))!
+          .goneTitle,
+    );
     expect(find.byType(ErrorWidget), findsNothing);
+  });
+
+  testWidgets('saved institution picture is a square without a frame', (
+    tester,
+  ) async {
+    final provider = _InstitutionRecordsProvider([
+      _institutionRecord(
+        id: '00000000-0000-4000-8000-000000000003',
+        title: 'Synthetic Museum',
+        imageUrl: 'https://example.test/museum.png',
+      ),
+    ]);
+    addTearDown(provider.dispose);
+
+    final errors = await _pumpSavedItems(tester, provider: provider);
+
+    expect(errors, isEmpty);
+    final mark = tester.widget<InstitutionLogoMark>(
+      find.byType(InstitutionLogoMark),
+    );
+    expect(mark.plain, isTrue);
+    // V1 point 10: every thumbnail is the same square, filled.
+    expect(mark.fill, isTrue);
+    expect(mark.size, greaterThan(0));
+  });
+
+  testWidgets('only a photograph fills the square, a logo stands whole on it', (
+    tester,
+  ) async {
+    const id = '00000000-0000-4000-8000-000000000004';
+    for (final photo in [true, false]) {
+      final provider = _InstitutionRecordsProvider(
+          [_institutionRecord(id: id, title: 'Synthetic Museum')]);
+      addTearDown(provider.dispose);
+      final places = _Places([
+        Institution(
+          id: id,
+          name: 'Synthetic Museum',
+          description: '',
+          type: 'museum',
+          address: '',
+          latitude: 46,
+          longitude: 14,
+          contactEmail: '',
+          website: '',
+          logoUrl: 'https://example.test/logo.png',
+          coverImageUrl: photo ? 'https://example.test/hall.jpg' : null,
+          stats: InstitutionStats(
+            totalVisitors: 0,
+            activeEvents: 0,
+            artworkViews: 0,
+            revenue: 0,
+            visitorGrowth: 0,
+            revenueGrowth: 0,
+          ),
+          createdAt: DateTime.utc(2026),
+        ),
+      ]);
+      addTearDown(places.dispose);
+
+      await _pumpSavedItems(tester,
+          provider: provider, institutionProvider: places);
+
+      final hall = find.byWidgetPredicate((widget) =>
+          widget is Image &&
+          widget.image is NetworkImage &&
+          (widget.image as NetworkImage).url.endsWith('hall.jpg') &&
+          widget.fit == BoxFit.cover);
+      expect(hall, photo ? findsOneWidget : findsNothing);
+      if (!photo) expect(find.byType(InstitutionLogoMark), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('profile-backed institution row opens its profile', (
@@ -413,7 +508,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Library from Saved'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsNothing);
@@ -440,7 +535,8 @@ void main() {
 
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
-    await tester.tap(find.byTooltip('Remove'));
+    await tester
+        .tap(find.byTooltip('Remove Synthetic Reading Room from Saved'));
     await tester.pumpAndSettle();
 
     expect(find.text('Synthetic Reading Room'), findsOneWidget);
@@ -466,7 +562,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Atrium from Saved'));
     await tester.pumpAndSettle();
     final lastSave =
         provider.setInstitutionSaved(id, true, title: record.title);
@@ -498,7 +594,7 @@ void main() {
     final errors = await _pumpSavedItems(tester, provider: provider);
     expect(errors, isEmpty);
 
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.byTooltip('Remove Synthetic Museum from Saved'));
     await tester.pumpAndSettle();
     repository.releaseSave(record);
 

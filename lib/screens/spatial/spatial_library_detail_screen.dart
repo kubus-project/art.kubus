@@ -31,7 +31,6 @@ import '../../utils/artwork_navigation.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_empty_state.dart';
 import '../../widgets/common/kubus_icon.dart';
@@ -145,7 +144,7 @@ class _SpatialLibraryDetailScreenState
                     : KubusEmptyState(
                         message: provider.hidesOthers
                             ? l10n.spatialLibraryOtherAccount
-                            : l10n.spatialLibraryEmpty,
+                            : l10n.publicEntityGoneSentence,
                       ),
           ),
         ],
@@ -538,7 +537,7 @@ class _SpatialLibraryDetailScreenState
                   onPressed: () => Navigator.of(dialogContext).pop(false),
                   child: Text(l10n.commonCancel),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: () => Navigator.of(dialogContext).pop(true),
                   child: Text(l10n.spatialEditAssociationConfirm),
                 ),
@@ -640,7 +639,7 @@ class _SpatialLibraryDetailScreenState
                     onPressed: () => Navigator.of(dialogContext).pop(false),
                     child: Text(l10n.commonCancel),
                   ),
-                  TextButton(
+                  FilledButton(
                     onPressed: () => Navigator.of(dialogContext).pop(true),
                     child: Text(l10n.spatialRemotePrivacyConfirm),
                   ),
@@ -734,11 +733,8 @@ class _SpatialLibraryDetailScreenState
                 onPressed: () => Navigator.of(dialogContext).pop(false),
                 child: Text(l10n.commonCancel),
               ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor:
-                      KubusColorRoles.of(dialogContext).destructive,
-                ),
+              FilledButton(
+                style: kubusDestructiveStyle(dialogContext),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: Text(action),
               ),

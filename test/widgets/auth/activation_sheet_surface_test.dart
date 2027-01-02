@@ -89,8 +89,8 @@ void main() {
 
   testWidgets('a pressed action is said to be kept, a page only names the use',
       (tester) async {
-    const kept = 'What you started is kept. It goes on once you have an '
-        'account.';
+    const kept = 'What you started is kept. Create an account or sign '
+        'in to go on.';
     await openGate(tester,
         action: PendingActionType.addMarker,
         target: PendingActionTargetType.marker);

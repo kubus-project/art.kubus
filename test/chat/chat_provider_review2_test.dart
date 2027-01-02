@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -54,8 +55,11 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
     AccountIdentity.resetForTesting();
-    BackendApiService().setAuthTokenForTesting('test-token');
+    BackendApiService()
+      ..resetCredentialStoreForTesting()
+      ..setAuthTokenForTesting('test-token');
     AccountIdentity.setAccountKey(_me);
     posts = <http.Request>[];
     chat = ChatProvider();
@@ -138,6 +142,183 @@ void main() {
     answer.complete(http.Response('no', 500));
     await sending;
     expect(chat.messages['c']!.single.data?['sendStatus'], 'failed');
+  });
+
+  test('a page that began before a send keeps its newly confirmed row',
+      () async {
+    final oldPage = Completer<http.Response>();
+    serve((request) {
+      if (request.method == 'POST') {
+        return _json(
+            200,
+            _ok(<String, Object?>{
+              ..._message(201),
+              'message': 'Confirmed while the page was held',
+            }));
+      }
+      return oldPage.future;
+    });
+
+    final pageRead = chat.loadMessages('c');
+    await Future<void>.delayed(Duration.zero);
+    await chat.sendMessage('c', 'Confirmed while the page was held');
+    oldPage.complete(_json(200, _ok(<Object?>[])));
+    await pageRead;
+
+    expect(chat.messages['c']!.where((message) => message.id == 'm201'),
+        hasLength(1));
+  });
+
+  test('a confirmed arrival survives a tied page reload and polling read',
+      () async {
+    final oldPage = Completer<http.Response>();
+    final edge = DateTime.utc(2026, 12, 28, 12);
+    var reads = 0;
+    serve((request) {
+      if (request.method == 'POST') {
+        return _json(
+          200,
+          _ok(<String, Object?>{
+            'id': 'arrival',
+            'conversation_id': 'c',
+            'sender_user_id': _me,
+            'message': 'Confirmed arrival',
+            'created_at': edge.toIso8601String(),
+          }),
+        );
+      }
+      reads += 1;
+      if (reads == 1) return oldPage.future;
+      return _json(
+        200,
+        _ok(<Object?>[
+          <String, Object?>{
+            'id': 'page-row',
+            'conversation_id': 'c',
+            'sender_user_id': _them,
+            'message': 'Page row',
+            'created_at': edge.toIso8601String(),
+          },
+          <String, Object?>{
+            'id': 'arrival',
+            'conversation_id': 'c',
+            'sender_user_id': _me,
+            'message': 'Confirmed arrival',
+            'created_at': edge.toIso8601String(),
+          },
+        ]),
+      );
+    });
+
+    final pageRead = chat.loadMessages('c');
+    await Future<void>.delayed(Duration.zero);
+    await chat.sendMessage('c', 'Confirmed arrival');
+    oldPage.complete(_json(
+      200,
+      _ok(<Object?>[
+        <String, Object?>{
+          'id': 'page-row',
+          'conversation_id': 'c',
+          'sender_user_id': _them,
+          'message': 'Page row',
+          'created_at': edge.toIso8601String(),
+        },
+      ]),
+    ));
+    await pageRead;
+    expect(chat.messages['c']!.map((message) => message.id).toSet(),
+        <String>{'arrival', 'page-row'});
+    expect(chat.messages['c']!.where((message) => message.id == 'arrival'),
+        hasLength(1));
+    expect(chat.messages['c']!.where((message) => message.id == 'page-row'),
+        hasLength(1));
+  });
+
+  testWidgets('a confirmed arrival survives an incomplete tied poll response',
+      (tester) async {
+    final pollStarted = Completer<void>();
+    final pollAnswer = Completer<http.Response>();
+    final edge = DateTime.utc(2026, 12, 28, 12);
+    var reads = 0;
+    serve((request) {
+      if (request.method == 'POST' && request.url.path.endsWith('/messages')) {
+        return _json(
+          200,
+          _ok(<String, Object?>{
+            'id': 'poll-arrival',
+            'conversation_id': 'c',
+            'sender_user_id': _me,
+            'message': 'Confirmed during poll',
+            'created_at': edge.toIso8601String(),
+          }),
+        );
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/messages')) {
+        reads += 1;
+        if (reads == 1) {
+          return _json(
+            200,
+            _ok(<Object?>[
+              <String, Object?>{
+                'id': 'poll-page-row',
+                'conversation_id': 'c',
+                'sender_user_id': _them,
+                'message': 'Page row',
+                'created_at': edge.toIso8601String(),
+              },
+            ]),
+          );
+        }
+        if (reads == 2) {
+          pollStarted.complete();
+          return pollAnswer.future;
+        }
+      }
+      return _json(200, _ok(<Object?>[]));
+    });
+
+    await chat.openConversation('c');
+    expect(chat.messages['c']!.map((message) => message.id),
+        <String>['poll-page-row']);
+    for (var i = 0; i < 40 && !pollStarted.isCompleted; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(pollStarted.isCompleted, isTrue);
+
+    await chat.sendMessage('c', 'Confirmed during poll');
+    pollAnswer.complete(_json(
+      200,
+      _ok(<Object?>[
+        <String, Object?>{
+          'id': 'poll-page-row',
+          'conversation_id': 'c',
+          'sender_user_id': _them,
+          'message': 'Page row refreshed',
+          'created_at': edge.toIso8601String(),
+        },
+      ]),
+    ));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump();
+    }
+
+    expect(chat.messages['c']!.map((message) => message.id).toSet(),
+        <String>{'poll-arrival', 'poll-page-row'});
+    expect(chat.messages['c']!.where((message) => message.id == 'poll-arrival'),
+        hasLength(1));
+    expect(
+        chat.messages['c']!.where((message) => message.id == 'poll-page-row'),
+        hasLength(1));
+    expect(
+      chat.messages['c']!
+          .singleWhere((message) => message.id == 'poll-page-row')
+          .message,
+      'Page row refreshed',
+      reason: 'the held poll response was merged into the cache',
+    );
+    // Its timers belong to this test's clock; the teardown ends a fresh one.
+    chat.dispose();
+    chat = ChatProvider();
   });
 
   test('a list nothing can read is a failure, not loading', () async {

@@ -23,6 +23,9 @@ import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
+import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
+import 'package:art_kubus/utils/kubus_date_format.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,9 +124,11 @@ List<Uri> _installProgrammeFixture(
   bool failEventPoap = false,
   bool failLinkedExhibitions = false,
   bool failCollaboratorMembers = false,
+  int failOwnedExhibitionReads = 0,
   List<Future<http.Response>>? collaboratorResponses,
   List<Map<String, Object?>> linkedExhibitions = const [],
   List<Map<String, Object?>> ownExhibitions = const [],
+  List<Map<String, dynamic>>? linkedExhibitionWrites,
 }) {
   FlutterSecureStorage.setMockInitialValues(<String, String>{});
   final requests = <Uri>[];
@@ -151,6 +156,18 @@ List<Uri> _installProgrammeFixture(
         request.url.path == '/api/collab/events/event-1/members') {
       return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
     }
+    if (failOwnedExhibitionReads > 0 &&
+        request.url.path == '/api/exhibitions' &&
+        request.url.queryParameters['mine'] == 'true') {
+      failOwnedExhibitionReads--;
+      return _jsonResponse({'success': false, 'error': 'Unavailable'}, 503);
+    }
+    if (request.method == 'POST' &&
+        request.url.path == '/api/events/event-1/exhibitions') {
+      linkedExhibitionWrites?.add(
+        jsonDecode(request.body) as Map<String, dynamic>,
+      );
+    }
     if (request.url.path == '/api/collab/events/event-1/members' &&
         collaboratorResponses?.isNotEmpty == true) {
       return collaboratorResponses!.removeAt(0);
@@ -177,7 +194,18 @@ List<Uri> _installProgrammeFixture(
         },
       '/api/exhibitions' when request.url.queryParameters['mine'] == 'true' => {
           'success': true,
-          'data': {'exhibitions': ownExhibitions},
+          'data': {
+            'exhibitions': ownExhibitions
+                .skip(int.tryParse(
+                      request.url.queryParameters['offset'] ?? '0',
+                    ) ??
+                    0)
+                .take(int.tryParse(
+                      request.url.queryParameters['limit'] ?? '20',
+                    ) ??
+                    20)
+                .toList(),
+          },
         },
       '/api/events/event-1/poap' => {
           'success': true,
@@ -248,6 +276,16 @@ Future<void> _openProgrammeDetail(
   await tester.pump();
 }
 
+Future<void> _showLinkButton(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+      find.text(AppLocalizations.of(tester.element(_detail))!
+          .eventDetailLinkExhibition),
+      240,
+      scrollable:
+          find.descendant(of: _detail, matching: find.byType(Scrollable)).first,
+      maxScrolls: 12);
+}
+
 void main() {
   late SharePlatform originalSharePlatform;
   final calendarShare = _RecordingCalendarShare();
@@ -285,6 +323,28 @@ void main() {
     expect(
         copied.locationProvenance?.dataSources.single.fields, ['coordinates']);
     expect(copied.endsAt, isNull);
+  });
+
+  testWidgets('a place too wide for its link stands above it in the facts',
+      (tester) async {
+    _installProgrammeFixture(_event);
+    await _mountProgrammeOnPhone(tester, size: const Size(800, 2400));
+    await _openProgrammeDetail(tester);
+
+    final place = find.byKey(const ValueKey<String>('public-event-place'));
+    final venue = find.descendant(
+        of: place, matching: find.textContaining('Test Museum'));
+    final map = find.byKey(const ValueKey<String>('event-open-map'));
+    await _pumpUntil(
+      tester,
+      () => venue.evaluate().isNotEmpty && map.evaluate().isNotEmpty,
+      'The event place links did not render',
+    );
+    final venueRect = tester.getRect(venue);
+    final mapRect = tester.getRect(map);
+    expect(mapRect.top, greaterThanOrEqualTo(venueRect.bottom - 1));
+    expect(mapRect.left, closeTo(venueRect.left, 1));
+    expect(tester.takeException(), isNull);
   });
 
   for (final (name, failPoap, failRelations) in [
@@ -656,9 +716,11 @@ void main() {
           ),
         ),
       );
-      final date = DateFormat.MMMd('sl').format(DateTime(2099, 12, 18));
-      expect(find.text(date), findsOneWidget);
-      expect(find.textContaining('Test Museum'), findsOneWidget);
+      expect(find.text('18.'), findsOneWidget);
+      expect(find.text(DateFormat.MMM('sl').format(DateTime(2099, 12, 18))),
+          findsOneWidget);
+      // The place's own programme does not say the place's name again.
+      expect(find.textContaining('Test Museum'), findsNothing);
       expect(find.text('Prestavljen'), findsOneWidget);
       await tester.tap(find.text(_title));
       await tester.pump();
@@ -705,12 +767,15 @@ void main() {
     }, 'The independent event sections did not settle');
     expect(find.text(l10n.eventDetailLinkedExhibitionsTitle), findsNothing);
     expect(find.text(l10n.eventDetailLinkedExhibitionsEmpty), findsNothing);
-    // R77: on the phone Share is the first entry of More.
+    // R77: on the phone Share is the first entry of More. An event that is
+    // called off invites nobody: its button says Share too.
     expect(find.byTooltip(l10n.commonShare), findsNothing);
+    expect(find.text(l10n.commonShare), findsOneWidget);
     await tester.tap(find.byTooltip(l10n.commonMore));
     await tester.pumpAndSettle();
-    expect(find.text(l10n.commonShare), findsOneWidget);
-    Navigator.of(tester.element(find.text(l10n.commonShare))).pop();
+    final share = find.byKey(const ValueKey<String>('option-event-share'));
+    expect(share, findsOneWidget);
+    Navigator.of(tester.element(share)).pop();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('event-save-action')),
         findsOneWidget);
@@ -746,10 +811,10 @@ void main() {
     );
     expect(
       tester
-          .widget<Text>(
+          .widget<KubusInkNumeral>(
             find.byKey(const ValueKey<String>('public-event-day-number')),
           )
-          .data,
+          .text,
       slovenianDay.endsWith('.') ? slovenianDay : '$slovenianDay.',
     );
     expect(
@@ -773,9 +838,12 @@ void main() {
     expect(find.text('Dogodek · Odpovedan'), findsOneWidget);
     expect(find.text(l10n.commonPublished), findsNothing);
     expect(find.text('Preverjeno prizorišče · Test Museum'), findsOneWidget);
-    expect(find.text(_credit), findsOneWidget);
+    // The credit is said in the page's own language.
+    expect(find.text(l10n.institutionDetailDataSourceOsm), findsOneWidget);
     expect(find.text('ODbL-1.0'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Museum programme'), findsOneWidget);
+    // The publisher is named once; its data set stands by its site.
+    expect(find.text('Museum programme'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'museum.example'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'CC BY 4.0'), findsOneWidget);
     expect(
         find.text('Podatki so prirejeni za prikaz dogodka.'), findsOneWidget);
@@ -802,7 +870,7 @@ void main() {
     await center(source);
     await tester.tap(source);
     await tester.pump();
-    for (final label in ['Museum programme', 'CC BY 4.0']) {
+    for (final label in ['museum.example', 'CC BY 4.0']) {
       final link = find.widgetWithText(TextButton, label);
       await center(link);
       await tester.tap(link);
@@ -1082,7 +1150,7 @@ void main() {
           find.byKey(const ValueKey<String>('public-event-time-range'));
       final zone =
           find.text(l10n.eventDetailScheduleTimeZone('Europe/Ljubljana'));
-      expect(tester.widget<Text>(date).data,
+      expect(tester.widget<KubusInkNumeral>(date).text,
           DateFormat.d(language).format(DateTime(2099, 12, 18)));
       expect(time, hasTime ? findsOneWidget : findsNothing);
       expect(zone, hasTime ? findsOneWidget : findsNothing);
@@ -1148,6 +1216,7 @@ void main() {
         'displayName': 'Exhibition curator',
       }),
     );
+    await letSessionReadsAnswer(tester);
     await _openProgrammeDetail(tester);
 
     final l10n = AppLocalizations.of(tester.element(_detail))!;
@@ -1179,6 +1248,11 @@ void main() {
       return context != null &&
           ModalRoute.of(context)?.animation?.isCompleted == true;
     }, 'The real link exhibitions action did not open the shared dialog');
+    await _pumpUntil(
+      tester,
+      () => find.text(candidate['title']!).evaluate().isNotEmpty,
+      'The managed exhibitions page did not populate the picker',
+    );
 
     expect(
         requests.any((uri) =>
@@ -1207,6 +1281,119 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.text(linked['title']!)),
         findsNothing);
+  });
+
+  for (final failOnce in [true, false]) {
+    testWidgets(
+        failOnce
+            ? 'a failed managed exhibition read says so and retries'
+            : 'an empty managed exhibition list is not a failure',
+        (tester) async {
+      final requests = _installProgrammeFixture(
+        {..._event, 'myRole': 'admin'},
+        failOwnedExhibitionReads: failOnce ? 1 : 0,
+      );
+      await _mountProgrammeOnPhone(
+        tester,
+        signedInProfile: UserProfile.fromJson({
+          'id': 'fixture-profile',
+          'userId': 'fixture-account',
+          'displayName': 'Exhibition curator',
+        }),
+      );
+      await letSessionReadsAnswer(tester);
+      await _openProgrammeDetail(tester);
+      final l10n = AppLocalizations.of(tester.element(_detail))!;
+      final button = find.byKey(
+        const ValueKey<String>('event-link-exhibitions'),
+      );
+      await _showLinkButton(tester);
+      tester.widget<OutlinedButton>(button).onPressed!.call();
+      await tester.pump();
+      await _pumpUntil(
+        tester,
+        () => failOnce
+            ? find.text(l10n.commonDidNotLoad).evaluate().isNotEmpty
+            : find
+                .text(l10n.eventCreatorNoExhibitionsToLink)
+                .evaluate()
+                .isNotEmpty,
+        'The managed exhibition read did not show its correct state',
+      );
+      if (failOnce) {
+        expect(find.text(l10n.eventCreatorNoExhibitionsToLink), findsNothing);
+        await tester.tap(find.text(l10n.commonRetry));
+        await _pumpUntil(
+          tester,
+          () => find
+              .text(l10n.eventCreatorNoExhibitionsToLink)
+              .evaluate()
+              .isNotEmpty,
+          'Retry did not complete the managed exhibition read',
+        );
+        expect(requests.where((uri) => uri.path == '/api/exhibitions'),
+            hasLength(2));
+      } else {
+        expect(find.text(l10n.commonDidNotLoad), findsNothing);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('event detail pages through the last managed exhibition',
+      (tester) async {
+    final own = List<Map<String, Object?>>.generate(
+      21,
+      (index) => {
+        'id': 'exhibition-$index',
+        'title': 'Managed exhibition $index',
+        'myRole': 'owner',
+      },
+    );
+    final writes = <Map<String, dynamic>>[];
+    final requests = _installProgrammeFixture(
+      {..._event, 'myRole': 'admin'},
+      ownExhibitions: own,
+      linkedExhibitionWrites: writes,
+    );
+    await _mountProgrammeOnPhone(
+      tester,
+      signedInProfile: UserProfile.fromJson({
+        'id': 'fixture-profile',
+        'userId': 'fixture-account',
+        'displayName': 'Exhibition curator',
+      }),
+    );
+    await letSessionReadsAnswer(tester);
+    await _openProgrammeDetail(tester);
+    final l10n = AppLocalizations.of(tester.element(_detail))!;
+    final button = find.byKey(
+      const ValueKey<String>('event-link-exhibitions'),
+    );
+    await _showLinkButton(tester);
+    tester.widget<OutlinedButton>(button).onPressed!.call();
+    await tester.pump();
+    final last = find.text('Managed exhibition 20');
+    await _pumpUntil(
+      tester,
+      () => last.evaluate().isNotEmpty,
+      'The second managed-exhibitions page was not shown',
+    );
+    expect(
+      requests
+          .where((uri) => uri.path == '/api/exhibitions')
+          .map((uri) => uri.queryParameters['offset'])
+          .toList(),
+      ['0', '20'],
+    );
+    await tester.ensureVisible(last);
+    await tester.tap(last);
+    await tester.pump();
+    await tester.tap(find.text(l10n.commonLink));
+    await tester.pumpAndSettle();
+    expect(writes, hasLength(1));
+    expect(writes.single['exhibitionIds'], ['exhibition-20']);
   });
 
   for (final (locale, label) in [
@@ -1287,7 +1474,7 @@ void main() {
           isTrue);
       await tester.tap(more);
       await tester.pumpAndSettle();
-      final item = find.widgetWithText(PopupMenuItem<int>, label);
+      final item = find.widgetWithText(KubusOptionRow, label);
       expect(item, findsOneWidget);
       await tester.tap(item);
       await tester.pumpAndSettle();
@@ -1337,7 +1524,7 @@ void main() {
           await tester.tap(more);
           await tester.pumpAndSettle();
           expect(
-            find.widgetWithText(PopupMenuItem<int>, l10n.eventAddToCalendar),
+            find.widgetWithText(KubusOptionRow, l10n.eventAddToCalendar),
             findsNothing,
           );
         } else {
@@ -1389,10 +1576,13 @@ void main() {
         // names the day it ends.
         if (end != null) {
           final l10n = AppLocalizations.of(tester.element(_detail))!;
-          // R77: under the hours beside the square, not inside it.
+          final day = KubusDateFormat.dMMMy(locale.languageCode).format(end);
+          // R77: under the hours beside the square, not inside it; a wide page
+          // has the end as a fact of its own.
           expect(
-              find.text(l10n.programmeEndsDay(
-                  DateFormat.yMMMd(locale.languageCode).format(end))),
+              width >= 1024
+                  ? find.textContaining('$day, ')
+                  : find.text(l10n.programmeEndsDay(day)),
               findsOneWidget);
         }
       });
@@ -1765,12 +1955,12 @@ void main() {
         // Programme ruling 2: a date without a time is the large date alone.
         expect(
             tester
-                .widget<Text>(find
+                .widget<KubusInkNumeral>(find
                     .byKey(const ValueKey<String>('public-event-day-number')))
-                .data,
+                .text,
             '17');
-        expect(find.text('Dec 17, 2099'), findsNothing);
-        expect(find.textContaining('Dec 17, 2099 ·'), findsNothing);
+        expect(find.text('17 Dec 2099'), findsNothing);
+        expect(find.textContaining('17 Dec 2099 ·'), findsNothing);
         expect(find.textContaining('2099-12-17 ·'), findsNothing);
       }
       expect(event.endsAt, isNull);

@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/widgets/detail/public_link_blocks.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -290,34 +291,53 @@ void main() {
     );
   });
 
-  testWidgets('a city row opens the city block in the app', (tester) async {
-    final pushes = <Route<dynamic>>[];
-    await tester.pumpWidget(_opener(
-      providers: const <SingleChildWidget>[],
-      observer: _PushRecorder(pushes),
-      item: const PublicLinkItem(
-        title: 'Ljubljana',
-        url: '/en/cities/ljubljana',
-        institutions: [
-          PublicLinkItem(title: 'Moderna galerija', url: '/en/institutions/x'),
-        ],
-        artworks: [
-          PublicLinkItem(title: 'River Memory', url: '/en/artworks/y'),
-        ],
-      ),
-    ));
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+  for (final (width, frame) in [
+    (390.0, BottomSheet),
+    (1440.0, KubusAlertDialog)
+  ]) {
+    testWidgets('a city row opens the city block in the app at $width',
+        (tester) async {
+      tester.view
+        ..physicalSize = Size(width, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final pushes = <Route<dynamic>>[];
+      await tester.pumpWidget(_opener(
+        providers: const <SingleChildWidget>[],
+        observer: _PushRecorder(pushes),
+        item: const PublicLinkItem(
+          title: 'Ljubljana',
+          url: '/en/cities/ljubljana',
+          institutions: [
+            PublicLinkItem(
+                title: 'Moderna galerija', url: '/en/institutions/x'),
+          ],
+          artworks: [
+            PublicLinkItem(title: 'River Memory', url: '/en/artworks/y'),
+          ],
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
 
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
-    expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('Ljubljana'), findsWidgets);
-    expect(find.text(l10n.publicLinksCityInstitutions), findsOneWidget);
-    expect(find.text('Moderna galerija'), findsOneWidget);
-    expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
-    expect(find.text('River Memory'), findsOneWidget);
-  });
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+      expect(find.byType(frame), findsOneWidget);
+      expect(find.text('Ljubljana'), findsWidgets);
+      expect(find.text(l10n.publicLinksCityInstitutions), findsOneWidget);
+      expect(find.text('Moderna galerija'), findsOneWidget);
+      expect(find.text(l10n.publicLinksCityArtworks), findsOneWidget);
+      expect(find.text('River Memory'), findsOneWidget);
+
+      // Its own words keep it, a tap beside it closes it.
+      await tester.tap(find.text(l10n.publicLinksCityInstitutions));
+      await tester.pumpAndSettle();
+      expect(find.byType(frame), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.byType(frame), findsNothing);
+    });
+  }
 
   testWidgets('an address that is not an entity route opens nothing',
       (tester) async {
@@ -333,6 +353,7 @@ void main() {
 
       expect(pushes.length, 1, reason: '$url pushes nothing but the home');
       expect(find.byType(BottomSheet), findsNothing, reason: url);
+      expect(find.byType(KubusAlertDialog), findsNothing, reason: url);
     }
   });
 }

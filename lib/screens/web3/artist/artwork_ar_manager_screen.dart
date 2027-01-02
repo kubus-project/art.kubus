@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
@@ -20,6 +19,7 @@ import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
+import '../../../utils/image_dimensions.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_media_resolver.dart';
@@ -38,11 +38,14 @@ import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/public_entity_not_found_body.dart';
 import '../../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../../widgets/states/kubus_product_states.dart';
+import '../../../widgets/navigation/kubus_island.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
 
-class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
+class ArtworkArManagerScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
   final String artworkId;
 
   const ArtworkArManagerScreen({
@@ -52,6 +55,9 @@ class ArtworkArManagerScreen extends StatefulWidget with DesktopPageHead {
 
   @override
   bool get ownsDesktopBack => true;
+
+  @override
+  bool get fillsWindow => false;
 
   @override
   State<ArtworkArManagerScreen> createState() => _ArtworkArManagerScreenState();
@@ -277,15 +283,8 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     return false;
   }
 
-  Future<ui.Image?> _decodeImage(Uint8List bytes) async {
-    try {
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      return frame.image;
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
+      readImageDimensions(bytes);
 
   String _resolveWalletAddress(BuildContext context) {
     final profileProvider = context.read<ProfileProvider>();
@@ -509,8 +508,9 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
       );
     } else if (_artworkGone || artwork == null) {
       content = PublicEntityNotFoundBody(
-        sentence: l10n.activationActionTargetUnavailableToast,
+        sentence: l10n.publicEntityGoneReason,
         showBack: !hosted,
+        reserveCompactRail: true,
       );
     } else if (_configLoadFailed && config == null) {
       content = HomeMessage(
@@ -599,6 +599,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               label: config == null
                   ? l10n.arMarkerManagerGenerateButton
                   : l10n.arMarkerManagerRegenerateButton,
+              filled: false,
               icon: KubusGlyph.ar,
               busy: arState.isLoading,
               onPressed: arState.isLoading ? null : _generateMarker,
@@ -649,6 +650,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               ),
               CreatorButton(
                 label: l10n.arMarkerManagerUploadButton,
+                filled: false,
                 icon: KubusGlyph.upload,
                 busy: arState.isLoading,
                 onPressed: arState.isLoading ? null : _uploadMarker,
@@ -715,8 +717,6 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               onStep: (_) {},
               onBack: () => Navigator.of(context).maybePop(),
               closeLabel: l10n.commonClose,
-              // One form without steps: Back is its only way out.
-              showClose: false,
               children: [content],
             ),
     );

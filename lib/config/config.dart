@@ -559,8 +559,6 @@ class AppConfig {
         return enableDAO;
       case 'daoOnchainTreasury':
         return enableDaoOnchainTreasury;
-      case 'walletConnect':
-        return enableWalletConnect;
       case 'emailAuth':
         return enableEmailAuth;
       case 'googleAuth':
@@ -713,11 +711,11 @@ class AppInfo {
   );
   static const int buildNumber = int.fromEnvironment(
     'KUBUS_BUILD_NUMBER',
-    defaultValue: 26122803,
+    defaultValue: 27010103,
   );
   static const String buildDate = String.fromEnvironment(
     'KUBUS_BUILD_DATE',
-    defaultValue: '2026-12-28',
+    defaultValue: '2027-01-01',
   );
 
   /// Get full version string
@@ -757,6 +755,10 @@ class PreferenceKeys {
       'wallet_mnemonic_backed_up_v1';
   static const String walletMnemonicBackupRequiredV1Prefix =
       'wallet_mnemonic_backup_required_v1';
+
+  /// `<wallet>|<account>`: the wallet the link step made on this device and the
+  /// account it was made for, until that wallet leaves the device.
+  static const String linkWalletMadeForV1 = 'link_wallet_made_for_v1';
 
   /// User persona UX preference (stored per-wallet by ProfileProvider).
   static const String userPersona = 'user_persona';

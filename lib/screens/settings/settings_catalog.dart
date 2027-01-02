@@ -5,6 +5,8 @@ extension _SettingsCatalog on _SettingsScreenState {
     final profile = context.watch<ProfileProvider>();
     final wallet = context.watch<WalletProvider>();
     final signed = profile.isSignedIn;
+    // Nobody is kept in an account only because it could not be read (N354).
+    final leaves = signed || profile.isAccountUnread;
     final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
     final account = signed || wallet.hasWalletIdentity;
     final web3 = AppConfig.allowsDestination('wallet');
@@ -63,7 +65,11 @@ extension _SettingsCatalog on _SettingsScreenState {
               (v) async {
             await config.setEnableAnalytics(v);
             return config.enableAnalytics == v && config.analyticsChoiceStored;
-          }, account: false, help: l.settingsAnalyticsTileSubtitle),
+          },
+              account: false,
+              help: l.settingsAnalyticsTileSubtitle,
+              icon: KubusGlyph.chart,
+              showTitle: false),
         _Entry('cache', l.settingsPageClear, KubusGlyph.trash,
             words: 'cache predpomnilnik',
             help: l.settingsPageCacheA,
@@ -75,7 +81,7 @@ extension _SettingsCatalog on _SettingsScreenState {
             action: () =>
                 Navigator.of(context).pushNamed(MyReportsScreen.route),
             help: l.moderationEntrySubtitle),
-        if (account && web3) _wallet(wallet, profile),
+        if (AppConfig.web3Enabled && account && web3) _wallet(wallet, profile),
         if (account && AppConfig.isFeatureEnabled('availabilityNodes'))
           _Entry('node', l.availabilityNodeNavTitle, KubusGlyph.node,
               help: l.availabilityNodeNavSubtitle,
@@ -83,7 +89,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   .pushNamed('/settings/availability-node')),
         // Without an account there is no exit page; the app itself can still be
         // put back to its first day.
-        if (!signed)
+        if (!leaves)
           _Entry('reset', l.settingsResetAppTileTitle, KubusGlyph.refresh,
               help: l.settingsResetAppDialogBody,
               action: _changing ? null : () => _leave(true)),
@@ -151,7 +157,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   ]
                 ]))
       ]),
-      if (signed)
+      if (leaves)
         _Entry('exit', l.settingsPageExit, KubusGlyph.signout, items: [
           _Entry('logout', l.settingsLogoutTileTitle, KubusGlyph.signout,
               words: 'logout odjava',
@@ -353,11 +359,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                       return effects.reduceEffectsUserOverride == v;
                     },
               account: false,
-              resolved: effects?.isInitialized == true
-                  ? (effects!.reduceEffectsUserOverride
-                      ? l.commonOn
-                      : l.commonOff)
-                  : null,
+              icon: KubusGlyph.eye,
               help: effects?.autoReduceEffectsApplied == true
                   ? l.settingsReduceEffectsAutoSubtitle
                   : l.settingsReduceEffectsSubtitle),
@@ -367,6 +369,7 @@ extension _SettingsCatalog on _SettingsScreenState {
             SettingsService.showAnimals.value,
             SettingsService.setShowAnimals,
             account: false,
+            icon: KubusGlyph.community,
           ),
         ]);
   }
@@ -382,7 +385,8 @@ extension _SettingsCatalog on _SettingsScreenState {
     final summary = _walletBackupSummary(l);
     final address = context
         .watch<Web3Provider?>()
-        ?.formatAddress(wallet.currentWalletAddress ?? '');
+        // As in the panel below.
+        ?.formatAddress(wallet.currentWalletAddress ?? '', endChars: 6);
     return _Entry('wallet', l.settingsWalletSectionTitle, KubusGlyph.wallet,
         items: [
           _Entry('connection', l.settingsWalletConnectionTileTitle,
@@ -417,8 +421,12 @@ extension _SettingsCatalog on _SettingsScreenState {
                             wallet.authority.canRestoreFromEncryptedBackup
                                 ? () => _handleReadOnlyWalletReconnect(wallet)
                                 : null,
-                        onConnectExternalWallet:
-                            wallet.authority.canTransact ? null : connect)
+                        onConnectExternalWallet: wallet.authority.canTransact
+                            ? null
+                            : wallet.hasWalletIdentity
+                                ? () =>
+                                    openConnectWallet(context, external: true)
+                                : connect)
                   ])),
           _Entry('network', l.settingsNetworkDevnetTitle, KubusGlyph.globe,
               body: () => _column([
@@ -428,7 +436,7 @@ extension _SettingsCatalog on _SettingsScreenState {
                   ])),
           _Entry('transactions', l.settingsTransactionHistoryTileTitle,
               KubusGlyph.list,
-              action: _showTransactionHistoryDialog),
+              action: () => unawaited(showWalletTransactionHistory(context))),
           if (!widget.desktop || wallet.hasWalletIdentity)
             _Entry(
                 'backup', l.settingsBackupSettingsTileTitle, KubusGlyph.shield,

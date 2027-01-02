@@ -203,6 +203,7 @@ void _chatProviderEvaluateConversationPolling(
 
       final generation = provider._sessionGeneration;
       final drops = provider.dropCount(nid);
+      final heldIds = provider._messageIds(nid);
       final resp = await provider._api.fetchMessages(nid);
       if (generation != provider._sessionGeneration ||
           drops != provider.dropCount(nid)) {
@@ -217,7 +218,7 @@ void _chatProviderEvaluateConversationPolling(
         final list = items
             .map((i) => ChatMessage.fromJson(i as Map<String, dynamic>))
             .toList();
-        provider._cacheNewestPage(nid, list, resp);
+        provider._cacheNewestPage(nid, list, resp, heldIds);
         provider._safeNotifyListeners();
       }
     } catch (e) {

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../services/account_identity.dart';
 import '../../services/content_report_service.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_flat_link.dart';
 import '../../widgets/forms/kubus_form.dart';
@@ -17,6 +18,7 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import '../../widgets/support/support_parts.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 String _statusLabel(AppLocalizations l10n, String status) {
   switch (status) {
@@ -309,7 +311,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            margin: const EdgeInsets.only(top: 6),
+            margin: EdgeInsets.only(
+                top: KubusKindSquare.topBeside(
+                    context, KubusFamilyType.of(context).body)),
             width: 13,
             height: 13,
             decoration: BoxDecoration(
@@ -501,7 +505,7 @@ class _Entry extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text('${value.day}',
+                Text(KubusDateFormat.dayNumber(value, locale),
                     style: type.numeralLarge
                         .copyWith(fontWeight: FontWeight.w300, height: 1)),
                 const SizedBox(width: 6),
@@ -549,11 +553,11 @@ class _Entry extends StatelessWidget {
         children: [
           SizedBox(width: double.infinity, child: words),
           if (numeral != null)
-            Positioned(
-              left: -(_column + KubusSpace.s13),
-              top: 0,
-              width: _column,
-              child: numeral,
+            // Not Positioned: a day taller than its words keeps the next entry
+            // at its distance.
+            Transform.translate(
+              offset: const Offset(-(_column + KubusSpace.s13), 0),
+              child: SizedBox(width: _column, child: numeral),
             ),
         ],
       );
@@ -636,9 +640,9 @@ class _NoteSheetState extends State<_NoteSheet> {
           title: Text(l10n.reportsDiscardTitle),
           content: Text(l10n.reportsDiscardBody),
           actions: [
-            KubusFlatLink(
-              label: l10n.commonCancel,
+            TextButton(
               onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.commonCancel),
             ),
             FilledButton(
               style: supportInkStyle(dialog),
@@ -725,27 +729,30 @@ class _NoteSheetState extends State<_NoteSheet> {
                     ),
                   const SizedBox(height: KubusSpace.s21),
                   if (widget.problem != null) SupportError(widget.problem!),
-                  Wrap(
-                    // Under an error the actions stand where it starts.
-                    alignment: widget.problem == null
-                        ? WrapAlignment.end
-                        : WrapAlignment.start,
-                    spacing: KubusSpace.s13,
-                    runSpacing: KubusSpace.s8,
-                    children: [
-                      KubusFlatLink(
-                        label: l10n.commonCancel,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      FilledButton(
-                        key: const ValueKey<String>('moderation-note-send'),
-                        style: supportInkStyle(context),
-                        onPressed: widget.required && empty
-                            ? null
-                            : () => Navigator.pop(context, _note.text.trim()),
-                        child: Text(l10n.commonSend),
-                      ),
-                    ],
+                  Theme(
+                    data: KubusAlertDialog.actionTheme(context),
+                    child: Wrap(
+                      // Under an error the actions stand where it starts.
+                      alignment: widget.problem == null
+                          ? WrapAlignment.end
+                          : WrapAlignment.start,
+                      spacing: KubusSpace.s13,
+                      runSpacing: KubusSpace.s8,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(l10n.commonCancel),
+                        ),
+                        FilledButton(
+                          key: const ValueKey<String>('moderation-note-send'),
+                          style: supportInkStyle(context),
+                          onPressed: widget.required && empty
+                              ? null
+                              : () => Navigator.pop(context, _note.text.trim()),
+                          child: Text(l10n.commonSend),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

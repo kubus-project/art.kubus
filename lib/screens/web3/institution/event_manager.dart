@@ -19,21 +19,20 @@ import '../../../services/share/share_types.dart';
 import '../../../utils/app_color_utils.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/design_tokens.dart';
-import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../widgets/common/kubus_flat_panel.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
+import '../../../widgets/glass_components.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/home/home_programme.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
-import '../../../widgets/common/kubus_account_watch.dart';
-import '../../../widgets/common/kubus_stock_icon.dart';
+import '../../../widgets/common/kubus_whole_words.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -210,20 +209,29 @@ class _EventManagerState extends State<EventManager> {
     if (_optionsOpen) return;
     final l10n = AppLocalizations.of(context)!;
     final accountEpoch = _accountEpoch;
-    final actions = _eventActions(event, l10n);
+    final actions = _eventActions(event, l10n)
+        .map(
+          (action) => SubjectOptionsAction(
+            id: action.id,
+            icon: action.icon,
+            label: action.label,
+            isDestructive: action.isDestructive,
+            enabled: action.enabled,
+            onSelected: () {
+              if (!mounted || accountEpoch != _accountEpoch) return;
+              action.onSelected();
+            },
+          ),
+        )
+        .toList(growable: false);
     _optionsOpen = true;
     try {
-      final selected = await _showFlatManagerDialog<SubjectOptionsAction>(
-        (dialogContext) => _eventOptionsPanel(
-          dialogContext,
-          title: event.title,
-          subtitle: l10n.eventManagerOptionsSubtitle,
-          actions: actions,
-        ),
+      await showSubjectOptionsSheet(
+        context: context,
+        title: event.title,
+        subtitle: l10n.eventManagerOptionsSubtitle,
+        actions: actions,
       );
-      if (selected != null && mounted && accountEpoch == _accountEpoch) {
-        selected.onSelected();
-      }
     } finally {
       _optionsOpen = false;
     }
@@ -275,142 +283,6 @@ class _EventManagerState extends State<EventManager> {
     ];
   }
 
-  Widget _eventOptionsPanel(
-    BuildContext dialogContext, {
-    required String title,
-    required String subtitle,
-    required List<SubjectOptionsAction> actions,
-  }) {
-    final roles = KubusColorRoles.of(dialogContext);
-    final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: KubusSizes.dialogWidthMd,
-          maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.82,
-        ),
-        child: KubusFlatPanel(
-          borderRadius: BorderRadius.zero,
-          padding: EdgeInsets.zero,
-          child: Focus(
-            autofocus: true,
-            onKeyEvent: (_, event) {
-              if (event is KeyDownEvent &&
-                  event.logicalKey == LogicalKeyboardKey.escape) {
-                Navigator.of(dialogContext).pop();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(KubusSpace.s21),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: Text(title, style: type.rowTitle)),
-                          IconButton(
-                            tooltip:
-                                AppLocalizations.of(dialogContext)!.commonClose,
-                            onPressed: () => Navigator.of(dialogContext).pop(),
-                            icon: KubusIcon(
-                              KubusGlyph.close,
-                              color: roles.foreground,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        subtitle,
-                        style: type.small.copyWith(color: roles.secondary),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: roles.rule),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (final action in actions)
-                          Semantics(
-                            button: true,
-                            label: action.label,
-                            child: InkWell(
-                              onTap: () => Navigator.of(dialogContext)
-                                  .pop<SubjectOptionsAction>(action),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 48,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: KubusSpace.s21,
-                                    vertical: KubusSpace.s13,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      KubusStockIcon(
-                                        action.icon,
-                                        color: action.isDestructive
-                                            ? roles.destructive
-                                            : roles.foreground,
-                                      ),
-                                      const SizedBox(width: KubusSpace.s13),
-                                      Expanded(
-                                        child: Text(
-                                          action.label,
-                                          style: type.control.copyWith(
-                                            color: action.isDestructive
-                                                ? roles.destructive
-                                                : roles.foreground,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<T?> _showFlatManagerDialog<T>(WidgetBuilder builder) {
-    return showAccountGeneralDialog<T>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Theme.of(context)
-          .colorScheme
-          .scrim
-          .withValues(alpha: KubusGlassEffects.backdropDimming),
-      transitionDuration: Duration.zero,
-      pageBuilder: (dialogContext, _, __) => SafeArea(
-        child: Builder(builder: builder),
-      ),
-    );
-  }
-
   Future<void> _deleteEvent(KubusEvent event) async {
     if (!_canManageEvent(event) ||
         _deleteDialogOpenEventIds.contains(event.id) ||
@@ -419,18 +291,26 @@ class _EventManagerState extends State<EventManager> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
     final accountEpoch = _accountEpoch;
     _deleteDialogOpenEventIds.add(event.id);
     bool? confirmed;
     try {
-      confirmed = await _showFlatManagerDialog<bool>(
-        (dialogContext) => _eventDeletePanel(
-          dialogContext,
-          event: event,
-          l10n: l10n,
-          roles: roles,
-          foregroundColor: roles.onDestructive,
+      confirmed = await showKubusDialog<bool>(
+        context: context,
+        builder: (dialogContext) => KubusAlertDialog(
+          title: Text(l10n.eventManagerDeleteTitle),
+          content: Text(l10n.eventManagerDeleteBody(event.title)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            FilledButton(
+              style: kubusDestructiveStyle(dialogContext),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.commonDelete),
+            ),
+          ],
         ),
       );
     } finally {
@@ -441,73 +321,6 @@ class _EventManagerState extends State<EventManager> {
       return;
     }
     await _performEventDelete(event, accountEpoch);
-  }
-
-  Widget _eventDeletePanel(
-    BuildContext dialogContext, {
-    required KubusEvent event,
-    required AppLocalizations l10n,
-    required KubusColorRoles roles,
-    required Color foregroundColor,
-  }) {
-    final type = KubusFamilyType.of(dialogContext);
-    return Dialog(
-      backgroundColor: roles.surface,
-      elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: KubusSizes.dialogWidthMd),
-        child: KubusFlatPanel(
-          borderRadius: BorderRadius.zero,
-          padding: const EdgeInsets.all(KubusSpace.s21),
-          child: Focus(
-            autofocus: true,
-            onKeyEvent: (_, event) {
-              if (event is KeyDownEvent &&
-                  event.logicalKey == LogicalKeyboardKey.escape) {
-                Navigator.of(dialogContext).pop(false);
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.eventManagerDeleteTitle, style: type.rowTitle),
-                const SizedBox(height: KubusSpace.s13),
-                Text(
-                  l10n.eventManagerDeleteBody(event.title),
-                  style: type.body.copyWith(color: roles.secondary),
-                ),
-                const SizedBox(height: KubusSpace.s21),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: KubusSpace.s13,
-                  runSpacing: KubusSpace.s8,
-                  children: [
-                    TextButton(
-                      style: _textActionStyle(),
-                      onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: Text(l10n.commonCancel),
-                    ),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: roles.destructive,
-                        foregroundColor: foregroundColor,
-                      ),
-                      onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: Text(l10n.commonDelete),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _performEventDelete(
@@ -529,10 +342,7 @@ class _EventManagerState extends State<EventManager> {
       );
     } catch (error) {
       if (!mounted || accountEpoch != _accountEpoch) return;
-      final message = error is BackendApiRequestException
-          ? error.userMessage
-          : l10n.commonActionFailedToast;
-      _showDeleteNotice(messenger, message, failed: true);
+      _showDeleteNotice(messenger, l10n.commonActionFailedToast, failed: true);
     } finally {
       _deleteInFlightEventIds.remove(event.id);
       if (mounted) setState(() {});
@@ -585,9 +395,9 @@ class _EventManagerState extends State<EventManager> {
       slivers: [
         SliverToBoxAdapter(
           child: _accountId == null
-              ? _signInState()
+              ? _signInState(scrolls: false)
               : unauthorized
-                  ? _signInState()
+                  ? _signInState(scrolls: false)
                   : LayoutBuilder(
                       builder: (context, _) => _buildRecordContent(
                         provider,
@@ -655,9 +465,10 @@ class _EventManagerState extends State<EventManager> {
         ));
   }
 
-  Widget _signInState() => KubusStateView(
+  Widget _signInState({bool scrolls = true}) => KubusStateView(
         kind: KubusFailureKind.authentication,
         onSignIn: _openSignIn,
+        scrolls: scrolls,
       );
 
   bool _isUnauthorized(Object? error) =>
@@ -1056,12 +867,11 @@ class _EventManagerState extends State<EventManager> {
         return SizedBox(
           key: Key('event-manager-date-column-${event.id}'),
           width: stacked ? double.infinity : 77,
-          child: Text(
-            l10n.eventManagerNoDate,
-            style: type.small.copyWith(color: colors.secondary),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.visible,
+          child: KubusWholeWords(
+            child: Text(
+              l10n.eventManagerNoDate,
+              style: type.small.copyWith(color: colors.secondary),
+            ),
           ),
         );
       }
@@ -1080,10 +890,23 @@ class _EventManagerState extends State<EventManager> {
               softWrap: false,
               overflow: TextOverflow.visible,
             ),
+            // Large text never pushes the numeral into the title.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                KubusDateFormat.dayNumber(date, l10n.localeName),
+                key: Key('event-manager-date-number-${event.id}'),
+                style: type.numeral,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+              ),
+            ),
             Text(
-              MaterialLocalizations.of(context).formatDecimal(date.day),
-              key: Key('event-manager-date-number-${event.id}'),
-              style: type.numeral,
+              DateFormat.MMM(l10n.localeName).format(date),
+              key: Key('event-manager-date-month-${event.id}'),
+              style: type.small.copyWith(color: colors.secondary),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.visible,
@@ -1197,10 +1020,7 @@ class _EventManagerState extends State<EventManager> {
     final schedule = event.startSchedule;
     final date = event.startWall;
     if (schedule == null || date == null || !schedule.hasTime) return '';
-    return MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(date),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+    return KubusDateFormat.wallClock(context, date);
   }
 
   String _statusLabel(KubusEvent event, AppLocalizations l10n) {
@@ -1392,25 +1212,20 @@ class _DashedOutlinePainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = KubusBorders.outlineWidth;
+    final inset = paint.strokeWidth / 2;
+    final right = size.width - inset;
+    final bottom = size.height - inset;
     final dash = KubusSpace.s8;
     final step = KubusSpace.s21;
-    for (var x = 0.0; x < size.width; x += step) {
-      final end = math.min(x + dash, size.width);
-      canvas.drawLine(Offset(x, 0), Offset(end, 0), paint);
-      canvas.drawLine(
-        Offset(x, size.height),
-        Offset(end, size.height),
-        paint,
-      );
+    for (var x = inset; x < right; x += step) {
+      final end = math.min(x + dash, right);
+      canvas.drawLine(Offset(x, inset), Offset(end, inset), paint);
+      canvas.drawLine(Offset(x, bottom), Offset(end, bottom), paint);
     }
-    for (var y = 0.0; y < size.height; y += step) {
-      final end = math.min(y + dash, size.height);
-      canvas.drawLine(Offset(0, y), Offset(0, end), paint);
-      canvas.drawLine(
-        Offset(size.width, y),
-        Offset(size.width, end),
-        paint,
-      );
+    for (var y = inset; y < bottom; y += step) {
+      final end = math.min(y + dash, bottom);
+      canvas.drawLine(Offset(inset, y), Offset(inset, end), paint);
+      canvas.drawLine(Offset(right, y), Offset(right, end), paint);
     }
   }
 

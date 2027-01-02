@@ -373,6 +373,55 @@ void main() {
     expect(find.byKey(const Key('desktop-home-take-a-look')), findsOneWidget);
   });
 
+  for (final size in const <Size>[Size(1440, 1200), Size(834, 1200)]) {
+    testWidgets(
+        'no work to open with: the week follows at once, the wait keeps its '
+        'room (${size.width.toInt()})', (tester) async {
+      Future<double> weekTop({required bool loading}) async {
+        final errors = await pumpProductSurface(
+          tester,
+          child: SingleChildScrollView(
+            child: _opening(
+              leadLoading: loading,
+              actions: <KubusCubeItem>[
+                KubusCubeItem.place(
+                    label: 'Studio',
+                    glyph: KubusGlyph.studio,
+                    onPressed: () {}),
+              ],
+              week: _week(<KubusEvent>[
+                KubusEvent(
+                  id: 'week-event',
+                  title: 'Walk the tide line',
+                  startsAt: _thisWeek(DateTime.now()),
+                  status: 'published',
+                ),
+              ]),
+            ),
+          ),
+          size: size,
+        );
+        expect(errors, isEmpty, reason: errors.join(' | '));
+        return tester
+            .getTopLeft(find.byKey(const Key('desktop-home-week-title')))
+            .dy;
+      }
+
+      final waiting = await weekTop(loading: true);
+      final search =
+          tester.getRect(find.byKey(const Key('desktop-home-search-field')));
+      final without = await weekTop(loading: false);
+      final searchAfter =
+          tester.getRect(find.byKey(const Key('desktop-home-search-field')));
+      expect(find.byKey(const Key('desktop-home-lead-photo')), findsNothing);
+      expect(without, lessThan(waiting - 144));
+      // Beside the picture's place the field stands where it stood.
+      if (size.width >= 1024) expect(searchAfter, search);
+      final cube = tester.getRect(find.byType(KubusCube));
+      expect(without, greaterThan(cube.bottom));
+    });
+  }
+
   testWidgets('what the page below already says is not said twice',
       (tester) async {
     final errors = await pumpProductSurface(

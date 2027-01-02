@@ -36,6 +36,23 @@ class _CountingNode extends FakeNode {
   Future<void> loadOwnedNodes() async => loads++;
 }
 
+/// Connects when the test says so.
+class _SlowlyConnected extends FakeNode {
+  _SlowlyConnected()
+      : super(snapshot: fullSnapshot, owned: const [
+          {'label': 'Studio laptop', 'remoteAttachAvailable': true},
+        ]);
+
+  final Completer<void> connected = Completer<void>();
+  int refreshes = 0;
+
+  @override
+  Future<void> attachOwnedNode(Map<String, dynamic> node) => connected.future;
+
+  @override
+  Future<void> refresh() async => refreshes++;
+}
+
 class _ReadingAgain extends FakeNode {
   _ReadingAgain()
       : super(snapshot: fullSnapshot, owned: const [
@@ -168,6 +185,22 @@ void main() {
       (tester) async {
     await _pump(tester, _ReadingAgain());
     expect(find.text('Studio laptop'), findsOneWidget);
+  });
+
+  testWidgets('a Node that connects after the page was left changes nothing',
+      (tester) async {
+    final node = _SlowlyConnected();
+    await _pump(tester, node);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(KubusNodeScreen)))!;
+    await tester.tap(find.text(l10n.kubusNodeConfirmAction).first);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    final before = node.refreshes;
+    node.connected.complete();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(node.refreshes, before);
   });
 
   testWidgets('another account gets its own list read', (tester) async {

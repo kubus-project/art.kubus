@@ -245,7 +245,7 @@ void main() {
       await tester.ensureVisible(find.text(l10n.spatialDraftUploadRemoveTitle));
       await tester.tap(find.text(l10n.spatialDraftUploadRemoveTitle));
       await _settle(tester);
-      _expectText(tester, l10n.commonRemove, brightness);
+      _expectFilled(tester, l10n.commonRemove, brightness);
       await tester.tap(find.text(l10n.commonCancel));
       await _settle(tester);
       expect(deletions, 0);

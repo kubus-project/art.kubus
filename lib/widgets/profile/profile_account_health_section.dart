@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../home/home_parts.dart' show HomeLink;
@@ -64,7 +65,9 @@ class _ProfileAccountHealthSectionState
     final l10n = AppLocalizations.of(context)!;
 
     final critical = widget.criticalBuilder?.call(_resolveCritical) ??
-        WalletBackupBannerCard(onVisibilityResolved: _resolveCritical);
+        (AppConfig.web3Enabled
+            ? WalletBackupBannerCard(onVisibilityResolved: _resolveCritical)
+            : const SizedBox.shrink());
     final advisory = widget.advisoryBuilder?.call(_resolveAdvisory) ??
         SecureAccountBannerCard(onVisibilityResolved: _resolveAdvisory);
 

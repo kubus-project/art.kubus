@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_tap.dart';
 
 class CommunityPostTokenChip extends StatelessWidget {
@@ -33,7 +34,7 @@ class CommunityPostTokenChip extends StatelessWidget {
       borderRadius: radius,
       border: Border.all(color: roles.rule, width: KubusSizes.hairline),
     );
-    final text = Text(
+    final text = KubusFamilyBrandText(
       label,
       style: KubusTextStyles.navMetaLabel.copyWith(
         fontWeight: FontWeight.w500,
@@ -67,7 +68,7 @@ class CommunityPostTokenChip extends StatelessWidget {
   Widget _buildFlat(BuildContext context, KubusColorRoles roles) {
     final text = Padding(
       padding: const EdgeInsets.only(right: KubusSpacing.xs),
-      child: Text(
+      child: KubusFamilyBrandText(
         label,
         style: KubusTypography.content(
           fontSize: 15,
@@ -77,7 +78,6 @@ class CommunityPostTokenChip extends StatelessWidget {
         ),
       ),
     );
-    const minTarget = BoxConstraints(minHeight: 48, minWidth: 48);
     if (onTap == null) {
       return ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -87,17 +87,19 @@ class CommunityPostTokenChip extends StatelessWidget {
         ),
       );
     }
-    return KubusFlatTap(
-      onTap: onTap!,
-      semanticLabel: label,
-      child: ConstrainedBox(
-        constraints: minTarget,
-        // A word narrower than its target starts at the target's edge, so the
-        // first one stands on the column's.
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: 1,
-          child: text,
+    // The word is as wide as it is, so the gap between tags follows the words;
+    // a short one is still pressed across 44 px.
+    return KubusPressRoom(
+      child: KubusFlatTap(
+        onTap: onTap!,
+        semanticLabel: label,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            child: text,
+          ),
         ),
       ),
     );

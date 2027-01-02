@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/public_entry_navigation.dart';
 import '../widgets/inline_loading.dart';
-import '../widgets/empty_state_card.dart';
 import '../widgets/achievement/badge_board.dart';
 import '../widgets/achievement/badge_cell.dart';
+import '../widgets/home/home_updates.dart';
 import '../widgets/legal_document_link_action.dart';
 import 'moderation/my_reports_screen.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -29,10 +29,9 @@ import '../providers/promotion_provider.dart';
 import '../providers/saved_items_provider.dart';
 import '../models/email_preferences.dart';
 import '../models/account_security.dart';
-import '../models/user_profile.dart';
-import '../models/wallet.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import '../utils/restoring_scroll_controller.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/device_notification_preference.dart';
@@ -44,10 +43,12 @@ import '../widgets/common/kubus_account_watch.dart';
 import '../widgets/glass_components.dart';
 import '../widgets/account_closure_flow.dart';
 import '../widgets/wallet_custody_status_panel.dart';
+import '../widgets/wallet_backup_prompts.dart';
 import '../widgets/account_data_export_dialog.dart';
 import '../widgets/common/kubus_family_brand.dart';
+import '../widgets/common/kubus_offset_block.dart';
 import 'onboarding/onboarding_flow_screen.dart';
-import 'web3/wallet/connectwallet_screen.dart';
+import 'desktop/web3/desktop_connect_wallet_screen.dart';
 import 'community/profile_edit_screen.dart';
 import 'auth/forgot_password_screen.dart';
 import '../widgets/identity/kubus_identity_avatar.dart';
@@ -65,9 +66,12 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 
 import '../widgets/common/kubus_icon.dart';
+import '../widgets/common/kubus_reading_order.dart';
 import '../widgets/common/kubus_problem_line.dart';
 import '../widgets/common/kubus_square_title.dart';
 import '../widgets/navigation/kubus_island.dart';
+import '../widgets/navigation/kubus_opened_page.dart';
+import '../widgets/navigation/kubus_place.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../widgets/disk_cached_artwork_image.dart';
 import '../providers/stats_provider.dart';
@@ -76,10 +80,12 @@ import 'desktop/desktop_shell_scope.dart';
 import 'web3/achievements/achievements_page.dart';
 import '../widgets/settings_confirmation.dart';
 import '../widgets/settings/account_passkeys_settings.dart';
+import '../widgets/settings/blocked_people_settings.dart';
 import '../utils/kubus_date_format.dart';
-import 'settings/settings_check.dart';
+import '../widgets/common/settings_check.dart';
 import '../widgets/creator/flat/creator_fields.dart';
-import '../widgets/common/kubus_stock_icon.dart';
+import '../widgets/common/kubus_whole_words.dart';
+import '../widgets/wallet/wallet_transaction_history_sheet.dart';
 
 part 'settings/settings_layout.dart';
 part 'settings/settings_catalog.dart';
@@ -117,7 +123,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   void _applyState(VoidCallback fn) => setState(fn);
-  final _scroll = ScrollController();
+  final _scroll = RestoringScrollController('settings');
   final _anchors = <String, GlobalKey>{};
   String? _selected;
   LocalHistoryEntry? _history;
@@ -195,12 +201,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (promotions != null) unawaited(promotions.loadConfig(force: true));
     });
     final page = widget.initialPage;
-    if (page == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _go(page,
-          wide: widget.desktop && MediaQuery.sizeOf(context).width >= 1024);
+      final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
+      if (_cameBack) {
+        if (_selected != null && !wide) _keepStep(true);
+      } else if (page != null) {
+        _go(page, wide: wide);
+      }
     });
+  }
+
+  /// The wide shell builds Settings again on Back from a page opened in it:
+  /// it opens on the page that was left.
+  static const _pageSlot = 'settings-page';
+  bool? _visited;
+  bool get _cameBack => _visited ?? false;
+
+  void _rememberPage() {
+    if (!RestoringScrollController.isNeededAt(context)) return;
+    final visit = PageStorage.of(context);
+    if (_visited == null) {
+      final kept = visit.readState(context, identifier: _pageSlot);
+      _visited = kept is String;
+      if (kept is String && kept.isNotEmpty) _selected = kept;
+    }
+    visit.writeState(context, _selected ?? '', identifier: _pageSlot);
   }
 
   final _accountDialogs = <Route<dynamic>>{};
@@ -324,5 +350,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => _page(_catalog());
+  Widget build(BuildContext context) {
+    _rememberPage();
+    final groups = _catalog();
+    // A phone's Settings has no island (owner, 20 December); a wide window
+    // keeps the app's menu beside every page.
+    return KubusOpenedPage(
+      enabled: !widget.embeddedInShell,
+      place: KubusPlace.settings,
+      builder: (_) => _page(groups),
+    );
+  }
 }

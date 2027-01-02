@@ -304,6 +304,7 @@ void main() {
         )!,
         artworkProvider: ArtworkProvider(backendApi: api),
         savedItemsProvider: SavedItemsProvider(),
+        isStillCurrent: () => true,
       );
 
       expect(result.outcome, PendingActionOutcome.failed);

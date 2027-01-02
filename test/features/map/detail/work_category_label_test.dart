@@ -41,6 +41,48 @@ void main() {
     expect(mapCategoryLabel(sl, 'gallery'), sl.institutionDetailKindGallery);
   });
 
+  test('a place shows the word for its kind, never the code', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    ArtMarker of(ArtMarkerType type, [String? category]) => ArtMarker(
+          id: 'm',
+          name: 'Galerija Jakopič',
+          description: '',
+          position: const LatLng(46, 14.5),
+          type: type,
+          createdAt: DateTime.utc(2026),
+          createdBy: 'fixture',
+          metadata: {if (category != null) 'subjectCategory': category},
+        );
+    final place = of(ArtMarkerType.institution);
+
+    for (final (code, english, slovene) in const [
+      ('museum', 'Museum', 'Muzej'),
+      ('gallery', 'Gallery', 'Galerija'),
+      ('arts_centre', 'Arts centre', 'Umetniški center'),
+      ('exhibition_space', 'Exhibition space', 'Razstavni prostor'),
+      ('cultural_centre', 'Cultural centre', 'Kulturni center'),
+      ('artist_run_space', 'Artist-run space', 'Neodvisni umetniški prostor'),
+      ('foundation', 'Foundation', 'Fundacija'),
+      ('archive', 'Archive', 'Arhiv'),
+      ('library', 'Library', 'Knjižnica'),
+      ('other', 'Other venue', 'Drug prostor'),
+      ('Institution', 'Institution', 'Institucija'),
+    ]) {
+      expect(markerCategoryLabel(en, place, code), english);
+      expect(markerCategoryLabel(sl, place, code), slovene);
+    }
+    // A code of a later server is another venue; words somebody wrote stay.
+    final later = of(ArtMarkerType.institution, 'embassy');
+    expect(markerCategoryLabel(en, later, 'embassy'), 'Other venue');
+    expect(markerCategoryLabel(sl, later, 'embassy'), 'Drug prostor');
+    final written = of(ArtMarkerType.institution, 'Kulturni dom');
+    expect(markerCategoryLabel(en, written, 'Kulturni dom'), 'Kulturni dom');
+    // A work's category stays what its maker wrote.
+    expect(markerCategoryLabel(sl, of(ArtMarkerType.artwork), 'archive'),
+        'Archive');
+  });
+
   final en = lookupAppLocalizations(const Locale('en'));
   final sl = lookupAppLocalizations(const Locale('sl'));
 
@@ -227,8 +269,10 @@ void main() {
         resolveWorkCategory(l10n: en, artwork: work, cachedMarkers: const []));
     expect(visible(_artwork(category: 'public_art', metadata: _verifiedBust)),
         ['bronze', 'Vienna']);
-    expect(visible(_artwork(category: 'public_art')), tags);
+    // One tag in two spellings is written once, without the underscore.
+    const once = ['public art', 'street art', 'bronze', 'Vienna'];
+    expect(visible(_artwork(category: 'public_art')), once);
     expect(
-        visible(_artwork(category: 'Painting', metadata: _verifiedBust)), tags);
+        visible(_artwork(category: 'Painting', metadata: _verifiedBust)), once);
   });
 }

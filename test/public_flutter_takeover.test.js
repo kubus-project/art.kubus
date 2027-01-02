@@ -592,16 +592,20 @@ test('a tap starts the one wish, reveals the opening panel without shifting its 
   assert.equal(labelText(page.message), OPENING.en, 'the slow state does not repeat the live announcement');
 });
 
-test('the 150-second engine budget is measured from the tap even while its start hook is still owed', () => {
+test('the 150-second limit is measured from the tap even while its start hook is still owed', () => {
   const page = buildPage('en');
-  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 150000);
+  page.advance(60000);
   page.tap();
   page.advance(30000);
-  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 120000);
   const starts = [];
   page.global.kubusPublicTakeover.registerStartNow(() => starts.push('start'));
   assert.deepEqual(starts, ['start']);
-  assert.equal(page.global.kubusPublicTakeover.engineStartRemainingMs(), 120000);
+  page.advance(119999);
+  assert.equal(page.status.dataset.state, 'slow');
+  assert.equal(page.actions.style.display, 'none');
+  page.advance(1);
+  assert.equal(page.status.dataset.state, 'failed');
+  assert.equal(page.actions.style.display, '');
 });
 
 test('an image or icon app link keeps its content and marks itself busy until failure', () => {
@@ -686,6 +690,52 @@ test('only the exact entity, localized path, locale and current pathname can tak
   assert.equal(page.publicDocument.getAttribute('aria-hidden'), 'true');
 });
 
+test('one trailing slash on the current entity path still allows the exact entity to take over', () => {
+  const page = buildPage('en');
+  page.tap();
+  page.global.kubusPublicTakeover.bootstrapStarted();
+  page.global.location.pathname = pathFor('en') + '/';
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), true);
+  assert.equal(page.marks.includes('public_entity_ready'), true);
+});
+
+test('two trailing slashes cannot satisfy entity or sign-in readiness', () => {
+  for (const suffix of ['//', '///']) {
+    const entityPage = buildPage('en');
+    entityPage.tap();
+    entityPage.global.kubusPublicTakeover.bootstrapStarted();
+    entityPage.global.location.pathname = pathFor('en') + suffix;
+    entityPage.dispatchEntity(exactEntity('en'));
+    assert.equal(entityPage.classes.has('kubus-takeover-active'), false, suffix);
+    assert.equal(entityPage.marks.includes('public_entity_ready'), false, suffix);
+
+    const signInPage = buildPage('en');
+    signInPage.tap();
+    signInPage.global.location.pathname = pathFor('en') + suffix;
+    signInPage.global.dispatchEvent(new signInPage.global.CustomEvent('kubus:public-sign-in-ready'));
+    assert.equal(signInPage.classes.has('kubus-takeover-active'), false, suffix);
+    assert.equal(signInPage.marks.includes('public_sign_in_ready'), false, suffix);
+  }
+});
+
+test('a query and fragment do not change the canonical entity path used for takeover', () => {
+  const page = buildPage('en');
+  page.tap();
+  page.global.location.search = '?source=share';
+  page.global.location.hash = '#overview';
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), true);
+});
+
+test('one trailing slash on the current entity path still allows the sign-in screen to take over', () => {
+  const page = buildPage('en');
+  page.tap();
+  page.global.location.pathname = pathFor('en') + '/';
+  page.global.dispatchEvent(new page.global.CustomEvent('kubus:public-sign-in-ready'));
+  assert.equal(page.marks.includes('public_sign_in_ready'), true);
+});
+
 test('ready for the exact entity removes the status element from the document', () => {
   const page = buildPage('sl');
   page.tap();
@@ -717,6 +767,83 @@ test('the eight-second slow state shows the copy with Retry and the app link hid
   assert.equal(page.actions.style.display, 'none', 'slow: the actions group with Retry and the app link is hidden');
   assert.equal(page.classes.has('kubus-takeover-active'), false);
   assert.equal(page.marks.includes('flutter_takeover_failed'), false);
+});
+
+const tapped = (options) => {
+  const page = buildPage('en', { status: 'entity', ...options });
+  page.tap();
+  return page;
+};
+const automatic = () => buildPage('en', { status: 'entity', autoStart: true, bootstrapElement: true });
+
+test('a start that never reaches the exact page offers Retry and the app link after 150 seconds and stops nothing', () => {
+  for (const [page, text] of [
+    [tapped(), OPENING.en],
+    [tapped({ capable: false }), OPENING.en],
+    [automatic(), COPY.en.loading],
+  ]) {
+    page.global.kubusPublicTakeover.engineReady();
+    page.advance(149999);
+    assert.equal(page.actions?.style.display ?? 'none', 'none', 'no way out is offered before the limit');
+    page.advance(1);
+    assert.equal(page.status.hidden, false);
+    assert.equal(page.actions.style.display, '', 'Retry and the app link are offered');
+    assert.equal(labelText(page.message), text, 'an app that is still loading is not called a failure');
+    assert.equal(page.marks.includes('flutter_takeover_failed'), false);
+    assert.equal(page.publicDocument.inert, false, 'the page stays readable');
+    assert.equal(page.reloadCount, 0, 'nothing reloads by itself');
+  }
+});
+
+test('an app that arrives after the limit on a slow line still takes over', () => {
+  for (const page of [tapped(), automatic()]) {
+    page.advance(400000);
+    page.dispatchEntity(exactEntity('en'));
+    assert.equal(page.classes.has('kubus-takeover-active'), true);
+    page.advance(80);
+    assert.equal(page.status, null, 'the section with Retry leaves with the page');
+  }
+});
+
+test('a real failure after the limit says so, and a late ready then changes nothing', () => {
+  const page = tapped();
+  page.advance(150000);
+  page.global.kubusPublicTakeover.fail();
+  assert.equal(page.message.textContent, COPY.en.failure);
+  assert.equal(labelText(page.control), COPY.en.app, 'the control gets its own label back');
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), false);
+});
+
+test('once Retry is offered the app link leaves the page with the first click', () => {
+  for (const page of [tapped(), automatic()]) {
+    page.advance(150000);
+    assert.equal(page.tap(page.appLink).defaultPrevented, false);
+  }
+});
+
+test('a late tap cannot hide the offered controls, block the app link, or prevent late readiness', () => {
+  const page = automatic();
+  page.advance(149000);
+  assert.equal(page.status.dataset.state, 'slow');
+  page.tap();
+
+  page.advance(1000);
+  assert.equal(page.actions.style.display, '', 'the 150-second offer shows Retry and the app link');
+  assert.equal(page.tap(page.appLink).defaultPrevented, false, 'the offered app link navigates immediately');
+
+  page.advance(7000);
+  assert.equal(page.actions.style.display, '', 'the earlier slow timer cannot hide either offered control');
+  page.dispatchEntity(exactEntity('en'));
+  assert.equal(page.classes.has('kubus-takeover-active'), true, 'late exact readiness can still take over');
+});
+
+test('a real failure before the limit leaves no limit behind', () => {
+  const page = tapped();
+  page.global.kubusPublicTakeover.fail();
+  page.advance(150000);
+  assert.equal(page.message.textContent, COPY.en.failure);
+  assert.equal(page.timers.size, 0);
 });
 
 test('actual failure keeps the SSR page, its message, Retry and Open in art.kubus, and reloads once', () => {

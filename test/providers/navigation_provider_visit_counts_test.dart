@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/providers/navigation_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -93,6 +94,51 @@ void main() {
     expect(store.writeCount, 0);
     expect(store.snapshot, initialValues);
   });
+
+  test('visit counts do not cross an account change during initialization',
+      () async {
+    addTearDown(AccountIdentity.resetForTesting);
+    final store = _VisitCountStore(_initialValues(), holdRead: true);
+    SharedPreferencesStorePlatform.instance = store;
+    final navigation = NavigationProvider();
+    addTearDown(navigation.dispose);
+    AccountIdentity.setAccountKey('account-a');
+
+    final initialization = navigation.initialize();
+    await store.readStarted.future;
+    AccountIdentity.setAccountKey('account-b');
+    final change = AccountIdentity.notifyChanged();
+    store.releaseRead.complete();
+    await initialization;
+    await change;
+
+    expect(navigation.visitCounts, isEmpty);
+    expect(navigation.frequentScreens, hasLength(4));
+    expect(store.value(_visitCountsStorageKey), isNull);
+    expect(store.value(_lastVisitStorageKey), isNull);
+  });
+
+  test('signing in keeps the visit counts and signing out ends them', () async {
+    addTearDown(AccountIdentity.resetForTesting);
+    final store = _VisitCountStore(_initialValues());
+    SharedPreferencesStorePlatform.instance = store;
+    final navigation = NavigationProvider();
+    addTearDown(navigation.dispose);
+    await navigation.initialize();
+
+    AccountIdentity.setAccountKey('account-a');
+    expect(navigation.visitCounts['community'], 5);
+
+    AccountIdentity.setAccountKey('');
+    await AccountIdentity.notifyChanged();
+    expect(navigation.visitCounts, isEmpty);
+    expect(store.value(_visitCountsStorageKey), isNull);
+    expect(store.value(_lastVisitStorageKey), isNull);
+
+    navigation.trackScreenVisit('events');
+    await Future<void>.delayed(Duration.zero);
+    expect(store.value(_visitCountsStorageKey), 'events:1');
+  });
 }
 
 Map<String, Object> _initialValues() {
@@ -131,6 +177,12 @@ class _VisitCountStore extends InMemorySharedPreferencesStore {
     if (holdRead) await releaseRead.future;
     if (failRead) throw StateError('stored visit counts unavailable');
     return super.getAllWithParameters(parameters);
+  }
+
+  @override
+  Future<bool> remove(String key) {
+    _snapshot.remove(key);
+    return super.remove(key);
   }
 
   @override

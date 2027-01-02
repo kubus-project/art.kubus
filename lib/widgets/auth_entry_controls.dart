@@ -175,9 +175,11 @@ class _AuthEntryControlChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
 
-    // Flat: the words and drawings stand on the page, in a 44 px target.
+    // Flat: the words and drawings stand on the page. Without words the target
+    // is a page head's own, which puts the drawing on the page's edge.
+    final target = compact ? 48.0 : 44.0;
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      constraints: BoxConstraints(minWidth: target, minHeight: target),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
         child: Row(

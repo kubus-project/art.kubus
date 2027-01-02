@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_sl.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/notification_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/download_app_screen.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
@@ -23,6 +26,15 @@ class _NoLauncher extends UrlLauncherPlatform {
   @override
   Future<bool> launchUrl(String url, LaunchOptions options) async => false;
 }
+
+/// What the phone's menu on a page of the AR tab reads.
+List<ChangeNotifierProvider> _shell(ThemeProvider themes) => [
+      ChangeNotifierProvider<ThemeProvider>.value(value: themes),
+      ChangeNotifierProvider<ProfileProvider>(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider<NotificationProvider>(
+          create: (_) => NotificationProvider()),
+      ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
+    ];
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
@@ -68,8 +80,8 @@ void main() {
     UrlLauncherPlatform.instance = _NoLauncher();
     addTearDown(() => UrlLauncherPlatform.instance = previous);
     final themes = ThemeProvider();
-    await tester.pumpWidget(ChangeNotifierProvider<ThemeProvider>.value(
-      value: themes,
+    await tester.pumpWidget(MultiProvider(
+      providers: _shell(themes),
       child: MaterialApp(
         theme: themes.lightTheme,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -171,8 +183,8 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         final themes = ThemeProvider();
-        await tester.pumpWidget(ChangeNotifierProvider<ThemeProvider>.value(
-          value: themes,
+        await tester.pumpWidget(MultiProvider(
+          providers: _shell(themes),
           child: MaterialApp(
             theme: themes.lightTheme,
             locale: Locale(language),

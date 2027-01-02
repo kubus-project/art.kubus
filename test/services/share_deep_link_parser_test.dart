@@ -19,6 +19,15 @@ void main() {
     expect(parser.parse(Uri.parse('/e/e1'))?.type, ShareEntityType.event);
     expect(parser.parse(Uri.parse('/x/x1'))?.type, ShareEntityType.exhibition);
     expect(parser.parse(Uri.parse('/c/c1'))?.type, ShareEntityType.collection);
+    expect(parser.parse(Uri.parse('/i/i1'))?.type, ShareEntityType.institution);
+    expect(parser.parse(Uri.parse('/i/i1'))?.id, 'i1');
+    expect(
+      const ShareDeepLinkCodec().canonicalPathFor(
+        ShareEntityType.institution,
+        'i1',
+      ),
+      '/en/institutions/i1',
+    );
 
     // Full canonical URLs should parse the same way as relative paths.
     expect(
@@ -125,14 +134,26 @@ void main() {
     for (final canonicalPath in canonicalPaths) {
       final segments = canonicalPath.split('/');
       final familyPath = '/${segments[1]}/${segments[2]}';
-      expect(parser.parse(Uri.parse(familyPath)), isNull,
-          reason: 'missing ID: $familyPath');
-      expect(parser.parse(Uri.parse('$familyPath/')), isNull,
-          reason: 'empty ID: $familyPath/');
-      expect(parser.parse(Uri.parse('$canonicalPath/extra')), isNull,
-          reason: 'extra segment: $canonicalPath/extra');
-      expect(parser.parse(Uri.parse('$canonicalPath//')), isNull,
-          reason: 'double trailing slash: $canonicalPath//');
+      expect(
+        parser.parse(Uri.parse(familyPath)),
+        isNull,
+        reason: 'missing ID: $familyPath',
+      );
+      expect(
+        parser.parse(Uri.parse('$familyPath/')),
+        isNull,
+        reason: 'empty ID: $familyPath/',
+      );
+      expect(
+        parser.parse(Uri.parse('$canonicalPath/extra')),
+        isNull,
+        reason: 'extra segment: $canonicalPath/extra',
+      );
+      expect(
+        parser.parse(Uri.parse('$canonicalPath//')),
+        isNull,
+        reason: 'double trailing slash: $canonicalPath//',
+      );
     }
   });
 
@@ -152,40 +173,43 @@ void main() {
     expect(target?.type, ShareEntityType.exhibition);
     expect(target?.id, 'exhibition-9');
     expect(target?.attendanceMarkerId, 'marker-7');
-    final withHandoff = parser.parse(Uri.parse(
-      '/sl/razstave/exhibition-9/claim-ready/marker-7?handoff=claim-ready',
-    ));
+    final withHandoff = parser.parse(
+      Uri.parse(
+        '/sl/razstave/exhibition-9/claim-ready/marker-7?handoff=claim-ready',
+      ),
+    );
     expect(withHandoff?.isClaimReadyExhibition, isTrue);
     // The claim tail is exhibition-only.
     expect(parser.parse(Uri.parse('/en/artworks/a/claim-ready/m')), isNull);
   });
 
-  test('unrecognized entity IDs stay as exact targets for normal not-found UI',
-      () {
-    final target = parser.parse(
-      Uri.parse('/en/events/no-such-public-event'),
-    );
+  test(
+    'unrecognized entity IDs stay as exact targets for normal not-found UI',
+    () {
+      final target = parser.parse(Uri.parse('/en/events/no-such-public-event'));
 
-    expect(target?.type, ShareEntityType.event);
-    expect(target?.id, 'no-such-public-event');
-  });
+      expect(target?.type, ShareEntityType.event);
+      expect(target?.id, 'no-such-public-event');
+    },
+  );
 
   test(
-      'canonical route preserves decoded IDs and ignores query/fragment for identity',
-      () {
-    final target = parser.parse(Uri.parse(
-      'https://app.kubus.site/en/artworks/a%25b?ref=search#details',
-    ));
+    'canonical route preserves decoded IDs and ignores query/fragment for identity',
+    () {
+      final target = parser.parse(
+        Uri.parse(
+          'https://app.kubus.site/en/artworks/a%25b?ref=search#details',
+        ),
+      );
 
-    expect(target?.type, ShareEntityType.artwork);
-    expect(target?.id, 'a%b');
-    expect(target?.localeCode, 'en');
-  });
+      expect(target?.type, ShareEntityType.artwork);
+      expect(target?.id, 'a%b');
+      expect(target?.localeCode, 'en');
+    },
+  );
 
   test('canonical URL locale overrides a conflicting locale query', () {
-    final target = parser.parse(
-      Uri.parse('/sl/umetnine/art-1?lang=en'),
-    );
+    final target = parser.parse(Uri.parse('/sl/umetnine/art-1?lang=en'));
 
     expect(target?.localeCode, 'sl');
   });
@@ -204,8 +228,11 @@ void main() {
     };
 
     for (final entry in routes.entries) {
-      expect(parser.parse(Uri.parse(entry.key))?.type, entry.value,
-          reason: entry.key);
+      expect(
+        parser.parse(Uri.parse(entry.key))?.type,
+        entry.value,
+        reason: entry.key,
+      );
     }
   });
 

@@ -23,6 +23,7 @@ class _CompleterStatsApi extends StatsApiService {
 
   final List<({String entityId, Completer<StatsSnapshot> completer})> requests =
       [];
+  final List<String> ownerRequests = <String>[];
 
   @override
   Future<StatsSnapshot> fetchSnapshot({
@@ -33,6 +34,19 @@ class _CompleterStatsApi extends StatsApiService {
     String? groupBy,
     bool forceRefresh = false,
   }) {
+    final completer = Completer<StatsSnapshot>();
+    requests.add((entityId: entityId, completer: completer));
+    return completer.future;
+  }
+
+  @override
+  Future<StatsSnapshot> fetchOwnerSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const [],
+    String? groupBy,
+  }) {
+    ownerRequests.add(entityId);
     final completer = Completer<StatsSnapshot>();
     requests.add((entityId: entityId, completer: completer));
     return completer.future;
@@ -137,6 +151,7 @@ void main() {
         .complete(_snapshot('walletA', {'followers': 12, 'following': 3}));
     await pending;
 
+    expect(stats.ownerRequests, <String>['walletA']);
     expect(provider.followersCount, 12);
     expect(provider.followingCount, 3);
   });

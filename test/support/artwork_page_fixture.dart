@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/models/kubus_node_models.dart';
 import 'package:art_kubus/widgets/artwork_detail/artwork_detail_page.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/artwork_comment.dart';
@@ -13,8 +14,10 @@ import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/attendance_provider.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/artwork_ar_config_provider.dart';
 import 'package:art_kubus/providers/map_deep_link_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
@@ -41,19 +44,29 @@ const longName = 'The garden on the wall beneath the last lamp in the old city';
 String photo(int i) => 'https://example.test/work-$i.jpg';
 
 class ArtworkPageViewer extends ProfileProvider {
-  ArtworkPageViewer(this.owner);
+  ArtworkPageViewer(this.owner, {bool? signedIn})
+      : signedIn = signedIn ?? owner;
   bool owner;
+  bool signedIn;
+
+  /// The session is there, its profile is still being read.
+  bool arriving = false;
+
+  @override
+  bool get isAccountProfileHydrationPending => arriving;
 
   @override
   void signOut() {
     owner = false;
+    signedIn = false;
     notifyListeners();
   }
 
   @override
-  bool get isSignedIn => owner;
+  bool get isSignedIn => signedIn;
   @override
-  bool isCurrentAccount(String? id) => owner && id == 'fixture-owner';
+  bool isCurrentAccount(String? id) =>
+      signedIn && owner && id == 'fixture-owner';
 }
 
 class _Place extends PublicEntityTakeoverProvider {
@@ -68,9 +81,14 @@ class _Place extends PublicEntityTakeoverProvider {
 }
 
 class _Saved extends SavedItemsProvider {
+  _Saved(this.answer);
+  final Future<void>? answer;
+
   @override
   Future<void> hydrateSavedStatus(
-      {required SavedItemType type, required Iterable<String> ids}) async {}
+      {required SavedItemType type, required Iterable<String> ids}) async {
+    await answer;
+  }
 }
 
 class _Wallet extends WalletProvider {
@@ -178,6 +196,12 @@ class SampleProvider extends ArtworkProvider {
     return published;
   }
 
+  /// The made-up server keeps no 3D records, unless a test puts some in.
+  @override
+  Future<ArtworkSpatialHistory> loadSpatialHistory(String artworkId,
+          {bool refresh = false}) async =>
+      spatialHistoryFor(artworkId) ?? const ArtworkSpatialHistory(history: []);
+
   @override
   String? commentLoadError(String artworkId) =>
       threadFailed ? 'unavailable' : null;
@@ -234,9 +258,11 @@ class SampleProvider extends ArtworkProvider {
     await saveBarrier?.future;
   }
 
+  bool failReact = false;
   @override
   Future<void> toggleCommentLike(String artworkId, String commentId) async {
     calls.add('react:$commentId');
+    if (failReact) throw StateError('not sent');
   }
 
   @override
@@ -248,9 +274,10 @@ class SampleProvider extends ArtworkProvider {
   }
 
   @override
-  Future<void> deleteArtworkComment(
+  Future<bool> deleteArtworkComment(
       {required String artworkId, required String commentId}) async {
     calls.add('delete:$commentId');
+    return true;
   }
 
   bool failPost = false;
@@ -270,7 +297,9 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool sparse = false,
     SampleProvider? sample,
     ValueListenable<Object>? screenIdentity,
+    ValueListenable<bool>? coveredPage,
     ActivationPromptProvider? activationPromptProvider,
+    PendingActionProvider? pendingActionProvider,
     bool remountDetailPages = false,
     UserProfile? initialProfile,
     String accountId = 'fixture-owner',
@@ -295,6 +324,9 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool noPosition = false,
     bool noPhoto = false,
     bool? viewerOwns,
+    bool? viewerSignedIn,
+    bool viewerArriving = false,
+    Future<void>? savedAnswer,
     int spatialCaptureCount = 0,
     List<ArtworkComment>? thread,
     String? category,
@@ -317,11 +349,15 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     addTearDown(AccountSessionFixture.end);
   }
   final desktop = size.width >= 1024;
-  final profile = ArtworkPageViewer(viewerOwns ?? !sparse);
+  final profile = ArtworkPageViewer(
+    viewerOwns ?? !sparse,
+    signedIn: viewerSignedIn,
+  )..arriving = viewerArriving;
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
   provider.viewer = profile;
-  Widget shell(Widget child, Object identity) => DesktopShellScope(
+  Widget buildShell(Widget child, Object identity, bool covered) =>
+      DesktopShellScope(
         currentScreenIdentity: identity,
         pushScreen: provider.destinations.add,
         pushScreenReturningIdentity: (screen) {
@@ -342,8 +378,18 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         setFunctionsPanelContent: (_) {},
         closeFunctionsPanel: () {},
         canPop: true,
-        child: child,
+        pagesAbove: covered ? 1 : 0,
+        child: KeyedSubtree(key: ObjectKey(identity), child: child),
       );
+  Widget shell(Widget child, Object identity) {
+    final coverage = coveredPage;
+    if (coverage == null) return buildShell(child, identity, false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: coverage,
+      builder: (context, covered, _) => buildShell(child, identity, covered),
+    );
+  }
+
   final attendance = VisitProviderFake(provider.calls)
     ..bindAuthContext(identityOwner: profile, walletAddress: 'fixture-owner')
     ..updateProximity(
@@ -515,8 +561,13 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             create: (_) => ArtworkArConfigProvider()),
         ChangeNotifierProvider<AttendanceProvider>.value(value: attendance),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        if (pendingActionProvider != null)
+          ChangeNotifierProvider<PendingActionProvider>.value(
+              value: pendingActionProvider),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
+        ChangeNotifierProvider<MainTabProvider>(
+            create: (_) => MainTabProvider()),
         if (activationPromptProvider != null)
           ChangeNotifierProvider<ActivationPromptProvider>.value(
               value: activationPromptProvider),
@@ -528,7 +579,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
                 : sl
                     ? 'Vodnikov trg, Ljubljana'
                     : 'Vodnik Square, Ljubljana')),
-        ChangeNotifierProvider<SavedItemsProvider>(create: (_) => _Saved())
+        ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => _Saved(savedAnswer))
       ],
       child: MaterialApp(
           navigatorObservers: [

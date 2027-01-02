@@ -106,14 +106,21 @@ class _Pages<T> {
 
 class CommunityHubProvider extends CommunitySession {
   CommunityHubProvider({BackendApiService? apiService})
-      : _apiService = apiService ?? BackendApiService();
+      : _apiService = apiService ?? BackendApiService() {
+    AccountIdentity.addAnotherAccountListener(_forgetDraft);
+  }
 
   @override
   void dispose() {
     _artFeedSession.start();
     _artFeedRequest = null;
     _artFeedRequestPage = null;
+    AccountIdentity.removeAnotherAccountListener(_forgetDraft);
     super.dispose();
+  }
+
+  void _forgetDraft() {
+    if (!isDisposed) resetDraft();
   }
 
   final BackendApiService _apiService;
@@ -153,6 +160,16 @@ class CommunityHubProvider extends CommunitySession {
       .where((g) => g.isPublic && !g.isMember && !g.isOwner)
       .toList(growable: false);
 
+  bool _groupsAsked = false;
+
+  /// Community opens at its groups the next time it is opened.
+  void requestGroupsTab() => _groupsAsked = true;
+  bool takeGroupsRequest() {
+    final asked = _groupsAsked;
+    _groupsAsked = false;
+    return asked;
+  }
+
   void showDirectory() =>
       _demand(_directory, () => loadGroups(loadMore: false, refresh: true));
 
@@ -187,8 +204,11 @@ class CommunityHubProvider extends CommunitySession {
     return groupPosts(id);
   }
 
-  List<CommunityPost> groupPosts(String id) =>
-      List.unmodifiable(_threads[id]?.rows ?? const []);
+  List<CommunityPost> groupPosts(String id) {
+    final rows = _threads[id]?.rows ?? const <CommunityPost>[];
+    return List.unmodifiable(_interactions?.withoutDeletedPosts(rows) ?? rows);
+  }
+
   bool groupPostsLoading(String id) => _threads[id]?.loading ?? false;
   bool groupPostsHasMore(String id) => _threads[id]?.more ?? true;
   String? groupPostsError(String id) => _threads[id]?.error;
@@ -290,8 +310,7 @@ class CommunityHubProvider extends CommunitySession {
         }
         final onlyDeleted = result.isNotEmpty &&
             visible.isEmpty &&
-            result.every((row) =>
-                row is CommunityPost && _deletedPostIds.contains(row.id));
+            result.every((row) => row is CommunityPost && deleted(row));
         final newItemCount = rows.length - length;
         final fullyDroppedPage = newItemCount == 0 &&
             returnedCount > 0 &&
@@ -309,6 +328,7 @@ class CommunityHubProvider extends CommunitySession {
               page == 1 ? rows : rows.skip(list.rows.length).toList());
         }
         if (!current()) return;
+        rows.removeWhere(deleted);
         list.rows = rows;
         prime?.call(rows);
         list.loaded = true;
@@ -425,9 +445,7 @@ class CommunityHubProvider extends CommunitySession {
   void clearAccount() {
     if (isDisposed) return;
     _deletedPostIds.clear();
-    _draft = const CommunityPostDraft();
-    _draftRevision++;
-    draftBody = '';
+    AccountIdentity.whenLeavingOnPurpose(_forgetDraft);
     final nextAccountKey = AccountIdentity.accountKey;
     if ((_pendingCommentDraftAccountKey ?? '').isEmpty &&
         nextAccountKey.isNotEmpty &&
@@ -787,6 +805,10 @@ class CommunityHubProvider extends CommunitySession {
 
   int _composerOpenNonce = 0;
   int get composerOpenNonce => _composerOpenNonce;
+
+  /// The last composer request a feed page has answered. A new page starts
+  /// from it, so it opens only for a request still waiting.
+  int answeredComposerNonce = 0;
 
   void resetDraft() {
     if (isDisposed) return;

@@ -28,6 +28,8 @@ class SecurityWallet extends WalletProvider {
   bool backupKnown;
   bool pinReadFails;
   bool backupReadFails = false;
+  Object? createBackupFailure;
+  int backupCreations = 0;
   int reads = 0;
   int passkeyReads = 0;
   int backupReads = 0;
@@ -114,6 +116,18 @@ class SecurityWallet extends WalletProvider {
   }) async {
     backupReads++;
     if (backupReadFails) throw StateError('unreadable');
+    return null;
+  }
+
+  @override
+  Future<EncryptedWalletBackupDefinition?> createEncryptedWalletBackup({
+    required String recoveryPassword,
+    String? walletAddress,
+    String? mnemonic,
+  }) async {
+    backupCreations++;
+    final failure = createBackupFailure;
+    if (failure != null) throw failure;
     return null;
   }
 }

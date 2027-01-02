@@ -368,7 +368,9 @@ async function run(browserType, name) {
           return fills(b) ? b : null;
         }, 20000);
         check(`${tag}: fullscreen viewer fills the window`, !!frameBox, JSON.stringify(frameBox));
-        check(`${tag}: the fullscreen viewer, with no page scroll to protect, is interactive at once`, (await s.page.locator('iframe').evaluate((el) => getComputedStyle(el).pointerEvents)) === 'auto');
+        // Nobody taps here: the viewer becomes interactive by itself as soon as the app has heard that the scan is ready.
+        const interactive = await waitFor(async () => ((await s.page.locator('iframe').evaluate((el) => getComputedStyle(el).pointerEvents).catch(() => null)) === 'auto' ? true : null), 5000);
+        check(`${tag}: the fullscreen viewer, with no page scroll to protect, is interactive without a tap`, interactive === true);
         fs.writeFileSync(path.join(OUT, `${tag.replace('/', '-')}-fullscreen.png`), await s.page.screenshot());
         // Escape pressed while the viewer iframe has focus never reaches Flutter: the viewer relays it and the dialog closes.
         const fullBox = await s.page.locator('iframe').boundingBox();

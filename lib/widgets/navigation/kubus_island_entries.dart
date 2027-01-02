@@ -18,7 +18,7 @@ List<KubusIslandEntry> watchKubusIslandEntries(
   final account = context
       .select<ProfileProvider, ({bool signedIn, String? name, String? handle})>(
     (profile) => (
-      signedIn: profile.isSignedIn,
+      signedIn: !profile.isGuest,
       name: profile.currentUser?.displayName,
       handle: profile.currentUser?.username,
     ),

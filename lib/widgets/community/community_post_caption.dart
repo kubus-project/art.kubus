@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_tap_area.dart';
 
 /// Feed caption that collapses after a few lines, with `more` and `less`.
 ///
@@ -91,7 +92,7 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.onTap != null)
-              GestureDetector(
+              KubusTapArea(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onTap,
                 child: body,
@@ -120,10 +121,13 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
                     _expanded
                         ? l10n.communityPostShowLess
                         : l10n.communityPostShowMore,
+                    // A text action by itself is underlined (R64).
                     style: effectiveStyle.copyWith(
                       color: linkColor,
+                      decoration: TextDecoration.underline,
+                      decorationColor: linkColor,
                       fontSize: widget.flat ? 15 : null,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

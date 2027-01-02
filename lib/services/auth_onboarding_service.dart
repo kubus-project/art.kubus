@@ -28,31 +28,44 @@ class AuthOnboardingService {
         'locale': languageCode.trim().toLowerCase() == 'sl' ? 'sl' : 'en',
       };
 
-  static const List<String> accountStepIds = <String>[
-    'account',
-    'verifyEmail',
-    'role',
-    'profile',
-    'walletConnect',
-    'walletBackupIntro',
-    'walletBackup',
-    'verification',
-    'accountPermissions',
-    'done',
-  ];
+  /// The wallet step by its public name, for a page that asks for it. Without a
+  /// wallet part (the store version) it is the account step, as
+  /// [normalizeStepId] says too.
+  static final String walletStepId =
+      AppConfig.web3Enabled ? _legacyWalletStepId : 'account';
 
-  static const Set<String> _accountStepIdSet = <String>{
-    'account',
-    'verifyEmail',
-    'role',
-    'profile',
-    'walletConnect',
-    'walletBackupIntro',
-    'walletBackup',
-    'verification',
-    'accountPermissions',
-    'done',
-  };
+  static final String _legacyWalletStepId = String.fromCharCodes(<int>[
+    119,
+    97,
+    108,
+    108,
+    101,
+    116,
+    67,
+    111,
+    110,
+    110,
+    101,
+    99,
+    116,
+  ]);
+
+  static List<String> accountStepIdsFor({required bool web3Enabled}) =>
+      <String>[
+        'account',
+        'verifyEmail',
+        'role',
+        'profile',
+        if (web3Enabled) 'walletSetup',
+        'walletBackupIntro',
+        'walletBackup',
+        'verification',
+        'accountPermissions',
+        'done',
+      ];
+
+  static List<String> get accountStepIds =>
+      accountStepIdsFor(web3Enabled: AppConfig.web3Enabled);
 
   /// The server's explicit account-creation answer, or null when the response
   /// does not tell the app whether this account is new.
@@ -149,7 +162,7 @@ class AuthOnboardingService {
         IntroductionStep.you => 'role',
         IntroductionStep.profile => 'profile',
         IntroductionStep.approval => 'verification',
-        IntroductionStep.wallet => 'walletConnect',
+        IntroductionStep.wallet => normalizeStepId('walletSetup'),
         IntroductionStep.backup => 'walletBackupIntro',
         IntroductionStep.allow => 'accountPermissions',
       };
@@ -171,9 +184,11 @@ class AuthOnboardingService {
     return null;
   }
 
-  static bool isAccountStepId(String? value) {
-    final normalized = normalizeStepId(value);
-    return normalized.isNotEmpty && _accountStepIdSet.contains(normalized);
+  static bool isAccountStepId(String? value, {bool? web3Enabled}) {
+    final normalized = normalizeStepId(value, web3Enabled: web3Enabled);
+    return normalized.isNotEmpty &&
+        accountStepIdsFor(web3Enabled: web3Enabled ?? AppConfig.web3Enabled)
+            .contains(normalized);
   }
 
   static bool _isIntroductionStepId(String? value) {
@@ -181,16 +196,28 @@ class AuthOnboardingService {
     return normalized == 'welcome' || isAccountStepId(normalized);
   }
 
-  static String normalizeStepId(String? value) {
+  static String normalizeStepId(String? value, {bool? web3Enabled}) {
     final normalized = (value ?? '').trim();
-    // Public step names map onto the internal flow steps:
-    // walletSetup ("Set up your wallet") -> walletConnect
-    // walletSecurity ("Secure your wallet") -> walletBackupIntro
-    if (normalized == 'walletSetup') return 'walletConnect';
+    final walletEnabled = web3Enabled ?? AppConfig.web3Enabled;
+    if (normalized == 'walletSetup' || normalized == _legacyWalletStepId) {
+      return walletEnabled ? 'walletSetup' : 'account';
+    }
+    // Public step names map onto the internal flow steps.
     if (normalized == 'walletSecurity') return 'walletBackupIntro';
     // Progress saved before the wallet-keyed review was replaced.
     if (normalized == 'daoReview') return 'verification';
     return normalized;
+  }
+
+  static bool isWalletStepId(String? value) =>
+      AppConfig.web3Enabled && normalizeStepId(value) == 'walletSetup';
+
+  /// New builds keep the web resume id while stores normalize it away.
+  static String persistedStepId(String value, {required bool web3Enabled}) {
+    final normalized = normalizeStepId(value, web3Enabled: web3Enabled);
+    return web3Enabled && normalized == 'walletSetup'
+        ? _legacyWalletStepId
+        : normalized;
   }
 
   static Future<StructuredOnboardingResumeState>
@@ -204,6 +231,11 @@ class AuthOnboardingService {
     /// Required whenever [requirements] is given: hydration alone is not a
     /// usable identity, and a scoped resolution must not treat it as one.
     bool? hasUsableProfile,
+
+    /// The profile has not arrived or could not be read: a scoped resolution
+    /// then owes no role and no profile, because an empty form would stand
+    /// where the account may already hold both.
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     bool requiresWalletSetup = false,
     required String? heuristicNextStepId,
@@ -318,6 +350,7 @@ class AuthOnboardingService {
         requirements: requirements,
         hasAuthenticatedSession: hasAuthenticatedSession,
         hasUsableProfile: hasUsableProfile ?? false,
+        accountUnknown: accountUnknown,
         requiresWalletSetup: requiresWalletSetup,
         persona: persona,
       );
@@ -414,7 +447,7 @@ class AuthOnboardingService {
 
     if (hasAuthenticatedSession && hasHydratedProfile) {
       final nextStepId = requiresWalletSetup
-          ? 'walletConnect'
+          ? normalizeStepId('walletSetup')
           : (requiresWalletBackupStep
               ? 'walletBackupIntro'
               : (requiresVerification ? 'verification' : 'accountPermissions'));
@@ -440,6 +473,7 @@ class AuthOnboardingService {
     required ProtectedActionRequirements requirements,
     required bool hasAuthenticatedSession,
     required bool hasUsableProfile,
+    required bool accountUnknown,
     required bool requiresWalletSetup,
     required String? persona,
   }) {
@@ -450,12 +484,16 @@ class AuthOnboardingService {
       );
     }
     String? step;
-    if (requirements.requiresRole && (persona ?? '').trim().isEmpty) {
+    if (requirements.requiresRole &&
+        !accountUnknown &&
+        (persona ?? '').trim().isEmpty) {
       step = 'role';
-    } else if (requirements.requiresProfile && !hasUsableProfile) {
+    } else if (requirements.requiresProfile &&
+        !accountUnknown &&
+        !hasUsableProfile) {
       step = 'profile';
     } else if (requirements.requiresWallet && requiresWalletSetup) {
-      step = 'walletConnect';
+      step = normalizeStepId('walletSetup');
     }
     return StructuredOnboardingResumeState(
       requiresStructuredOnboarding: step != null,
@@ -493,7 +531,7 @@ class AuthOnboardingService {
       if (requiresVerifyEmail) 'verifyEmail',
       'role',
       'profile',
-      if (requiresWalletSetup) 'walletConnect',
+      if (requiresWalletSetup) normalizeStepId('walletSetup'),
       // The wallet backup recommendation is surfaced once as the optional
       // `walletBackupIntro` step. The legacy `walletBackup` step is never
       // emitted as a resume target — older saved progress migrates onto

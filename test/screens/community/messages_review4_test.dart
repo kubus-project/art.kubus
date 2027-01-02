@@ -210,7 +210,7 @@ void main() {
     final chat = _Members();
     await _pump(tester, chat, _thread(group: true));
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
@@ -233,7 +233,7 @@ void main() {
                 isGroup: true,
                 createdByUserId: 'u-8')));
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore));
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
@@ -416,9 +416,9 @@ void main() {
     await _pump(tester, chat, const MessagesScreen(),
         size: const Size(1440, 900));
     final l10n = _l10n(tester, MessagesScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore).first);
     await _settle(tester);
-    await tester.tap(find.text(l10n.messagesDeleteConversationTitle));
+    await tester.tap(find.text(l10n.messagesMenuDeleteConversation));
     await _settle(tester);
     await tester.tap(find.text(l10n.commonDelete));
     await _settle(tester);

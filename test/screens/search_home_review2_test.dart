@@ -262,16 +262,21 @@ void main() {
       _destructiveWord(tester, clear);
       await tester.tap(clear);
       await _pumps(tester);
-      _destructiveWord(
-          tester,
-          find.descendant(
-              of: find.byType(TextButton),
-              matching: find.text(l.savedItemsClearAllDialogAction)));
+      final confirm =
+          find.widgetWithText(FilledButton, l.savedItemsClearAllDialogAction);
+      expect(
+          tester
+              .widget<FilledButton>(confirm)
+              .style
+              ?.backgroundColor
+              ?.resolve(const {}),
+          KubusColorRoles.of(tester.element(confirm)).destructive);
       await tester.tap(find.text(l.commonCancel));
       await _pumps(tester);
       // Removing one item asks nothing: it goes at once and Undo brings it
       // back, so no destructive question is left to draw.
-      await tester.tap(find.byTooltip(l.commonRemove).first);
+      await tester
+          .tap(find.byTooltip(l.savedItemsRemoveNamed('Kept title')).first);
       await _pumps(tester);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(l.commonUndo), findsOneWidget);

@@ -8,6 +8,9 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
+import '../../common/kubus_kind_square.dart';
+import '../../forms/kubus_form.dart'
+    show kubusCreatorFieldHeight, kubusPressedFieldPadding;
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -80,7 +83,8 @@ class CreatorTextBox extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final error = KubusColorRoles.of(context).destructive;
-    final fieldHeight = this.fieldHeight;
+    final fieldHeight =
+        this.fieldHeight ?? (maxLines == 1 ? kubusCreatorFieldHeight : null);
     // A least height on the decoration does not stretch the outline, so the
     // lines are brought to it by the room above and below the words.
     final fontSize = MediaQuery.textScalerOf(context).scale(
@@ -239,6 +243,11 @@ class CreatorChoice<T> extends StatefulWidget {
 class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
   bool _open = false;
 
+  /// Nothing is chosen when the row first stands there: frames say that these
+  /// words can be chosen, begin on the edge, and stay after the choice.
+  late final bool _framed =
+      widget.options.every((option) => option.$1 != widget.selected);
+
   @override
   Widget build(BuildContext context) {
     final count = widget.visible ?? widget.options.length;
@@ -275,6 +284,7 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     again: widget.onSelectedAgain != null,
                     style: widget.style,
                     wide: widget.wide,
+                    framed: _framed,
                     group: RadioGroup.maybeOf<T>(context)!,
                   ),
                 if (widget.trailing != null) widget.trailing!,
@@ -283,6 +293,7 @@ class _CreatorChoiceState<T> extends State<CreatorChoice<T>> {
                     onTap: () => setState(() => _open = true),
                     child: _Word(
                       label: widget.moreLabel!,
+                      framed: _framed,
                       color: KubusFamilyColors.of(context).ink,
                     ),
                   ),
@@ -308,6 +319,7 @@ class _Tile<T> extends StatefulWidget {
     required this.again,
     required this.style,
     required this.wide,
+    required this.framed,
     required this.group,
   });
 
@@ -316,7 +328,7 @@ class _Tile<T> extends StatefulWidget {
   final bool enabled;
   final bool again;
   final CreatorChoiceStyle style;
-  final bool wide;
+  final bool wide, framed;
   final RadioGroupRegistry<T> group;
 
   @override
@@ -373,6 +385,7 @@ class _TileState<T> extends State<_Tile<T>> {
               selected: chosen,
               style: widget.style,
               wide: widget.wide,
+              framed: widget.framed,
               fill: !chosen
                   ? null
                   : widget.enabled
@@ -400,6 +413,7 @@ class _Word extends StatelessWidget {
     this.selected = false,
     this.style = CreatorChoiceStyle.standard,
     this.wide = false,
+    this.framed = false,
     this.fill,
     this.focused = false,
   });
@@ -408,7 +422,7 @@ class _Word extends StatelessWidget {
   final Color color;
   final bool selected;
   final CreatorChoiceStyle style;
-  final bool wide;
+  final bool wide, framed;
   final Color? fill;
   final bool focused;
 
@@ -420,27 +434,37 @@ class _Word extends StatelessWidget {
       final selectedColor = !wide && selected;
       return Container(
         constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        // With the frame 13 and 9 from the words on a phone, 15 and 11 wide.
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? 13 : 11,
+          vertical: wide ? 9 : 7,
+        ),
         decoration: BoxDecoration(
           color: selectedColor ? family.ink : family.ground,
-          // The keyboard ring stands on either width.
-          border: focused
-              ? Border.all(color: family.active, width: 2)
-              : wide
-                  ? Border.all(
-                      color: selected ? family.ink : family.offset,
-                      width: 2,
-                    )
-                  : null,
+          // The keyboard ring stands on either width and moves nothing.
+          border: Border.all(
+            color: focused
+                ? family.active
+                : !wide
+                    ? Colors.transparent
+                    : selected
+                        ? family.ink
+                        : family.offset,
+            width: 2,
+          ),
         ),
-        child: Text(
-          label,
-          style: (selected || wide ? type.control : type.body).copyWith(
-            color: selectedColor
-                ? family.ground
-                : selected || wide
-                    ? family.ink
-                    : family.secondary,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: (selected || wide ? type.control : type.body).copyWith(
+              color: selectedColor
+                  ? family.ground
+                  : selected || wide
+                      ? family.ink
+                      : family.secondary,
+            ),
           ),
         ),
       );
@@ -455,7 +479,11 @@ class _Word extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         border: Border.all(
-          color: focused ? family.active : Colors.transparent,
+          color: focused
+              ? family.active
+              : framed
+                  ? fill ?? family.offset
+                  : Colors.transparent,
           width: 2,
         ),
       ),
@@ -510,7 +538,7 @@ class CreatorButton extends StatelessWidget {
         .copyWith(color: foreground, decoration: TextDecoration.none);
     final style = ButtonStyle(
       shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
-      minimumSize: WidgetStatePropertyAll(Size(minWidth, filled ? 55 : 48)),
+      minimumSize: WidgetStatePropertyAll(Size(minWidth, 55)),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
           horizontal: KubusSpace.s21,
@@ -577,6 +605,7 @@ class CreatorLink extends StatelessWidget {
     this.icon,
     this.semanticLabel,
     this.isInkAction = false,
+    this.isDestructive = false,
   });
 
   final String label;
@@ -585,15 +614,20 @@ class CreatorLink extends StatelessWidget {
   final String? semanticLabel;
   final bool isInkAction;
 
+  /// Removes something for good: red, underlined like every other link.
+  final bool isDestructive;
+
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final enabled = onPressed != null;
     final color = !enabled
         ? colors.secondary
-        : isInkAction
-            ? colors.ink
-            : colors.active;
+        : isDestructive
+            ? KubusColorRoles.of(context).destructive
+            : isInkAction
+                ? colors.ink
+                : colors.active;
     return Semantics(
       button: true,
       enabled: onPressed != null,
@@ -644,7 +678,9 @@ class CreatorProblem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: EdgeInsets.only(
+                  top: KubusKindSquare.topBeside(
+                      context, KubusFamilyType.of(context).body)),
               child: ColoredBox(
                 color: KubusColorRoles.of(context).destructive,
                 child: const SizedBox.square(dimension: KubusSpace.s13),
@@ -706,11 +742,16 @@ class CreatorPickBox<T> extends StatelessWidget {
           child: InkWell(
             onTap: onPick,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.all(KubusSpace.s13),
+              constraints:
+                  const BoxConstraints(minHeight: kubusCreatorFieldHeight),
+              padding: const EdgeInsets.symmetric(
+                horizontal: kubusPressedFieldPadding,
+                vertical: KubusSpace.s8,
+              ),
               decoration: BoxDecoration(
                 border: Border.all(color: colors.ink, width: 2),
               ),
+              alignment: AlignmentDirectional.centerStart,
               child: Text(
                 text,
                 style: value == null && !named

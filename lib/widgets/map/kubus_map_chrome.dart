@@ -297,6 +297,9 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
     if (widget.tooltip.isNotEmpty) {
       control = Tooltip(
         message: widget.tooltip,
+        // The control's Semantics node already carries this name (or its
+        // explicit semanticsLabel). Keep the visual hover copy only.
+        excludeFromSemantics: true,
         preferBelow: widget.tooltipPreferBelow,
         verticalOffset: widget.tooltipVerticalOffset,
         margin: widget.tooltipMargin,

@@ -61,11 +61,13 @@ class ProfileOpeningGeometry {
     );
   }
 
+  /// Below the desktop: one column, [gutter] from both edges (the page's own
+  /// margin, so 40 on a tablet).
   factory ProfileOpeningGeometry.phone({
     required double width,
     double coverRatio = widestRatio,
+    double gutter = 21,
   }) {
-    const gutter = 21.0;
     final plate = (width - 2 * gutter - 13) / 2;
     final scale = plate / masterPlate;
     final master = _masterHeight(coverRatio);

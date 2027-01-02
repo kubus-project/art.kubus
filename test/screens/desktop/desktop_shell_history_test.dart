@@ -2,10 +2,15 @@ import 'dart:async';
 
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
+import 'package:art_kubus/providers/public_entity_takeover_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/common/kubus_personal_page.dart';
+import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +18,45 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+
+/// A page of the app whose rows come a moment after it opens, as from the
+/// server.
+class _LatePage extends StatefulWidget {
+  const _LatePage();
+
+  @override
+  State<_LatePage> createState() => _LatePageState();
+}
+
+class _LatePageState extends State<_LatePage> {
+  int _rows = 0;
+  Timer? _answer;
+
+  @override
+  void initState() {
+    super.initState();
+    _answer = Timer(
+        const Duration(milliseconds: 400), () => setState(() => _rows = 100));
+  }
+
+  @override
+  void dispose() {
+    _answer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => KubusPage(
+        title: 'Late',
+        place: KubusPlace.community,
+        slivers: [
+          SliverList.builder(
+            itemCount: _rows,
+            itemBuilder: (_, i) => SizedBox(height: 60, child: Text('row $i')),
+          ),
+        ],
+      );
+}
 
 void main() {
   testWidgets('Back returns to the place the visitor came from, once',
@@ -314,6 +358,217 @@ void main() {
     await tester.pumpAndSettle();
     expect(offset(), 0);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Back keeps the place on a page whose rows are read again',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    ScrollPosition page() => tester
+        .state<ScrollableState>(find
+            .descendant(
+              of: find.byType(_LatePage),
+              matching: find.byType(Scrollable),
+            )
+            .first)
+        .position;
+    Future<void> settle() async {
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+    }
+
+    scope().pushScreen(const _LatePage());
+    await settle();
+    page().jumpTo(1200);
+    await settle();
+
+    scope().pushScreen(const Text('detail'));
+    await settle();
+    expect(find.byType(_LatePage), findsNothing);
+    scope().popScreen();
+    await settle();
+    expect(page().pixels, 1200);
+
+    // Opened again it is a new visit and starts at the top.
+    scope().popScreen();
+    await settle();
+    scope().pushScreen(const _LatePage());
+    await settle();
+    expect(page().pixels, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a place left for Home begins a new visit', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    PageStorageBucket visit() =>
+        PageStorage.of(tester.element(find.byType(DesktopMarketplaceScreen)));
+    scope().navigateToRoute('/marketplace');
+    await settle();
+    final first = visit();
+    scope().pushScreen(const Text('detail'));
+    await settle();
+    scope().popScreen();
+    await settle();
+    expect(visit(), same(first));
+    scope().navigateToRoute('/home');
+    await settle();
+    expect(find.byType(DesktopMarketplaceScreen), findsNothing);
+    scope().navigateToRoute('/marketplace');
+    await settle();
+    expect(visit(), isNot(same(first)));
+    FlutterError.onError = prior;
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a page of its own frame keeps its place, and Settings its page',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final links = DeepLinkProvider();
+    addTearDown(links.dispose);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [ChangeNotifierProvider.value(value: links)],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+
+    // Saved and Invites stand in the shell's own frame like this.
+    scope().pushScreen(DesktopSubScreen(
+      title: 'Saved',
+      child: KubusPersonalPage(
+        title: 'Saved',
+        place: KubusPlace.profile,
+        embedded: true,
+        children: [
+          for (var i = 0; i < 100; i++)
+            SizedBox(height: 60, child: Text('row $i')),
+        ],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    ScrollPosition saved() => tester
+        .state<ScrollableState>(find
+            .descendant(
+              of: find.byType(KubusPersonalPage),
+              matching: find.byType(Scrollable),
+            )
+            .first)
+        .position;
+    saved().jumpTo(900);
+    await tester.pumpAndSettle();
+    scope().pushScreen(const Text('detail'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KubusPersonalPage), findsNothing);
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    expect(saved().pixels, 900);
+    scope().popScreen();
+    await tester.pumpAndSettle();
+
+    // Whoever leaves Settings from "About and support" returns to it.
+    scope().pushScreen(const DesktopSettingsScreen(embeddedInShell: true));
+    await tester.pumpAndSettle();
+    final about = find.byKey(const ValueKey('settings_row_licenses'));
+    expect(about, findsNothing);
+    await tester
+        .tap(find.byKey(const ValueKey('settings_category_about')).first);
+    await tester.pumpAndSettle();
+    expect(about, findsWidgets);
+    scope().pushScreen(const Text('detail'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopSettingsScreen), findsNothing);
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopSettingsScreen), findsOneWidget);
+    expect(about, findsWidgets);
+    // Opened again it begins with its first page.
+    scope().popScreen();
+    await tester.pumpAndSettle();
+    scope().pushScreen(const DesktopSettingsScreen(embeddedInShell: true));
+    await tester.pumpAndSettle();
+    expect(about, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Back to the record the app was entered with is no shell Back',
+      (tester) async {
+    // The browser entry of that record is its address, not a shell page: told
+    // of a shell Back, the web router built the record again from its address.
+    SharedPreferences.setMockInitialValues({});
+    const venue = ShareDeepLinkTarget(
+        type: ShareEntityType.institution,
+        id: '98cd5f6f-7a0a-4306-a25e-08e292d647a1',
+        localeCode: 'en');
+    final links = DeepLinkProvider()..setPending(venue);
+    addTearDown(links.dispose);
+    final entry = PublicEntityTakeoverProvider()
+      ..seed(
+          initialUri: Uri.parse('/en/institutions/${venue.id}'), target: venue);
+    addTearDown(entry.dispose);
+    final navigation = PublicEntryNavigation.instance;
+    addTearDown(navigation.resetForTest);
+    final prior = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 900),
+      extraProviders: [
+        ChangeNotifierProvider.value(value: links),
+        ChangeNotifierProvider.value(value: entry),
+      ],
+      child: const DesktopShell(),
+    );
+    FlutterError.onError = prior;
+    await tester.pump(const Duration(milliseconds: 500));
+    DesktopShellScope scope() =>
+        tester.widget<DesktopShellScope>(find.byType(DesktopShellScope));
+    expect(find.byType(InstitutionDetailScreen), findsOneWidget);
+    expect(scope().isPublicEntityView, isTrue);
+
+    scope().pushScreen(const Text('opened from it'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(scope().isPublicEntityView, isFalse);
+    navigation.takeShellRouteNavigation();
+
+    scope().popScreen();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(navigation.takeShellRouteNavigation(), isNull);
+    expect(find.byType(InstitutionDetailScreen), findsOneWidget);
+    expect(scope().isPublicEntityView, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
   });
 
   testWidgets('only a Back to another shell page is a shell Back in history',

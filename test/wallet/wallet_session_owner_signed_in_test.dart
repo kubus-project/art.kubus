@@ -46,6 +46,29 @@ void main() {
     expect(signedInSeenByWallet(profile, wallet), isFalse);
   });
 
+  test('an account on its way or unread is no guest to the wallet side (N354)',
+      () async {
+    // Another wallet than above: that one's profile is remembered by now.
+    const unreadWallet = 'WalletArtist222NeverRead';
+    // As in the app: the owner is there before the stored session is read.
+    final wallet = WalletProvider(deferInit: true);
+    final profile = ProfileProvider(apiService: _UnreachableApi());
+    AccountSessionFixture.start(
+      accountId: 'user-artist-unread',
+      wallet: unreadWallet,
+    );
+    expect(profile.isAccountArriving, isTrue);
+    expect(signedInSeenByWallet(profile, wallet), isTrue);
+
+    await profile.loadProfile(unreadWallet);
+    expect(profile.isAccountUnread, isTrue);
+    expect(signedInSeenByWallet(profile, wallet), isTrue);
+
+    AccountSessionFixture.end();
+    AccountIdentity.notifyListenersChanged();
+    expect(signedInSeenByWallet(profile, wallet), isFalse);
+  });
+
   test('a stored wallet with no session is not signed in on the wallet side',
       () async {
     final wallet = WalletProvider(deferInit: true);
@@ -56,4 +79,16 @@ void main() {
 
     expect(signedInSeenByWallet(profile, wallet), isFalse);
   });
+}
+
+class _UnreachableApi extends WalletProfileApi {
+  _UnreachableApi() : super(const <String, dynamic>{});
+
+  @override
+  Future<Map<String, dynamic>> getMyProfile() async =>
+      throw StateError('no answer');
+
+  @override
+  Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async =>
+      throw StateError('no answer');
 }

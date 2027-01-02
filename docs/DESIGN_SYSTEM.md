@@ -222,6 +222,19 @@ chips have the shared accent hover/focus response and keyboard activation; plain
 metadata remains readable when no action is available. A selected-state visual
 is used only by a surface that actually owns selection.
 
+## Link cursors
+
+On the web, the family arrow becomes a cube over everything that can be
+pressed. HTML links use the shared native cursor stylesheet. Flutter draws its
+controls inside its view, so a part that opens something without being a button
+is a `KubusTapArea`: it carries the tap and the pointer together. Leave inert
+text, selection, map drags, resize handles and video controls to their own
+cursors.
+
+The web shell maps Flutter's pointer to the same cube on fine pointers with
+hover (`web/family/flutter-cursor.css`), in the purple of the theme the app
+wears (`setWebPageTheme`). Forced colours keep the system cursors.
+
 ## PRODUCT hover motion
 
 These rules apply only to existing PRODUCT tiles until their screens move.

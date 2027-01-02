@@ -18,7 +18,11 @@ class _SignerWallet extends WalletProvider {
     required this.transactable,
     required this.signResult,
     this.onEnsure,
+    this.own,
   }) : super(deferInit: true);
+
+  /// The wallet the server names, when it is not [address].
+  final String? own;
 
   final String? address;
   final bool transactable;
@@ -35,10 +39,15 @@ class _SignerWallet extends WalletProvider {
   @override
   bool get canTransact => transactable;
 
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async => own ?? address;
+
   @override
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     ensureCalls += 1;
     await onEnsure?.call();
@@ -76,6 +85,12 @@ Widget _harness({
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        routes: {
+          '/onboarding': (context) => Scaffold(
+                body: Text('link step '
+                    '${(ModalRoute.of(context)?.settings.arguments as Map?)?['initialStepId']}'),
+              ),
+        },
         home: Scaffold(body: child),
       ),
     );
@@ -205,6 +220,56 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets("a wallet that is not the account's own is never asked to sign", (
+    tester,
+  ) async {
+    AccountSessionFixture.start(accountId: 'place-account-a');
+    addTearDown(AccountSessionFixture.end);
+    for (final (own, linkStep) in [('', true), ('another-wallet', false)]) {
+      final wallet = _SignerWallet(
+        address: _walletAddress,
+        transactable: true,
+        signResult: true,
+        own: own,
+      );
+      var opened = false;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _harness(
+          wallet: wallet,
+          profile: _profile('place-account-a'),
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                if (await ensureMarkerSignerReady(context)) opened = true;
+              },
+              child: const Text('open marker form'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open marker form'));
+      await tester.pumpAndSettle();
+
+      expect(opened, isFalse);
+      expect(wallet.ensureCalls, 0);
+      final l10n =
+          AppLocalizations.of(tester.element(find.text('open marker form')))!;
+      expect(
+        find.text(linkStep
+            ? l10n.mapMarkerCreateWalletRequired
+            : l10n.mapMarkerWalletNotHere),
+        findsOneWidget,
+      );
+      if (!linkStep) continue;
+      // The way out leads to the link step, not to the page of a wallet the
+      // account does not have.
+      await tester.tap(find.text(l10n.walletPromptSetUpAction));
+      await tester.pumpAndSettle();
+      expect(find.text('link step walletConnect'), findsOneWidget);
+    }
   });
 
   testWidgets('a refused signature says so and never opens', (tester) async {

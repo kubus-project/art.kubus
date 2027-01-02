@@ -6,6 +6,7 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import 'home_parts.dart';
+import '../common/kubus_reading_order.dart';
 
 class HomePanels extends StatefulWidget {
   const HomePanels(
@@ -91,19 +92,24 @@ class HomePanelPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, box) =>
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(610)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: KubusSpace.s55,
-                    children: [first, if (second != null) second!])
-                : Row(
+        builder: (_, box) => box.maxWidth <
+                MediaQuery.textScalerOf(context).scale(610)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: KubusSpace.s55,
+                children: [first, if (second != null) second!])
+            : KubusReadingOrder(
+                child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: KubusSpace.s21,
                     children: [
-                        Expanded(child: first),
-                        Expanded(child: second ?? const SizedBox.shrink())
-                      ]),
+                    Expanded(
+                        child: KubusReadingOrderPart(order: 0, child: first)),
+                    Expanded(
+                        child: second == null
+                            ? const SizedBox.shrink()
+                            : KubusReadingOrderPart(order: 1, child: second!))
+                  ])),
       );
 }
 
@@ -151,19 +157,51 @@ class HomeInfrastructure extends StatelessWidget {
                         HomeEntry(l.homeWeb3MarketplaceTitle, editions!,
                             detail: l.homeBoardLabsShort),
                         height: 44,
+                        leastAir: KubusSpace.s8,
                         inset: true),
                   if (governance != null)
                     HomeRow(
                         HomeEntry(l.homeWeb3DaoTitle, governance!,
                             detail: l.homeBoardLabsShort),
                         height: 44,
+                        leastAir: KubusSpace.s8,
                         inset: true),
                 ])))
     ];
-    return HomeGrid(
-        count: children.length == 2 ? 2 : 1,
-        minimum: 320,
-        gap: KubusSpace.s21,
-        children);
+    return LayoutBuilder(builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      if (children.length < 2 ||
+          box.maxWidth < 2 * scaler.scale(320) + KubusSpace.s21) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: KubusSpace.s21,
+          children: children,
+        );
+      }
+      // Side by side the two boxes are one height: the taller list decides it.
+      final half = (box.maxWidth - KubusSpace.s21) / 2;
+      return Stack(children: [
+        Row(children: [
+          const Spacer(),
+          const SizedBox(width: KubusSpace.s21),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: scaler.scale(89)),
+              child: children.last,
+            ),
+          ),
+        ]),
+        Positioned.fill(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(
+              width: half,
+              height: double.infinity,
+              child: children.first,
+            ),
+          ),
+        ),
+      ]);
+    });
   }
 }

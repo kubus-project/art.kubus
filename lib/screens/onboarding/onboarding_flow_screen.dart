@@ -23,6 +23,7 @@ import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
 import 'package:art_kubus/services/auth_onboarding_service.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/account_wallet_link_service.dart';
 import 'package:art_kubus/services/notification_helper.dart';
@@ -60,6 +61,7 @@ import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart';
 import 'package:art_kubus/widgets/wallet_backup_prompts.dart';
+import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/deferred_onboarding_provider.dart';
@@ -85,7 +87,7 @@ enum _OnboardingStep {
   verifyEmail,
   role,
   profile,
-  walletConnect,
+  walletSetup,
   walletBackupIntro,
   walletBackup,
   verification,
@@ -155,6 +157,7 @@ class OnboardingFlowScreen extends StatefulWidget {
     this.isNewAccountJourney = false,
     this.hasKeptAction = false,
     this.preferredAuthMethod,
+    this.makesAccount = false,
     this.requirements,
     this.completionNavigation =
         OnboardingCompletionNavigation.replaceWithDestination,
@@ -194,6 +197,10 @@ class OnboardingFlowScreen extends StatefulWidget {
   /// sheet. When set, the embedded account step enters that method's state
   /// directly instead of showing the Google/email/wallet choice again.
   final PreferredAuthMethod? preferredAuthMethod;
+
+  /// The button that led here says that it makes an account, without naming a
+  /// way: the account step opens at the form that does.
+  final bool makesAccount;
 
   /// Whether completion should reveal the origin route still on the stack
   /// beneath onboarding, or navigate to [completionRoute] because that
@@ -261,6 +268,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   UserPersona? _personaSelectionInFlight;
   Map<String, String> _localProfileDraft = <String, String>{};
   _VerificationDraftRecord? _verificationDraft;
+  IntroductionProfileDraft? _profileFormDraft;
+  IntroductionApprovalDraft? _approvalFormDraft;
   Uint8List? _pendingAvatarBytes;
   String? _pendingAvatarFileName;
   String? _pendingAvatarMimeType;
@@ -285,6 +294,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   /// step (or a rebuild) does not re-trigger the preferred method's
   /// auto-entry a second time.
   PreferredAuthMethod? _pendingPreferredAuthMethod;
+
+  /// The form of the account step the person changed to, null until they do.
+  bool? _registersChosen;
+
+  /// A new journey registers, and so does whoever chose a way to make an
+  /// account when an action asked for one. An interrupted sign-in signs in.
+  bool get _registers =>
+      _registersChosen ??
+      (_isNewAccountJourney ||
+          widget.makesAccount ||
+          widget.preferredAuthMethod != null);
   WalletBackupStatusSnapshot _walletBackupStatus =
       const WalletBackupStatusSnapshot.noWallet();
 
@@ -293,7 +313,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   bool get _encryptedBackupRequiredForOnboarding =>
       AppConfig.isFeatureEnabled('encryptedWalletBackup');
   bool get _hasRecoveryPhraseBackup =>
-      !_walletBackupStatus.mnemonicBackupRequired;
+      _walletBackupStatus.mnemonicBackupConfirmed;
   bool get _hasEncryptedBackupForOnboarding =>
       !_encryptedBackupRequiredForOnboarding ||
       _walletBackupStatus.encryptedBackupRequirementSatisfiedForGating;
@@ -332,12 +352,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         !AppConfig.allowsDestination(AppDestination.wallet)) {
       return false;
     }
-    // `walletConnect` is an explicit legacy/deep-link contract for the wallet
-    // setup flow. Preserve it as an intentional capability request while
-    // keeping ordinary account acquisition wallet-optional.
+    // Preserve an explicit wallet setup request while keeping ordinary
+    // account acquisition wallet-optional.
     final explicitlyRequested =
-        AuthOnboardingService.normalizeStepId(widget.initialStepId) ==
-            'walletConnect';
+        AuthOnboardingService.isWalletStepId(widget.initialStepId);
     if (!widget.requiresWalletSetup &&
         !explicitlyRequested &&
         _scope?.requiresWallet != true) {
@@ -471,7 +489,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         case _OnboardingStep.welcome:
         case _OnboardingStep.account:
         case _OnboardingStep.profile:
-        case _OnboardingStep.walletConnect:
+        case _OnboardingStep.walletSetup:
         case _OnboardingStep.walletBackup:
         case _OnboardingStep.verification:
         case _OnboardingStep.accountPermissions:
@@ -641,6 +659,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _selectedPersona = null;
     _localProfileDraft = <String, String>{};
     _verificationDraft = null;
+    _profileFormDraft = null;
+    _approvalFormDraft = null;
     _pendingAvatarBytes = null;
     _pendingAvatarFileName = null;
     _pendingAvatarMimeType = null;
@@ -651,6 +671,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     _verificationMailNotSent = false;
     _hasKeptAction = false;
     _pendingPreferredAuthMethod = null;
+    _registersChosen = null;
     _walletBackupStatus = const WalletBackupStatusSnapshot.noWallet();
   }
 
@@ -907,7 +928,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       var initialStepId =
           AuthOnboardingService.normalizeStepId(widget.initialStepId);
       if (!AppConfig.web3Enabled &&
-          const <String>{'walletConnect', 'walletBackupIntro', 'walletBackup'}
+          const <String>{'walletBackupIntro', 'walletBackup'}
               .contains(initialStepId)) {
         initialStepId = 'account';
       }
@@ -962,8 +983,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final hasSavedProgress = completed.isNotEmpty || deferred.isNotEmpty;
       var seededInitialProgress = false;
       if (!hasSavedProgress && initialStepId.isNotEmpty) {
-        final targetIndex =
-            _steps.indexWhere((step) => _stepId(step) == initialStepId);
+        final targetIndex = _steps.indexWhere(
+          (step) =>
+              AuthOnboardingService.normalizeStepId(_stepId(step)) ==
+              initialStepId,
+        );
         if (targetIndex > 0) {
           for (final step in _steps.take(targetIndex)) {
             if (completed.add(step)) {
@@ -1279,9 +1303,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _verificationDraftKey: draft == null || !draft.hasContent
           ? null
           : jsonEncode(draft.toJson()),
-      _verificationEmailDraftKey: email.isEmpty ? null : email,
       _pendingAccountCreationForVerificationKey:
           email.isEmpty ? null : _pendingAccountCreationForVerification,
+      _verificationEmailDraftKey: email.isEmpty ? null : email,
       _verificationPendingFlagKey: _pendingEmailVerification,
       _verificationSignupMethodKey:
           _pendingVerificationSignupMethod.trim().isEmpty
@@ -1306,9 +1330,15 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       final key = _localDraftPreferenceKey(entry.key, accountKey);
       final value = entry.value;
       if (value is bool) {
-        await prefs.setBool(key, value);
+        if (!await prefs.setBool(key, value)) {
+          await prefs.reload();
+          return false;
+        }
       } else if (value is String && value.isNotEmpty) {
-        await prefs.setString(key, value);
+        if (!await prefs.setString(key, value)) {
+          await prefs.reload();
+          return false;
+        }
       } else {
         await prefs.remove(key);
       }
@@ -1780,7 +1810,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           if (_verificationRequired) _OnboardingStep.verifyEmail,
           _OnboardingStep.role,
           _OnboardingStep.profile,
-          if (_accountRequiresWalletSetup) _OnboardingStep.walletConnect,
+          if (_accountRequiresWalletSetup) _OnboardingStep.walletSetup,
           // Optional "Secure your wallet" recommendation. Inserted exactly once
           // after wallet setup when there is a wallet / generated wallet shell
           // and something is still worth recommending. It is non-blocking: the
@@ -1847,7 +1877,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         IntroductionStep.you => _OnboardingStep.role,
         IntroductionStep.profile => _OnboardingStep.profile,
         IntroductionStep.approval => _OnboardingStep.verification,
-        IntroductionStep.wallet => _OnboardingStep.walletConnect,
+        IntroductionStep.wallet => _OnboardingStep.walletSetup,
         IntroductionStep.backup => _OnboardingStep.walletBackupIntro,
         IntroductionStep.allow => _OnboardingStep.accountPermissions,
       };
@@ -1929,7 +1959,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (_verificationRequired) _OnboardingStep.verifyEmail,
       if (scope.requiresRole && roleMissing) _OnboardingStep.role,
       if (scope.requiresProfile && profileMissing) _OnboardingStep.profile,
-      if (_accountRequiresWalletSetup) _OnboardingStep.walletConnect,
+      if (_accountRequiresWalletSetup) _OnboardingStep.walletSetup,
       if (scope.requiresWallet && _shouldOfferWalletBackupIntro)
         _OnboardingStep.walletBackupIntro,
     ];
@@ -2108,14 +2138,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   _OnboardingStep? _stepFromId(String raw) {
     final normalized = AuthOnboardingService.normalizeStepId(raw);
     for (final step in _steps) {
-      if (_stepId(step) == normalized) {
+      if (AuthOnboardingService.normalizeStepId(_stepId(step)) == normalized) {
         return step;
       }
     }
     return null;
   }
 
-  String _stepId(_OnboardingStep step) => step.name;
+  String _stepId(_OnboardingStep step) => AuthOnboardingService.persistedStepId(
+        step.name,
+        web3Enabled: AppConfig.web3Enabled,
+      );
 
   Future<bool> _persistProgress({
     _OnboardingStep? completing,
@@ -2176,9 +2209,20 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       return;
     }
     if (_currentIndex <= 0) {
-      if (_hasKeptAction || (_isNewAccountJourney && profile.isSignedIn)) {
-        _navigateToCompletion();
+      if (_branch == _OnboardingBranch.guest &&
+          _currentStep == _OnboardingStep.guestPermissions) {
+        _stepGeneration++;
+        setState(() {
+          _branch = _OnboardingBranch.none;
+          _steps = _buildSteps();
+          _currentIndex = 0;
+        });
+        _syncStepSideEffects();
+        return;
       }
+      // Nothing of the introduction stands before its first page: Back leaves
+      // it, to the page below or to where the journey was going.
+      _navigateToCompletion();
       return;
     }
     // Back can precede the bootstrap permission reads and the first call
@@ -2659,17 +2703,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
         backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-        title: Text(
-          l10n.permissionsPermissionRequiredTitle,
-          style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-        ),
+        title: Text(l10n.permissionsPermissionRequiredTitle),
         content: Text(
           l10n.permissionsOpenSettingsDialogContent(
             _permissionLabel(l10n, permission),
           ),
-          style: Theme.of(dialogContext).textTheme.bodyMedium,
         ),
         actions: [
           TextButton(
@@ -2779,9 +2817,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       fieldOfWork: draft.practice,
       yearsActive: draft.yearsActive,
     );
-    return action.current && _completed.contains(_OnboardingStep.profile)
-        ? null
-        : failed;
+    if (action.current && _completed.contains(_OnboardingStep.profile)) {
+      _profileFormDraft = null;
+      return null;
+    }
+    return failed;
   }
 
   Future<String?> _chooseIntroductionPhoto() async {
@@ -2926,23 +2966,43 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _handleEmbeddedSignInNeedsVerification(String email) async {
-    final owner = _actionOwner();
     await _setPendingVerificationAndRoute(
       email,
       completeAccountStep: false,
+      pendingAccountCreation: false,
     );
-    if (!owner.current) return;
-    _pendingAccountCreationForVerification = false;
-    if (!await _persistLocalDrafts(owner)) return;
   }
 
   Future<void> _setPendingVerificationAndRoute(
     String email, {
     required bool completeAccountStep,
+    bool? pendingAccountCreation,
   }) async {
     final owner = _actionOwner();
     _setPendingEmailVerification(email);
-    if (!await _persistLocalDrafts(owner) || !owner.current) return;
+    if (pendingAccountCreation != null) {
+      _pendingAccountCreationForVerification = pendingAccountCreation;
+    }
+    final writeBefore = _draftWrite;
+    final accountKey = AccountIdentity.accountKey.trim();
+    try {
+      await _persistLocalDrafts(owner);
+    } catch (_) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.reload();
+      } catch (_) {}
+    }
+    if (!owner.current ||
+        !mounted ||
+        accountKey != _draftOwnerAccountKey ||
+        (_pendingVerificationEmail ?? '').trim().toLowerCase() !=
+            email.trim().toLowerCase() ||
+        _draftWrite != writeBefore + 1) {
+      return;
+    }
+    // A refused write keeps this address in the current flow; owner and write
+    // generation above distinguish it from a cancelled or superseded attempt.
     _refreshAuthDerivedSteps();
     await _jumpToVerifyStep();
     if (!owner.current) return;
@@ -3376,12 +3436,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         if (!ownsStep() || accountDraftLoadToken != _accountDraftLoadToken) {
           return;
         }
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.onboardingFlowVerifySignedInSuccess),
-          ),
-          tone: KubusSnackBarTone.success,
-        );
+        // The introduction itself goes on. A notice that says so again would
+        // lie over the button of its next page.
+        if (!_isNewAccountJourney) {
+          messenger.showKubusSnackBar(
+            SnackBar(
+              content: Text(l10n.onboardingFlowVerifySignedInSuccess),
+            ),
+            tone: KubusSnackBarTone.success,
+          );
+        }
       }
 
       if (!mounted) return;
@@ -3390,9 +3454,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _completed.add(_OnboardingStep.verifyEmail);
         _deferred.remove(_OnboardingStep.verifyEmail);
         try {
-          if (!await _persistProgress().timeout(const Duration(seconds: 2))) {
-            return;
-          }
+          await _persistProgress().timeout(const Duration(seconds: 2));
         } catch (_) {
           // Keep the completed step in memory.
         }
@@ -3527,7 +3589,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     // hydration can lag behind that answer and cannot undo the proof.
     await _syncWalletBackupRequirement(verifiedWallet: result.walletAddress);
     if (!current()) return false;
-    return _markCompleted(_OnboardingStep.walletConnect);
+    return _markCompleted(_OnboardingStep.walletSetup);
   }
 
   Future<bool> _openMnemonicRevealFlow() async {
@@ -3574,7 +3636,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     await _syncWalletBackupRequirement();
     if (!owner.current) return false;
     _refreshAuthDerivedSteps();
-    return !_walletBackupStatus.mnemonicBackupRequired || completed == true;
+    return _walletBackupStatus.mnemonicBackupConfirmed || completed == true;
   }
 
   Future<void> _handleWalletBackupIntroRevealPhrase() async {
@@ -3603,10 +3665,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     if (!mounted || !owner.current || recoveryPassword == null) return;
 
     try {
-      final definition =
-          await owner.run(() => walletProvider.createEncryptedWalletBackup(
-                recoveryPassword: recoveryPassword,
-              ));
+      final definition = await runWithRecentSignIn(
+        context,
+        () => walletProvider.createEncryptedWalletBackup(
+          recoveryPassword: recoveryPassword,
+        ),
+        attempt: owner,
+      );
       if (!owner.current || definition == null) return;
       await _syncWalletBackupRequirement();
       if (!owner.current) return;
@@ -3621,11 +3686,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       // Voluntary action: refresh status only; the user continues via the
       // bottom action. No auto-advance / gate.
       setState(() {});
-    } catch (_) {
-      if (!owner.current) return;
-      if (!mounted) return;
+    } catch (error) {
+      if (!owner.current || !mounted || isRecentSignInRequired(error)) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(error is WalletRecoveryPhraseWalletMismatchException
+              ? l10n.walletRecoveryPhraseBelongsToWallet(
+                  WalletUtils.shortAddress(error.walletAddress),
+                )
+              : l10n.commonActionFailedToast),
+        ),
         tone: KubusSnackBarTone.error,
       );
     }
@@ -3666,11 +3736,17 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         tone: KubusSnackBarTone.success,
       );
       setState(() {});
-    } catch (_) {
+    } catch (error) {
       if (!owner.current) return;
       if (!mounted) return;
       messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        SnackBar(
+          content: Text(error is WalletRecoveryPhraseWalletMismatchException
+              ? l10n.walletRecoveryPhraseBelongsToWallet(
+                  WalletUtils.shortAddress(error.walletAddress),
+                )
+              : l10n.commonActionFailedToast),
+        ),
         tone: KubusSnackBarTone.error,
       );
     }
@@ -3945,7 +4021,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         final currentProfile =
             Provider.of<ProfileProvider>(context, listen: false).heldProfile;
         return IntroductionFrame(
-          title: l10n.introNewAccountTitle,
+          title: _registers ? l10n.introNewAccountTitle : l10n.commonSignIn,
           desktopContentTop: 120,
           desktopContentMaxWidth: 610,
           desktopContentX: 500,
@@ -3961,7 +4037,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 const SizedBox(height: KubusSpace.s21),
               ],
               _AccountStep(
-                newAccountOnly: _isNewAccountJourney,
+                registers: _registers,
                 profileDisplayName: _draftOwnerAccountKey.isEmpty
                     ? ''
                     : (_localProfileDraft['displayName'] ??
@@ -3977,14 +4053,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                 onSignInSuccess: _handleEmbeddedSignInSuccess,
                 onSignInNeedsVerification:
                     _handleEmbeddedSignInNeedsVerification,
-                onSwitchToSignIn: _clearPendingAccountCreationForVerification,
-                onSwitchToRegister: _clearPendingAccountCreationForVerification,
+                onRegisters: (registers) {
+                  _clearPendingAccountCreationForVerification();
+                  setState(() => _registersChosen = registers);
+                },
                 onBusyChanged: _setAuthBusy,
                 preferredAuthMethod: _pendingPreferredAuthMethod,
-                onPreferredAuthMethodConsumed: () {
-                  if (_pendingPreferredAuthMethod == null) return;
-                  setState(() => _pendingPreferredAuthMethod = null);
-                },
+                // The panel takes it while it is being built: nothing on this
+                // page changes by it, so nothing is drawn again.
+                onPreferredAuthMethodConsumed: () =>
+                    _pendingPreferredAuthMethod = null,
               ),
             ],
           ),
@@ -4061,7 +4139,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         return _buildProfilePage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.verification:
         return _buildApprovalPage(l10n, stepIndex, stepCount, announcement);
-      case _OnboardingStep.walletConnect:
+      case _OnboardingStep.walletSetup:
+        if (!AppConfig.web3Enabled) {
+          return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
+        }
         return WalletIntroductionPage(
           title: l10n.introWalletTitle,
           rows: const <IntroductionOptionRow>[],
@@ -4081,12 +4162,16 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           onBack: _goBackStep,
         );
       case _OnboardingStep.walletBackupIntro:
-        return _buildBackupPage(l10n, stepIndex, stepCount, announcement);
+        return AppConfig.web3Enabled
+            ? _buildBackupPage(l10n, stepIndex, stepCount, announcement)
+            : _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.accountPermissions:
       case _OnboardingStep.guestPermissions:
         return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.walletBackup:
-        return _buildBackupPage(l10n, stepIndex, stepCount, announcement);
+        return AppConfig.web3Enabled
+            ? _buildBackupPage(l10n, stepIndex, stepCount, announcement)
+            : _buildAllowPage(l10n, stepIndex, stepCount, announcement);
       case _OnboardingStep.done:
         return _buildAllowPage(l10n, stepIndex, stepCount, announcement);
     }
@@ -4372,6 +4457,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       onChoosePhoto: _chooseIntroductionPhoto,
       onSave: _saveIntroductionProfile,
       onLater: _deferCurrentStep,
+      draft: _profileFormDraft,
+      onChanged: (draft) => _profileFormDraft = draft,
       stepIndex: stepIndex,
       stepCount: stepCount,
       stepAnnouncement: announcement,
@@ -4437,6 +4524,8 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         return owner.current ? null : l10n.introActionFailed;
       },
       onSend: _sendIntroductionApproval,
+      draft: _approvalFormDraft,
+      onChanged: (draft) => _approvalFormDraft = draft,
       onContinue: () async {
         final owner = _actionOwner();
         await _markCompleted(_OnboardingStep.verification);
@@ -4477,9 +4566,11 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final failure = AppLocalizations.of(context)!.introApprovalSendFailed;
     if (!await _persistLocalDrafts(owner) || !owner.current) return failure;
     await _submitVerification(owner);
-    return action.current && _completed.contains(_OnboardingStep.verification)
-        ? null
-        : failure;
+    if (action.current && _completed.contains(_OnboardingStep.verification)) {
+      _approvalFormDraft = null;
+      return null;
+    }
+    return failure;
   }
 
   Widget _buildBackupPage(
@@ -4646,10 +4737,9 @@ class _AccountStep extends StatefulWidget {
     required this.onVerificationRequired,
     required this.onSignInSuccess,
     required this.onSignInNeedsVerification,
-    required this.onSwitchToSignIn,
-    required this.onSwitchToRegister,
+    required this.onRegisters,
     required this.onBusyChanged,
-    required this.newAccountOnly,
+    required this.registers,
     this.preferredAuthMethod,
     this.onPreferredAuthMethodConsumed,
   });
@@ -4663,10 +4753,13 @@ class _AccountStep extends StatefulWidget {
   final Future<void> Function(String email) onVerificationRequired;
   final Future<void> Function(Map<String, dynamic>) onSignInSuccess;
   final Future<void> Function(String email) onSignInNeedsVerification;
-  final VoidCallback onSwitchToSignIn;
-  final VoidCallback onSwitchToRegister;
+
+  /// The person goes over to the other form: true to make an account.
+  final ValueChanged<bool> onRegisters;
   final ValueChanged<bool> onBusyChanged;
-  final bool newAccountOnly;
+
+  /// Whether the step makes an account or signs in to one.
+  final bool registers;
   final PreferredAuthMethod? preferredAuthMethod;
   final VoidCallback? onPreferredAuthMethodConsumed;
 
@@ -4675,22 +4768,10 @@ class _AccountStep extends StatefulWidget {
 }
 
 class _AccountStepState extends State<_AccountStep> {
-  late bool _showRegistration;
   bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _showRegistration = widget.newAccountOnly;
-  }
-
-  @override
-  void didUpdateWidget(_AccountStep oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.newAccountOnly != widget.newAccountOnly) {
-      _showRegistration = widget.newAccountOnly;
-    }
-  }
+  /// The address typed in one form goes along to the other.
+  String _typedEmail = '';
 
   void _setBusy(bool busy) {
     widget.onBusyChanged(busy);
@@ -4699,7 +4780,14 @@ class _AccountStepState extends State<_AccountStep> {
 
   @override
   Widget build(BuildContext context) {
-    if (_showRegistration) {
+    final registers = widget.registers;
+    void change(String email) {
+      if (_busy) return;
+      _typedEmail = email;
+      widget.onRegisters(!registers);
+    }
+
+    if (registers) {
       return AuthMethodsPanel(
         embedded: true,
         googleAuthOrigin: 'onboarding',
@@ -4710,30 +4798,22 @@ class _AccountStepState extends State<_AccountStep> {
         preferredEmailGreetingName: widget.profileDisplayName.trim().isEmpty
             ? null
             : widget.profileDisplayName.trim(),
+        initialEmail: _typedEmail,
         onEmailRegistrationCaptured: widget.onEmailRegistrationCaptured,
         onEmailCredentialsCaptured: widget.onEmailCredentialsCaptured,
         onVerificationRequired: widget.onVerificationRequired,
-        onSwitchToSignIn: () {
-          if (!_busy) {
-            widget.onSwitchToSignIn();
-            setState(() => _showRegistration = false);
-          }
-        },
+        onSwitchToSignIn: change,
         onBusyChanged: _setBusy,
       );
     }
     return SignInScreen(
       embedded: true,
       googleAuthOrigin: 'onboarding',
+      initialEmail: _typedEmail,
       onAuthSuccess: widget.onSignInSuccess,
       onVerificationRequired: (email) =>
           unawaited(widget.onSignInNeedsVerification(email)),
-      onSwitchToRegister: () {
-        if (!_busy) {
-          widget.onSwitchToRegister();
-          setState(() => _showRegistration = true);
-        }
-      },
+      onSwitchToRegister: change,
       onBusyChanged: _setBusy,
     );
   }

@@ -29,6 +29,7 @@ class RecordingExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     calls += 1;
     executed.add(intent);
@@ -47,6 +48,7 @@ class _GatedExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) {
     calls += 1;
     if (!started.isCompleted) started.complete();
@@ -136,6 +138,14 @@ PendingActionIntent _saveArtwork({String targetId = 'artwork-1'}) =>
       targetId: targetId,
       returnRoute: '/a/$targetId',
       sourceScreen: 'map_marker',
+    )!;
+
+PendingActionIntent _likePost() => PendingActionIntent.create(
+      actionType: PendingActionType.like,
+      targetType: PendingActionTargetType.post,
+      targetId: 'post-waiting-for-state',
+      returnRoute: '/community/post/post-waiting-for-state',
+      sourceScreen: 'pending_action_test',
     )!;
 
 PendingActionIntent _commentPost() => PendingActionIntent.create(
@@ -636,6 +646,93 @@ void main() {
     expect(gatedExecutor.calls, 1,
         reason: 'A already ran the executor before B signed in');
     expect((await service.read())?.status, PendingActionStatus.done);
+  });
+
+  test('a post like read cannot write after another account signs in',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final ownerA = signedInProfile(accountId: 'post-like-owner-a');
+    addTearDown(ownerA.dispose);
+    final stateReadStarted = Completer<void>();
+    final stateAnswer = Completer<PostLikeSnapshot?>();
+    var likeWrites = 0;
+    final realExecutor = PendingActionExecutor(
+      loadPostLiked: (postId) {
+        if (!stateReadStarted.isCompleted) stateReadStarted.complete();
+        return stateAnswer.future;
+      },
+      likePost: (postId) async {
+        likeWrites++;
+        return const PostLikeMutationResult(accepted: true, likeCount: 1);
+      },
+    );
+    final subject = PendingActionProvider(executor: realExecutor)
+      ..bindIdentityOwner(ownerA);
+    addTearDown(subject.dispose);
+    await subject.capture(_likePost());
+    await subject.restore();
+
+    final confirmation = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await stateReadStarted.future;
+
+    final ownerB = signedInProfile(accountId: 'post-like-owner-b');
+    addTearDown(ownerB.dispose);
+    subject.bindIdentityOwner(ownerB);
+    stateAnswer.complete((isLiked: false, likeCount: 0));
+
+    final result = await confirmation;
+
+    expect(result.outcome, PendingActionOutcome.cancelled);
+    expect(likeWrites, 0);
+    expect(subject.lastSettled, isNull);
+  });
+
+  test('a same-person credential renewal keeps a held post-like read current',
+      () async {
+    addTearDown(AccountSessionFixture.end);
+    final owner = signedInProfile(accountId: 'post-like-renewed-owner');
+    addTearDown(owner.dispose);
+    final stateReadStarted = Completer<void>();
+    final stateAnswer = Completer<PostLikeSnapshot?>();
+    var stateReads = 0;
+    var likeWrites = 0;
+    final realExecutor = PendingActionExecutor(
+      loadPostLiked: (postId) async {
+        stateReads++;
+        if (stateReads == 1) {
+          if (!stateReadStarted.isCompleted) stateReadStarted.complete();
+          return stateAnswer.future;
+        }
+        return (isLiked: true, likeCount: 1);
+      },
+      likePost: (postId) async {
+        likeWrites++;
+        return const PostLikeMutationResult(accepted: true, likeCount: 1);
+      },
+    );
+    final subject = PendingActionProvider(executor: realExecutor)
+      ..bindIdentityOwner(owner);
+    addTearDown(subject.dispose);
+    await subject.capture(_likePost());
+    await subject.restore();
+
+    final confirmation = subject.confirm(
+      artworkProvider: artworkProvider,
+      savedItemsProvider: savedItemsProvider,
+    );
+    await stateReadStarted.future;
+
+    AccountSessionFixture.start(accountId: 'post-like-renewed-owner');
+    stateAnswer.complete((isLiked: false, likeCount: 0));
+
+    final result = await confirmation;
+
+    expect(result.outcome, PendingActionOutcome.completed);
+    expect(likeWrites, 1);
+    expect(subject.lastSettled?.actionType, PendingActionType.like);
   });
 
   test('a second confirmation does not run the action again', () async {

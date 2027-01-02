@@ -3,6 +3,8 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_glyph.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
+import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/detail/record_opening.dart';
 import 'package:art_kubus/widgets/map/map_record_drawing.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
@@ -63,8 +65,12 @@ void main() {
             width: width, aspectRatio: ratio, artwork: true);
         expect(g.personLeft, closeTo(g.pictureRight + 21, .01));
         expect(g.pictureRight, closeTo((width - 40) * 899 / 1400, .01));
-        // Only an upright picture stands beside its square.
-        if (ratio < .9) {
+        // Only an upright picture stands beside its square, and only where the
+        // columns leave it larger than it is on a phone.
+        if (ratio < .9 && width < 1024) {
+          expect(g.pictureLeft, 0);
+          expect(g.squareTop, closeTo(g.pictureBottom, .01));
+        } else if (ratio < .9) {
           expect(g.pictureLeft, greaterThan(g.squareLeft + g.squareSize));
         } else {
           expect(g.squareTop, closeTo(g.pictureBottom, .01));
@@ -292,9 +298,83 @@ void main() {
             findsNothing);
         expect(find.text('Official source'),
             record ? findsOneWidget : findsNothing);
+        if (record && width < 760) {
+          // Above the name, where it stands with the photograph too.
+          expect(tester.getRect(find.text('Official source')).bottom,
+              lessThanOrEqualTo(tester.getRect(find.text('Event')).top));
+        }
       }
     });
   }
+
+  testWidgets('in a low phone window the large square leaves room for the name',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => FirstHeightAtWidth.inBrowserForTesting = null);
+    Widget opening(double? words) => MaterialApp(
+          home: Material(
+            child: SingleChildScrollView(
+              child: RecordOpening(
+                square: const SizedBox.expand(),
+                kindLine: const Text('Event'),
+                name: 'A walk',
+                phoneTextBesideSquare:
+                    words == null ? null : SizedBox(height: words),
+                actions: const [SizedBox(key: ValueKey('actions'), height: 55)],
+              ),
+            ),
+          ),
+        );
+    final page = opening(76);
+    double side() => tester
+        .getSize(find.byKey(const ValueKey<String>('record-opening-square')))
+        .width;
+    double actionsEnd() =>
+        tester.getRect(find.byKey(const ValueKey<String>('actions'))).bottom;
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(page);
+    expect(side(), 348);
+    expect(actionsEnd(), lessThanOrEqualTo(844 - 90));
+    // The browser's bar comes and goes: the page does not jump.
+    FirstHeightAtWidth.inBrowserForTesting = true;
+    tester.view.physicalSize = const Size(390, 700);
+    await tester.pump();
+    expect(side(), 348);
+    // An installed app has no such bar: a lower window is a lower window.
+    FirstHeightAtWidth.inBrowserForTesting = false;
+    tester.view.physicalSize = const Size(390, 730);
+    await tester.pump();
+    final lower = side();
+    expect(lower, lessThan(348));
+
+    // A little lower the square gives way to the actions, not a pixel more.
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(390, 730);
+    await tester.pumpWidget(page);
+    expect(side(), inExclusiveRange(200, 348));
+    expect(side(), lower);
+    expect(actionsEnd(), closeTo(730 - 90, 0.5));
+
+    // Words that turn out to be nothing take no gap of their own either.
+    tester.view.physicalSize = const Size(390, 640);
+    final sides = <double>[];
+    for (final words in <double?>[null, 0]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(opening(words));
+      expect(actionsEnd(), closeTo(640 - 90, 0.5));
+      sides.add(side());
+    }
+    expect(sides.first, inExclusiveRange(200, 348));
+    expect(sides.last, sides.first);
+
+    // But never under 200; the name is then still in sight.
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(390, 580);
+    await tester.pumpWidget(page);
+    expect(side(), 200);
+    expect(tester.getBottomLeft(find.text('A walk')).dy, lessThan(580 - 90));
+  });
 
   testWidgets(
       'a phone page without a photograph names itself right under its square',
@@ -331,6 +411,34 @@ void main() {
     expect(find.text('Open on map'), findsOneWidget);
   });
 
+  testWidgets('a page may have other words under the square than beside it',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: SingleChildScrollView(
+            child: RecordOpening(
+              square: const SizedBox.expand(),
+              kindLine: const Text('Exhibition'),
+              name: 'Quiet currents',
+              lineUnderNameForPhoto: (photo) =>
+                  Text(photo ? 'The place' : 'The place and the map'),
+              phoneTextBesideSquare: const Text('On view, the map'),
+              phoneBareText: const Text('On view'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('On view, the map'), findsNothing);
+    expect(find.text('On view'), findsOneWidget);
+    expect(find.text('The place and the map'), findsOneWidget);
+    expect(find.text('The place'), findsNothing);
+  });
+
   testWidgets('the phone shows facts of its own without a description',
       (tester) async {
     tester.view.physicalSize = const Size(390, 1200);
@@ -352,6 +460,55 @@ void main() {
     );
     expect(find.text('12 EUR'), findsOneWidget);
     expect(find.text('40 places'), findsOneWidget);
+  });
+
+  testWidgets('every head tool has one size, on the picture and beside it',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<Finder> centre(double width, double last) async {
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Material(
+            child: SingleChildScrollView(
+              child: RecordOpening(
+                square: const SizedBox.expand(),
+                kindLine: const Text('Collection'),
+                name: 'Doors of the old town',
+                pictureFallback: const ColoredBox(color: Colors.teal),
+                headTools: [
+                  const SizedBox.square(key: ValueKey('share'), dimension: 48),
+                  SizedBox.square(key: const ValueKey('more'), dimension: last),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return find.byKey(const ValueKey('more'));
+    }
+
+    for (final width in [390.0, 1440.0]) {
+      final full = tester.getCenter(await centre(width, 48));
+      final share = tester.getCenter(find.byKey(const ValueKey('share')));
+      expect(tester.getCenter(await centre(width, 40)), full);
+      expect(tester.getCenter(find.byKey(const ValueKey('share'))), share);
+    }
+    // Over the photograph every plate is 48 px and two stand 21 apart.
+    await centre(390, 40);
+    final plates = [
+      for (final key in ['share', 'more'])
+        tester.getRect(find.ancestor(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(KubusOffsetBlock))),
+    ];
+    expect([for (final plate in plates) plate.size],
+        everyElement(const Size(48, 48)));
+    expect(plates.last.left - plates.first.right, 21);
+    expect(plates.last.top, plates.first.top);
   });
 
   testWidgets('opening actions keep their own callbacks when tapped once',

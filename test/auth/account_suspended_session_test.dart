@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:art_kubus/core/app_navigator.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations_en.dart';
+import 'package:art_kubus/l10n/app_localizations_sl.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
@@ -92,10 +95,14 @@ class _Wallet extends WalletProvider {
   Future<bool> canUseBiometrics() async => false;
 
   @override
-  Future<void> disconnectWallet({bool preserveAuthenticatedWallet = true}) {
+  Future<void> disconnectWallet({
+    bool preserveAuthenticatedWallet = true,
+    bool withinCleanup = false,
+  }) {
     disconnects++;
     return super.disconnectWallet(
       preserveAuthenticatedWallet: preserveAuthenticatedWallet,
+      withinCleanup: withinCleanup,
     );
   }
 }
@@ -131,11 +138,14 @@ String _jwt() {
   return 'e30.$encoded.';
 }
 
-Future<void> _pumpHost(WidgetTester tester) async {
+Future<void> _pumpHost(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       navigatorKey: appNavigatorKey,
-      locale: const Locale('en'),
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -387,7 +397,10 @@ void main() {
 
       expect(find.text('route:/sign-in'), findsOneWidget);
       expect(find.text('Account suspended'), findsOneWidget);
-      expect(find.textContaining('has been suspended'), findsOneWidget);
+      final suspensionMessage = AppConfig.web3Enabled
+          ? AppLocalizationsEn().authAccountSuspendedMessage
+          : AppLocalizationsEn().authAccountSuspendedMessageStore;
+      expect(find.text(suspensionMessage), findsOneWidget);
     });
 
     testWidgets('concurrent reports end the session and show the notice once',
@@ -411,6 +424,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(straggler!.isSuccess, isFalse);
       expect(find.text('Account suspended'), findsOneWidget);
+    });
+
+    testWidgets('store suspension copy is direct in English and Slovene',
+        (tester) async {
+      if (AppConfig.web3Enabled) {
+        markTestSkipped(
+            'Store suspension copy requires --dart-define=KUBUS_WEB3_ENABLED=false.');
+        return;
+      }
+      const english = 'Access to this account has been disabled, so you have '
+          'been signed out. If you think this is a mistake, contact support.';
+      const slovenian = 'Dostop do računa smo onemogočili, zato se je tvoja '
+          'prijava končala. Če meniš, da gre za napako, se obrni na podporo.';
+      expect(AppLocalizationsEn().authAccountSuspendedMessageStore, english);
+      expect(AppLocalizationsSl().authAccountSuspendedMessageStore, slovenian);
+
+      await _pumpHost(tester, locale: const Locale('sl'));
+      final result = await tester.runAsync(
+        () => gate.handleAuthFailure(failure()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(result!.isSuccess, isFalse);
+      expect(find.text(slovenian), findsOneWidget);
+      await tester.tap(find.text(AppLocalizationsSl().commonOk));
+      await tester.pumpAndSettle();
+      expect(find.text(slovenian), findsNothing);
+    });
+
+    testWidgets('store English suspension dialog is direct and dismisses',
+        (tester) async {
+      if (AppConfig.web3Enabled) {
+        markTestSkipped(
+            'Store suspension copy requires --dart-define=KUBUS_WEB3_ENABLED=false.');
+        return;
+      }
+      final english = AppLocalizationsEn().authAccountSuspendedMessageStore;
+      await _pumpHost(tester, locale: const Locale('en'));
+      final result = await tester.runAsync(
+        () => gate.handleAuthFailure(failure()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(result!.isSuccess, isFalse);
+      expect(find.text(english), findsOneWidget);
+      await tester.tap(find.text(AppLocalizationsEn().commonOk));
+      await tester.pumpAndSettle();
+      expect(find.text(english), findsNothing);
     });
 
     testWidgets('a plain 403 does not sign the user out', (tester) async {

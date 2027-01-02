@@ -207,7 +207,7 @@ void main() {
                     onToggleFlash: modeId == 'scan' ? () {} : null,
                     flashTooltip: l10n.arToggleFlash,
                   ),
-                  guidance: guidance,
+                  guidance: () => guidance,
                   controls: ArControlsRegion(
                     primaryAction: modeId == 'view'
                         ? null

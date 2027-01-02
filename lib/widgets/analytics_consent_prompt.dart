@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/telemetry/optional_analytics_consent.dart';
@@ -10,6 +11,36 @@ import '../utils/kubus_family_tokens.dart';
 import 'common/kubus_offset_block.dart';
 import 'map_overlay_blocker.dart';
 import 'navigation/kubus_island.dart';
+
+/// Shares whether the consent question is covering the current page.
+class AnalyticsConsentQuestionShown extends InheritedWidget {
+  const AnalyticsConsentQuestionShown({
+    super.key,
+    required this.showing,
+    this.reservedHeight = 0,
+    required super.child,
+  });
+
+  final bool showing;
+  final double reservedHeight;
+
+  static bool isShowing(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AnalyticsConsentQuestionShown>()
+          ?.showing ??
+      false;
+
+  static double reservedHeightOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AnalyticsConsentQuestionShown>()
+          ?.reservedHeight ??
+      0;
+
+  @override
+  bool updateShouldNotify(AnalyticsConsentQuestionShown oldWidget) =>
+      showing != oldWidget.showing ||
+      reservedHeight != oldWidget.reservedHeight;
+}
 
 /// Asks for the optional analytics choice when none is recorded.
 ///
@@ -60,6 +91,7 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
   late final OptionalAnalyticsConsent _consent =
       widget.consent ?? OptionalAnalyticsConsent.instance;
   bool _saving = false;
+  double _reservedHeight = 0;
 
   bool get _collectionPossible => (widget.collectionPossible ??
       () => TelemetryService().optionalCollectionPossible)();
@@ -120,25 +152,35 @@ class _AnalyticsConsentHostState extends State<AnalyticsConsentHost> {
         !gettingIn &&
         _collectionPossible &&
         !(widget.cover?.value ?? false);
-    return Stack(
-      children: [
-        widget.child,
-        if (visible)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: _AnalyticsConsentCard(
-                saving: _saving,
-                onAccept: () => unawaited(_choose(true)),
-                onDecline: () => unawaited(_choose(false)),
+    return AnalyticsConsentQuestionShown(
+      showing: visible,
+      reservedHeight: visible ? _reservedHeight : 0,
+      child: Stack(
+        children: [
+          widget.child,
+          if (visible)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: _AnalyticsConsentCard(
+                  saving: _saving,
+                  onAccept: () => unawaited(_choose(true)),
+                  onDecline: () => unawaited(_choose(false)),
+                  onSize: (height) {
+                    if (!mounted || (_reservedHeight - height).abs() < 0.5) {
+                      return;
+                    }
+                    setState(() => _reservedHeight = height);
+                  },
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -148,11 +190,13 @@ class _AnalyticsConsentCard extends StatelessWidget {
     required this.saving,
     required this.onAccept,
     required this.onDecline,
+    required this.onSize,
   });
 
   final bool saving;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
+  final ValueChanged<double> onSize;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +213,7 @@ class _AnalyticsConsentCard extends StatelessWidget {
         : KubusIslandMetrics.slot(context);
     final left = width < KubusGrid.tabletFrom
         ? KubusSpace.s21
-        : KubusGrid.forWidth(width).readingX;
+        : KubusGrid.outside(width) + KubusGrid.forWidth(width).readingX;
     final depth = KubusOffsetBlock.depthOf(context);
     final stacked = media.textScaler.scale(10) > 13;
     // Accept and Decline look the same: neither is the suggested one.
@@ -195,79 +239,121 @@ class _AnalyticsConsentCard extends StatelessWidget {
       child:
           Text(l10n.analyticsConsentPromptAccept, textAlign: TextAlign.center),
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          left, KubusSpace.s21, KubusSpace.s21, bottomInset),
-      child: Align(
-        alignment: Alignment.bottomLeft,
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 560,
-            maxHeight: (media.size.height -
-                    media.padding.vertical -
-                    bottomInset -
-                    KubusSpace.s55)
-                .clamp(144.0, double.infinity),
-          ),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
-            label: l10n.analyticsConsentPromptSemanticsLabel,
-            // The card stands over the map, which would take the tap as well.
-            child: MapOverlayBlocker(
-                child: DecoratedBox(
-              decoration: BoxDecoration(boxShadow: [
-                BoxShadow(offset: Offset(depth, depth), color: colors.offset),
-              ]),
-              child: Material(
-                key: const ValueKey('analytics-consent-prompt'),
-                color: colors.ground,
-                child: Padding(
-                  padding: const EdgeInsets.all(KubusSpace.s21),
-                  child: FocusTraversalGroup(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Flexible(
-                          child: SingleChildScrollView(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(l10n.analyticsConsentPromptTitle,
-                                    style: type.rowTitle),
-                                const SizedBox(height: KubusSpace.s8),
-                                Text(l10n.analyticsConsentPromptBody,
-                                    style:
-                                        type.small.copyWith(color: colors.ink)),
-                              ],
+    return _MeasuredHeight(
+      key: const ValueKey<String>('analytics-consent-measured-overlay'),
+      onSize: onSize,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            left, KubusSpace.s21, KubusSpace.s21, bottomInset),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: (media.size.height -
+                      media.padding.vertical -
+                      bottomInset -
+                      KubusSpace.s55)
+                  .clamp(144.0, double.infinity),
+            ),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: l10n.analyticsConsentPromptSemanticsLabel,
+              // The card stands over the map, which would take the tap as well.
+              child: MapOverlayBlocker(
+                  child: DecoratedBox(
+                decoration: BoxDecoration(boxShadow: [
+                  BoxShadow(offset: Offset(depth, depth), color: colors.offset),
+                ]),
+                child: Material(
+                  key: const ValueKey('analytics-consent-prompt'),
+                  color: colors.ground,
+                  child: Padding(
+                    padding: const EdgeInsets.all(KubusSpace.s21),
+                    child: FocusTraversalGroup(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(l10n.analyticsConsentPromptTitle,
+                                      style: type.rowTitle),
+                                  const SizedBox(height: KubusSpace.s8),
+                                  Text(l10n.analyticsConsentPromptBody,
+                                      style: type.small
+                                          .copyWith(color: colors.ink)),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: KubusSpace.s21),
-                        if (stacked) ...[
-                          decline,
-                          const SizedBox(height: KubusSpace.s8),
-                          accept,
-                        ] else
-                          Row(
-                            children: [
-                              Expanded(child: decline),
-                              const SizedBox(width: KubusSpace.s13),
-                              Expanded(child: accept),
-                            ],
-                          ),
-                      ],
+                          const SizedBox(height: KubusSpace.s21),
+                          if (stacked) ...[
+                            decline,
+                            const SizedBox(height: KubusSpace.s8),
+                            accept,
+                          ] else
+                            Row(
+                              children: [
+                                Expanded(child: decline),
+                                const SizedBox(width: KubusSpace.s13),
+                                Expanded(child: accept),
+                              ],
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            )),
+              )),
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _MeasuredHeight extends SingleChildRenderObjectWidget {
+  const _MeasuredHeight({
+    super.key,
+    required this.onSize,
+    required super.child,
+  });
+
+  final ValueChanged<double> onSize;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _MeasuredHeightRenderBox(onSize);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _MeasuredHeightRenderBox renderObject,
+  ) {
+    renderObject.onSize = onSize;
+  }
+}
+
+class _MeasuredHeightRenderBox extends RenderProxyBox {
+  _MeasuredHeightRenderBox(this.onSize);
+
+  ValueChanged<double> onSize;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (_reported != null && (_reported! - height).abs() < 0.5) return;
+    _reported = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSize(height));
   }
 }

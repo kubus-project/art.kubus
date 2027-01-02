@@ -9,6 +9,8 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/utils/wallet_utils.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +101,56 @@ void main() {
     _backend(status: 503);
     final offline = (await tester.runAsync(sources.signals))!;
     expect(offline.followedWallets, contains(expected));
+  });
+
+  testWidgets('the Art tab says why it got no location, once it was asked for',
+      (tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ArtworkProvider>(
+            create: (_) => ArtworkProvider(),
+          ),
+          ChangeNotifierProvider<SavedItemsProvider>(
+            create: (_) => SavedItemsProvider(),
+          ),
+          ChangeNotifierProvider<ProfileProvider>(
+            create: (_) => ProfileProvider(),
+          ),
+          ChangeNotifierProvider<WalletProvider>.value(value: _Wallet()),
+          ChangeNotifierProvider(
+              create: (_) => CommunityArtDiscoveryProvider()),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SizedBox(key: Key('art-tab'))),
+        ),
+      ),
+    );
+    _backend(status: 503);
+    final tab = tester.element(find.byKey(const Key('art-tab')));
+    Future<void> read({required bool prompt}) async {
+      final done =
+          refreshArtDiscovery(tab, force: true, promptForLocation: prompt);
+      for (var i = 0; i < 8; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await done;
+      await tester.pump();
+    }
+
+    await read(prompt: false);
+    expect(find.byType(SnackBar), findsNothing);
+    await read(prompt: true);
+    expect(
+        find.text('Unable to determine your location. Turn on location or '
+            'search for a place.'),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 30));
   });
 
   testWidgets('with no cache an outage yields no follows, not an error',

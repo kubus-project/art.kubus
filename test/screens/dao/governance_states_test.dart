@@ -42,6 +42,9 @@ class _FakeDao extends DAOProvider {
   Object? get loadError => failure;
 
   @override
+  bool readFailed(DaoList list) => failure != null;
+
+  @override
   Future<void> refreshData({bool force = false}) async {}
 }
 

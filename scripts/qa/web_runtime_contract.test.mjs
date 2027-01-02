@@ -269,6 +269,27 @@ test('only city names use the square face on the bundled styles, with reload and
     assert.notEqual(event, 'styleimagemissing');
     assert.notEqual(event, 'resize');
   }
+  // A dot that pulses changes the style in every frame, and MapLibre does not
+  // report 'load' as long as it does. The names come with the complete view.
+  const pulsing = new runtime.Map();
+  pulsing.style = readStyle('dark');
+  pulsing.cities = [{ geometry: { type: 'Point', coordinates: [1, 1] }, properties: { name: 'Ljubljana', rank: 1 } }];
+  pulsing.emit('style.load');
+  await new Promise(resolve => setImmediate(resolve));
+  for (const event of [{ sourceId: 'openmaptiles', isSourceLoaded: false }, { sourceId: 'kubus_markers', isSourceLoaded: true }]) {
+    pulsing.emit('sourcedata', event);
+    t.mock.timers.tick(10000);
+    assert.equal(pulsing.images.size, 0);
+  }
+  pulsing.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+  pulsing.moving = true;
+  t.mock.timers.tick(1000);
+  assert.equal(pulsing.images.size, 0);
+  pulsing.moving = false;
+  pulsing.emit('moveend');
+  t.mock.timers.tick(1000);
+  assert.deepEqual([...pulsing.images.keys()], ['kubus-place:dark:Ljubljana']);
+  pulsing.emit('remove');
   let release;
   platform.loadFace = () => new Promise(resolve => { release = resolve; });
   const removed = new runtime.Map();
@@ -656,7 +677,9 @@ test('canonical public takeover waits for exact entity readiness and keeps root 
   assert.match(takeover, /value\.type === expected\.type/);
   assert.match(takeover, /value\.id === expected\.id/);
   assert.match(takeover, /value\.path === expected\.path/);
-  assert.match(takeover, /globalThis\.location\.pathname === expected\.path/);
+  assert.match(takeover, /const atEntityPath = \(\) => typeof expected\.path === "string" && !expected\.path\.endsWith\("\/"\)/);
+  assert.match(takeover, /globalThis\.location\.pathname === expected\.path \|\| globalThis\.location\.pathname === `\$\{expected\.path\}\//);
+  assert.match(takeover, /value\.locale === expected\.locale &&\s+atEntityPath\(\)/);
   assert.match(takeover, /publicDocument\.inert = true/);
   assert.match(takeover, /host\.setAttribute\("aria-hidden", "true"\)/);
   assert.match(takeover, /onBootstrapResourceError/);

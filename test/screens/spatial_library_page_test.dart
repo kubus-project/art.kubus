@@ -502,6 +502,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a missing scan stays missing beside other library records',
+      (tester) async {
+    final library = await load(tester, _Memory(six()));
+    await pump(
+      tester,
+      library,
+      screen: const SpatialLibraryDetailScreen(localSpatialId: 'rec-missing'),
+      width: 1440,
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(SpatialLibraryDetailScreen)),
+    )!;
+    expect(find.text(l10n.publicEntityGoneSentence), findsOneWidget);
+    expect(find.text(l10n.spatialLibraryEmptyNoAr), findsNothing);
+    expect(find.text(l10n.commonRefresh), findsNothing);
+    expect(find.byType(SpatialLibraryScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('each fact is one label and one value', (tester) async {
     final library = await load(tester, _Memory([_record(1)]));
     await pump(tester, library, screen: record, width: 1440);
@@ -515,13 +534,19 @@ void main() {
   testWidgets('empty offers the camera only where the device has AR',
       (tester) async {
     final library = await load(tester, _Memory(<SpatialLibraryRecord>[]));
-    await pump(tester, library);
-    expect(find.text('Nothing recorded yet.'), findsOneWidget);
+    await pump(tester, library, width: 1440);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(SpatialLibraryScreen)),
+    )!;
+    expect(find.text(l10n.spatialLibraryEmpty), findsOneWidget);
     expect(find.text('Capture spatial data'), findsOneWidget);
     expect(find.textContaining(' B'), findsNothing);
+    expect(find.text(l10n.commonRefresh), findsNothing);
 
     await pump(tester, library, platform: _NoAr());
     expect(find.text('Capture spatial data'), findsNothing);
+    expect(find.text(l10n.spatialLibraryEmptyNoAr), findsOneWidget);
+    expect(find.text(l10n.commonRefresh), findsNothing);
   });
 
   testWidgets('frames', (tester) async {

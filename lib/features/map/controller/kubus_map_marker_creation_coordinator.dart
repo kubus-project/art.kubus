@@ -91,16 +91,25 @@ class KubusMapMarkerCreationMessages {
 
 @immutable
 class KubusMapMarkerCreationOutcome {
-  const KubusMapMarkerCreationOutcome._({this.marker, this.error});
+  const KubusMapMarkerCreationOutcome._({
+    this.marker,
+    this.error,
+    this.exhibitionLinkFailed = false,
+  });
 
-  const KubusMapMarkerCreationOutcome.success(ArtMarker marker)
-      : this._(marker: marker);
+  const KubusMapMarkerCreationOutcome.success(
+    ArtMarker marker, {
+    bool exhibitionLinkFailed = false,
+  }) : this._(marker: marker, exhibitionLinkFailed: exhibitionLinkFailed);
 
   const KubusMapMarkerCreationOutcome.failure([Object? error])
       : this._(error: error);
 
   final ArtMarker? marker;
   final Object? error;
+
+  /// The marker stands, but the exhibition does not hold it or its work yet.
+  final bool exhibitionLinkFailed;
 
   bool get succeeded => marker != null;
 }
@@ -384,25 +393,30 @@ class KubusMapMarkerCreationCoordinator {
         );
       }
 
+      var linked = true;
       if (form.subjectType == MarkerSubjectType.exhibition) {
         final exhibitionId = (form.subject?.id ?? '').trim();
         if (exhibitionId.isNotEmpty) {
-          await _writeRelationBestEffort(
+          linked = await _writeRelation(
             label: 'exhibition marker',
             action: () => linkExhibitionMarkers(exhibitionId, [marker.id]),
           );
           final linkedArtworkId = (linkedArtwork?.id ?? '').trim();
           if (linkedArtworkId.isNotEmpty && !left()) {
-            await _writeRelationBestEffort(
-              label: 'exhibition artwork',
-              action: () =>
-                  linkExhibitionArtworks(exhibitionId, [linkedArtworkId]),
-            );
+            linked = await _writeRelation(
+                  label: 'exhibition artwork',
+                  action: () =>
+                      linkExhibitionArtworks(exhibitionId, [linkedArtworkId]),
+                ) &&
+                linked;
           }
         }
       }
 
-      return KubusMapMarkerCreationOutcome.success(marker);
+      return KubusMapMarkerCreationOutcome.success(
+        marker,
+        exhibitionLinkFailed: !linked,
+      );
     } catch (error) {
       await _rollbackArtworkIfSafe(
         createdStreetArtArtwork,
@@ -435,16 +449,19 @@ class KubusMapMarkerCreationCoordinator {
     }
   }
 
-  Future<void> _writeRelationBestEffort({
+  /// Whether the link was written. A refusal does not take the marker back.
+  Future<bool> _writeRelation({
     required String label,
     required Future<void> Function() action,
   }) async {
     try {
       await action();
+      return true;
     } catch (error) {
       AppConfig.debugPrint(
         '$_debugLabel: non-fatal $label link failed: $error',
       );
+      return false;
     }
   }
 }

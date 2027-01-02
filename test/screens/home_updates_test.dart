@@ -5,12 +5,15 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/screens/home_screen.dart';
 import 'package:art_kubus/models/recent_activity.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_activity.dart';
 import 'package:art_kubus/screens/home_updates_screen.dart';
 import 'package:art_kubus/core/place_navigation.dart';
+import 'package:art_kubus/utils/notification_navigation.dart';
 import 'package:provider/provider.dart';
 import '../support/account_session_fixture.dart';
 import '../support/product_surface_harness.dart';
@@ -19,10 +22,15 @@ import 'package:art_kubus/widgets/home/home_updates.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
+import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/services/notification_handler.dart';
-import 'package:art_kubus/utils/notification_navigation.dart';
+import 'package:art_kubus/services/public_fallback_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,19 +142,29 @@ void main() {
           ]);
       FlutterError.onError = previous;
       expect(errors, isEmpty);
-      final l = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
-      String status() =>
-          tester.widget<HomeMessage>(find.byType(HomeMessage)).text;
+      final localizationsTarget =
+          updates ? find.byType(HomeUpdatesScreen) : find.byType(HomeMessage);
+      final l = AppLocalizations.of(tester.element(localizationsTarget))!;
+      String? status() {
+        final messages = find.byType(HomeMessage);
+        return messages.evaluate().isEmpty
+            ? null
+            : tester.widget<HomeMessage>(messages.first).text;
+      }
+
       expect(status(), l.commonLoading);
       p.isLoading = false;
       p.initialized = true;
       p.update();
       await tester.pump();
-      expect(
-          status(),
-          updates
-              ? l.homeNoNotificationsTitle
-              : l.homeNoRecentActivityDescription);
+      if (updates) {
+        expect(status(), isNull);
+        expect(find.byType(KubusEmptyState), findsOneWidget);
+        expect(find.text(l.homeNoNotificationsTitle), findsOneWidget);
+        expect(find.text(l.commonOpenMap), findsOneWidget);
+      } else {
+        expect(status(), l.homeNoRecentActivityDescription);
+      }
       if (updates) {
         p.initialized = false;
         p.update();
@@ -155,7 +173,8 @@ void main() {
         p.initialized = true;
         p.update();
         await tester.pump();
-        expect(status(), l.homeNoNotificationsTitle);
+        expect(status(), isNull);
+        expect(find.byType(KubusEmptyState), findsOneWidget);
       }
       p.error = 'test unavailable';
       p.update();
@@ -186,7 +205,7 @@ void main() {
     });
   }
 
-  testWidgets('guest Updates has a sign-in link and no empty state',
+  testWidgets('guest Updates uses the empty page and sign-in action',
       (tester) async {
     final provider = _Recent()
       ..isLoading = false
@@ -209,8 +228,11 @@ void main() {
     final l = AppLocalizations.of(
       tester.element(find.byType(HomeUpdatesScreen)),
     )!;
-    final signIn = find.text(l.communityUpdatesSignIn);
+    final message = find.text(l.communityUpdatesSignIn);
+    final signIn = find.text(l.commonSignIn);
+    expect(message, findsOneWidget);
     expect(signIn, findsOneWidget);
+    expect(find.byType(KubusEmptyState), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -228,6 +250,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('sign-in destination'), findsOneWidget);
   });
+
+  for (final scale in const <double>[1, 1.3, 2]) {
+    testWidgets(
+        'guest Updates keeps its real action above the island at x$scale',
+        (tester) async {
+      final provider = _Recent()
+        ..isLoading = false
+        ..initialized = true;
+      addTearDown(provider.dispose);
+      final errors = await pumpProductSurface(
+        tester,
+        child: const HomeUpdatesScreen(),
+        size: const Size(360, 669),
+        textScale: scale,
+        routes: <String, WidgetBuilder>{
+          '/sign-in': (_) => const Scaffold(body: Text('sign-in destination')),
+        },
+        extraProviders: [
+          ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+        ],
+      );
+      expect(errors, isEmpty);
+      final l = AppLocalizations.of(
+        tester.element(find.byType(HomeUpdatesScreen)),
+      )!;
+      final action = find.text(l.commonSignIn);
+      final island = find.byType(KubusPhoneIsland);
+      expect(find.byType(KubusEmptyState), findsOneWidget);
+      expect(action.hitTestable(), findsOneWidget);
+      expect(island, findsOneWidget);
+      expect(
+          tester.getRect(action).bottom, lessThan(tester.getRect(island).top));
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.text('sign-in destination'), findsOneWidget);
+    });
+  }
 
   testWidgets('unrestorable signed-in session shows failed read and Retry',
       (tester) async {
@@ -274,8 +334,7 @@ void main() {
     expect(find.text(l.homeNoNotificationsTitle), findsNothing);
   });
 
-  testWidgets('offline Updates never calls the unavailable read empty',
-      (tester) async {
+  testWidgets('offline Updates offers Retry and reads again', (tester) async {
     final provider = _Recent()
       ..isLoading = false
       ..initialized = true;
@@ -300,7 +359,27 @@ void main() {
     )!;
     expect(find.text(l.commonOffline), findsOneWidget);
     expect(find.text(l.homeNoNotificationsTitle), findsNothing);
-    expect(find.text(l.commonRetry), findsNothing);
+    // Offline is left only after several good answers: Retry asks for them.
+    final fallback = PublicFallbackService();
+    await fallback.resetForTesting();
+    var asked = 0;
+    fallback.bindHttpClient(MockClient((_) async {
+      asked++;
+      return http.Response('{"writable":true,"databaseRole":"primary"}', 200);
+    }));
+    addTearDown(fallback.resetForTesting);
+    for (var i = 0; i < AppConfig.backendOutageFailureThreshold; i++) {
+      fallback.recordBackendFailure();
+    }
+    expect(fallback.isIpfsFallbackMode, isTrue);
+    final before = provider.calls;
+    await tester.tap(find.text(l.commonRetry));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(asked, AppConfig.backendRecoverySuccessThreshold);
+    expect(fallback.isIpfsFallbackMode, isFalse);
+    expect(provider.calls, before + 1);
+    await fallback.resetForTesting();
   });
 
   testWidgets('Updates keeps cached rows under the failed-read message',
@@ -508,57 +587,77 @@ void main() {
     expect(provider.markCalls, 0);
   });
 
-  testWidgets('Home notification fallback opens Updates', (tester) async {
-    final api = BackendApiService();
-    api.setHttpClient(MockClient((request) async => http.Response(
-          jsonEncode({
-            'success': true,
-            'data': request.url.path == '/api/community/posts'
-                ? <Object>[]
-                : {
-                    'events': <Object>[],
-                    'posts': <Object>[],
-                    'rails': <Object>[]
-                  },
-          }),
-          200,
-          headers: const {'content-type': 'application/json'},
-        )));
-    addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
-    final provider = _Recent()
-      ..isLoading = false
-      ..activities = [
-        RecentActivity(
-          id: 'home-unread',
-          category: ActivityCategory.comment,
-          title: 'Home unread notification',
-          description: 'A new comment',
-          timestamp: DateTime.now(),
-          isRead: false,
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets('Home updates entry matches its page title $locale',
+        (tester) async {
+      final api = BackendApiService();
+      api.setHttpClient(MockClient((request) async => http.Response(
+            jsonEncode({
+              'success': true,
+              'data': request.url.path == '/api/community/posts'
+                  ? <Object>[]
+                  : {
+                      'events': <Object>[],
+                      'posts': <Object>[],
+                      'rails': <Object>[]
+                    },
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          )));
+      addTearDown(() => api.setHttpClient(createPlatformHttpClient()));
+      final provider = _Recent()
+        ..isLoading = false
+        ..activities = [
+          RecentActivity(
+            id: 'home-unread',
+            category: ActivityCategory.comment,
+            title: 'Home unread notification',
+            description: 'A new comment',
+            timestamp: DateTime.now(),
+            isRead: false,
+          ),
+        ];
+      addTearDown(provider.dispose);
+      final previous = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        locale: locale,
+        child: const HomeScreen(),
+        signedInProfile: _signedInProfile('updates-owner'),
+        extraProviders: [
+          ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
+        ],
+      );
+      FlutterError.onError = previous;
+      expect(errors, isEmpty);
+
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(HomeScreen)))!;
+      final bell = find.byTooltip(l10n.homeBoardUpdates);
+      expect(bell, findsOneWidget);
+      expect(KubusPlace.notifications.label(l10n), l10n.homeBoardUpdates);
+      expect(tester.getSemantics(bell).label, startsWith(l10n.homeBoardUpdates),
+          reason: 'the unread count may follow the destination name');
+
+      await tester.tap(bell);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeUpdatesScreen), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KubusSquareTitle &&
+              widget.title == l10n.homeBoardUpdates,
         ),
-      ];
-    addTearDown(provider.dispose);
-    final previous = FlutterError.onError;
-    final errors = await pumpProductSurface(
-      tester,
-      child: const HomeScreen(),
-      signedInProfile: _signedInProfile('updates-owner'),
-      extraProviders: [
-        ChangeNotifierProvider<RecentActivityProvider>.value(value: provider),
-      ],
-    );
-    FlutterError.onError = previous;
-    expect(errors, isEmpty);
-
-    await tester.tap(find.byTooltip('Notifications'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(HomeUpdatesScreen), findsOneWidget);
-    expect(find.text('Home unread notification'), findsOneWidget);
-    expect(provider.activities.single.isRead, isFalse);
-    expect(provider.markCalls, 0);
-    expect(tester.takeException(), isNull);
-  });
+        findsOneWidget,
+      );
+      expect(find.text('Home unread notification'), findsOneWidget);
+      expect(provider.activities.single.isRead, isFalse);
+      expect(provider.markCalls, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final width in [320.0, 390.0, 820.0, 1440.0]) {
     for (final scale in [1.0, 2.0]) {
@@ -649,7 +748,70 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(UpdatePreferences), findsOneWidget);
+    // The first drawing of a wide page stands on its word's edge, 40 px down.
+    final drawn = tester.getTopLeft(find.byWidgetPredicate(
+        (w) => w is KubusIcon && w.glyph == KubusGlyph.settings));
+    expect(drawn.dx, closeTo(KubusGrid.forWidth(1440).titleX, .1));
+    expect(drawn.dy, closeTo(KubusFamilySquare.top + 12, .1));
+    expect(tester.getTopLeft(find.text('updates')).dx,
+        closeTo(KubusGrid.forWidth(1440).readingX, .1));
   });
+  testWidgets('a choice about promotions stands only while there are any',
+      (tester) async {
+    Future<void> show(bool open) async {
+      await tester.pumpWidget(ChangeNotifierProvider<PromotionProvider>(
+        key: ValueKey(open),
+        create: (_) => _Promotions(open),
+        child: surface(
+            UpdatePreferences(const NotificationPreferenceSettings(), (_) {})),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final l = lookupAppLocalizations(const Locale('en'));
+    final choice = find.text(l.settingsInAppNotificationsPromotionTitle);
+    await show(false);
+    expect(find.text(l.settingsInAppNotificationsArtTitle), findsOneWidget);
+    expect(choice, findsNothing);
+    await show(true);
+    expect(choice, AppConfig.web3Enabled ? findsOneWidget : findsNothing);
+  });
+
+  testWidgets('notification rows share Settings order and geometry',
+      (tester) async {
+    await tester.pumpWidget(surface(UpdatePreferences(
+        const NotificationPreferenceSettings(), (_) {},
+        heading: false)));
+    await tester.pumpAndSettle();
+    final l =
+        AppLocalizations.of(tester.element(find.byType(UpdatePreferences)))!;
+    final labels = <String>[
+      l.settingsInAppNotificationsMasterTitle,
+      l.settingsInAppNotificationsArtTitle,
+      l.settingsInAppNotificationsCommunityTitle,
+      if (AppConfig.allowsDestination(AppDestination.governance))
+        l.settingsInAppNotificationsDaoTitle,
+      l.settingsInAppNotificationsArtistHubTitle,
+      l.settingsInAppNotificationsInstitutionHubTitle,
+      l.settingsInAppNotificationsAccountTitle,
+    ];
+    final rows = find.byType(SettingsCheck);
+    expect(rows, findsNWidgets(labels.length));
+    for (var index = 0; index < labels.length; index++) {
+      final label = find.text(labels[index], findRichText: true);
+      expect(label, findsOneWidget);
+      final row = find.ancestor(of: label, matching: rows).first;
+      final rect = tester.getRect(row);
+      expect(rect.height, greaterThanOrEqualTo(48));
+      if (index > 0) {
+        expect(
+          rect.top,
+          closeTo(tester.getRect(rows.at(index - 1)).bottom + 8, 1),
+        );
+      }
+    }
+  });
+
   testWidgets('preference retry asks the provider to replay its pending save',
       (tester) async {
     int retried = 0;
@@ -714,4 +876,12 @@ void main() {
     expect(next!.art, isTrue);
     expect(next!.enabled, isTrue);
   });
+}
+
+class _Promotions extends PromotionProvider {
+  _Promotions(this._open);
+  final bool _open;
+
+  @override
+  bool get isOpen => _open;
 }

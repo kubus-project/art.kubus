@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../widgets/navigation/kubus_place.dart';
 import 'package:flutter/services.dart';
+import '../../../widgets/navigation/kubus_place.dart';
 import '../../../core/public_entry_navigation.dart';
 import '../../../widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -24,6 +26,7 @@ import '../../../services/share/share_service.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/block_list_service.dart';
+import '../../../widgets/community/community_block_dialog.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/profile_showcase_normalizer.dart';
@@ -43,10 +46,11 @@ import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
 import '../../../services/socket_service.dart';
 import '../../../screens/community/profile_screen_methods.dart';
-import '../../../widgets/profile/profile_gone_body.dart';
 import '../../../widgets/profile/profile_page_body.dart';
 import '../../../widgets/profile/profile_facts.dart';
 import '../../../widgets/profile/profile_opening.dart';
+import '../../../widgets/profile/profile_opening_geometry.dart';
+import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../utils/user_profile_navigation.dart';
@@ -58,7 +62,6 @@ import '../../activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/report_content_dialog.dart';
-import 'package:art_kubus/services/content_report_service.dart';
 import '../../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../../widgets/public_entity_takeover_ready.dart';
 import '../../../widgets/navigation/kubus_island.dart';
@@ -66,6 +69,7 @@ import '../../../widgets/community/community_post_media_carousel.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_sheet.dart';
+import '../../../widgets/unavailable_entity_scaffold.dart';
 
 /// Desktop user profile screen - viewing another user's profile
 /// Clean card-based layout with follow/message actions
@@ -164,7 +168,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     // No scroll-driven paging here. The profile shows a bounded post preview
     // so the later achievements and owner tools stay reachable; the dedicated post-history
     // screen owns paging.
-    _scrollController = RestoringScrollController();
+    _scrollController = RestoringScrollController('person:${widget.userId}');
 
     _profileController = ProfilePackageController(
       walletAddress: widget.userId,
@@ -418,14 +422,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (user == null) {
       // The lookup may have failed while the profile exists: offer a retry
       // instead of reporting it as not found.
-      return _unreadyPage(
-        _profileController.criticalLoadFailedTransiently
-            ? KubusStateView.reading(
-                kind: KubusFailureKind.unknown,
-                title: l10n.stateReadFailedTitle,
-                onRetry: _retryCriticalLoad,
-              )
-            : const ProfileGoneBody(),
+      final page = _holdProfileUrl(UnavailableEntityScaffold(
+        reason: _profileController.criticalLoadFailedTransiently
+            ? UnavailableEntityReason.loadFailed
+            : UnavailableEntityReason.notFound,
+        onRetry: _retryCriticalLoad,
+        place: KubusPlace.community,
+        embedded: DesktopShellScope.of(context) != null,
+        onBack: _pushed ? _handleBack : null,
+        island: !widget.publicPreview,
+      ));
+      if (!widget.publicPreview) return page;
+      // Public view keeps its way out.
+      return Stack(
+        children: [
+          Positioned.fill(child: page),
+          Positioned(
+            right: KubusGrid.outside(MediaQuery.sizeOf(context).width) + 40,
+            bottom: KubusSpace.s34,
+            child: ProfilePreviewBar(onExit: _handleBack),
+          ),
+        ],
       );
     }
 
@@ -494,7 +511,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ),
             if (widget.publicPreview)
               Positioned(
-                right: 40,
+                right: KubusGrid.outside(MediaQuery.sizeOf(context).width) + 40,
                 bottom: KubusSpace.s34,
                 child: ProfilePreviewBar(onExit: _handleBack),
               ),
@@ -548,6 +565,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
     return ProfileFacts(
       user: profile,
+      isOwn: _viewerIsSubject,
       postsCount: postsCount,
       followersCount: publicStats['followers'] ??
           (profile.followersCount > 0 ? profile.followersCount : null),
@@ -717,6 +735,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final fallback = ProfileArtworkWallSection(
       items: _artistArtworks,
       countLabel: countLabel,
+      ownWorks: !(user?.isInstitution ?? false),
+      totalCount: workCount,
+      onViewAll: facts.onWorks,
       isLoading: _profileController.isLoadingExtended,
       loadFailed: _profileController.worksLoadFailed,
       onRetry: _retryExtendedLoad,
@@ -731,9 +752,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       titleSquare: 8,
       hideWhenEmpty: true,
       topGap: 0,
-      worksCount: countLabel == null
-          ? null
-          : Text(countLabel, style: KubusFamilyType.of(context).small),
+      ownWorks: !(user?.isInstitution ?? false),
       onRetry: _profileController.worksLoadFailed ? _retryExtendedLoad : null,
       fallback: fallback,
     );
@@ -841,10 +860,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   ShareTarget? get _shareTarget {
     final wallet = user?.walletAddress?.trim() ?? '';
     final profileId = user?.profileId?.trim() ?? '';
-    if (wallet.isEmpty && profileId.isEmpty) return null;
+    if (wallet.isEmpty && !WalletUtils.isAccountUuid(profileId)) return null;
     return ShareTarget.profile(
       walletAddress: wallet.isEmpty ? null : wallet,
-      profileId: wallet.isEmpty ? profileId : null,
+      profileId: WalletUtils.isAccountUuid(profileId) ? profileId : null,
       title: user?.name,
     );
   }
@@ -903,31 +922,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Future<void> _copyProfileLink(ShareTarget target) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final url = ShareService().buildShareUrl(
-      target,
-      locale: Localizations.localeOf(context).languageCode,
-    );
-    var copied = true;
-    try {
-      await Clipboard.setData(ClipboardData(text: url.toString()));
-    } catch (e) {
-      debugPrint('DesktopUserProfileScreen: failed to copy link: $e');
-      copied = false;
-    }
-    if (!mounted) return;
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(copied
-            ? l10n.userProfileLinkCopiedToast
-            : l10n.commonActionFailedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   void _handleAnalytics() {
     final wallet = user?.id.toString().trim() ?? '';
     if (wallet.isEmpty) return;
@@ -956,10 +950,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       UserProfileNavigation.isCurrentUser(context, widget.userId) ||
       UserProfileNavigation.isCurrentUser(context, user?.id);
 
+  bool get _pushed =>
+      !KubusIslandScope.railHasBackOf(context) &&
+      ((DesktopShellScope.of(context)?.canPop ?? false) ||
+          (ModalRoute.of(context)?.canPop ?? false));
+
   Widget _unreadyPage(Widget body) {
-    final pushed = !KubusIslandScope.railHasBackOf(context) &&
-        ((DesktopShellScope.of(context)?.canPop ?? false) ||
-            (ModalRoute.of(context)?.canPop ?? false));
+    final pushed = _pushed;
+    final window = MediaQuery.sizeOf(context).width;
+    final outside = KubusGrid.outside(window);
+    final inset = KubusIslandScope.maybeOf(context)?.uprightInset ?? 0.0;
     return _holdProfileUrl(Scaffold(
       backgroundColor: KubusFamilyColors.of(context).ground,
       body: Column(
@@ -968,8 +968,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             Padding(
               // Where every family page has its Back.
               padding: EdgeInsets.only(
-                left:
-                    KubusGrid.forWidth(MediaQuery.sizeOf(context).width).gutter,
+                left: outside + KubusGrid.forWidth(window).gutter,
                 top: KubusFamilySquare.top,
               ),
               child: Align(
@@ -983,17 +982,31 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ),
           Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: KubusIslandScope.maybeOf(context)?.uprightInset ?? 0,
-              ),
-              child: body,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // The edge the loaded profile has in this room. It runs under
+                // the rail; these states stand beside it, on the same edge.
+                final width = box.maxWidth;
+                final edge = width >= KubusGrid.desktopFrom
+                    ? KubusGrid.outside(width) +
+                        ProfileOpeningGeometry.desktop(width: width).contentLeft
+                    : (width - math.min(width, 534)) / 2 + KubusSpace.s21;
+                return Padding(
+                  padding: EdgeInsets.only(left: inset),
+                  child: RecordColumns(
+                    contentEdge:
+                        edge - inset - KubusGrid.outside(width - inset),
+                    child: body,
+                  ),
+                );
+              },
             ),
           ),
           // Public view keeps its way out while the page is read, or failed.
           if (widget.publicPreview)
             Padding(
-              padding: const EdgeInsets.only(right: 40, bottom: KubusSpace.s34),
+              padding:
+                  EdgeInsets.only(right: outside + 40, bottom: KubusSpace.s34),
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: ProfilePreviewBar(onExit: _handleBack),
@@ -1031,10 +1044,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           children: [
             KubusOptionRow(
               label: l10n.profileAnalyticsProfileTitle,
+              subtitle: Text(l10n.desktopProfileAnalyticsProfileSubtitle),
               onTap: () => open(AnalyticsExperienceContext.profile),
             ),
             KubusOptionRow(
               label: l10n.profileAnalyticsCommunityTitle,
+              subtitle: Text(l10n.desktopProfileAnalyticsCommunitySubtitle),
               onTap: () => open(AnalyticsExperienceContext.community),
             ),
           ],
@@ -1095,13 +1110,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       onOpenPost: (target) =>
           _openDesktopShellAwareScreen(PostDetailScreen(post: target)),
       onViewAll: () {
+        final profile = user;
+        if (profile == null) return;
         final shellScope = DesktopShellScope.of(context);
         final postsScreen = ProfilePostsScreen(
-          userId: widget.userId,
-          username: user?.username,
-          displayName: user?.name,
+          userId: profile.stableProfileKey,
+          displayName: profile.name,
           publicOnly: true,
           embedded: shellScope != null,
+          initialCriticalPackage: _profileController.package?.critical,
         );
         _openDesktopShellAwareScreen(
           shellScope == null
@@ -1117,9 +1134,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   // Helper methods
   Future<void> _handleRefresh() async {
-    await _profileController.refresh();
+    final read = await _profileController.refresh();
+    if (!mounted) return;
+    if (!read) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.commonDidNotLoad),
+        ),
+      );
+      return;
+    }
     final profile = user;
-    if (!mounted || profile == null) return;
+    if (profile == null) return;
     try {
       await ProfileScreenMethods.prefetchOtherUserProfileData(
         context,
@@ -1151,15 +1177,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
 
     final scope = AccountCacheScope.capture();
+    bool isCurrentTarget() {
+      final current = mounted &&
+          scope.isCurrent &&
+          user?.stableProfileKey == profile.stableProfileKey;
+      if (!current && mounted) {
+        setState(() => _isFollowMutationInFlight = false);
+      }
+      return current;
+    }
+
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonFollow.toLowerCase(),
-      returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      returnRoute: UserProfileNavigation.profileReturnRoute(
         context,
-        ShareEntityType.profile,
-        widget.userId,
-        '/u/${Uri.encodeComponent(widget.userId)}',
+        requestedId: widget.userId,
+        resolvedId: profile.stableProfileKey,
       ),
       actionType: PendingActionType.follow,
       targetType: PendingActionTargetType.user,
@@ -1167,7 +1202,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       targetLabel: profile.name,
       sourceScreen: 'desktop_user_profile',
     );
-    if (!authenticated || !mounted || !scope.isCurrent) return;
+    if (!mounted || !isCurrentTarget() || !authenticated) return;
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
     final requestedIsFollowing = !profile.isFollowing;
@@ -1179,18 +1214,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       mutation = await _profileController.toggleFollow() ??
           (throw StateError('The profile is unavailable for following.'));
     } catch (e) {
-      if (!scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      if (!isCurrentTarget()) return;
       debugPrint('Failed to toggle follow: $e');
-      if (!mounted) return;
 
-      final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted || !scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      final confirmedState =
+          await _reconcileUncertainFollow(profile, isCurrentTarget);
+      if (!isCurrentTarget()) return;
       if (confirmedState == requestedIsFollowing) {
         messenger.showKubusSnackBar(
           SnackBar(
@@ -1220,10 +1249,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return;
     }
 
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!isCurrentTarget()) return;
 
     if (mutation.pending) {
       if (mounted) {
@@ -1235,11 +1261,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (mutation.isFollowing != requestedIsFollowing) {
       final requestedTarget =
           mutation.requestedIsFollowing ?? requestedIsFollowing;
-      final confirmedState = await _reconcileUncertainFollow(profile);
-      if (!mounted || !scope.isCurrent) {
-        if (mounted) setState(() => _isFollowMutationInFlight = false);
-        return;
-      }
+      final confirmedState =
+          await _reconcileUncertainFollow(profile, isCurrentTarget);
+      if (!isCurrentTarget()) return;
       if (confirmedState == requestedTarget) {
         messenger.showKubusSnackBar(
           SnackBar(
@@ -1268,10 +1292,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       await _refreshFollowStateFromServer();
     }
 
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!isCurrentTarget()) return;
 
     final effectiveFollowState = user?.isFollowing ?? mutation.isFollowing;
 
@@ -1279,8 +1300,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       SnackBar(
         content: Text(
           effectiveFollowState
-              ? l10n.userProfileNowFollowingToast(user!.name)
-              : l10n.userProfileUnfollowedToast(user!.name),
+              ? l10n.userProfileNowFollowingToast(profile.name)
+              : l10n.userProfileUnfollowedToast(profile.name),
         ),
         duration: const Duration(seconds: 2),
       ),
@@ -1289,16 +1310,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     _triggerCommunityRefresh();
 
     await _loadUserStats(forceRefresh: true);
-    if (!mounted || !scope.isCurrent) {
-      if (mounted) setState(() => _isFollowMutationInFlight = false);
-      return;
-    }
+    if (!mounted || !isCurrentTarget()) return;
 
     try {
       unawaited(
         ProfileScreenMethods.prefetchOtherUserProfileData(
           context,
-          walletAddress: user!.id,
+          walletAddress: profile.id,
           force: true,
           prefetchStatsSnapshot: false,
         ),
@@ -1314,11 +1332,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     await _profileController.refreshFollowStateFromServer();
   }
 
-  Future<bool?> _reconcileUncertainFollow(User profile) async {
+  Future<bool?> _reconcileUncertainFollow(
+    User profile,
+    bool Function() isCurrentTarget,
+  ) async {
     final state = await _profileController.reconcileFollowState();
+    if (!mounted || !isCurrentTarget()) return null;
     if (profile.walletAddress != null) {
       await _loadUserStats(skipFollowersOverwrite: true, forceRefresh: true);
     }
+    if (!mounted || !isCurrentTarget()) return null;
     return state;
   }
 
@@ -1332,18 +1355,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<void> _openConversation() async {
     // A conversation is addressed to the wallet, or to the account UUID of a
     // walletless account. With neither there is no target, so nothing is sent.
-    final messageTarget = user?.messageTargetId;
-    if (user?.supportsMessaging != true || messageTarget == null) return;
+    final profile = user;
+    final messageTarget = profile?.messageTargetId;
+    if (profile == null ||
+        !profile.supportsMessaging ||
+        messageTarget == null) {
+      return;
+    }
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       requirements: ProtectedActionRequirements.participant,
       context,
       actionLabel: l10n.userProfileMessageButtonLabel.toLowerCase(),
-      returnRoute: PublicEntityTakeoverProvider.returnRouteOr(
+      body: l10n.messagesGuestDescription,
+      returnRoute: UserProfileNavigation.profileReturnRoute(
         context,
-        ShareEntityType.profile,
-        widget.userId,
-        '/u/${Uri.encodeComponent(widget.userId)}',
+        requestedId: widget.userId,
+        resolvedId: profile.stableProfileKey,
       ),
     );
     if (!authenticated || !mounted) return;
@@ -1355,8 +1383,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final outcome = await ProfilePackageController.openConversation(
         context: context,
         targetId: messageTarget,
-        displayName: user!.name,
-        avatarUrl: user!.profileImageUrl,
+        displayName: profile.name,
+        avatarUrl: profile.profileImageUrl,
       );
       if (!mounted) return;
       if (outcome == null) return;
@@ -1399,6 +1427,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Navigator.of(sheetContext).pop();
           _confirmBlockUser();
         },
+        onUnblock: _isBlocked
+            ? () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_unblock());
+              }
+            : null,
         onReport: () {
           Navigator.of(sheetContext).pop();
           _showReportDialog();
@@ -1407,10 +1441,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ? null
             : () {
                 Navigator.of(sheetContext).pop();
-                unawaited(_copyProfileLink(shareTarget));
+                unawaited(
+                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
               },
       ),
     );
+  }
+
+  bool get _isBlocked => BlockListService().currentlyBlocks(
+      wallet: user?.messageTargetId, accountId: user?.messageTargetId);
+
+  Future<void> _unblock() async {
+    final profile = user;
+    if (profile == null) return;
+    await unblockCommunityPerson(context,
+        name: profile.name, targetId: profile.messageTargetId ?? '');
   }
 
   void _confirmBlockUser() {
@@ -1431,7 +1476,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       builder: (dialogContext) => KubusAlertDialog(
         size: KubusDialogSize.compact,
         title: Text(l10n.userProfileBlockDialogTitle(user?.name ?? targetId)),
-        content: Text(l10n.userProfileBlockDialogDescription),
+        content: Text(context.read<ProfileProvider>().isSignedIn
+            ? l10n.userProfileBlockDialogAccountDescription
+            : l10n.userProfileBlockDialogDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -1467,7 +1514,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                   action: SnackBarAction(
                     label: l10n.commonUndo,
-                    onPressed: () => BlockListService().unblockWallet(targetId),
+                    onPressed: () async {
+                      if (!mounted || !stillSame()) return;
+                      try {
+                        await BlockListService().unblockWallet(targetId);
+                      } catch (_) {
+                        if (!mounted || !stillSame()) return;
+                        messenger.showKubusSnackBar(
+                          SnackBar(
+                            content: Text(l10n.commonActionFailedToast),
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ),
               );
@@ -1480,48 +1539,26 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _showReportDialog() async {
-    final draft = await showReportContentDialog(
+    final submitted = await showReportContentDialog(
       context,
+      targetType: 'user',
+      targetId: user?.id ?? widget.userId,
       subject: user?.name,
+      detailsFallback: user?.name,
+      returnRoute: UserProfileNavigation.profileReturnRoute(
+        context,
+        requestedId: widget.userId,
+        resolvedId: user?.id ?? '',
+      ),
     );
-    if (draft == null || !mounted) return;
-    await _submitReport(draft);
-  }
-
-  Future<void> _submitReport(ContentReportDraft draft) async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final targetWallet = WalletUtils.canonical(user?.id ?? widget.userId);
-
-    if (targetWallet.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
-
-    try {
-      await CommunityService.reportUser(
-        targetWallet,
-        draft,
-        subjectName: user?.name,
-      );
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.userProfileReportSubmittedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.commonActionFailedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
+    if (submitted != true || !mounted) return;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content:
+            Text(AppLocalizations.of(context)!.userProfileReportSubmittedToast),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   String _formatCount(int count) {

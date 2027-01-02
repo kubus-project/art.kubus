@@ -25,7 +25,9 @@ class CollabProvider extends ChangeNotifier {
   CollabProvider({CollabApi? api, PushNotificationService? notifications})
       : _api = api ?? BackendCollabApi(),
         _notifications = notifications ?? PushNotificationService(),
-        _socket = SocketService();
+        _socket = SocketService() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+  }
 
   AppRefreshProvider? _refreshProvider;
   VoidCallback? _refreshListener;
@@ -72,6 +74,20 @@ class CollabProvider extends ChangeNotifier {
   String? _error;
   Object? _invitesError;
   bool _initialized = false;
+  String _heldAccountKey = AccountIdentity.accountKey;
+  int _sessionGeneration = 0;
+  int _inviteReadGeneration = 0;
+  int _visibleInviteGeneration = 0;
+
+  int get sessionGeneration => _sessionGeneration;
+
+  void _handleAccountIdentityChanged() {
+    final current = AccountIdentity.accountKey;
+    if (_heldAccountKey == current) return;
+    _heldAccountKey = current;
+    _resetSessionState(clearKnownInvites: true);
+    notifyListeners();
+  }
 
   bool get isLoading => _isLoading;
   String? get error => _error;
@@ -204,6 +220,7 @@ class CollabProvider extends ChangeNotifier {
   void _resetSessionState({
     bool clearKnownInvites = false,
   }) {
+    _sessionGeneration += 1;
     stopInvitePolling();
     _pollingInFlight = false;
     _inviteBackoffUntil = null;
@@ -279,6 +296,7 @@ class CollabProvider extends ChangeNotifier {
       if (_lastAuthWallet.isNotEmpty ||
           _invitesInbox.isNotEmpty ||
           _membersByEntityKey.isNotEmpty ||
+          _isLoading ||
           _error != null) {
         // Schedule notifyListeners in microtask to avoid synchronous notification
         // during ProxyProvider update callback, which could cause infinite recursion.
@@ -322,8 +340,11 @@ class CollabProvider extends ChangeNotifier {
       return;
     }
 
-    await _hydrateKnownInvitesOnce();
+    final generation = _sessionGeneration;
+    await _hydrateKnownInvitesOnce(generation);
+    if (generation != _sessionGeneration) return;
     await refreshInvites(notifyOnNew: false);
+    if (generation != _sessionGeneration) return;
     _readyToNotifyNewInvites = true;
     _evaluateInvitePollingState();
   }
@@ -486,6 +507,20 @@ class CollabProvider extends ChangeNotifier {
 
   Future<void> _refreshInvitesInternal(
       {required bool showLoadingIndicator, required bool notifyOnNew}) async {
+    final accountKey = AccountIdentity.accountKey;
+    final generation = _sessionGeneration;
+    final readGeneration = ++_inviteReadGeneration;
+    final visibleGeneration = showLoadingIndicator
+        ? ++_visibleInviteGeneration
+        : _visibleInviteGeneration;
+    bool isCurrent() =>
+        generation == _sessionGeneration &&
+        accountKey == AccountIdentity.accountKey &&
+        readGeneration == _inviteReadGeneration;
+    bool ownsLoading() =>
+        generation == _sessionGeneration &&
+        accountKey == AccountIdentity.accountKey &&
+        visibleGeneration == _visibleInviteGeneration;
     if (showLoadingIndicator) {
       _setLoading(true);
     }
@@ -500,6 +535,7 @@ class CollabProvider extends ChangeNotifier {
         return;
       }
       final invites = await _api.listMyCollabInvites();
+      if (!isCurrent()) return;
       _lastInviteSyncAt = DateTime.now();
 
       // Successful response: clear any transient backoff.
@@ -524,16 +560,17 @@ class CollabProvider extends ChangeNotifier {
         _knownInviteIds.add(id);
       }
       _pruneKnownInviteIds();
-      unawaited(_persistKnownInvites());
+      unawaited(_persistKnownInvites(generation));
 
       if (notifyOnNew &&
           _readyToNotifyNewInvites &&
           _knownInvitesHydrated &&
           AppConfig.isFeatureEnabled('collabInviteNotifications') &&
           newPendingInvites.isNotEmpty) {
-        await _emitInviteNotifications(newPendingInvites);
+        await _emitInviteNotifications(newPendingInvites, generation);
       }
     } catch (e) {
+      if (!isCurrent()) return;
       if (e is BackendApiRequestException && e.statusCode == 503) {
         // Server temporarily unavailable: keep existing inbox and back off.
         final next = _inviteBackoff == Duration.zero
@@ -554,16 +591,17 @@ class CollabProvider extends ChangeNotifier {
       notifyListeners();
       _evaluateInvitePollingState();
     } finally {
-      if (showLoadingIndicator) {
+      if (showLoadingIndicator && ownsLoading()) {
         _setLoading(false);
       }
     }
   }
 
-  Future<void> _hydrateKnownInvitesOnce() async {
+  Future<void> _hydrateKnownInvitesOnce(int generation) async {
     if (_knownInvitesHydrated) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (generation != _sessionGeneration) return;
       final stored =
           prefs.getStringList('collab_known_invite_ids_v1') ?? const <String>[];
       for (final id in stored) {
@@ -575,13 +613,14 @@ class CollabProvider extends ChangeNotifier {
     } catch (_) {
       // Best-effort; if hydration fails we'll still function, but may notify more than desired.
     } finally {
-      _knownInvitesHydrated = true;
+      if (generation == _sessionGeneration) _knownInvitesHydrated = true;
     }
   }
 
-  Future<void> _persistKnownInvites() async {
+  Future<void> _persistKnownInvites(int generation) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (generation != _sessionGeneration) return;
       _pruneKnownInviteIds();
       final capped = _knownInviteIds.toList(growable: false);
       await prefs.setStringList('collab_known_invite_ids_v1', capped);
@@ -597,12 +636,17 @@ class CollabProvider extends ChangeNotifier {
   }
 
   Future<void> _emitInviteNotifications(
-      List<CollabInvite> newPendingInvites) async {
+      List<CollabInvite> newPendingInvites, int generation) async {
+    final accountKey = AccountIdentity.accountKey;
     // Ensure notification service is ready (no-op if already initialized).
     unawaited(_notifications.initialize());
 
     final limited = newPendingInvites.take(3);
     for (final invite in limited) {
+      if (generation != _sessionGeneration ||
+          accountKey != AccountIdentity.accountKey) {
+        return;
+      }
       final invitedBy = invite.invitedBy;
       final inviterName = (invitedBy?.displayName ?? '').trim().isNotEmpty
           ? invitedBy!.displayName!.trim()
@@ -615,6 +659,10 @@ class CollabProvider extends ChangeNotifier {
         role: invite.role,
         inviterName: inviterName,
       );
+      if (generation != _sessionGeneration ||
+          accountKey != AccountIdentity.accountKey) {
+        return;
+      }
     }
   }
 
@@ -627,6 +675,7 @@ class CollabProvider extends ChangeNotifier {
     final normalizedType = _normalizeEntityType(entityType);
     final entityKey = _key(normalizedType, entityId);
     final requestAccountKey = AccountIdentity.accountKey;
+    final generation = _sessionGeneration;
     if (!refresh) {
       final cached = _membersByEntityKey[entityKey];
       if (cached != null) return List.unmodifiable(cached);
@@ -635,17 +684,20 @@ class CollabProvider extends ChangeNotifier {
       _setLoading(true);
     }
     bool accountStillMatches() =>
+        generation == _sessionGeneration &&
         requestAccountKey == AccountIdentity.accountKey;
 
     if (accountStillMatches()) _error = null;
     try {
       final members = await _api.listCollaborators(normalizedType, entityId);
+      if (!accountStillMatches()) return const <CollabMember>[];
       if (accountStillMatches()) {
         _membersByEntityKey[entityKey] = members;
         notifyListeners();
       }
       return members;
     } catch (e) {
+      if (!accountStillMatches()) return const <CollabMember>[];
       if (accountStillMatches()) {
         _error = e.toString();
         notifyListeners();
@@ -683,24 +735,37 @@ class CollabProvider extends ChangeNotifier {
     required String role,
   }) async {
     final normalizedType = _normalizeEntityType(entityType);
+    final generation = _sessionGeneration;
     _setLoading(true);
     _error = null;
     try {
       final invite = await _api.inviteCollaborator(
           normalizedType, entityId, invitedIdentifier, role);
+      if (generation != _sessionGeneration) return null;
       // Best effort: refresh invites for invited user is not possible client-side; refresh ours anyway.
       await refreshInvites();
+      if (generation != _sessionGeneration) return null;
       return invite;
     } catch (e) {
+      if (generation != _sessionGeneration) return null;
       _error = e.toString();
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(false);
+      if (generation == _sessionGeneration) _setLoading(false);
     }
   }
 
   Future<void> acceptInvite(String inviteId) async {
+    final accountKey = AccountIdentity.accountKey;
+    final generation = _sessionGeneration;
+    _inviteReadGeneration += 1;
+    final visibleGeneration = ++_visibleInviteGeneration;
+    bool isCurrent() =>
+        generation == _sessionGeneration &&
+        accountKey == AccountIdentity.accountKey;
+    bool ownsLoading() =>
+        isCurrent() && visibleGeneration == _visibleInviteGeneration;
     final trimmedId = inviteId.trim();
     CollabInvite? removed;
     int removedIndex = -1;
@@ -716,9 +781,15 @@ class CollabProvider extends ChangeNotifier {
     _error = null;
     try {
       await _api.acceptInvite(inviteId);
+      if (!isCurrent()) return;
+      _invitesInbox.removeWhere((invite) => invite.id.trim() == trimmedId);
+      notifyListeners();
       await refreshInvites(showLoadingIndicator: false, notifyOnNew: false);
     } catch (e) {
-      if (removed != null) {
+      // Do not restore the invite into the current account's inbox.
+      if (!isCurrent()) return;
+      if (removed != null &&
+          !_invitesInbox.any((invite) => invite.id.trim() == trimmedId)) {
         final idx = (removedIndex >= 0 && removedIndex <= _invitesInbox.length)
             ? removedIndex
             : _invitesInbox.length;
@@ -728,11 +799,20 @@ class CollabProvider extends ChangeNotifier {
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(false);
+      if (ownsLoading()) _setLoading(false);
     }
   }
 
   Future<void> declineInvite(String inviteId) async {
+    final accountKey = AccountIdentity.accountKey;
+    final generation = _sessionGeneration;
+    _inviteReadGeneration += 1;
+    final visibleGeneration = ++_visibleInviteGeneration;
+    bool isCurrent() =>
+        generation == _sessionGeneration &&
+        accountKey == AccountIdentity.accountKey;
+    bool ownsLoading() =>
+        isCurrent() && visibleGeneration == _visibleInviteGeneration;
     final trimmedId = inviteId.trim();
     CollabInvite? removed;
     int removedIndex = -1;
@@ -748,9 +828,15 @@ class CollabProvider extends ChangeNotifier {
     _error = null;
     try {
       await _api.declineInvite(inviteId);
+      if (!isCurrent()) return;
+      _invitesInbox.removeWhere((invite) => invite.id.trim() == trimmedId);
+      notifyListeners();
       await refreshInvites(showLoadingIndicator: false, notifyOnNew: false);
     } catch (e) {
-      if (removed != null) {
+      // Do not restore the invite into the current account's inbox.
+      if (!isCurrent()) return;
+      if (removed != null &&
+          !_invitesInbox.any((invite) => invite.id.trim() == trimmedId)) {
         final idx = (removedIndex >= 0 && removedIndex <= _invitesInbox.length)
             ? removedIndex
             : _invitesInbox.length;
@@ -760,7 +846,7 @@ class CollabProvider extends ChangeNotifier {
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(false);
+      if (ownsLoading()) _setLoading(false);
     }
   }
 
@@ -771,18 +857,21 @@ class CollabProvider extends ChangeNotifier {
     required String role,
   }) async {
     final normalizedType = _normalizeEntityType(entityType);
+    final generation = _sessionGeneration;
     _setLoading(true);
     _error = null;
     try {
       await _api.updateCollaboratorRole(
           normalizedType, entityId, memberUserId, role);
+      if (generation != _sessionGeneration) return;
       await loadCollaborators(normalizedType, entityId);
     } catch (e) {
+      if (generation != _sessionGeneration) return;
       _error = e.toString();
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(false);
+      if (generation == _sessionGeneration) _setLoading(false);
     }
   }
 
@@ -792,17 +881,20 @@ class CollabProvider extends ChangeNotifier {
     required String memberUserId,
   }) async {
     final normalizedType = _normalizeEntityType(entityType);
+    final generation = _sessionGeneration;
     _setLoading(true);
     _error = null;
     try {
       await _api.removeCollaborator(normalizedType, entityId, memberUserId);
+      if (generation != _sessionGeneration) return;
       await loadCollaborators(normalizedType, entityId);
     } catch (e) {
+      if (generation != _sessionGeneration) return;
       _error = e.toString();
       notifyListeners();
       rethrow;
     } finally {
-      _setLoading(false);
+      if (generation == _sessionGeneration) _setLoading(false);
     }
   }
 
@@ -814,6 +906,7 @@ class CollabProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
     stopInvitePolling();
     if (_socketBound) {
       _socket.removeCollabListener(_onSocketCollabEvent);

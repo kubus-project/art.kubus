@@ -6,7 +6,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../artwork_creator_byline.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_link.dart';
-import '../glass_components.dart';
 import '../kubus_button.dart';
 import 'edition_views.dart';
 import 'edition_words.dart';
@@ -77,8 +76,14 @@ class EditionSheetBody extends StatelessWidget {
         : entry.artwork.description.trim();
 
     final facts = <(String, String)>[
-      (l10n.marketplaceDetailArtworkLabel, entry.artwork.title),
-      if (series != null) (l10n.marketplaceDetailCollectionLabel, series.name),
+      // The sheet is titled with the edition: a name that only repeats it is
+      // left out.
+      if (entry.artwork.title != entry.title)
+        (l10n.marketplaceDetailArtworkLabel, entry.artwork.title),
+      if (series != null &&
+          series.name != entry.title &&
+          series.name != entry.artwork.title)
+        (l10n.marketplaceDetailCollectionLabel, series.name),
       if (collectible != null)
         (l10n.marketplaceNumberLabel, collectible.tokenId),
       if (collectible?.mintedAt case final date?)
@@ -95,9 +100,11 @@ class EditionSheetBody extends StatelessWidget {
       if (collectible != null)
         (l10n.commonStatus, editionStatusLabel(collectible.status, l10n)),
       if (collectible != null)
-        for (final property in collectible.properties.entries)
-          if (property.key.trim().isNotEmpty && property.value != null)
-            (editionPropertyLabel(property.key, l10n), '${property.value}'),
+        for (final MapEntry(:key, :value) in collectible.properties.entries)
+          if ((editionPropertyLabel(key, l10n), value)
+              case (final label?, final String text)
+              when text.trim().isNotEmpty)
+            (label, text.trim()),
     ];
 
     final Widget? action;
@@ -116,10 +123,10 @@ class EditionSheetBody extends StatelessWidget {
         label: l10n.marketplaceListNftForSaleTitle,
       );
     } else if (target?.onTakeOff case final takeOff?) {
-      action = TextButton(
+      // The same link as under the edition on the page.
+      action = KubusFlatLink(
+        label: l10n.marketplaceRemoveFromSaleTitle,
         onPressed: takeOff,
-        style: kubusDestructiveStyle(context, filled: false),
-        child: Text(l10n.marketplaceRemoveFromSaleTitle),
       );
     } else {
       action = null;

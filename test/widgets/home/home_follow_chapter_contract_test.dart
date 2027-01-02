@@ -8,6 +8,7 @@ import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
@@ -15,8 +16,12 @@ import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandAware;
+import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +34,7 @@ import '../../helpers/secure_storage_absent.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/semantics_tree.dart';
+import '../../support/island_harness.dart' show islandReads;
 
 class _Following extends HomeFollowingProvider {
   _Following(this._posts, this._events, {bool enabled = true})
@@ -120,6 +126,10 @@ HomeFollowingState<FollowedInstitutionEventDto> _eventsOf(String kind) =>
       'empty' => const HomeFollowingState(HomeFollowingStatus.empty),
       _ => HomeFollowingState(HomeFollowingStatus.ready, items: [_event]),
     };
+
+/// The drawn mark that stands for the word Loading; the word is its label.
+Finder _loadingLine(AppLocalizations l10n) => find.byWidgetPredicate(
+    (widget) => widget is HomeMessage && widget.text == l10n.commonLoading);
 
 enum _PeopleRead { loading, failed, empty, some, emptyWithMore }
 
@@ -278,7 +288,7 @@ Widget _app(Widget child, HomeFollowingProvider? provider) => MultiProvider(
           ChangeNotifierProvider<HomeFollowingProvider>.value(value: provider),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
-        ChangeNotifierProvider(create: (_) => MainTabProvider()),
+        ...islandReads(person: true),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -522,10 +532,10 @@ void main() {
         final expectedLoadingLines = drawnLoadingPanels +
             (people == _PeopleRead.loading && drawnLoadingPanels == 0 ? 1 : 0);
         expect(
-          find.text(l10n.commonLoading, findRichText: true),
+          _loadingLine(l10n),
           findsNWidgets(expectedLoadingLines),
-          reason: '$description: one Loading line per drawn panel and no '
-              'chapter line while a panel loads',
+          reason: '$description: one loading mark per drawn panel and no '
+              'chapter mark while a panel loads',
         );
         if (people == _PeopleRead.loading &&
             followingEnabled &&
@@ -572,7 +582,9 @@ void main() {
                 () {},
                 () {}),
             provider));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        // A loading panel's mark never comes to rest.
+        await tester.pump(const Duration(milliseconds: 600));
         final l10n = _l10n(tester, HomeFollow);
         final expectedEmptyPanel = posts.status == HomeFollowingStatus.empty
             ? l10n.desktopCommunityEmptyFollowingTitle
@@ -670,6 +682,7 @@ void main() {
                   value: provider),
               ChangeNotifierProvider(create: (_) => ThemeProvider()),
               ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+              ...islandReads(person: true),
             ],
             child: MaterialApp(
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -702,6 +715,7 @@ void main() {
             ChangeNotifierProvider<HomeFollowingProvider>.value(
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -716,6 +730,71 @@ void main() {
       expect(provider.postReads, 1);
       expect(provider.eventReads, 1);
     });
+
+    for (final (width, failed) in [
+      (390.0, true),
+      (768.0, true),
+      (1100.0, false),
+      (1440.0, false),
+      (1440.0, true),
+    ]) {
+      testWidgets(
+          'the full list starts on the reading edge at $width, failed: $failed',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final status =
+            failed ? HomeFollowingStatus.failure : HomeFollowingStatus.ready;
+        final provider = _CountingFollowing(
+          HomeFollowingState(status, items: [_post('edge', 'A post')]),
+          HomeFollowingState(status, items: [_event]),
+        );
+        addTearDown(provider.dispose);
+        final list = HomeFollowingListScreen(onOpenCommunity: () {});
+        // Without this the shell pushes the page aside for its menu, on top of
+        // the room the page already leaves.
+        expect(list, isA<KubusIslandAware>());
+        await tester.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider<HomeFollowingProvider>.value(
+                  value: provider),
+              ChangeNotifierProvider(create: (_) => ThemeProvider()),
+              ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+              ...islandReads(person: true),
+            ],
+            child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: width < 1024
+                    ? list
+                    : Scaffold(
+                        body: DesktopSubScreen(title: '', child: list)))));
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester, HomeFollowingListScreen);
+        final edge = KubusGrid.forWidth(width).readingX;
+        double left(Finder part) => tester.getTopLeft(part).dx;
+
+        expect(left(find.text('A post')), closeTo(edge, 1));
+        if (failed) {
+          expect(left(find.text(l10n.commonDidNotLoad, findRichText: true)),
+              closeTo(edge, 1));
+        }
+        expect(find.byType(KubusSquareTitle), findsOneWidget);
+        // Two headings side by side stand on one line.
+        if (width >= 1024) {
+          expect(
+              tester
+                  .getTopLeft(
+                      find.text(l10n.userProfilePostsTitle, findRichText: true))
+                  .dy,
+              tester
+                  .getTopLeft(
+                      find.text(l10n.homeFollowEventsTitle, findRichText: true))
+                  .dy);
+        }
+      });
+    }
 
     testWidgets(
         'the full list keeps failed rows and shares one sentence and Retry',
@@ -732,6 +811,7 @@ void main() {
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -764,6 +844,7 @@ void main() {
                 value: provider),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => CommunitySubjectProvider()),
+            ...islandReads(person: true),
           ],
           child: MaterialApp(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -961,8 +1042,7 @@ void main() {
             provider));
         await tester.pump();
         final l = _l10n(tester, HomeFollow);
-        final count =
-            find.text(l.commonLoading, findRichText: true).evaluate().length;
+        final count = _loadingLine(l).evaluate().length;
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(days: 2));
         return count;
@@ -975,6 +1055,25 @@ void main() {
       expect(await loadingLines(panels: false, panelReadsLoading: false), 1,
           reason: 'with the panels off the chapter says Loading once');
     });
+  });
+
+  testWidgets('a loading HomeMessage is a spoken square with no written text',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: const Scaffold(body: HomeMessage('Loading')),
+    ));
+    await tester.pump();
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(HomeMessage)))!;
+    expect(find.byType(InlineLoading), findsOneWidget);
+    expect(find.text(l10n.commonLoading, findRichText: true), findsNothing);
+    expect(find.bySemanticsLabel(l10n.commonLoading), findsOneWidget);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   group('rendered no-gap contract', () {
@@ -1315,11 +1414,11 @@ void main() {
 
       final l10n = _l10n(tester, HomeFollowingSection);
       final heading = tester.widget<HomeHeading>(find.byType(HomeHeading));
-      expect(heading.title, l10n.homeRailEventsTitle);
+      expect(heading.title, l10n.homeFollowEventsTitle);
       expect(heading.press, isNull);
-      expect(heading.trailing, isA<DropdownButton<HomeFollowingEventPeriod>>());
-      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
-          findsOneWidget);
+      expect(heading.trailing, isA<KubusDropdown<HomeFollowingEventPeriod>>());
+      expect(
+          find.byType(KubusDropdown<HomeFollowingEventPeriod>), findsOneWidget);
 
       final all = find.byType(HomeLink);
       expect(all, findsOneWidget);
@@ -1333,7 +1432,7 @@ void main() {
       final allWords = tester.getRect(
           find.descendant(of: all, matching: find.text(l10n.mapFilterAll)));
       final headingWords =
-          tester.getRect(find.text(l10n.homeRailEventsTitle).first);
+          tester.getRect(find.text(l10n.homeFollowEventsTitle).first);
       expect(allWords.left, closeTo(headingWords.left, 0.5));
 
       await tester.tap(all);
@@ -1357,9 +1456,9 @@ void main() {
       expect(headings.first.press, isNotNull);
       expect(headings.last.press, isNull);
       expect(headings.last.trailing,
-          isA<DropdownButton<HomeFollowingEventPeriod>>());
-      expect(find.byType(DropdownButton<HomeFollowingEventPeriod>),
-          findsOneWidget);
+          isA<KubusDropdown<HomeFollowingEventPeriod>>());
+      expect(
+          find.byType(KubusDropdown<HomeFollowingEventPeriod>), findsOneWidget);
       expect(find.byType(HomeLink), findsOneWidget);
       expect(
           find.text(_l10n(tester, HomeFollowingSection).mapFilterAll,

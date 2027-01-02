@@ -81,6 +81,7 @@ void main() {
     Future<void> attempt() => api
         .ensureSessionForActiveSigner(
           walletAddress: wallet,
+          allowUnauthenticatedSignIn: true,
           signMessage: (_) async {
             signed++;
             return 'made-up-signature';
@@ -105,8 +106,9 @@ void main() {
         WalletProvider(solanaWalletService: solana, deferInit: true)
           ..setCurrentWalletAddressForTesting(derived.address);
     addTearDown(provider.dispose);
-    await api.askingSecondStep(() => provider
-        .ensureBackendSessionForActiveSigner(walletAddress: derived.address));
+    await api.askingSecondStep(() =>
+        provider.ensureBackendSessionForActiveSigner(
+            walletAddress: derived.address, allowUnauthenticatedSignIn: true));
     expect(paths, contains('/api/auth/login'));
 
     await api.clearAuth();
@@ -122,6 +124,7 @@ void main() {
     Future<Object?> attempt() => api
         .ensureSessionForActiveSigner(
           walletAddress: wallet,
+          allowUnauthenticatedSignIn: true,
           signMessage: (_) async {
             signed++;
             return 'made-up-signature';

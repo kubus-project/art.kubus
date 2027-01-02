@@ -248,13 +248,14 @@ class ProfileCoverPlacementScreenState
     final windowWidth = MediaQuery.sizeOf(context).width;
     final pageWidth =
         math.min(windowWidth, ProfileOpeningGeometry.maxPageWidth).toDouble();
-    final grid = KubusGrid.forWidth(windowWidth);
-    final contentStart = windowWidth <= ProfileOpeningGeometry.maxPageWidth
-        ? (pageWidth - 40) * 144 / 1400
-        : (windowWidth - ProfileOpeningGeometry.maxPageWidth) / 2 + 144;
-    final contentReach = grid.isDesktop
-        ? math.max(0, grid.readingX - contentStart).toDouble()
-        : 0.0;
+    // KubusPage centres the page; everything here is measured inside it.
+    final grid = KubusGrid.forWidth(pageWidth);
+    final contentStart = (pageWidth - 40) * 144 / 1400;
+    // Without the desktop's column of its own, Back and the pictures start at
+    // the page's edge, on a tablet too.
+    final contentReach = math
+        .max(0, grid.readingX - (grid.isDesktop ? contentStart : grid.gutter))
+        .toDouble();
     return KubusAccountWatch(
       onChanged: (routeContext, _) => closeKubusRoute(routeContext),
       child: CreatorUnsavedGuard(
@@ -264,7 +265,7 @@ class ProfileCoverPlacementScreenState
           title: l10n.commonEdit,
           place: KubusPlace.profile,
           onBack: () => Navigator.of(context).maybePop(),
-          showBack: false,
+          showBack: grid.isDesktop,
           showTitle: false,
           headTop: windowWidth < KubusIslandMetrics.uprightFrom ? 0 : 34,
           controller: _scrollController,
@@ -468,7 +469,6 @@ class ProfileCoverPlacementScreenState
               padding: const EdgeInsets.only(top: KubusSpace.s8),
               child: KubusBackSquare(
                 size: const Size(48, 48),
-                block: false,
                 onPressed: () => unawaited(Navigator.of(context).maybePop()),
               ),
             ),
@@ -554,6 +554,25 @@ class ProfileCoverPlacementScreenState
         desktop ? 'profile_cover_view_desktop' : 'profile_cover_view_phone';
     final key = Key(keyName);
     final focusNode = desktop ? _desktopFocus : _phoneFocus;
+    final gestures = _canMove
+        ? <Type, GestureRecognizerFactory>{
+            _EagerScaleGestureRecognizer: GestureRecognizerFactoryWithHandlers<
+                _EagerScaleGestureRecognizer>(
+              () => _EagerScaleGestureRecognizer(debugOwner: this),
+              (recognizer) {
+                recognizer
+                  ..onStart = ((_) => _scaleStartZoom = _placement!.zoom)
+                  ..onUpdate = (details) {
+                    final zoom = _scaleStartZoom * details.scale;
+                    if ((zoom - _placement!.zoom).abs() > 0.005) {
+                      _setZoom(zoom);
+                    }
+                    _move(details.focalPointDelta, geometry, scale);
+                  };
+              },
+            ),
+          }
+        : const <Type, GestureRecognizerFactory>{};
     return Semantics(
       container: true,
       slider: true,
@@ -584,6 +603,7 @@ class ProfileCoverPlacementScreenState
               ),
               child: Listener(
                 key: key,
+                onPointerDown: (_) => focusNode.requestFocus(),
                 onPointerSignal: (event) {
                   if (!_canMove || event is! PointerScrollEvent) return;
                   final delta = event.scrollDelta.dy;
@@ -592,19 +612,9 @@ class ProfileCoverPlacementScreenState
                     _placement!.zoom + (delta < 0 ? 0.05 : -0.05),
                   );
                 },
-                child: GestureDetector(
+                child: RawGestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: focusNode.requestFocus,
-                  onScaleStart: (_) => _scaleStartZoom = _placement!.zoom,
-                  onScaleUpdate: _canMove
-                      ? (details) {
-                          final zoom = _scaleStartZoom * details.scale;
-                          if ((zoom - _placement!.zoom).abs() > 0.005) {
-                            _setZoom(zoom);
-                          }
-                          _move(details.focalPointDelta, geometry, scale);
-                        }
-                      : null,
+                  gestures: gestures,
                   child: SizedBox(
                     key: Key('${keyName}_surface'),
                     width: geometry.coverWidth * scale,
@@ -733,23 +743,13 @@ class ProfileCoverPlacementScreenState
     final largeText = MediaQuery.textScalerOf(context).scale(17) >= 22;
     final zoom = _placement?.zoom ?? 1;
     final zoomValue = Text('${(zoom * 100).round()}%', style: type.rowTitle);
-    final slider = SliderTheme(
-      data: SliderTheme.of(context).copyWith(
-        activeTrackColor: colors.active,
-        inactiveTrackColor: colors.ground,
-        thumbColor: colors.active,
-        overlayColor: colors.active.withValues(alpha: 0.16),
-        trackHeight: 2,
-        trackShape: _ProfileCoverSliderTrackShape(colors.ink),
-      ),
-      child: Slider(
-        key: const Key('profile_cover_zoom'),
-        value: zoom.clamp(1.0, 3.0).toDouble(),
-        min: ProfileCoverPlacement.minimumZoom,
-        max: ProfileCoverPlacement.maximumZoom,
-        label: '${(zoom * 100).round()}%',
-        onChanged: _canMove ? _setZoom : null,
-      ),
+    final slider = Slider(
+      key: const Key('profile_cover_zoom'),
+      value: zoom.clamp(1.0, 3.0).toDouble(),
+      min: ProfileCoverPlacement.minimumZoom,
+      max: ProfileCoverPlacement.maximumZoom,
+      label: '${(zoom * 100).round()}%',
+      onChanged: _canMove ? _setZoom : null,
     );
     void toggleSafeArea() => setState(() => _showSafeArea = !_showSafeArea);
     return Column(
@@ -869,6 +869,16 @@ class ProfileCoverPlacementScreenState
   }
 }
 
+class _EagerScaleGestureRecognizer extends ScaleGestureRecognizer {
+  _EagerScaleGestureRecognizer({super.debugOwner});
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
 class _DeadPreviewControls extends StatelessWidget {
   const _DeadPreviewControls({required this.desktop, required this.scale});
 
@@ -916,17 +926,17 @@ class _DeadPreviewControls extends StatelessWidget {
         children: [
           Positioned(
             left: 21 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.back),
           ),
           Positioned(
             right: 90 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.share),
           ),
           Positioned(
             right: 21 * scale,
-            top: 21 * scale,
+            top: 34 * scale,
             child: control(KubusGlyph.more),
           ),
         ],
@@ -1103,53 +1113,4 @@ class _PlateKeylinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_PlateKeylinePainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-class _ProfileCoverSliderTrackShape extends RoundedRectSliderTrackShape {
-  const _ProfileCoverSliderTrackShape(this.outlineColor);
-
-  final Color outlineColor;
-
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required TextDirection textDirection,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isDiscrete = false,
-    bool isEnabled = false,
-    double additionalActiveTrackHeight = 2,
-  }) {
-    super.paint(
-      context,
-      offset,
-      parentBox: parentBox,
-      sliderTheme: sliderTheme,
-      enableAnimation: enableAnimation,
-      thumbCenter: thumbCenter,
-      secondaryOffset: secondaryOffset,
-      isEnabled: isEnabled,
-      isDiscrete: isDiscrete,
-      textDirection: textDirection,
-      additionalActiveTrackHeight: additionalActiveTrackHeight,
-    );
-    final track = getPreferredRect(
-      parentBox: parentBox,
-      offset: offset,
-      sliderTheme: sliderTheme,
-      isEnabled: isEnabled,
-      isDiscrete: isDiscrete,
-    );
-    context.canvas.drawRRect(
-      RRect.fromRectAndRadius(track, Radius.circular(track.height / 2)),
-      Paint()
-        ..color = outlineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-  }
 }

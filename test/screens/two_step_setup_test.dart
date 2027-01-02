@@ -8,6 +8,7 @@ import 'package:art_kubus/screens/security/two_step_manage_screen.dart';
 import 'package:art_kubus/screens/security/two_step_setup_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
@@ -205,8 +206,8 @@ void main() {
     await tester.enterText(field, '123456');
     await tester.pumpAndSettle();
 
-    CheckboxListTile tick() =>
-        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    KubusCheckRow tick() =>
+        tester.widget<KubusCheckRow>(find.byType(KubusCheckRow));
     expect(tick().onChanged, isNull);
     await press(tester, find.text(l.commonDone));
     expect(find.text(l.twoStepRecoveryCodesLeaveTitle), findsOneWidget);
@@ -220,7 +221,7 @@ void main() {
     await press(tester, find.text(l.twoStepRecoveryCodesShare));
     expect(shared.single, _codes.join('\n'));
     expect(tick().onChanged, isNotNull);
-    await press(tester, find.byType(CheckboxListTile));
+    await press(tester, find.byType(KubusCheckRow));
     await press(tester, find.text(l.commonDone));
     expect(find.text('open'), findsOneWidget);
   });
@@ -236,10 +237,7 @@ void main() {
     await press(tester, find.text(l.twoStepRecoveryCodesCopyAll));
 
     expect(copied.single, _codes.join('\n'));
-    expect(
-        tester
-            .widget<CheckboxListTile>(find.byType(CheckboxListTile))
-            .onChanged,
+    expect(tester.widget<KubusCheckRow>(find.byType(KubusCheckRow)).onChanged,
         isNotNull);
     // The clipboard is cleared a minute after the copy.
     await tester.pump(const Duration(seconds: 61));
@@ -551,7 +549,7 @@ void main() {
       final expected = switch (text) {
         'securityHubTwoStepNeedsEmail' => l.securityHubTwoStepNeedsEmail,
         'securityHubTwoStepNeedsPassword' => l.securityHubTwoStepNeedsPassword,
-        _ => l.securityHubTwoStepPasswordTooNew('Jan 4, 2027'),
+        _ => l.securityHubTwoStepPasswordTooNew('4 Jan 2027'),
       };
       expect(find.text(expected), findsOneWidget);
     });
@@ -571,7 +569,7 @@ void main() {
     expect(secured, [true], reason: 'still on for the codes');
 
     await press(tester, find.text(l.twoStepRecoveryCodesCopyAll));
-    await press(tester, find.byType(CheckboxListTile));
+    await press(tester, find.byType(KubusCheckRow));
     await press(tester, find.text(l.commonDone));
 
     expect(find.byType(TwoStepSetupScreen), findsNothing);

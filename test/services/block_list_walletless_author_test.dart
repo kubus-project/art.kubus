@@ -1,9 +1,14 @@
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/block_server.dart';
 
 /// The signed-in viewer, a walletless account.
 const _viewer = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
@@ -28,6 +33,11 @@ CommunityPost _post(Map<String, dynamic> author) => CommunityPost(
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    final server = FakeBlockServer()
+      ..know(userId: _walletlessAuthor)
+      ..know(wallet: _walletAuthor);
+    BackendApiService().setHttpClient(MockClient(
+        (request) async => server.answer(request) ?? http.Response('', 404)));
     AccountIdentity.setAccountKey(_viewer);
   });
 

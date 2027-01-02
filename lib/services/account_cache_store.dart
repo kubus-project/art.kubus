@@ -39,6 +39,11 @@ abstract final class AccountCacheStore {
     'showAchievements',
     'share_last_visited_location',
     'show_collection',
+    'blocked_wallets_v1',
+    'reported_posts',
+    'artwork_view_history_v1',
+    'collectibles_v1',
+    'collectible_series_v1',
   };
   static int _generation = 0;
   static bool _disabled = false;
@@ -48,17 +53,36 @@ abstract final class AccountCacheStore {
   static String _owner = '';
 
   /// Called exclusively by the canonical AccountIdentity setter.
-  static void bindAccount(String account) => _owner = account;
+  static void bindAccount(String account) {
+    final next = account.trim();
+    if (next == _owner) return;
+    _owner = next;
+    _generation++;
+    _disabled = false;
+    _legacyCleaned = false;
+  }
 
   static String get owner => _owner;
   static int get generation => _generation;
+
+  static bool hasPendingPurge(SharedPreferences prefs) =>
+      prefs.getBool(_pendingKey) == true;
 
   static Future<T> _serialized<T>(Future<T> Function() operation) {
     final previous = _tail;
     final result = previous == null
         ? Future<T>.sync(operation)
         : previous.then((_) => operation());
-    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    late final Future<void> tail;
+    void done() {
+      if (identical(_tail, tail)) _tail = null;
+    }
+
+    tail = result.then<void>(
+      (_) => done(),
+      onError: (Object _, StackTrace __) => done(),
+    );
+    _tail = tail;
     return result;
   }
 
@@ -71,7 +95,8 @@ abstract final class AccountCacheStore {
       }
       try {
         final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool(_pendingKey) == true) {
+        if (hasPendingPurge(prefs)) {
+          _disabled = true;
           return null;
         }
         // Legacy entries have no trustworthy owner, so never hydrate them.
@@ -161,17 +186,29 @@ abstract final class AccountCacheStore {
 
   /// Invalidates queued reads/writes immediately, then removes disk copies.
   /// A durable intent rejects restoration if any deletion failed.
-  static Future<void> purge() {
+  static Future<void> purge({
+    Iterable<String> extraKeys = const <String>[],
+    Iterable<String> prefixes = const <String>[],
+  }) {
     _generation++;
+    final generation = _generation;
+    bool stillOwnsPurge() => generation == _generation;
     _disabled = true;
     return _serialized(() async {
       try {
         final prefs = await SharedPreferences.getInstance();
+        if (!stillOwnsPurge()) return;
         var complete = await prefs.setBool(_pendingKey, true);
         for (final key in prefs.getKeys().toList()) {
+          if (!stillOwnsPurge()) {
+            _legacyCleaned = false;
+            return;
+          }
           if (!key.startsWith(_prefix) &&
               !key.startsWith('following_users_') &&
-              !legacyKeys.contains(key)) {
+              !legacyKeys.contains(key) &&
+              !extraKeys.contains(key) &&
+              !prefixes.any(key.startsWith)) {
             continue;
           }
           try {
@@ -180,7 +217,10 @@ abstract final class AccountCacheStore {
             complete = false;
           }
         }
-        if (complete && await prefs.remove(_pendingKey)) {
+        if (complete &&
+            stillOwnsPurge() &&
+            await prefs.remove(_pendingKey) &&
+            stillOwnsPurge()) {
           _disabled = false;
         }
       } catch (_) {

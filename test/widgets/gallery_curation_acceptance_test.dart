@@ -274,7 +274,7 @@ void main() {
     testWidgets('the explanation is localized', (tester) async {
       await pumpEditor(tester, _Server(canPublish: false),
           locale: const Locale('sl'));
-      expect(find.text('Galerijo lahko urejate, vendar je ne morete objaviti.'),
+      expect(find.text('Galerijo lahko urejaš, objaviti pa je ne moreš.'),
           findsOneWidget);
     });
   });

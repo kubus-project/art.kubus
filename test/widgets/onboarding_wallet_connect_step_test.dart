@@ -25,6 +25,7 @@ import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
 import 'package:art_kubus/screens/auth/sign_in_screen.dart';
 import 'package:art_kubus/widgets/onboarding/onboarding_wallet_connect_step.dart';
 import 'package:flutter/material.dart';
@@ -48,6 +49,8 @@ class _FakeWalletProvider extends WalletProvider {
         );
 
   Future<String>? deferredCreate;
+  Object? createFailure;
+  Object? importFailure;
   int createForAccountLinkCalls = 0;
   int importForAccountLinkCalls = 0;
   String? lastImportedMnemonic;
@@ -55,9 +58,24 @@ class _FakeWalletProvider extends WalletProvider {
   bool ensureBackendSessionCalled = false;
   bool legacyCreateWalletCalled = false;
 
+  // The real provider keeps the words of a wallet it made and resumes that
+  // wallet (wallet_phrase_safety_test); this fake stores no words.
+  String? _made;
+
+  @override
+  Future<String> createOrResumeAccountWallet(
+    String account, {
+    AuthAttempt? attempt,
+  }) async =>
+      _made ??= await super.createOrResumeAccountWallet(
+        account,
+        attempt: attempt,
+      );
+
   @override
   Future<String> createWalletForAccountLink() async {
     createForAccountLinkCalls += 1;
+    if (createFailure != null) throw createFailure!;
     return deferredCreate ?? kWallet;
   }
 
@@ -65,6 +83,7 @@ class _FakeWalletProvider extends WalletProvider {
   Future<String> importWalletForAccountLink(String mnemonic) async {
     importForAccountLinkCalls += 1;
     lastImportedMnemonic = mnemonic;
+    if (importFailure != null) throw importFailure!;
     return kWallet;
   }
 
@@ -78,6 +97,7 @@ class _FakeWalletProvider extends WalletProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     ensureBackendSessionCalled = true;
     return false;
@@ -359,7 +379,9 @@ void main() {
               api: cookie, lock: InProcessBrowserSessionLock()),
           isWeb: () => true);
       addTearDown(() => api.debugSetBrowserSessionForTesting(null));
-      expect(await api.restoreBrowserSessionForStart(), isTrue);
+      final start = api.restoreBrowserSessionForStart();
+      await _settle(tester, 6);
+      expect(await start, isTrue);
       cookie.restoreScript = () => restored(renewed);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('secure_account_email', 'person@example.test');
@@ -619,6 +641,96 @@ void main() {
       prefs.getBool(OnboardingStateService.onboardingAccountLinkInProgressKey),
       isNull,
     );
+  });
+
+  testWidgets('account-link storage failure stops binding and says so',
+      (tester) async {
+    var binds = 0;
+    final service = AccountWalletLinkService(
+      bindWallet: (_, {signature}) async {
+        binds++;
+        return fail('bind must not run');
+      },
+      fetchMyProfile: () async => {'userId': kUserId, 'walletAddress': kWallet},
+    );
+    final harness = await _pumpStep(tester, linkService: service);
+    harness.walletProvider.createFailure =
+        const WalletRecoveryPhraseStorageException();
+
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(OnboardingWalletConnectStep)),
+    )!;
+    expect(find.text(l10n.walletRecoveryPhraseSecureStorageFailed),
+        findsOneWidget);
+    expect(binds, 0);
+    expect(harness.walletProvider.ensureBackendSessionCalled, isFalse);
+    expect(harness.linkedWallets, isEmpty);
+    expect(harness.walletProvider.createForAccountLinkCalls, 1);
+
+    harness.walletProvider.createFailure = null;
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester);
+    expect(harness.walletProvider.createForAccountLinkCalls, 2);
+  });
+
+  testWidgets('an unconfirmed local phrase keeps the link warning visible',
+      (tester) async {
+    var binds = 0;
+    final service = AccountWalletLinkService(
+      bindWallet: (_, {signature}) async {
+        binds++;
+        return fail('bind must not run');
+      },
+      fetchMyProfile: () async => {'userId': kUserId, 'walletAddress': kWallet},
+    );
+    final harness = await _pumpStep(tester, linkService: service);
+    harness.walletProvider.createFailure = UnsavedRecoveryPhraseException();
+
+    await tester.tap(find.text('Create wallet'));
+    await _settle(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(OnboardingWalletConnectStep)),
+    )!;
+    expect(find.text(l10n.walletSetupUnsavedPhraseError), findsOneWidget);
+    expect(binds, 0);
+    expect(harness.linkedWallets, isEmpty);
+  });
+
+  testWidgets('phrase mismatch names the wallet in onboarding', (tester) async {
+    const otherWallet = 'AnotherWallet22222222222222222222222';
+    final service = AccountWalletLinkService(
+      bindWallet: (_, {signature}) async => fail('bind must not run'),
+      fetchMyProfile: () async => {'userId': kUserId, 'walletAddress': kWallet},
+    );
+    final harness = await _pumpStep(tester, linkService: service);
+    harness.walletProvider.importFailure =
+        const WalletRecoveryPhraseWalletMismatchException(otherWallet);
+
+    await tester.tap(find.text('I already have a wallet'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.byType(TextField),
+      'pact midnight cube orbit canvas mural prize lobby spice vivid trend echo',
+    );
+    await tester.tap(find.text('Import wallet'));
+    await _settle(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(OnboardingWalletConnectStep)),
+    )!;
+    expect(
+      find.text(l10n.walletRecoveryPhraseBelongsToWallet(
+        WalletUtils.shortAddress(otherWallet),
+      )),
+      findsOneWidget,
+    );
+    expect(harness.walletProvider.importForAccountLinkCalls, 1);
+    expect(harness.linkedWallets, isEmpty);
   });
 
   testWidgets(

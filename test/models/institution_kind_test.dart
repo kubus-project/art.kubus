@@ -55,8 +55,27 @@ void main() {
     });
 
     test('unrecognised exact codes resolve to other, not to raw text', () {
-      expect(InstitutionKind.resolve(kind: 'archive'), InstitutionKind.other);
-      expect(InstitutionKind.resolve(kind: ' Library '), InstitutionKind.other);
+      expect(InstitutionKind.resolve(kind: 'embassy'), InstitutionKind.other);
+      expect(InstitutionKind.ofCode('embassy'), isNull);
+    });
+
+    test('every kind the server accepts has its own word', () {
+      // The list of `institutions_kind_check` in the server's schema.
+      for (final (code, kind) in const [
+        ('museum', InstitutionKind.museum),
+        ('gallery', InstitutionKind.gallery),
+        ('arts_centre', InstitutionKind.artsCentre),
+        ('exhibition_space', InstitutionKind.exhibitionSpace),
+        ('cultural_centre', InstitutionKind.culturalCentre),
+        ('artist_run_space', InstitutionKind.artistRunSpace),
+        ('foundation', InstitutionKind.foundation),
+        ('archive', InstitutionKind.archive),
+        (' Library ', InstitutionKind.library),
+        ('other', InstitutionKind.other),
+      ]) {
+        expect(InstitutionKind.resolve(kind: code), kind, reason: code);
+      }
+      expect(InstitutionKind.values, hasLength(10));
     });
 
     test('legacy type is used only when kind is absent', () {

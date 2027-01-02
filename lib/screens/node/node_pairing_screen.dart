@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
@@ -13,6 +12,7 @@ import '../../utils/design_tokens.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../services/account_identity.dart';
+import '../../utils/keep_awake.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../widgets/common/kubus_family_brand.dart';
@@ -71,7 +71,7 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
     // The camera preview is meaningless if the screen dims/locks mid-scan,
     // and the flow is short, so keep the display on for as long as this
     // screen is mounted rather than only during the scanning stage.
-    unawaited(WakelockPlus.enable());
+    KeepAwake.start();
     // A desktop browser has no useful camera path; start where the user can
     // actually make progress instead of showing a viewfinder that never opens.
     if (kIsWeb) {
@@ -85,7 +85,7 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
   void dispose() {
     AccountIdentity.removeListener(_forget);
     AccountIdentity.removeSessionStartListener(_forget);
-    unawaited(WakelockPlus.disable());
+    KeepAwake.stop();
     unawaited(_disposeScanner());
     _manualController.dispose();
     super.dispose();
@@ -163,6 +163,18 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
       );
       _stage = _PairingStage.scanning;
     });
+  }
+
+  /// The camera did not start: the code can still be typed in.
+  Widget _cameraFailed() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _stage != _PairingStage.scanning) return;
+      setState(() {
+        _stage = _PairingStage.manual;
+        _message = _l10n.arErrorCameraUnavailable;
+      });
+    });
+    return const ColoredBox(color: Colors.black);
   }
 
   void _onDetect(BarcodeCapture capture) {
@@ -294,7 +306,11 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
               child: Center(child: InlineLoading(width: 96, height: 4)),
             )
           else ...[
-            MobileScanner(controller: controller, onDetect: _onDetect),
+            MobileScanner(
+              controller: controller,
+              errorBuilder: (_, __) => _cameraFailed(),
+              onDetect: _onDetect,
+            ),
             const _ScannerReticle(),
           ],
           NodeScannerChrome(

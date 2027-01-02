@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<(String, String)> _sources() sync* {
-  for (final entity in Directory('lib').listSync(recursive: true)) {
+  // Every system lists a folder in its own order.
+  final entities = Directory('lib').listSync(recursive: true)
+    ..sort((a, b) => a.path.compareTo(b.path));
+  for (final entity in entities) {
     if (entity is! File || !entity.path.endsWith('.dart')) continue;
     final path = entity.path.replaceAll(r'\', '/');
     if (path.startsWith('lib/l10n/')) continue;
@@ -29,6 +32,86 @@ int _line(String source, int at) =>
     '\n'.allMatches(source.substring(0, at)).length + 1;
 
 void main() {
+  test('a value on the right of a row reaches the right edge', () {
+    // A loose Flexible beside an Expanded keeps its half of the row and leaves
+    // what the value does not need empty, so the values of a list end anywhere.
+    // It fits only in a row that is as wide as its parts.
+    final loose = RegExp(r'\bFlexible\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in loose.allMatches(source))
+          if (_call(source, match.end - 1)
+                  .contains(RegExp(r'textAlign:\s*TextAlign\.(end|right)')) &&
+              !source
+                  .substring(
+                      source.lastIndexOf('Row(', match.start), match.start)
+                  .contains('MainAxisSize.min'))
+            '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
+  test('a window that asks keeps the title of KubusAlertDialog', () {
+    // N327: 17 px, 800. Only a window that shows something has a heading.
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in RegExp(r'\bKubusAlertDialog\(').allMatches(source))
+          if (RegExp(r'\btitle:\s*(const )?(Text|KubusFamilyBrandText|KubusWholeWords)\(')
+                  .firstMatch(_call(source, match.end - 1))
+              case final title?
+              when _call(_call(source, match.end - 1), title.end - 1)
+                  .contains('style:'))
+            '$path:${_line(source, match.start)}',
+    ], [
+      startsWith('lib/screens/home_metrics.dart:'),
+      // The words of a new wallet, and what a wallet is.
+      startsWith('lib/screens/onboarding/onboarding_flow_screen.dart:'),
+      startsWith('lib/screens/web3/wallet/connectwallet_screen.dart:'),
+    ]);
+  });
+
+  test('a dialog that asks has one filled button beside its plain words', () {
+    // R55, R60.4: the act asked about is the filled one, red when it deletes
+    // or discards; Cancel is plain text.
+    final dialog = RegExp(r'\bKubusAlertDialog\(');
+    final button = RegExp(r'\b(TextButton|KubusFlatLink|HomeLink)\(');
+    final filled = RegExp(r'\b(FilledButton|ElevatedButton|KubusButton|'
+        r'KubusSquareButton)(\.\w+)?\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in dialog.allMatches(source))
+          if (_call(source, match.end - 1).split('actions:') case [_, final all]
+              when button.allMatches(all).length > 1 && !filled.hasMatch(all))
+            '$path:${_line(source, match.start)}',
+    ], [
+      // Figures to read: one word closes them, one leads to more.
+      startsWith('lib/screens/home_metrics.dart:'),
+    ]);
+  });
+
+  test('every asking window and every tick is the family one', () {
+    // KubusAlertDialog and KubusCheckSquare; Flutter's own look like neither.
+    final raw = RegExp(r'\b(AlertDialog|SimpleDialog|Checkbox|CheckboxListTile|'
+        r'SwitchListTile|RadioListTile)\(');
+    expect([
+      for (final (path, source) in _sources())
+        for (final match in raw.allMatches(source))
+          '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
+  test('every sheet knows a wide window', () {
+    // showKubusSheet and showAccountModalBottomSheet open the family panel in
+    // the middle of a window wider than a phone; the raw one hangs at its foot.
+    final raw = RegExp(r'\bshowModalBottomSheet(<[^(]*>)?\(');
+    expect([
+      for (final (path, source) in _sources())
+        if (path != 'lib/widgets/common/kubus_sheet.dart' &&
+            path != 'lib/widgets/common/kubus_account_watch.dart')
+          for (final match in raw.allMatches(source))
+            '$path:${_line(source, match.start)}'
+    ], isEmpty);
+  });
+
   test('every notice goes through showKubusSnackBar', () {
     final raw = RegExp(r'\bshowSnackBar\(');
     expect([
@@ -82,10 +165,6 @@ void main() {
         1,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/events/exhibition_creator_screen.dart': (
-        1,
-        'text or mark of a failed or invalid state'
-      ),
       'lib/screens/events/exhibition_detail_screen.dart': (
         5,
         'toast tone: the notice maps this background to its error square'
@@ -107,8 +186,8 @@ void main() {
         'warning sign, not a destructive act: recovery phrase export and wallet import'
       ),
       'lib/screens/settings_screen_parts/settings_screen_p3.dart': (
-        4,
-        'toast tone: the notice maps this background to its error square; outgoing direction of a transaction'
+        1,
+        'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/spatial/artwork_spatial_mask_review_screen.dart': (
         1,
@@ -178,15 +257,6 @@ void main() {
       'lib/widgets/settings_confirmation.dart': (
         1,
         'the opener of the confirmation, which closes with its session itself'
-      ),
-      'lib/widgets/common/kubus_marker_overlay_card_footer.dart': (
-        1,
-        'public credits of a marker'
-      ),
-      'lib/widgets/detail/public_link_blocks.dart': (1, 'public links'),
-      'lib/widgets/spatial/walk/walk_stage.dart': (
-        1,
-        'the size of a public download'
       ),
       'lib/widgets/support/support_section.dart': (
         1,

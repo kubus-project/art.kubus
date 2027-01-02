@@ -1,3 +1,4 @@
+import '../../../utils/kubus_date_format.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -8,7 +9,7 @@ import 'package:flutter/services.dart';
 import '../../community/messages_screen.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/home/home_following_section.dart';
-import '../../../widgets/home/home_parts.dart' show HomeMessage;
+import '../../../widgets/home/home_parts.dart' show HomeHeading, HomeMessage;
 import 'package:provider/provider.dart';
 import '../../../core/public_entry_navigation.dart';
 import '../../../l10n/app_localizations.dart';
@@ -16,6 +17,7 @@ import '../../../providers/themeprovider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/saved_items_provider.dart';
 import '../../../providers/community_hub_provider.dart';
+import '../../../services/account_identity.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/app_mode_provider.dart';
 import '../../../providers/app_refresh_provider.dart';
@@ -26,10 +28,12 @@ import '../../../providers/community_comments_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../providers/profile_package_controller.dart';
 import '../../../community/community_interactions.dart';
+import '../../../community/community_reply_draft.dart';
 import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
+import '../../../services/block_list_service.dart';
 import '../../../services/profile_package_mutation_tracker.dart';
 import '../../../services/public_action_outbox_service.dart';
 import '../../../services/community_post_save_controller.dart';
@@ -44,14 +48,15 @@ import '../../../widgets/community/post_like_settlement.dart';
 import '../../../services/pending_action_executor.dart';
 import '../../../widgets/community/community_post_card.dart';
 import '../../../widgets/community/community_post_options_sheet.dart';
+import '../../../widgets/community/community_place_name_dialog.dart';
 import '../../../widgets/community/community_repost_flow.dart';
 import '../../../widgets/community/community_search_row.dart';
 import '../../../utils/community_search_results.dart';
 import '../../../widgets/community/community_subject_picker.dart';
 import '../../../utils/artwork_navigation.dart';
+import '../../../utils/creator_display_format.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/community_screen_utils.dart';
-import '../../../utils/design_tokens.dart';
 import '../../../utils/home/home_quick_action_executor.dart';
 import '../../../utils/home/home_quick_action_models.dart';
 import '../../../utils/institution_navigation.dart';
@@ -83,10 +88,13 @@ import '../../../widgets/community/community_search_bar.dart';
 import '../../../widgets/search/kubus_search_bar.dart';
 import '../desktop_shell.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/restoring_scroll_controller.dart';
 import '../../../widgets/common/kubus_flat_tap.dart';
+import '../../../widgets/common/kubus_reading_order.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/navigation/kubus_rail_ground.dart';
 import '../../../widgets/community/community_feed_header.dart';
 import 'package:intl/intl.dart';
 import '../../../widgets/community/community_group_card.dart';
@@ -138,6 +146,9 @@ class DesktopCommunityScreen extends StatefulWidget
     this.onFollowingReadForTesting,
     this.onFollowActionForTesting,
   });
+
+  @override
+  bool get fillsWindow => true;
 
   final DateTime Function() now;
   final String? initialSearchQuery;
@@ -199,7 +210,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   void _endBackHold() => _backHoldTimer?.cancel();
   String? _composerFailureMessage;
   bool _postingBackMessageShown = false;
-  int _lastHandledComposerOpenNonce = 0;
+  late int _lastHandledComposerOpenNonce;
   final TextEditingController _composeController = TextEditingController();
   final CommunityComposerMediaController _composerMedia =
       CommunityComposerMediaController(
@@ -240,6 +251,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   // Feed state for different tabs
   final _discover = CommunityTimeline(false),
       _following = CommunityTimeline(true);
+  bool _reloadFeedAfterUnblock = false;
   List<CommunityPost> get _discoverPosts => _discover.posts;
   set _discoverPosts(List<CommunityPost> rows) => _discover.posts = rows;
   List<CommunityPost> get _followingPosts => _following.posts;
@@ -368,6 +380,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   @override
   void initState() {
     super.initState();
+    _lastHandledComposerOpenNonce =
+        context.read<CommunityHubProvider>().answeredComposerNonce;
+    BlockListService().addListener(_onBlockListChanged);
     _followOutbox.addListener(_onSuggestedFollowOutboxChanged);
     _composerMedia.addListener(_onComposerMedia);
     var isSignedIn = false;
@@ -375,10 +390,15 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       isSignedIn = context.read<ProfileProvider>().isSignedIn;
     } catch (_) {}
     _lastObservedProfileSignedIn = isSignedIn;
+    final groupHub = context.read<CommunityHubProvider>();
     _tabController = TabController(
       length: _tabs.length,
       vsync: this,
-      initialIndex: isSignedIn ? 1 : 0,
+      initialIndex: groupHub.takeGroupsRequest()
+          ? _tabs.indexOf('groups')
+          : isSignedIn
+              ? 1
+              : 0,
     );
     _lastTabIndex = _tabController.index;
     _tabController.addListener(() {
@@ -392,7 +412,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       setState(() => _createOpen = false);
       _ensureActiveTabLoaded();
     });
-    final groupHub = context.read<CommunityHubProvider>();
+    AccountIdentity.addAnotherAccountListener(_forgetComposerDraft);
     _groupSearchController =
         TextEditingController(text: groupHub.requestedGroupSearchQuery);
     _composeController.text = groupHub.draftBody;
@@ -401,11 +421,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _discover.reset();
       _following.reset();
+      _reloadFeedAfterUnblock = false;
       for (final list in _tagFeeds.values) {
         list.reset();
       }
-      _showComposeDialog = false;
-      _isComposerExpanded = false;
       _createOpen = false;
       _arOnly.clear();
       _trendingTopics = [];
@@ -420,20 +439,11 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _deleteInFlightPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
-      _composeController.clear();
       _isPosting = false;
       _endBackHold();
       _composerFailureMessage = null;
       _composerSubmitInFlight = false;
-      _tagController.clear();
-      _mentionController.clear();
-      _selectedLocation = null;
-      _selectedCategory = 'post';
-      _composerMedia.clear(accountChanged: true);
-      for (final controller in _inlineCommentControllers.values) {
-        controller.clear();
-      }
-      _inlineReplyToCommentIds.clear();
+      AccountIdentity.whenLeavingOnPurpose(_forgetComposerDraft);
       scheduleMicrotask(() {
         if (!mounted) return;
         _communitySearchController.clearQueryWithContext(context);
@@ -480,6 +490,27 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     });
   }
 
+  void _forgetComposerDraft() {
+    if (!mounted) return;
+    _showComposeDialog = false;
+    _isComposerExpanded = false;
+    _composeController.clear();
+    _isPosting = false;
+    _composerFailureMessage = null;
+    _composerSubmitInFlight = false;
+    _tagController.clear();
+    _mentionController.clear();
+    _selectedLocation = null;
+    _selectedCategory = 'post';
+    _composerMedia.clear(accountChanged: true);
+    for (final controller in _inlineCommentControllers.values) {
+      controller.clear();
+    }
+    _inlineReplyToCommentIds.clear();
+    _endBackHold();
+    setState(() {});
+  }
+
   bool _selectFeedForProfile(bool isSignedIn) {
     _lastObservedProfileSignedIn = isSignedIn;
     final targetIndex = isSignedIn ? 1 : 0;
@@ -499,6 +530,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
 
   @override
   void dispose() {
+    BlockListService().removeListener(_onBlockListChanged);
     _holdDeparture?.call(this, null);
     if (_railStepShown) {
       final report = _setRailStep;
@@ -515,6 +547,7 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     _feedScroll.dispose();
     _tabController.dispose();
     _stopGroupResetListener();
+    AccountIdentity.removeAnotherAccountListener(_forgetComposerDraft);
     _groupSearchDebounce?.cancel();
     _groupSearchController.dispose();
     _communitySearchController
@@ -530,6 +563,25 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       ..removeListener(_onComposerMedia)
       ..dispose();
     super.dispose();
+  }
+
+  void _onBlockListChanged() {
+    if (!mounted) return;
+    var removed = _discover.removeBlocked() + _following.removeBlocked();
+    for (final feed in _tagFeeds.values) {
+      removed += feed.removeBlocked();
+    }
+    if (removed > 0) {
+      _reloadFeedAfterUnblock = true;
+    } else if (_reloadFeedAfterUnblock) {
+      _reloadFeedAfterUnblock = false;
+      unawaited(_loadDiscoverFeed());
+      unawaited(_loadFollowingFeed());
+      for (final tag in _tagFeeds.keys) {
+        unawaited(_loadTagFeed(tag, forceRefresh: true));
+      }
+    }
+    setState(() {});
   }
 
   @override
@@ -561,20 +613,26 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _desktopBoard(themeProvider),
-              if (_searchOpen && _paneStack.isEmpty)
-                kubus_search.KubusSearchResultsOverlay(
-                  controller: _communitySearchController,
-                  minCharsHint: AppLocalizations.of(
-                    context,
-                  )!
-                      .desktopCommunitySearchMinCharsHint,
-                  onResultTap: (result) {
-                    unawaited(_handleSearchResultTap(result));
-                  },
+              DesktopShellFrame(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _desktopBoard(themeProvider),
+                    if (_searchOpen && _paneStack.isEmpty)
+                      kubus_search.KubusSearchResultsOverlay(
+                        controller: _communitySearchController,
+                        minCharsHint: AppLocalizations.of(
+                          context,
+                        )!
+                            .desktopCommunitySearchMinCharsHint,
+                        onResultTap: (result) {
+                          unawaited(_handleSearchResultTap(result));
+                        },
+                      ),
+                  ],
                 ),
-
-              // Compose dialog
+              ),
+              // The composer takes the window while the board stays centred.
               if (_showComposeDialog)
                 CallbackShortcuts(
                     bindings: {

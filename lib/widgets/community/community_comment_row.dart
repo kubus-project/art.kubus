@@ -9,6 +9,8 @@ import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
+import '../common/kubus_sheet.dart';
 
 /// One comment in a discussion thread (PRODUCT v5).
 ///
@@ -59,6 +61,35 @@ class CommunityCommentRow extends StatelessWidget {
       fontSize: 15,
       color: roles.foregroundMuted,
     );
+    final hasHistoryControl = comment.isEdited &&
+        comment.originalContent != null &&
+        onShowHistory != null;
+    final historyLink = hasHistoryControl
+        ? MergeSemantics(
+            child: Semantics(
+              label: l10n.commentHistoryTitle,
+              button: true,
+              onTap: onShowHistory,
+              child: InkWell(
+                onTap: onShowHistory,
+                child: ExcludeSemantics(
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(minWidth: 44, minHeight: 44),
+                    child: Center(
+                      child: Text(
+                        l10n.commonEditedTag,
+                        style: KubusFamilyType.of(context).link.copyWith(
+                              decoration: TextDecoration.underline,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,12 +123,21 @@ class CommunityCommentRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: KubusSpace.s13),
-              Text(
-                comment.isEdited
-                    ? '$timeLabel  ·  ${l10n.commonEditedTag}'
-                    : timeLabel,
-                style: metaStyle,
-              ),
+              if (historyLink != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('$timeLabel  ·', style: metaStyle),
+                    historyLink,
+                  ],
+                )
+              else
+                Text(
+                  comment.isEdited
+                      ? '$timeLabel  ·  ${l10n.commonEditedTag}'
+                      : timeLabel,
+                  style: metaStyle,
+                ),
             ] else
               Expanded(
                 child: ProfileIdentitySummary(
@@ -113,24 +153,27 @@ class CommunityCommentRow extends StatelessWidget {
                   ),
                   subtitleStyle: metaStyle,
                   wrapTitle: true,
-                  titleSuffix: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: timeLabel),
-                        if (comment.isEdited)
-                          TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
+                  titleSuffix: historyLink == null
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: timeLabel),
+                              if (comment.isEdited)
+                                TextSpan(text: '  ·  ${l10n.commonEditedTag}'),
+                            ],
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: metaStyle,
+                        )
+                      : Text('$timeLabel  ·', style: metaStyle),
+                  titleSuffixControl: historyLink,
                   minTapHeight: 44,
                 ),
               ),
             if (onEdit != null || onDelete != null)
-              PopupMenuButton<String>(
+              IconButton(
                 tooltip: l10n.commonMore,
                 icon: familyGlyphs
                     ? KubusIcon(
@@ -140,23 +183,37 @@ class CommunityCommentRow extends StatelessWidget {
                       )
                     : KubusStockIcon(Icons.more_horiz,
                         color: roles.foregroundMuted),
-                constraints: const BoxConstraints(minWidth: 140),
-                onSelected: (value) {
-                  if (value == 'edit') onEdit?.call();
-                  if (value == 'delete') onDelete?.call();
-                },
-                itemBuilder: (context) => [
-                  if (onEdit != null)
-                    PopupMenuItem(value: 'edit', child: Text(l10n.commonEdit)),
-                  if (onDelete != null)
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(
-                        l10n.commonDelete,
-                        style: TextStyle(color: roles.destructive),
-                      ),
+                style: IconButton.styleFrom(
+                  shape: const RoundedRectangleBorder(),
+                ),
+                onPressed: () async {
+                  final action = await showKubusSheet<String>(
+                    context: context,
+                    title: comment.authorName,
+                    tapBesideCloses: true,
+                    builder: (sheetContext) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (onEdit != null)
+                          KubusOptionRow(
+                            label: l10n.commonEdit,
+                            onTap: () => Navigator.of(sheetContext).pop('edit'),
+                          ),
+                        if (onDelete != null)
+                          KubusOptionRow(
+                            label: l10n.commonDelete,
+                            destructive: true,
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('delete'),
+                          ),
+                      ],
                     ),
-                ],
+                  );
+                  if (!context.mounted) return;
+                  if (action == 'edit') onEdit?.call();
+                  if (action == 'delete') onDelete?.call();
+                },
               ),
           ],
         ),
@@ -166,7 +223,7 @@ class CommunityCommentRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!flat) const SizedBox(height: KubusSpace.s8),
-              GestureDetector(
+              KubusTapArea(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShowHistory,
                 child: KubusFamilyBrandText(

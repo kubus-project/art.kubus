@@ -32,7 +32,13 @@ class ProgrammeHostLine extends StatelessWidget {
     final around = l10n.exhibitionDetailHostedBy('\u0000').split('\u0000');
     final nameText = Text(
       name,
-      style: style.copyWith(color: userId.isEmpty ? colors.ink : colors.active),
+      style: userId.isEmpty
+          ? style.copyWith(color: colors.ink)
+          : style.copyWith(
+              color: colors.active,
+              decoration: TextDecoration.underline,
+              decorationColor: colors.active,
+            ),
     );
     return MergeSemantics(
       child: Wrap(

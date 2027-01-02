@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/event.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/home_following_provider.dart';
 import '../../providers/themeprovider.dart';
 import '../../screens/community/post_detail_screen.dart';
@@ -19,12 +22,17 @@ import '../../utils/profile_identity_navigation.dart';
 import '../../utils/share_deep_link_navigation.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_family_brand.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/programme_cover_fallback.dart';
 import '../community/community_post_card.dart';
 import '../community/community_post_media_carousel.dart';
-import '../navigation/kubus_island.dart';
-import 'home_flow.dart';
+import '../../utils/kubus_date_format.dart';
+import '../navigation/kubus_island.dart' show KubusIslandAware;
+import '../navigation/kubus_page.dart';
+import '../navigation/kubus_place.dart';
+import '../profile/profile_posts_preview_section.dart' show ProfilePostsReach;
 import 'home_panels.dart';
 import 'home_parts.dart';
 
@@ -118,22 +126,17 @@ bool _isGuestState(HomeFollowingProvider provider) =>
     (provider.posts.status == HomeFollowingStatus.guest &&
         provider.events.status == HomeFollowingStatus.guest);
 
-/// The phone owns its platform page head. On desktop the shell keeps Back
-/// and asks the page for the current localized strip title.
+/// The common page on every width; in the desktop shell the shell keeps the
+/// menu.
 class HomeFollowingListScreen extends StatefulWidget
-    implements DesktopStripTitle {
+    with DesktopPageHead
+    implements KubusIslandAware {
   const HomeFollowingListScreen({
     super.key,
     required this.onOpenCommunity,
   });
 
   final VoidCallback onOpenCommunity;
-
-  @override
-  String desktopStripTitle(BuildContext context) =>
-      context.select<HomeFollowingProvider, bool>(_isGuestState)
-          ? ''
-          : AppLocalizations.of(context)!.userProfileFollowingStatLabel;
 
   @override
   State<HomeFollowingListScreen> createState() =>
@@ -236,89 +239,59 @@ class _HomeFollowingListScreenState extends State<HomeFollowingListScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final embedded = _desktopEmbedded;
-    final colors = KubusFamilyColors.of(context);
-    final body = SingleChildScrollView(
-      padding: EdgeInsets.only(
-        top: KubusSpace.s21,
-        bottom: embedded
-            ? KubusSpace.s89
-            : KubusIslandMetrics.contentClearance(context),
-      ),
-      child: Consumer<HomeFollowingProvider>(
-        builder: (context, following, _) {
-          if (_showGuest || _isGuestState(following)) {
-            return _HomeFollowingGuestChapter(
-              onOpenCommunity: widget.onOpenCommunity,
-            );
-          }
-          final postsFailed =
-              following.posts.status == HomeFollowingStatus.failure;
-          final eventsFailed =
-              following.events.status == HomeFollowingStatus.failure;
-          final failureSaid = postsFailed || eventsFailed;
-          final content = _HomeFollowingContent(
-            posts: following.posts,
-            events: following.events,
-            onRetryPosts: following.loadMorePosts,
-            onRetryEvents: following.loadMoreEvents,
-            eventPeriod: following.eventPeriod,
-            onEventPeriod: following.selectEventPeriod,
-            onOpenCommunity: () {
-              if (!embedded) Navigator.of(context).pop();
-              widget.onOpenCommunity();
-            },
-            showAll: true,
-            failureSaid: failureSaid,
+    final guest = _showGuest ||
+        context.select<HomeFollowingProvider, bool>(_isGuestState);
+    final body = Consumer<HomeFollowingProvider>(
+      builder: (context, following, _) {
+        if (guest) {
+          return HomeMessage(
+            l10n.homeFollowGuest,
+            action: HomeLink(
+              l10n.homeExploreCommunity,
+              widget.onOpenCommunity,
+              ink: true,
+            ),
           );
-          if (!failureSaid) return content;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              HomeReading(
-                HomeMessage(l10n.commonDidNotLoad, retry: () {
-                  if (postsFailed) following.loadMorePosts();
-                  if (eventsFailed) following.loadMoreEvents();
-                }),
-              ),
-              content,
-            ],
-          );
-        },
-      ),
+        }
+        final postsFailed =
+            following.posts.status == HomeFollowingStatus.failure;
+        final eventsFailed =
+            following.events.status == HomeFollowingStatus.failure;
+        final failureSaid = postsFailed || eventsFailed;
+        final content = _HomeFollowingContent(
+          posts: following.posts,
+          events: following.events,
+          onRetryPosts: following.loadMorePosts,
+          onRetryEvents: following.loadMoreEvents,
+          eventPeriod: following.eventPeriod,
+          onEventPeriod: following.selectEventPeriod,
+          onOpenCommunity: () {
+            if (!embedded) Navigator.of(context).pop();
+            widget.onOpenCommunity();
+          },
+          showAll: true,
+          failureSaid: failureSaid,
+        );
+        if (!failureSaid) return content;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            HomeMessage(l10n.commonDidNotLoad, retry: () {
+              if (postsFailed) following.loadMorePosts();
+              if (eventsFailed) following.loadMoreEvents();
+            }),
+            content,
+          ],
+        );
+      },
     );
-    if (embedded) return body;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: colors.ground,
-        foregroundColor: colors.ink,
-        titleSpacing: KubusSpace.s21,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: _showGuest || _provider != null && _isGuestState(_provider!)
-            ? null
-            : Text(l10n.userProfileFollowingStatLabel,
-                style: KubusFamilyType.of(context).subheading),
-      ),
-      body: body,
-    );
-  }
-}
-
-class _HomeFollowingGuestChapter extends StatelessWidget {
-  const _HomeFollowingGuestChapter({required this.onOpenCommunity});
-
-  final VoidCallback onOpenCommunity;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return HomeChapter(
-      l10n.homeBoardFollow,
-      HomeMessage(
-        l10n.homeFollowGuest,
-        action: HomeLink(l10n.homeExploreCommunity, onOpenCommunity,
-            ink: !KubusGrid.of(context).isDesktop),
-      ),
+    return KubusPage(
+      // A guest reads the word of Home's chapter, as in the desktop app.
+      title: guest ? l10n.homeBoardFollow : l10n.userProfileFollowingStatLabel,
+      place: KubusPlace.home,
+      embedded: embedded,
+      shellMenu: embedded,
+      slivers: [SliverToBoxAdapter(child: body)],
     );
   }
 }
@@ -456,8 +429,8 @@ class _HomeFollowingContent extends StatelessWidget {
         : hasPosts
             ? postsColumn
             : eventsColumn;
-    // HomeChapter already owns the reading insets on both layouts.
-    return showAll ? HomeReading(panels) : panels;
+    // The page or Home's chapter around it owns the reading insets.
+    return panels;
   }
 }
 
@@ -475,6 +448,9 @@ class _PostsColumn extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback? onOpenCommunity;
   final bool showAll;
+
+  /// The post column of a profile, whose rows these are.
+  static const double _postWidth = 574 - CommunityPostCard.flatActionReach;
 
   Future<void> _openPost(BuildContext context, CommunityPost post,
       [PostDetailInitialAction? action]) async {
@@ -515,6 +491,10 @@ class _PostsColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final visiblePosts = context
+            .watch<CommunityInteractionsProvider?>()
+            ?.withoutDeletedPosts(state.items) ??
+        state.items;
     if (state.status == HomeFollowingStatus.hidden ||
         state.status == HomeFollowingStatus.guest) {
       return const SizedBox.shrink();
@@ -535,7 +515,14 @@ class _PostsColumn extends StatelessWidget {
       HomeFollowingStatus.failure => failureSaid
           ? const SizedBox.shrink()
           : HomeMessage(l10n.commonDidNotLoad, retry: onRetry),
-      HomeFollowingStatus.ready => const SizedBox.shrink(),
+      HomeFollowingStatus.ready => visiblePosts.isEmpty
+          ? HomeMessage(
+              l10n.desktopCommunityEmptyFollowingTitle,
+              action: onOpenCommunity == null
+                  ? null
+                  : HomeLink(l10n.homeExploreCommunity, onOpenCommunity!),
+            )
+          : const SizedBox.shrink(),
     };
     final theme = Theme.of(context);
     // Contained photos keep the source framing. The unused stage belongs
@@ -548,13 +535,14 @@ class _PostsColumn extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            HomeHeading.panel(l10n.userProfilePostsTitle, press: onViewAll),
+            HomeHeading.panel(l10n.userProfilePostsTitle,
+                press: onViewAll, keepsLine: true),
             const SizedBox(height: KubusSpace.s8),
-            for (final (index, post) in state.items
-                .take(showAll ? state.items.length : 2)
+            for (final (index, post) in visiblePosts
+                .take(showAll ? visiblePosts.length : 2)
                 .indexed) ...[
               if (index > 0)
-                SizedBox(height: showAll ? KubusSpace.s34 : KubusSpace.s21),
+                SizedBox(height: showAll ? KubusSpace.s55 : KubusSpace.s21),
               if (!showAll)
                 _PostEntry(
                   key: ValueKey('home_following_post_${post.id}'),
@@ -562,25 +550,31 @@ class _PostsColumn extends StatelessWidget {
                   open: () => _openEntry(context, post),
                 )
               else
-                CommunityPostCard(
-                  homePanel: true,
+                LayoutBuilder(
                   key: ValueKey('home_following_post_${post.id}'),
-                  post: post,
-                  accentColor: context.watch<ThemeProvider>().accentColor,
-                  onOpenPostDetail: (item) => _openPost(context, item),
-                  onOpenPostMedia: (item, media) =>
-                      CommunityPostNavigation.openPost(context, item,
-                          media: media),
-                  onToggleLike: () =>
-                      _openPost(context, post, PostDetailInitialAction.like),
-                  onOpenComments: () =>
-                      _openPost(context, post, PostDetailInitialAction.comment),
-                  onRepost: () =>
-                      _openPost(context, post, PostDetailInitialAction.repost),
-                  onShare: () =>
-                      _openPost(context, post, PostDetailInitialAction.share),
-                  onToggleBookmark: () => _openPost(
-                      context, post, PostDetailInitialAction.bookmark),
+                  builder: (row, box) => ProfilePostsReach(
+                    width: math.min(box.maxWidth, _postWidth),
+                    child: CommunityPostCard(
+                      profileRow: true,
+                      headOpensAuthor: true,
+                      post: post,
+                      accentColor: row.watch<ThemeProvider>().accentColor,
+                      onOpenPostDetail: (item) => _openPost(context, item),
+                      onOpenPostMedia: (item, media) =>
+                          CommunityPostNavigation.openPost(context, item,
+                              media: media),
+                      onToggleLike: () => _openPost(
+                          context, post, PostDetailInitialAction.like),
+                      onOpenComments: () => _openPost(
+                          context, post, PostDetailInitialAction.comment),
+                      onRepost: () => _openPost(
+                          context, post, PostDetailInitialAction.repost),
+                      onShare: () => _openPost(
+                          context, post, PostDetailInitialAction.share),
+                      onToggleBookmark: () => _openPost(
+                          context, post, PostDetailInitialAction.bookmark),
+                    ),
+                  ),
                 ),
             ],
             content,
@@ -630,7 +624,7 @@ class HomePostAuthor extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               KubusFamilyBrandText(identity.label,
                   style: type.rowTitle,
-                  maxLines: 1,
+                  maxLines: kubusLargeText(context) ? 2 : 1,
                   overflow: TextOverflow.ellipsis),
               Text(CommunityPostCard.age(context, post), style: type.small),
             ]),
@@ -821,12 +815,12 @@ class _EventsColumn extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HomeHeading.panel(
-          l10n.homeRailEventsTitle,
+          l10n.homeFollowEventsTitle,
           // Keep the popup owned by the list route during account changes.
           trailing: onPeriod == null
               ? null
-              : DropdownButton<HomeFollowingEventPeriod>(
-                  underline: const SizedBox.shrink(),
+              : KubusDropdown<HomeFollowingEventPeriod>(
+                  wraps: true,
                   icon: const SizedBox.shrink(),
                   selectedItemBuilder: (context) => [
                     for (final choice in _periodChoices)
@@ -837,13 +831,10 @@ class _EventsColumn extends StatelessWidget {
                       ),
                   ],
                   style: KubusFamilyType.of(context).control,
-                  dropdownColor: KubusFamilyColors.of(context).ground,
-                  itemHeight: null,
                   menuWidth:
                       MediaQuery.textScalerOf(context).scale(KubusSpace.s144),
                   key: const ValueKey<String>('following-event-period'),
                   value: period,
-                  isExpanded: true,
                   onChanged: (value) {
                     if (value != null) onPeriod!(value);
                   },
@@ -893,8 +884,7 @@ class _FollowedEventRow extends StatelessWidget {
         : MaterialLocalizations.of(context).formatShortDate(starts);
     final time = starts == null || !record.startsAtHasTime
         ? null
-        : MaterialLocalizations.of(context)
-            .formatTimeOfDay(TimeOfDay.fromDateTime(starts));
+        : KubusDateFormat.wallClock(context, starts);
     final venue = [record.venue?['name'] ?? event.locationName, event.city]
         .whereType<String>()
         .map((value) => value.trim())
@@ -924,16 +914,25 @@ class _FollowedEventRow extends StatelessWidget {
         caption: starts == null
             ? ''
             : DateFormat.MMM(l10n.localeName).format(starts),
-        day: starts?.day.toString() ?? '',
+        day: starts == null
+            ? ''
+            : KubusDateFormat.dayNumber(starts, l10n.localeName),
         year: starts != null && starts.year != DateTime.now().year
             ? starts.year.toString()
             : null,
+        line: starts == null
+            ? ''
+            : (starts.year != DateTime.now().year
+                    ? KubusDateFormat.dMMMy(l10n.localeName)
+                    : KubusDateFormat.dMMM(l10n.localeName))
+                .format(starts),
         detail: [
           if (starts == null) date,
-          if (venue.isNotEmpty) venue,
+          // A line never begins with the dot.
+          if (venue.isNotEmpty) venue.replaceAll(' · ', '\u00a0· '),
           // Keep the day period with the hour even in a narrow text column.
           if (time != null) time.replaceAll(' ', '\u00a0'),
-        ].join(' · '),
+        ].join('\u00a0· '),
       ),
     );
   }

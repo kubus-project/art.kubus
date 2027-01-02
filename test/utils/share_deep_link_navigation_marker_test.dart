@@ -79,6 +79,42 @@ void main() {
     }
   }
 
+  // The wide window keeps the same rule: only a link from outside changes the
+  // place under the page.
+  for (final (type, outside) in const [
+    (ShareEntityType.post, '/community'),
+    (ShareEntityType.event, '/home'),
+    (ShareEntityType.exhibition, '/home'),
+    (ShareEntityType.collection, '/home'),
+  ]) {
+    for (final fromOutside in const [false, true]) {
+      testWidgets(
+          'in the wide shell ${type.name} ${fromOutside ? 'from outside chooses its place' : 'opened in the app keeps the place'}',
+          (tester) async {
+        final calls = <String>[];
+        await tester.pumpWidget(MaterialApp(
+          home: DesktopShellScope(
+            pushScreen: (screen) => calls.add('page'),
+            popScreen: () {},
+            navigateToRoute: calls.add,
+            openNotifications: () {},
+            openFunctionsPanel: (_, {content}) {},
+            setFunctionsPanelContent: (_) {},
+            closeFunctionsPanel: () {},
+            canPop: false,
+            child: const SizedBox(key: Key('from')),
+          ),
+        ));
+        await ShareDeepLinkNavigation.open(
+          tester.element(find.byKey(const Key('from'))),
+          ShareDeepLinkTarget(type: type, id: 'x1'),
+          fromOutside: fromOutside,
+        );
+        expect(calls, [if (fromOutside) outside, 'page']);
+      });
+    }
+  }
+
   testWidgets('marker deep link uses desktop shell explore route',
       (tester) async {
     final requests = MapDeepLinkProvider();
@@ -155,7 +191,8 @@ void main() {
                 child: TextButton(
                   onPressed: () {
                     // ignore: discarded_futures
-                    ShareDeepLinkNavigation.open(context, target);
+                    ShareDeepLinkNavigation.open(context, target,
+                        fromOutside: true);
                   },
                   child: const Text('open claim ready'),
                 ),

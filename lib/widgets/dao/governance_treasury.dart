@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dao.dart';
 import '../../providers/dao_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/token_amount_display.dart';
 import '../common/kubus_icon.dart';
 import 'governance_labels.dart';
 import 'governance_parts.dart';
@@ -25,18 +27,21 @@ class GovernanceTreasury extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final dao = context.watch<DAOProvider>();
     final onChain = dao.treasuryOnChainBalance != null;
-    final unread = dao.loadError != null || dao.isLoading;
+    bool unread(DaoList list) => dao.isLoading || dao.readFailed(list);
     final transactions = dao.transactions;
     final movements = transactions.where((tx) => tx.type == 'treasury');
-    final amount = (dao.getDAOAnalytics()['treasuryAmount'] as double? ?? 0.0)
-        .toStringAsFixed(2);
+    final amount = formatTokenAmount(
+      dao.getDAOAnalytics()['treasuryAmount'] as double? ?? 0.0,
+      places: 2,
+    );
     final inflow = movements
         .where((tx) => tx.amount >= 0)
         .fold<double>(0, (sum, tx) => sum + tx.amount);
     final outflow = movements
         .where((tx) => tx.amount < 0)
         .fold<double>(0, (sum, tx) => sum + tx.amount.abs());
-    String read(String value) => unread && transactions.isEmpty ? '–' : value;
+    String read(String value) =>
+        transactions.isEmpty && unread(DaoList.transactions) ? '–' : value;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,24 +67,26 @@ class GovernanceTreasury extends StatelessWidget {
         const SizedBox(height: KubusSpace.s21),
         GovernanceFigureRow(
           label: l10n.daoTreasuryInflowLabel,
-          value: read('${inflow.toStringAsFixed(2)} KUB8'),
+          value: read('${formatTokenAmount(inflow)} KUB8'),
         ),
         GovernanceFigureRow(
           label: l10n.daoTreasuryOutflowLabel,
-          value: read('${outflow.toStringAsFixed(2)} KUB8'),
+          value: read('${formatTokenAmount(outflow)} KUB8'),
         ),
         // The server hands out the newest records only.
         if (transactions.length >= _mostRead)
           GovernanceSentence(l10n.governanceTreasuryLatestOnly(_mostRead)),
         GovernanceFigureRow(
           label: l10n.daoTreasuryProposalsLabel,
-          value:
-              dao.proposals.isEmpty && unread ? '–' : '${dao.proposals.length}',
+          value: dao.proposals.isEmpty && unread(DaoList.proposals)
+              ? '–'
+              : '${dao.proposals.length}',
         ),
         const GovernanceRule(),
         GovernanceHeading(l10n.daoRecentTransactionsTitle),
         GovernanceRead(
           dao: dao,
+          list: DaoList.transactions,
           isEmpty: transactions.isEmpty,
           empty: GovernanceSentence(l10n.daoRecentTransactionsEmptyTitle),
           builder: (context) => Column(
@@ -88,12 +95,22 @@ class GovernanceTreasury extends StatelessWidget {
             ],
           ),
         ),
-        if (!(dao.loadError != null && transactions.isEmpty)) ...[
+        // Said once when neither list could be read.
+        if (transactions.isNotEmpty ||
+            proposals.isNotEmpty ||
+            !dao.readFailed(DaoList.transactions) ||
+            !dao.readFailed(DaoList.proposals)) ...[
           GovernanceHeading(l10n.daoTreasuryProposalsTitle),
-          if (proposals.isEmpty)
-            GovernanceSentence(l10n.daoTreasuryProposalsEmptyTitle)
-          else
-            ...proposals,
+          GovernanceRead(
+            dao: dao,
+            list: DaoList.proposals,
+            isEmpty: proposals.isEmpty,
+            empty: GovernanceSentence(l10n.daoTreasuryProposalsEmptyTitle),
+            builder: (context) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: proposals,
+            ),
+          ),
         ],
       ],
     );
@@ -106,23 +123,15 @@ class _TransactionRow extends StatelessWidget {
 
   final DAOTransaction tx;
 
-  String _ago(AppLocalizations l10n) {
-    final difference = DateTime.now().difference(tx.timestamp);
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays.toString());
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours.toString());
-    }
-    return l10n.commonTimeAgoMinutes(difference.inMinutes.toString());
-  }
+  String _ago(AppLocalizations l10n) =>
+      KubusDateFormat.relative(l10n, tx.timestamp);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final amount = Text(
-      '${tx.amount.toStringAsFixed(0)} ${tx.currency}',
+      '${formatTokenAmount(tx.amount)} ${tx.currency}',
       style: type.rowTitle,
     );
     final large = MediaQuery.textScalerOf(context).scale(17) > 22;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
@@ -102,16 +103,17 @@ void main() {
     );
     FlutterError.onError = previousOnError;
     // An artist and a marker open; a group has no page behind its id.
-    KubusPressable card(String name) => tester.widget<KubusPressable>(
-          find.byWidgetPredicate(
-            (w) => w is KubusPressable && w.label.startsWith(name),
-          ),
-        );
-    expect(card('artist record').onPressed, isNotNull);
-    expect(card('marker record').onPressed, isNotNull);
-    expect(card('group record').onPressed, isNull);
+    // The picture and the words of one record lead to the same place.
+    Iterable<VoidCallback?> ways(String name) => tester
+        .widgetList<KubusPressable>(find.byWidgetPredicate(
+          (w) => w is KubusPressable && w.label.startsWith(name),
+        ))
+        .map((w) => w.onPressed);
+    expect(ways('artist record'), [isNotNull, isNotNull]);
+    expect(ways('marker record'), [isNotNull, isNotNull]);
+    expect(ways('group record'), [isNull, isNull]);
 
-    await tester.tap(find.byTooltip('Remove').first);
+    await tester.tap(find.byTooltip(RegExp(r'^Remove .+ from Saved$')).first);
     await tester.pump();
     expect(provider.removals, 1);
     AccountIdentity.setAccountKey('saved-account-b');
@@ -123,11 +125,48 @@ void main() {
     expect(find.text('Something went wrong. Please try again.'), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
   });
+
+  for (final (error, says) in <(Object, bool)>[
+    (StateError('a page was not read'), true),
+    (const SavedItemsOperationCancelled(), false),
+  ]) {
+    testWidgets('clearing that ends with $error says so: $says',
+        (tester) async {
+      AccountIdentity.setAccountKey('saved-account-a');
+      final provider = _HeldRemovalProvider()..clearError = error;
+      addTearDown(provider.dispose);
+      final previousOnError = FlutterError.onError;
+      await pumpProductSurface(
+        tester,
+        child: const SavedItemsScreen(),
+        size: const Size(1440, 900),
+        extraProviders: [
+          ChangeNotifierProvider<SavedItemsProvider>.value(value: provider),
+        ],
+      );
+      FlutterError.onError = previousOnError;
+      final l10n = lookupAppLocalizations(const Locale('en'));
+
+      unawaited(showSavedItemsClearAllDialog(
+        tester.element(find.byType(SavedItemsScreen)),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.savedItemsClearAllDialogAction).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.savedItemsClearedToast), findsNothing);
+      expect(
+        find.text(l10n.commonActionFailedToast),
+        says ? findsOneWidget : findsNothing,
+      );
+    });
+  }
 }
 
 class _HeldRemovalProvider extends SavedItemsProvider {
   final Completer<void> removal = Completer<void>();
   int removals = 0;
+  Object? clearError;
   final _records = [
     for (final type in const [
       SavedItemType.artist,
@@ -159,6 +198,9 @@ class _HeldRemovalProvider extends SavedItemsProvider {
     removals += 1;
     return removal.future;
   }
+
+  @override
+  Future<void> clearAll() async => throw clearError!;
 }
 
 class _AccountSwitchSavedItemsProvider extends SavedItemsProvider {

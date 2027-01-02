@@ -456,4 +456,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('the sign of a kind stands on the first line at x$scale',
+        (tester) async {
+      const sign = Color(0xff43a047);
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Center(
+            child: SizedBox(
+              width: 290,
+              child: KubusSearchResultRow(
+                title: 'Fondazione Giuliani',
+                detail: 'Via Gustavo Bianchi 1, 00153 Roma, Italia',
+                color: sign,
+                leading: const SizedBox(),
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      final words = tester.getRect(find.text(
+          'Via Gustavo Bianchi 1, 00153 Roma, Italia',
+          findRichText: true));
+      final square = tester.getRect(find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color == sign));
+      expect(words.height, greaterThan(21 * scale * 1.5));
+      expect(square.center.dy - words.top, closeTo(21 * scale / 2, 1));
+    });
+  }
 }

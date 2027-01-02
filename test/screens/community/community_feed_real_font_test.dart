@@ -426,7 +426,7 @@ void main() {
     }
 
     wholeName();
-    expect(find.text('pred 28 ted.'), findsOneWidget,
+    expect(find.text('pred 6 mes.'), findsOneWidget,
         reason: 'the age stands whole under the name');
     expect(errors, isEmpty);
     await _close(tester);
@@ -825,7 +825,8 @@ void main() {
               expect(find.text('mura'), findsOneWidget);
             } else {
               expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              expect(find.text(l10n.communityGroupsEmptyTitle), findsNothing);
+              expect(find.text(l10n.communityGroupsEmptyDescription),
+                  findsNothing);
             }
           } else if (state.startsWith('comments')) {
             await tester.tap(_postGlyph(KubusGlyph.comment));

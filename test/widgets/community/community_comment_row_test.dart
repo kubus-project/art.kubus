@@ -1,11 +1,14 @@
 import 'dart:ui' as ui;
+import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:art_kubus/widgets/profile_identity_summary.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Comment _comment({
@@ -13,6 +16,8 @@ Comment _comment({
   int likes = 0,
   String? parent,
   String author = 'Ana Kovač',
+  String? original,
+  bool edited = false,
 }) =>
     Comment(
       id: parent == null ? 'c1' : 'c1r1',
@@ -20,6 +25,8 @@ Comment _comment({
       authorName: author,
       authorId: 'ana',
       content: 'Thank you! It took three weekends.',
+      originalContent: original,
+      editedAt: edited ? DateTime(2026, 9, 21, 16) : null,
       timestamp: DateTime(2026, 9, 20, 16),
       likeCount: likes,
       isLiked: liked,
@@ -29,6 +36,7 @@ Future<void> _pump(
   WidgetTester tester,
   Widget child, {
   double width = 390,
+  Locale locale = const Locale('en'),
 }) async {
   tester.view.physicalSize = Size(width, 800);
   tester.view.devicePixelRatio = 1;
@@ -36,7 +44,7 @@ Future<void> _pump(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: ThemeData(extensions: const [KubusColorRoles.light]),
@@ -152,6 +160,165 @@ void main() {
     await tester.tap(find.text(_comment().authorName).first);
     expect(opened, contains('author'));
   });
+
+  for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+    testWidgets(
+        'kept edit history is a keyboard link in both comment rows $locale',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      for (final flat in <bool>[false, true]) {
+        var authorOpened = 0;
+        var historyOpened = 0;
+        final comment = _comment(
+          edited: true,
+          original: 'Thank you! It took one weekend.',
+        );
+        await _pump(
+          tester,
+          CommunityCommentRow(
+            comment: comment,
+            isReply: false,
+            timeLabel: '2h ago',
+            flat: flat,
+            onOpenAuthor: () {
+              authorOpened++;
+              showDialog<void>(
+                context: tester.element(find.byType(CommunityCommentRow)),
+                builder: (context) => const AlertDialog(
+                  title: Text('Author destination'),
+                ),
+              );
+            },
+            onShowHistory: () {
+              historyOpened++;
+              showDialog<void>(
+                context: tester.element(find.byType(CommunityCommentRow)),
+                builder: (context) => AlertDialog(
+                  title:
+                      Text(AppLocalizations.of(context)!.commentHistoryTitle),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(comment.content),
+                      Text(comment.originalContent!)
+                    ],
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(AppLocalizations.of(context)!.commonClose),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          locale: locale,
+        );
+
+        final l10n = AppLocalizations.of(
+            tester.element(find.byType(CommunityCommentRow)))!;
+        final author = flat
+            ? find.bySemanticsLabel(comment.authorName)
+            : find.byType(KubusFlatTap);
+        final history = find.bySemanticsLabel(l10n.commentHistoryTitle);
+        expect(author, findsOneWidget, reason: 'N19 flat=$flat');
+        expect(history, findsOneWidget, reason: 'flat=$flat');
+        expect(tester.getSize(history).height, greaterThanOrEqualTo(44));
+
+        var reachedAuthorByTab = false;
+        for (var attempt = 0; attempt < 8 && !reachedAuthorByTab; attempt++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          reachedAuthorByTab = tester
+                  .getSemantics(author)
+                  .getSemanticsData()
+                  .flagsCollection
+                  .isFocused ==
+              Tristate.isTrue;
+        }
+        expect(reachedAuthorByTab, isTrue,
+            reason: 'N19 Tab reaches the author before history; flat=$flat');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('Author destination'), findsOneWidget,
+            reason: 'N19 author opens its own destination; flat=$flat');
+        expect(authorOpened, 1, reason: 'N19 flat=$flat');
+        expect(historyOpened, 0, reason: 'N19 flat=$flat');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getSemantics(author)
+              .getSemanticsData()
+              .flagsCollection
+              .isFocused,
+          Tristate.isTrue,
+          reason: 'N19 Escape restores author focus; flat=$flat',
+        );
+
+        var reachedHistoryByTab = false;
+        for (var attempt = 0; attempt < 8 && !reachedHistoryByTab; attempt++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          reachedHistoryByTab = tester
+                  .getSemantics(history)
+                  .getSemanticsData()
+                  .flagsCollection
+                  .isFocused ==
+              Tristate.isTrue;
+        }
+        expect(reachedHistoryByTab, isTrue,
+            reason: 'N19 history is the next Tab stop; flat=$flat');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        // In the row and in the window.
+        expect(find.text(comment.content), findsNWidgets(2));
+        expect(find.text(comment.originalContent!), findsOneWidget);
+        expect(historyOpened, 1, reason: 'N19 history opens by itself');
+        expect(authorOpened, 1, reason: 'N19 history does not open author');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(
+            tester
+                .getSemantics(history)
+                .getSemanticsData()
+                .flagsCollection
+                .isFocused,
+            Tristate.isTrue,
+            reason: 'dialog close returns focus; flat=$flat');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(historyOpened, 2, reason: 'Space opens history; flat=$flat');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(comment.content));
+        await tester.pumpAndSettle();
+        expect(historyOpened, 3,
+            reason: 'the comment text still opens history');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+
+      final withoutOriginal = _comment(edited: true);
+      await _pump(
+        tester,
+        CommunityCommentRow(
+          comment: withoutOriginal,
+          isReply: false,
+          timeLabel: '2h ago',
+        ),
+      );
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(CommunityCommentRow)))!;
+      expect(find.textContaining(l10n.commonEditedTag), findsOneWidget);
+      expect(find.bySemanticsLabel(l10n.commentHistoryTitle), findsNothing);
+      handle.dispose();
+    });
+  }
 
   testWidgets('no likes count is shown when a comment has no likes',
       (tester) async {

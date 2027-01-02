@@ -1,14 +1,121 @@
+import 'dart:async';
+
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/utils/wallet_utils.dart';
+import 'package:art_kubus/widgets/common/kubus_kind_square.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
+import 'package:art_kubus/widgets/security/secure_screen.dart';
 import 'package:flutter/material.dart';
 
-/// A floating label is drawn at three quarters of its size: 20 reads as 15.
-const TextStyle _floatingLabel = TextStyle(fontSize: 20);
+enum _PhraseDeletionChoice { save, cancel, continueWithoutSaving }
+
+/// The wallets this question is open for: a second press does not ask twice.
+final Expando<bool> _askingBeforeDeletion = Expando<bool>();
+
+/// The one question before a chosen step deletes the recovery phrase stored on
+/// this device, or replaces it with the phrase of [replacedBy]. True at once
+/// when its wallet is known to be saved, or when there is none. [onSaveChosen]
+/// says that the person went to save the phrase first.
+Future<bool> showRecoveryPhraseDeletionConfirmation(
+  BuildContext context,
+  WalletProvider wallet, {
+  String? replacedBy,
+  VoidCallback? onSaveChosen,
+}) async {
+  // The store version holds no phrase and is built without these words.
+  if (!AppConfig.web3Enabled) return true;
+  if (_askingBeforeDeletion[wallet] == true) return false;
+  _askingBeforeDeletion[wallet] = true;
+  try {
+    final risk =
+        await wallet.getCachedMnemonicDeletionRisk(replacedBy: replacedBy);
+    if (!context.mounted) return false;
+    return !risk.mayBeLost ||
+        await _confirmPhraseDeletion(context, risk, onSaveChosen);
+  } finally {
+    _askingBeforeDeletion[wallet] = null;
+  }
+}
+
+Future<bool> _confirmPhraseDeletion(
+  BuildContext context,
+  CachedMnemonicDeletionRisk risk,
+  VoidCallback? onSaveChosen,
+) async {
+  final address = WalletUtils.shortAddress(risk.walletAddress);
+  final l10n = AppLocalizations.of(context)!;
+  final choice = await showKubusDialog<_PhraseDeletionChoice>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => KubusAlertDialog(
+      title: Text(l10n.walletPhraseLossWarningTitle),
+      content: Text(address.isEmpty
+          ? l10n.walletPhraseLossUnknownBody
+          : l10n.walletPhraseLossWarningBody(address)),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(_PhraseDeletionChoice.save),
+          child: Text(l10n.walletPhraseLossSaveAction),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(dialogContext).pop(_PhraseDeletionChoice.cancel),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          style: kubusDestructiveStyle(dialogContext),
+          onPressed: () => Navigator.of(dialogContext)
+              .pop(_PhraseDeletionChoice.continueWithoutSaving),
+          child: Text(l10n.walletPhraseLossContinueAction),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted ||
+      choice == null ||
+      choice == _PhraseDeletionChoice.cancel) {
+    return false;
+  }
+  if (choice == _PhraseDeletionChoice.save) {
+    onSaveChosen?.call();
+    final navigator = Navigator.of(context, rootNavigator: true);
+    await navigator.push<void>(
+      MaterialPageRoute<void>(builder: (_) => const MnemonicRevealScreen()),
+    );
+    return false;
+  }
+
+  final confirmed = await showKubusDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => KubusAlertDialog(
+      title: Text(l10n.walletPhraseLossConfirmTitle),
+      content: Text(l10n.walletPhraseLossConfirmBody),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          style: kubusDestructiveStyle(dialogContext),
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(l10n.walletPhraseLossDeleteAction),
+        ),
+      ],
+    ),
+  );
+  return context.mounted && confirmed == true;
+}
 
 enum WalletRecoveryFallbackChoice {
+  passkey,
   recoveryPassword,
   recoveryPhrase,
   readOnly,
@@ -112,7 +219,6 @@ class _WalletBackupPasswordDialogState
                 labelText: widget.confirm
                     ? l10n.walletBackupRecoveryPasswordLabel
                     : l10n.commonPassword,
-                floatingLabelStyle: _floatingLabel,
               ),
               validator: (value) {
                 final password = (value ?? '').trim();
@@ -130,7 +236,6 @@ class _WalletBackupPasswordDialogState
                 obscureText: true,
                 decoration: InputDecoration(
                   labelText: l10n.commonConfirmPassword,
-                  floatingLabelStyle: _floatingLabel,
                 ),
                 validator: (value) {
                   if ((value ?? '') != _firstController.text) {
@@ -147,9 +252,17 @@ class _WalletBackupPasswordDialogState
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    ColoredBox(
-                      color: KubusColorRoles.of(context).destructive,
-                      child: const SizedBox(width: 13, height: 13),
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: KubusKindSquare.topBeside(
+                          context,
+                          KubusFamilyType.of(context).body,
+                        ),
+                      ),
+                      child: ColoredBox(
+                        color: KubusColorRoles.of(context).destructive,
+                        child: const SizedBox.square(dimension: 13),
+                      ),
                     ),
                     const SizedBox(width: KubusSpacing.sm),
                     Expanded(
@@ -226,6 +339,7 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
   bool showRecoveryPassword = true,
   bool showRecoveryPhrase = true,
   bool showReadOnly = true,
+  bool showPasskey = false,
 }) {
   return showKubusDialog<WalletRecoveryFallbackChoice>(
     context: context,
@@ -244,9 +358,17 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
       }
 
       final choices = <Widget>[
-        if (showRecoveryPassword)
+        if (showPasskey)
           choiceButton(
             primary: true,
+            onPressed: () => Navigator.of(dialogContext)
+                .pop(WalletRecoveryFallbackChoice.passkey),
+            child: Text(l10n.walletRecoveryUsePasskeyAction,
+                textAlign: TextAlign.center),
+          ),
+        if (showRecoveryPassword)
+          choiceButton(
+            primary: !showPasskey,
             onPressed: () => Navigator.of(dialogContext)
                 .pop(WalletRecoveryFallbackChoice.recoveryPassword),
             child: Text(l10n.walletRecoveryUsePasswordAction,
@@ -360,76 +482,78 @@ class _WalletRecoveryPhraseDialogState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return KubusAlertDialog(
-      title: Text(l10n.walletRecoveryImportPhraseAction),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              l10n.walletRecoveryPhraseMustMatchDescription,
-              style: KubusFamilyType.of(context).body,
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            TextFormField(
-              controller: _controller,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              autofocus: true,
-              minLines: 2,
-              maxLines: 4,
-              decoration: InputDecoration(
-                labelText: l10n.walletRecoveryPhraseLabel,
-                floatingLabelStyle: _floatingLabel,
-                hintText: l10n.connectWalletImportHint,
+    // Recovery phrase fields stay protected while the import dialog is open.
+    return SecureScreen(
+      active: true,
+      child: KubusAlertDialog(
+        title: Text(l10n.walletRecoveryImportPhraseAction),
+        content: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                l10n.walletRecoveryPhraseMustMatchDescription,
+                style: KubusFamilyType.of(context).body,
               ),
-              validator: (value) {
-                final normalized =
-                    (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-                if (normalized.isEmpty) {
-                  return l10n.connectWalletImportEmptyMnemonicError;
-                }
-                final words = normalized
-                    .split(' ')
-                    .where((word) => word.isNotEmpty)
-                    .length;
-                if (words != 12 && words != 24) {
-                  return l10n.connectWalletImportInvalidMnemonicWordCountError(
-                    words,
+              const SizedBox(height: KubusSpacing.md),
+              TextFormField(
+                controller: _controller,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: l10n.walletRecoveryPhraseLabel,
+                  hintText: l10n.connectWalletImportHint,
+                ),
+                validator: (value) {
+                  final normalized = WalletUtils.normalizeRecoveryPhrase(
+                    value ?? '',
                   );
-                }
-                return null;
-              },
-            ),
-          ],
+                  if (normalized.isEmpty) {
+                    return l10n.connectWalletImportEmptyMnemonicError;
+                  }
+                  final words = WalletUtils.recoveryPhraseWordCount(normalized);
+                  if (!WalletUtils.recoveryPhraseWordCounts.contains(words)) {
+                    return l10n
+                        .connectWalletImportInvalidMnemonicWordCountError(
+                      words,
+                    );
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
         ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () {
+              _formKey.currentState?.reset();
+              _controller.clear();
+              Navigator.of(context).pop();
+            },
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!(_formKey.currentState?.validate() ?? false)) {
+                return;
+              }
+              final mnemonic =
+                  WalletUtils.normalizeRecoveryPhrase(_controller.text);
+              _formKey.currentState?.reset();
+              _controller.clear();
+              Navigator.of(context).pop(mnemonic);
+            },
+            child: Text(l10n.walletRecoveryImportPhraseAction),
+          ),
+        ],
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () {
-            _formKey.currentState?.reset();
-            _controller.clear();
-            Navigator.of(context).pop();
-          },
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (!(_formKey.currentState?.validate() ?? false)) {
-              return;
-            }
-            final mnemonic =
-                _controller.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-            _formKey.currentState?.reset();
-            _controller.clear();
-            Navigator.of(context).pop(mnemonic);
-          },
-          child: Text(l10n.walletRecoveryImportPhraseAction),
-        ),
-      ],
     );
   }
 }
@@ -510,7 +634,6 @@ class _WalletBackupTextDialogState extends State<_WalletBackupTextDialog> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: widget.label,
-                floatingLabelStyle: _floatingLabel,
               ),
               validator: (value) {
                 final trimmed = (value ?? '').trim();

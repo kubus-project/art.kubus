@@ -19,6 +19,10 @@ class ARMarkerScanner extends StatefulWidget {
   final Function(Map<String, dynamic>)? onArtworkFound;
   final Function(MobileScannerController)? onControllerReady;
   final void Function(ShareDeepLinkTarget target)? onDeepLinkFound;
+
+  /// The camera did not start. The page around it says so and offers the way
+  /// on; the scanner package would print its own English text on black.
+  final VoidCallback? onCameraFailed;
   @visibleForTesting
   final WidgetBuilder? cameraSurfaceBuilder;
 
@@ -27,6 +31,7 @@ class ARMarkerScanner extends StatefulWidget {
     this.onArtworkFound,
     this.onControllerReady,
     this.onDeepLinkFound,
+    this.onCameraFailed,
     this.cameraSurfaceBuilder,
   });
 
@@ -43,6 +48,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
   );
 
   bool _isProcessing = false;
+  bool _cameraFailureSaid = false;
   String? _lastScannedCode;
   bool _showOverlay = true;
   late AnimationController _fadeController;
@@ -114,10 +120,8 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
                 final confirmL10n = AppLocalizations.of(dialogContext)!;
                 return KubusAlertDialog(
                   size: KubusDialogSize.compact,
-                  title: Text(
-                    confirmL10n.exhibitionDetailPoapEligibilityVerified,
-                    style: Theme.of(dialogContext).textTheme.titleLarge,
-                  ),
+                  title:
+                      Text(confirmL10n.exhibitionDetailPoapEligibilityVerified),
                   content: Text(
                     confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
                   ),
@@ -208,11 +212,9 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
           final dialogL10n = AppLocalizations.of(dialogContext)!;
           return KubusAlertDialog(
             title: KubusFamilyBrandText(
-              (artworkData['title']?.toString().trim().isNotEmpty ?? false)
-                  ? artworkData['title'].toString()
-                  : dialogL10n.arMarkerScannerDefaultArtworkTitle,
-              style: Theme.of(dialogContext).textTheme.titleLarge,
-            ),
+                (artworkData['title']?.toString().trim().isNotEmpty ?? false)
+                    ? artworkData['title'].toString()
+                    : dialogL10n.arMarkerScannerDefaultArtworkTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,6 +303,16 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
   @visibleForTesting
   Future<void> debugProcessQRCode(String code) => _processQRCode(code);
 
+  Widget _cameraFailed() {
+    if (!_cameraFailureSaid) {
+      _cameraFailureSaid = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onCameraFailed?.call();
+      });
+    }
+    return const SizedBox.expand();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -308,6 +320,7 @@ class _ARMarkerScannerState extends State<ARMarkerScanner>
     final cameraSurface = widget.cameraSurfaceBuilder?.call(context) ??
         MobileScanner(
           controller: _scannerController,
+          errorBuilder: (_, __) => _cameraFailed(),
           onDetect: (capture) {
             final List<Barcode> barcodes = capture.barcodes;
             if (barcodes.isNotEmpty && barcodes.first.rawValue != null) {

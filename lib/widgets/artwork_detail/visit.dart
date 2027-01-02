@@ -60,7 +60,7 @@ extension _Visit on _ArtworkDetailState {
 
     final type = KubusFamilyType.of(context);
     String date(DateTime time) =>
-        DateFormat.yMMMd(l10n.localeName).format(time.toLocal());
+        KubusDateFormat.dMMMy(l10n.localeName).format(time.toLocal());
     final uri = Uri.tryParse(claimUrl ?? '');
     return _stack([
       Text(l10n.exhibitionDetailPoapTitle, style: type.rowTitle),
@@ -367,31 +367,10 @@ extension _Visit on _ArtworkDetailState {
     } on BackendApiRequestException catch (e) {
       if (!mounted || !_pageSessionStillHolds(session)) return;
       final authRequired = e.statusCode == 401 || e.statusCode == 403;
-      String? backendMessage;
-      if (!authRequired) {
-        try {
-          final raw = (e.body ?? '').trim();
-          if (raw.isNotEmpty) {
-            final decoded = jsonDecode(raw);
-            if (decoded is Map<String, dynamic>) {
-              final msg = (decoded['error'] ?? decoded['message'] ?? '')
-                  .toString()
-                  .trim();
-              if (msg.isNotEmpty) backendMessage = msg;
-            }
-          }
-        } catch (_) {
-          // ignore
-        }
-      }
-
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(
-            authRequired
-                ? l10n.workVisitSignIn
-                : (backendMessage ??
-                    '${l10n.commonSomethingWentWrong} (${e.statusCode})'),
+            authRequired ? l10n.workVisitSignIn : l10n.workVisitFailed,
           ),
           action: authRequired
               ? SnackBarAction(

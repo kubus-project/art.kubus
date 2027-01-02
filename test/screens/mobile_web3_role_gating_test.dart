@@ -35,6 +35,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/island_harness.dart';
 import '../support/verification_fixtures.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
@@ -636,6 +637,49 @@ void main() {
   });
 
   testWidgets(
+      'an artist whose standing is not known is not told to apply as one',
+      (tester) async {
+    var again = 0;
+    final standing = AccountVerificationProvider(
+      fetch: () async => verificationState(artist: true),
+    );
+    addTearDown(standing.dispose);
+    standing.bindAccount(
+        accountId: null, isSignedIn: false, readAccountAgain: () => again++);
+    await _pumpArtistStudio(
+      tester,
+      user: _buildUser(isArtist: true, persona: 'creator'),
+      verification: standing,
+    );
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(ArtistStudio)))!;
+    void saysNoNo() {
+      expect(find.text(l10n.artistStudioLockedTitle), findsNothing);
+      expect(find.text(l10n.verificationArtistCtaApply), findsNothing);
+      expect(find.text(l10n.artistStudioTabGallery), findsNothing);
+    }
+
+    saysNoNo();
+    expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+    await tester.tap(find.text(l10n.commonRetry));
+    expect(again, 1);
+
+    standing.bindAccount(accountId: null, isSignedIn: false, isArriving: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    saysNoNo();
+    expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    expect(find.bySemanticsLabel(l10n.commonLoading), findsOneWidget);
+
+    // The control: a guest is offered the application.
+    standing.bindAccount(accountId: null, isSignedIn: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text(l10n.artistStudioLockedTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
       'an institution member without an artist standing sees the Studio locked, not blocked',
       (tester) async {
     await _pumpArtistStudio(
@@ -762,14 +806,11 @@ void main() {
       'standalone Exhibitions switches between hosted and collaborating lists',
       (tester) async {
     _configureBackendApi();
-    await tester.pumpWidget(
+    await pumpWithIsland(
+      tester,
       ChangeNotifierProvider<ExhibitionsProvider>(
         create: (_) => ExhibitionsProvider(),
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ExhibitionListScreen(),
-        ),
+        child: const ExhibitionListScreen(),
       ),
     );
     await tester.pumpAndSettle();

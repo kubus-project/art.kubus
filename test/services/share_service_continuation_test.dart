@@ -9,18 +9,33 @@ import 'package:art_kubus/widgets/share/share_message_sheet.dart';
 import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/account_session_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late BackendApiService api;
   final requestPaths = <String>[];
+  var shareAnswer = http.Response('{}', 201);
   setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    // Sending restores the session, which reads preferences first.
+    SharedPreferences.setMockInitialValues({});
     requestPaths.clear();
+    shareAnswer = http.Response('{}', 201);
     api = BackendApiService();
+    // A new store per test: a queue made in an ended test's zone never moves.
+    api.resetCredentialStoreForTesting();
+    AccountSessionFixture.start(
+      accountId: 'share-service-owner',
+      wallet: 'share-service-owner-wallet',
+    );
     api.setHttpClient(MockClient((request) async {
       requestPaths.add(request.url.path);
       if (request.url.path == '/api/search') {
@@ -41,8 +56,11 @@ void main() {
           headers: {'content-type': 'application/json'},
         );
       }
-      return http.Response('{}', 201);
+      return shareAnswer;
     }));
+  });
+  tearDown(() {
+    AccountSessionFixture.end();
   });
 
   Future<void> openShare(
@@ -51,6 +69,7 @@ void main() {
     required ValueNotifier<int> rejected,
     Future<void> Function()? onCreatePostRequested,
     ShareMessageSheetFactory? messageSheetFactory,
+    ShareTarget? target,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -69,7 +88,7 @@ void main() {
                 messageSheetFactory: messageSheetFactory,
               ).showShareSheet(
                 context,
-                target: ShareTarget.artwork(artworkId: 'work-1'),
+                target: target ?? ShareTarget.artwork(artworkId: 'work-1'),
                 sourceScreen: 'share-continuation-test',
                 canContinue: () => canContinue.value,
                 onContinuationRejected: () => rejected.value++,
@@ -147,6 +166,26 @@ void main() {
     );
   });
 
+  testWidgets('a guest is asked for an account before choosing people',
+      (tester) async {
+    AccountSessionFixture.end();
+    final canContinue = ValueNotifier(true);
+    final rejected = ValueNotifier(0);
+    await openShare(tester, canContinue: canContinue, rejected: rejected);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+    await tester.tap(find.text(l10n.shareOptionSendMessage));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ShareMessageSheet), findsNothing);
+    expect(find.text(l10n.messagesGuestDescription), findsOneWidget);
+    await tester.tap(find.text(l10n.activationGateNotNow));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShareMessageSheet), findsNothing);
+    expect(rejected.value, 0);
+    expect(requestPaths.where((path) => path.contains('messages')), isEmpty);
+  });
+
   testWidgets('message send checks again after the message sheet opens',
       (tester) async {
     final canContinue = ValueNotifier(true);
@@ -158,7 +197,11 @@ void main() {
       messageSheetFactory: (_, __, onSend) => TextButton(
         key: const Key('send-message'),
         onPressed: () => unawaited(
-          onSend(recipientWallet: 'recipient-wallet', message: 'Hello'),
+          onSend(
+            recipientName: 'Recipient',
+            recipientWallet: 'recipient-wallet',
+            message: 'Hello',
+          ),
         ),
         child: const Text('Send direct message'),
       ),
@@ -180,6 +223,54 @@ void main() {
     );
   });
 
+  for (final type in <ShareTarget>[
+    ShareTarget.artwork(artworkId: 'work-1'),
+    ShareTarget.post(postId: 'post-1'),
+  ]) {
+    testWidgets('a ${type.type.name} for someone without messages says so',
+        (tester) async {
+      shareAnswer = http.Response(
+        jsonEncode({'success': false, 'errorCode': 'RECIPIENT_UNAVAILABLE'}),
+        404,
+      );
+      await openShare(
+        tester,
+        canContinue: ValueNotifier(true),
+        rejected: ValueNotifier(0),
+        target: type,
+      );
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+      await tester.tap(find.text(l10n.shareOptionSendMessage));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.first, 'recipient');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(find.text('Recipient'), findsOneWidget);
+      await tester.enterText(fields.at(1), 'Keep this note');
+      await tester.tap(find.text('Recipient'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.text(l10n.messagingRecipientUnavailableToast), findsOneWidget);
+      expect(find.text(l10n.shareMessageFailedToast), findsNothing);
+      expect(find.byType(ShareMessageSheet), findsOneWidget);
+      expect(tester.widget<TextField>(fields.at(1)).controller!.text,
+          'Keep this note');
+
+      shareAnswer = http.Response(jsonEncode({'success': true}), 201);
+      await tester.tap(find.text('Recipient'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShareMessageSheet), findsNothing);
+      expect(
+        requestPaths.where((path) => path == '/api/community/messages/share'),
+        hasLength(2),
+      );
+    });
+  }
+
   testWidgets('message sheet opens as a titled family sheet', (tester) async {
     final canContinue = ValueNotifier(true);
     final rejected = ValueNotifier(0);
@@ -192,6 +283,46 @@ void main() {
     expect(find.text(l10n.shareMessageTitle), findsOneWidget);
     expect(find.byKey(const ValueKey('kubus_sheet')), findsOneWidget);
     expect(find.byType(ShareMessageSheet), findsOneWidget);
+  });
+
+  testWidgets('successful message confirmation uses the recipient name',
+      (tester) async {
+    final canContinue = ValueNotifier(true);
+    final rejected = ValueNotifier(0);
+    final sendCompleted = Completer<void>();
+    await openShare(
+      tester,
+      canContinue: canContinue,
+      rejected: rejected,
+      messageSheetFactory: (_, __, onSend) => TextButton(
+        key: const Key('send-named-message'),
+        onPressed: () => sendCompleted.complete(onSend(
+          recipientName: 'Visible recipient',
+          recipientWallet: 'recipient-wallet-id',
+          message: 'Hello',
+        )),
+        child: const Text('Send direct message'),
+      ),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShareSheet)))!;
+    await tester.tap(find.text(l10n.shareOptionSendMessage));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('send-named-message')));
+    // The send runs on the clock of the test, so it is pumped, not awaited.
+    for (var i = 0;
+        i < 40 &&
+            find
+                .text(l10n.shareMessageSentToast('Visible recipient'))
+                .evaluate()
+                .isEmpty;
+        i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(sendCompleted.isCompleted, isTrue);
+
+    expect(find.text(l10n.shareMessageSentToast('Visible recipient')),
+        findsOneWidget);
+    expect(find.textContaining('recipient-wallet-id'), findsNothing);
   });
 
   testWidgets('create post checks before starting the composer',

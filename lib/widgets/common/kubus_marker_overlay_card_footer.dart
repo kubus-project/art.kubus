@@ -61,6 +61,17 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                 credits: creditValues.isNotEmpty,
               )
             : ordered.length;
+        // Where only one of the two has room, directions stand and Share goes
+        // into the menu.
+        final share =
+            ordered.indexWhere((s) => (s.id ?? '').endsWith('_share'));
+        final directions =
+            ordered.indexWhere((s) => s.id == 'marker_directions');
+        if (share >= 0 &&
+            share < visibleActionLimit &&
+            directions >= visibleActionLimit) {
+          ordered.insert(share, ordered.removeAt(directions));
+        }
         final overflowActions = ordered.skip(visibleActionLimit);
         final showMoreMenu =
             overflowActions.isNotEmpty || creditValues.isNotEmpty;
@@ -71,7 +82,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
             : KubusPressable(
                 label: nearbyCount == null
                     ? l.mapFilterNearby
-                    : l.mapCardNearbyCount(nearbyCount!),
+                    : l.mapCardOthersNearby(nearbyCount!),
                 onPressed: onNearby,
                 child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
@@ -80,7 +91,7 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                         child: Text(
                             nearbyCount == null
                                 ? l.mapFilterNearby
-                                : l.mapCardNearbyCount(nearbyCount!),
+                                : l.mapCardOthersNearby(nearbyCount!),
                             style: type.control.copyWith(
                                 decoration: TextDecoration.underline)))));
         // The footer starts at the pager's own inset; what leads a row
@@ -158,16 +169,12 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
                           if (entry is MarkerOverlayActionSpec) {
                             entry.onTap?.call();
                           } else if (entry == 'marker_attribution') {
-                            showDialog<void>(
+                            showKubusDialog<void>(
                               context: context,
-                              builder: (context) => AlertDialog(
-                                title: KubusWholeWords(
-                                    child:
-                                        Text(l.institutionDetailCreditsTitle)),
-                                content: SingleChildScrollView(
-                                  child: MarkerAttributionSection
-                                      .fromMarkerAndArtwork(marker, artwork),
-                                ),
+                              builder: (context) => KubusAlertDialog(
+                                title: Text(l.institutionDetailCreditsTitle),
+                                content: MarkerAttributionSection
+                                    .fromMarkerAndArtwork(marker, artwork),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(context),

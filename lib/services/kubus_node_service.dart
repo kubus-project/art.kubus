@@ -142,6 +142,7 @@ class KubusNodeService {
     // Installed here rather than passed to the factory because the factory
     // assembles the ladder while this service is still constructing.
     resolver?.identityGuard = _proveRungBeforeSend;
+    resolver?.mayCarryAccount = _isEncryptedRung;
     _resolver = resolver;
     _transport = transport ?? resolver!;
   }
@@ -882,6 +883,30 @@ class KubusNodeService {
   // identity, so every rung proves who it is before it is trusted with the
   // Node credential or a private capture.
 
+  /// Whether others on the same network cannot read what this rung carries.
+  ///
+  /// The Node's address at home is usually plain HTTP. That is enough for the
+  /// Node's own credential, which is worth nothing anywhere else, but not for
+  /// the person's kubus sign-in, which opens their whole account.
+  bool _isEncryptedRung(KubusNodeTransport transport) {
+    final Uri? endpoint;
+    switch (transport.kind) {
+      case KubusNodeTransportKind.webRtcDirect:
+      case KubusNodeTransportKind.webRtcRelay:
+        return true;
+      case KubusNodeTransportKind.localDirect:
+        endpoint = _endpoint;
+      case KubusNodeTransportKind.remoteHttps:
+        endpoint = _remoteEndpoint;
+    }
+    if (endpoint == null) return false;
+    return endpoint.scheme == 'https' ||
+        const {'localhost', '127.0.0.1', '::1'}.contains(endpoint.host);
+  }
+
+  /// Whether a request with the person's sign-in could be sent right now.
+  bool get hasAccountRoute => _resolver?.hasAccountRoute ?? true;
+
   /// The guard the resolver runs before anything is sent on a rung.
   ///
   /// WebRTC rungs are exempt for a real reason rather than convenience: a
@@ -1501,33 +1526,6 @@ class KubusNodeService {
     }
   }
 
-  Future<List<KubusComputeCandidate>> findComputeCandidates({
-    required String backendAuthorization,
-    required int inputBytes,
-    int minimumVramBytes = 0,
-    String type = 'spatial.reconstruct',
-  }) async {
-    // A POST only because the query carries a bearer token in the body. It
-    // creates nothing, so keying it on the query lets a failover retry it.
-    final data = await _post(
-      '/local/v1/compute/candidates',
-      {
-        'backendAuthorization': backendAuthorization,
-        'type': type,
-        'inputBytes': inputBytes,
-        'minimumVramBytes': minimumVramBytes,
-      },
-      idempotencyKey: NodeIdempotencyKey.forOperation(
-        'compute.candidates',
-        scope: '$type:$inputBytes:$minimumVramBytes',
-      ),
-    );
-    return (data['nodes'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(KubusComputeCandidate.fromJson)
-        .toList(growable: false);
-  }
-
   /// Requests reconstruction on someone else's GPU.
   ///
   /// Keyed on the capture and the chosen provider: a lost response must not
@@ -1652,6 +1650,7 @@ class KubusNodeService {
   Future<List<KubusContentCandidate>> resolveContentCandidates(
     String raw, {
     String? localPath,
+    bool allowPublic = true,
   }) async {
     // A variant already downloaded to this device is offered before any
     // network route: it is the same object, costs nothing to read, and works
@@ -1669,27 +1668,38 @@ class KubusNodeService {
     if (cid == null) {
       return <KubusContentCandidate>[
         ...localCandidates,
-        ...StorageConfig.resolveAllUrls(raw).map(
-          (url) => KubusContentCandidate(
-            uri: Uri.parse(url),
-            source: 'configured',
+        if (allowPublic)
+          ...StorageConfig.resolveAllUrls(raw).map(
+            (url) => KubusContentCandidate(
+              uri: Uri.parse(url),
+              source: 'configured',
+            ),
           ),
-        ),
       ];
     }
     final candidates = <KubusContentCandidate>[...localCandidates];
-    if (!_isWeb && isPaired) {
-      candidates.add(
-        KubusContentCandidate(
-          uri: _resolve(
-            _endpoint!,
-            '/local/v1/content/${Uri.encodeComponent(cid)}',
-          ),
-          source: 'kubus_node',
-          headers: {'Authorization': 'Bearer $_credential'},
-        ),
-      );
+    if (localCandidates.isEmpty && !_isWeb && isPaired) {
+      final epoch = _epoch;
+      try {
+        final endpoint = await _provenHttpEndpoint();
+        if (epoch == _epoch) {
+          candidates.add(
+            KubusContentCandidate(
+              uri: _resolve(
+                endpoint,
+                '/local/v1/content/${Uri.encodeComponent(cid)}',
+              ),
+              source: 'kubus_node',
+              headers: {'Authorization': 'Bearer $_credential'},
+            ),
+          );
+        }
+      } catch (_) {
+        // The Node's credential goes only to an address that has just proved
+        // it is this Node; without that proof the other routes remain.
+      }
     }
+    if (!allowPublic) return candidates;
     candidates.addAll(
       StorageConfig.resolveAllUrls('ipfs://$cid').map(
         (url) =>
@@ -1770,6 +1780,7 @@ class KubusNodeService {
         jsonBody: body,
         timeout: timeout,
         idempotencyKey: idempotencyKey,
+        carriesAccount: body?.containsKey('backendAuthorization') ?? false,
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/verification/artist_verification_panel.dart';
@@ -76,6 +77,20 @@ Future<void> _expectFamilySheet(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => BackendApiService().setAuthTokenForTesting('signed-in'));
+  tearDown(() => BackendApiService().setAuthTokenForTesting(null));
+
+  testWidgets('a guest is asked for an account before writing an application',
+      (tester) async {
+    BackendApiService().setAuthTokenForTesting(null);
+    await _openSheet(tester, showArtistApplicationSheet);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.byType(Form), findsNothing);
+    expect(find.text(l10n.verificationArtistCtaApply), findsOneWidget);
+    await tester.tap(find.text(l10n.activationGateNotNow));
+    await tester.pumpAndSettle();
+    expect(find.byType(Form), findsNothing);
+  });
 
   testWidgets(
       'the artist application is a family sheet with a way out',

@@ -75,30 +75,40 @@ bool _isSplatVariant(SpatialVariant variant) {
 /// state ([loaded]) or opened on a given variant ([initialVariant]).
 @visibleForTesting
 Widget debugNativeSpatialViewer({
+  Key? key,
   required SpatialContent content,
   required KubusNodeService nodeService,
   String? posterUrl,
   bool loaded = false,
   bool fullscreen = false,
   SpatialVariant? initialVariant,
+  Future<SpatialContentProxy> Function(List<KubusContentCandidate>)?
+      proxyStarter,
+  SpatialContentProxy? existingProxy,
 }) =>
     _NativeSpatialViewer(
+      key: key,
       content: content,
       nodeService: nodeService,
       posterUrl: posterUrl,
       fullscreen: fullscreen,
       initialVariant: initialVariant,
       debugLoaded: loaded,
+      proxyStarter: proxyStarter,
+      debugExistingProxy: existingProxy,
     );
 
 class _NativeSpatialViewer extends StatefulWidget {
   const _NativeSpatialViewer({
+    super.key,
     required this.content,
     required this.nodeService,
     this.posterUrl,
     required this.fullscreen,
     this.initialVariant,
     this.debugLoaded = false,
+    this.proxyStarter,
+    this.debugExistingProxy,
   });
   final SpatialContent content;
   final KubusNodeService nodeService;
@@ -113,6 +123,14 @@ class _NativeSpatialViewer extends StatefulWidget {
   /// Widget tests only: start in the loaded state without a WebView.
   @visibleForTesting
   final bool debugLoaded;
+
+  /// Widget tests only: stands in for [SpatialContentProxy.start].
+  @visibleForTesting
+  final Future<SpatialContentProxy> Function(List<KubusContentCandidate>)?
+      proxyStarter;
+
+  @visibleForTesting
+  final SpatialContentProxy? debugExistingProxy;
 
   @override
   State<_NativeSpatialViewer> createState() => _NativeSpatialViewerState();
@@ -129,6 +147,9 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
   bool _awaitingConsent = false;
 
   bool _confirmingQuality = false;
+
+  /// Counts the loads begun, so only the newest one keeps its proxy.
+  int _loadGeneration = 0;
   late final bool _constrained = SpatialDeviceClass.constrained;
 
   @override
@@ -143,6 +164,7 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
     if (widget.debugLoaded) {
       _selectedVariant = preferred;
       _ready = true;
+      _proxy = widget.debugExistingProxy;
     } else if (preferred != null && _needsConsent(preferred)) {
       _selectedVariant = preferred;
       _awaitingConsent = true;
@@ -164,30 +186,42 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
       nativePreferredVariant(widget.content, constrained: _constrained);
 
   Future<void> _initialize([SpatialVariant? requested]) async {
+    final generation = ++_loadGeneration;
+    bool stale() => !mounted || generation != _loadGeneration;
     try {
       final variant = requested ?? _preferredVariant();
       if (variant == null) {
         throw StateError('No viewable spatial variant is available.');
       }
-      await _proxy?.close();
+      final previous = _proxy;
       _proxy = null;
-      if (mounted) {
-        setState(() {
-          _selectedVariant = variant;
-          _awaitingConsent = false;
-          _error = null;
-          _ready = false;
-          _controller = null;
-        });
-      }
+      await previous?.close();
+      if (stale()) return;
+      setState(() {
+        _selectedVariant = variant;
+        _awaitingConsent = false;
+        _error = null;
+        _ready = false;
+        _controller = null;
+      });
       final candidates = await widget.nodeService.resolveContentCandidates(
         'ipfs://${variant.cid}',
         localPath: variant.localPath,
+        allowPublic: !widget.content.unpublished,
       );
+      if (stale()) return;
       if (candidates.isEmpty) {
         throw StateError('No content route is available.');
       }
-      _proxy = await SpatialContentProxy.start(candidates);
+      final proxy = await (widget.proxyStarter ?? SpatialContentProxy.start)(
+        candidates,
+      );
+      // A viewer that has gone, or has moved on, never closes this one later.
+      if (stale()) {
+        await proxy.close();
+        return;
+      }
+      _proxy = proxy;
       late final WebViewController controller;
       controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -207,10 +241,9 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
           },
         )
         ..loadFlutterAsset('assets/spatial_viewer/index.html');
-      if (!mounted) return;
       setState(() => _controller = controller);
     } catch (error) {
-      if (!mounted) return;
+      if (stale()) return;
       setState(() => _error = error.toString());
     }
   }
@@ -311,8 +344,33 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => Scaffold(
-                              appBar:
-                                  AppBar(title: Text(l10n.spatialUploadWord)),
+                              appBar: AppBar(
+                                automaticallyImplyLeading: false,
+                                backgroundColor:
+                                    KubusFamilyColors.of(context).ground,
+                                foregroundColor:
+                                    KubusFamilyColors.of(context).ink,
+                                surfaceTintColor: Colors.transparent,
+                                leading: IconButton(
+                                  tooltip: l10n.commonBack,
+                                  onPressed: () => unawaited(
+                                    Navigator.of(context).maybePop(),
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size.square(48),
+                                    backgroundColor:
+                                        KubusFamilyColors.of(context).ground,
+                                    foregroundColor:
+                                        KubusFamilyColors.of(context).ink,
+                                    shape: const RoundedRectangleBorder(),
+                                  ),
+                                  icon: KubusIcon(
+                                    KubusGlyph.back,
+                                    color: KubusFamilyColors.of(context).ink,
+                                  ),
+                                ),
+                                title: Text(l10n.spatialUploadWord),
+                              ),
                               body: _NativeSpatialViewer(
                                 content: widget.content,
                                 nodeService: widget.nodeService,
@@ -331,7 +389,11 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
           if (_ready && _supportedVariants.length > 1)
             Positioned(
               left: 12,
-              bottom: 12,
+              // Over the whole window it stays clear of the system's line.
+              bottom: 12 +
+                  (widget.fullscreen
+                      ? MediaQuery.paddingOf(context).bottom
+                      : 0),
               child: MenuAnchor(
                 menuChildren: [
                   for (final variant in _supportedVariants)
@@ -425,7 +487,7 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(l10n.commonCancel),
             ),
-            TextButton(
+            FilledButton(
               child: Text(l10n.commonContinue),
               onPressed: () => Navigator.of(dialogContext).pop(true),
             ),

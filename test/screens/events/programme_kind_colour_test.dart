@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
+import 'package:art_kubus/providers/events_provider.dart';
+import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
@@ -25,6 +30,26 @@ const _exhibition = Exhibition(
   title: 'Kind colour exhibition',
   status: 'published',
 );
+
+class _PendingEvents extends EventsProvider {
+  _PendingEvents(this.pending);
+
+  final Completer<KubusEvent?> pending;
+
+  @override
+  Future<KubusEvent?> fetchEvent(String id, {bool force = false}) =>
+      pending.future;
+}
+
+class _PendingExhibitions extends ExhibitionsProvider {
+  _PendingExhibitions(this.pending);
+
+  final Completer<Exhibition?> pending;
+
+  @override
+  Future<Exhibition?> fetchExhibition(String id, {bool force = false}) =>
+      pending.future;
+}
 
 Future<(Color, Color)> _readKindSquareColor(
   WidgetTester tester, {
@@ -180,5 +205,55 @@ void main() {
       expect(eventColor, isNot(exhibitionColor),
           reason: '$brightness kinds remain visually distinct');
     }
+  });
+
+  testWidgets('loading event and exhibition pages each say their kind once',
+      (tester) async {
+    Future<void> checkLoadingKind({
+      required Widget page,
+      required Type screenType,
+      required String Function(AppLocalizations) labelFor,
+    }) async {
+      final eventPending = Completer<KubusEvent?>();
+      final exhibitionPending = Completer<Exhibition?>();
+      final events = _PendingEvents(eventPending);
+      final exhibitions = _PendingExhibitions(exhibitionPending);
+      try {
+        final errors = await pumpProductSurface(
+          tester,
+          child: page,
+          settle: const Duration(milliseconds: 400),
+          extraProviders: [
+            ChangeNotifierProvider<EventsProvider>.value(value: events),
+            ChangeNotifierProvider<ExhibitionsProvider>.value(
+              value: exhibitions,
+            ),
+          ],
+        );
+        expect(errors, isEmpty);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(screenType)),
+        )!;
+        expect(find.text(labelFor(l10n)), findsOneWidget);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (!eventPending.isCompleted) eventPending.complete(null);
+        if (!exhibitionPending.isCompleted) exhibitionPending.complete(null);
+        await tester.pump();
+        events.dispose();
+        exhibitions.dispose();
+      }
+    }
+
+    await checkLoadingKind(
+      page: const EventDetailScreen(eventId: 'pending-event'),
+      screenType: EventDetailScreen,
+      labelFor: (l10n) => l10n.mapMarkerSubjectTypeEvent,
+    );
+    await checkLoadingKind(
+      page: const ExhibitionDetailScreen(exhibitionId: 'pending-exhibition'),
+      screenType: ExhibitionDetailScreen,
+      labelFor: (l10n) => l10n.commonExhibition,
+    );
   });
 }

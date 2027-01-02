@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math_64.dart';
 
+import '../models/kubus_node_models.dart';
+import 'ar_splat_placement.dart';
+
 /// Lifecycle of placing one artwork into the user's space.
 ///
 /// Selecting an artwork is not placing it, and creating the AR view is not
@@ -49,7 +52,7 @@ class ArPlacementAnchorPose {
 
   final Vector3 position;
 
-  /// ARCore/Sceneform quaternion in `[x, y, z, w]` order.
+  /// ARCore/SceneView quaternion in `[x, y, z, w]` order.
   final Vector4 rotation;
 
   ArPlacementAnchorPose copyWith({
@@ -111,6 +114,8 @@ class ArPlacementController extends ChangeNotifier {
   ArPlacementState _state = ArPlacementState.none;
   String? _artworkId;
   String? _modelPath;
+  SpatialVariant? _splatVariant;
+  ArSplatPlacementMetadata? _splatMetadata;
   ArPlacementTransform? _transform;
   String? _errorCode;
   bool _isTracking = false;
@@ -119,6 +124,8 @@ class ArPlacementController extends ChangeNotifier {
   ArPlacementState get state => _state;
   String? get artworkId => _artworkId;
   String? get modelPath => _modelPath;
+  SpatialVariant? get splatVariant => _splatVariant;
+  ArSplatPlacementMetadata? get splatMetadata => _splatMetadata;
   ArPlacementTransform? get transform => _transform;
   String? get errorCode => _errorCode;
   bool get isTracking => _isTracking;
@@ -140,7 +147,10 @@ class ArPlacementController extends ChangeNotifier {
 
   /// Adjustment requires live tracking: moving an anchor the session cannot
   /// currently localize would place it somewhere arbitrary.
-  bool get canAdjust => hasPlacement && _isTracking;
+  bool get canAdjust =>
+      _isTracking &&
+      (_state == ArPlacementState.placed ||
+          _state == ArPlacementState.adjusting);
 
   bool get canConfirm =>
       _isTracking &&
@@ -155,6 +165,29 @@ class ArPlacementController extends ChangeNotifier {
   void selectArtwork({required String artworkId, required String modelPath}) {
     _artworkId = artworkId;
     _modelPath = modelPath;
+    _splatVariant = null;
+    _splatMetadata = null;
+    _transform = null;
+    _errorCode = null;
+    _state = _isTracking
+        ? (_surfaceAvailable
+            ? ArPlacementState.previewing
+            : ArPlacementState.searchingSurface)
+        : ArPlacementState.selected;
+    notifyListeners();
+  }
+
+  /// Chooses the currently published scan. It remains a separate content kind
+  /// so an artwork with a model continues to use the model path above.
+  void selectSplat({
+    required String artworkId,
+    required SpatialVariant variant,
+    required ArSplatPlacementMetadata metadata,
+  }) {
+    _artworkId = artworkId;
+    _modelPath = null;
+    _splatVariant = variant;
+    _splatMetadata = metadata;
     _transform = null;
     _errorCode = null;
     _state = _isTracking
@@ -320,6 +353,8 @@ class ArPlacementController extends ChangeNotifier {
   void reset() {
     _artworkId = null;
     _modelPath = null;
+    _splatVariant = null;
+    _splatMetadata = null;
     _transform = null;
     _errorCode = null;
     _state = ArPlacementState.none;

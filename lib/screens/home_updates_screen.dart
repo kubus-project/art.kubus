@@ -8,6 +8,7 @@ import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/recent_activity_provider.dart';
 import '../services/backend_api_service.dart';
+import '../services/public_fallback_service.dart';
 import '../utils/activity_navigation.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/home_day_clock.dart';
@@ -15,13 +16,17 @@ import '../utils/notification_activity_filter.dart';
 import '../widgets/home/home_activity.dart';
 import '../widgets/home/home_parts.dart';
 import '../widgets/home/home_updates.dart';
+import '../widgets/common/kubus_empty_state.dart';
 import '../widgets/navigation/kubus_island.dart';
 import '../widgets/navigation/kubus_island_mount.dart';
 import '../widgets/navigation/kubus_family_header.dart';
+import '../widgets/navigation/kubus_opened_page.dart';
 import '../widgets/navigation/kubus_page.dart';
 import '../widgets/navigation/kubus_place.dart';
+import '../widgets/profile/family_page_measure.dart';
 import 'desktop/desktop_shell_scope.dart';
 import '../widgets/kubus_snackbar.dart';
+import '../utils/map_navigation.dart';
 
 void openHomeUpdates(BuildContext context) {
   final shell = DesktopShellScope.of(context);
@@ -72,6 +77,12 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
   Future<void> _refresh() =>
       context.read<RecentActivityProvider>().refresh(force: true);
 
+  /// Offline is left only after several good answers: asks for them first.
+  Future<void> _retryOffline() async {
+    await PublicFallbackService().checkRecovery();
+    if (mounted) await _refresh();
+  }
+
   void _openSignIn() => Navigator.of(context).pushNamed('/sign-in');
 
   Future<void> _mark() async {
@@ -121,7 +132,12 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KubusOpenedPage(
+        place: KubusPlace.notifications,
+        builder: _build,
+      );
+
+  Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final shell = DesktopShellScope.of(context);
     final provider = context.watch<RecentActivityProvider>();
@@ -130,7 +146,8 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
     final rows = provider.activities.where(isNotificationActivity).toList();
     final unread = rows.any((a) => !a.isRead);
     final now = DateTime.now();
-    final signedIn = context.watch<ProfileProvider>().isSignedIn;
+    final profile = context.watch<ProfileProvider>();
+    final signedIn = profile.isSignedIn;
     final width = MediaQuery.sizeOf(context).width;
     final phone = width < KubusIslandMetrics.uprightFrom;
     void back() {
@@ -170,19 +187,29 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
             spacing: KubusSpace.s34,
             children: [
               if (failed && !offline && unread)
-                HomeMessage(l.commonSomethingWentWrong,
+                HomeMessage(l.updatesNotMarkedRead,
                     retry: marking ? null : _mark),
-              if (!signedIn)
-                HomeLink(l.communityUpdatesSignIn, _openSignIn, start: true)
+              if (profile.isAccountArriving)
+                HomeMessage(l.commonLoading)
+              else if (profile.isAccountUnread)
+                HomeMessage(l.commonDidNotLoad, retry: profile.readAccountAgain)
+              else if (!signedIn)
+                KubusEmptyState(
+                    message: l.communityUpdatesSignIn,
+                    actionLabel: l.commonSignIn,
+                    onAction: _openSignIn)
               else if (offline)
-                HomeMessage(l.commonOffline)
+                HomeMessage(l.commonOffline, retry: _retryOffline)
               else if (provider.error != null)
                 HomeMessage(l.commonDidNotLoad, retry: _refresh)
               else if (rows.isEmpty &&
                   (provider.isLoading || !provider.initialized))
                 HomeMessage(l.commonLoading)
               else if (rows.isEmpty)
-                HomeMessage(l.homeNoNotificationsTitle)
+                KubusEmptyState(
+                    message: l.homeNoNotificationsTitle,
+                    actionLabel: l.commonOpenMap,
+                    onAction: () => MapNavigation.open(context))
               else if (!unread)
                 HomeMessage(l.homeBoardAllRead),
               if (signedIn && rows.isNotEmpty)
@@ -196,7 +223,8 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
         extendBody: true,
         body: phone
             ? KubusFamilyPull(child: layout)
-            : Stack(children: [
+            : FamilyPageMeasure(
+                child: Stack(children: [
                 Positioned.fill(
                     child: Padding(
                         padding: EdgeInsets.only(
@@ -206,12 +234,14 @@ class _HomeUpdatesScreenState extends State<HomeUpdatesScreen> {
                                     homeNoSpacing
                                 : homeNoSpacing),
                         child: layout)),
-                if (shell == null && KubusGrid.of(context).isDesktop)
+                if (shell == null &&
+                    KubusGrid.of(context).isDesktop &&
+                    !KubusIslandScope.railHasBackOf(context))
                   Positioned(
                       left: KubusGrid.of(context).gutter,
                       top: KubusGrid.of(context).gutter,
                       child: KubusBackSquare(onPressed: back))
-              ]),
+              ])),
         bottomNavigationBar: phone
             ? const KubusPhoneIsland(current: KubusPlace.community)
             : null);
@@ -231,9 +261,12 @@ class _Preferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>();
-    if (!profile.isSignedIn) {
-      return HomeMessage(AppLocalizations.of(context)!.commonSignIn);
+    final l = AppLocalizations.of(context)!;
+    if (profile.isAccountArriving) return HomeMessage(l.commonLoading);
+    if (profile.isAccountUnread) {
+      return HomeMessage(l.commonDidNotLoad, retry: profile.readAccountAgain);
     }
+    if (!profile.isSignedIn) return HomeMessage(l.commonSignIn);
     return UpdatePreferences(profile.preferences.notificationPreferences,
         profile.updateNotificationPreferences,
         heading: heading,

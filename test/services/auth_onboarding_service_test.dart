@@ -701,7 +701,7 @@ void main() {
 
     expect(
       AuthOnboardingService.normalizeStepId('walletSetup'),
-      'walletConnect',
+      AppConfig.web3Enabled ? 'walletSetup' : 'account',
     );
     expect(
       AuthOnboardingService.normalizeStepId('walletSecurity'),
@@ -723,6 +723,6 @@ void main() {
     );
 
     expect(state.requiresStructuredOnboarding, isTrue);
-    expect(state.nextStepId, 'walletConnect');
+    expect(state.nextStepId, AppConfig.web3Enabled ? 'walletSetup' : 'account');
   });
 }

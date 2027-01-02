@@ -6,9 +6,11 @@ import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../providers/institution_provider.dart';
+import '../common/kubus_account_watch.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_button.dart';
 import '../common/programme_load_failure.dart';
+import '../kubus_snackbar.dart';
 
 /// Venue subscriptions never use the linked account's follow or saved status.
 class InstitutionFollowButton extends StatelessWidget {
@@ -24,6 +26,19 @@ class InstitutionFollowButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final api = BackendApiService();
     final account = profile.currentUser?.accountId?.trim() ?? '';
+    if (profile.isAccountArriving) {
+      return KubusSquareButton(
+        outlined: true,
+        icon: KubusGlyph.institution,
+        label: l10n.commonLoading,
+        onPressed: null,
+      );
+    }
+    if (profile.isAccountUnread) {
+      return ProgrammeLoadFailure(
+          message: l10n.institutionFollowDidNotLoad,
+          onRetry: profile.readAccountAgain);
+    }
     if (!profile.isSignedIn) {
       return KubusSquareButton(
         // Beside the ink action of the opening this one stands in outline.
@@ -38,7 +53,9 @@ class InstitutionFollowButton extends StatelessWidget {
               actionType: PendingActionType.follow,
               targetType: PendingActionTargetType.institution,
               returnRoute: returnRoute,
-              sourceScreen: 'institution_detail');
+              sourceScreen: 'institution_detail',
+              body: l10n.activationGateFollowVenueAgainBody(
+                  l10n.institutionFollowVenue));
         },
       );
     }
@@ -59,7 +76,7 @@ class InstitutionFollowButton extends StatelessWidget {
     }
     if (state == VenueFollowState.failed) {
       return ProgrammeLoadFailure(
-          message: l10n.stateReadFailedTitle,
+          message: l10n.institutionFollowDidNotLoad,
           onRetry: () => provider.refreshVenueFollow(account, institutionId));
     }
     final following = state == VenueFollowState.followed;
@@ -68,8 +85,16 @@ class InstitutionFollowButton extends StatelessWidget {
       outlined: true,
       onPressed: busy
           ? null
-          : () => provider.refreshVenueFollow(account, institutionId,
-              following: !following),
+          : () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final sameAccount = kubusSameAccount(context);
+              final arrived = await provider.refreshVenueFollow(
+                  account, institutionId,
+                  following: !following);
+              if (arrived || !sameAccount()) return;
+              messenger?.showKubusSnackBar(SnackBar(
+                  content: Text(l10n.userProfileFollowUpdateFailedToast)));
+            },
       icon: following ? KubusGlyph.check : KubusGlyph.institution,
       label: busy
           ? l10n.commonLoading

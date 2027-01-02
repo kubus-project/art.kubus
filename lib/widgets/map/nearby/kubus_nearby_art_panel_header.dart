@@ -7,6 +7,7 @@ import '../../common/kubus_pressable.dart';
 import '../../common/kubus_square_title.dart';
 import '../map_family_chrome.dart';
 import 'kubus_nearby_art_panel_types.dart';
+import '../../../utils/kubus_distance_format.dart';
 
 class KubusNearbyArtPanelHeader extends StatelessWidget {
   const KubusNearbyArtPanelHeader({
@@ -28,6 +29,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
+    this.collapseFocusNode,
     required this.onToggleGrid,
     required this.onSortChanged,
   });
@@ -55,6 +57,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;
+  final FocusNode? collapseFocusNode;
   final VoidCallback onToggleGrid;
   final ValueChanged<KubusNearbyArtSort> onSortChanged;
 
@@ -64,8 +67,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     final mobile = layout == KubusNearbyArtPanelLayout.mobileBottomSheet;
     final c = KubusFamilyColors.of(context);
     final t = KubusFamilyType.of(context);
-    final km = l10n.commonDistanceKm(
-        radiusKm.toStringAsFixed(radiusKm == radiusKm.round() ? 0 : 1));
+    final radius = formatRadiusNumber(l10n, radiusKm);
+    final km = l10n.commonDistanceKm(radius);
     final summary = viewportScope
         ? l10n.mapNearAreaCount(artworkCount)
         : l10n.mapNearRadiusCount(artworkCount, km);
@@ -87,7 +90,7 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                 key: const ValueKey('nearby.radius'),
                 label: viewportScope
                     ? l10n.mapFilterScopeCurrentViewport
-                    : l10n.mapNearbyRadiusTooltip(radiusKm.toInt()),
+                    : l10n.mapNearbyRadiusTooltip(radius),
                 onPressed: onRadiusTap,
                 child: ColoredBox(
                     color: c.ink,
@@ -130,40 +133,89 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
         ]);
     final narrow = MediaQuery.sizeOf(context).width < 390;
     final large = MediaQuery.textScalerOf(context).scale(17) > 22;
-    final word = KubusSquareTitle(
-        title: l10n.mapNearTitle,
-        // The desktop header has 205 px between the title and tool origins.
-        // Let the square font step down for longer translated headings.
-        maxWidth: !mobile
-            ? 218
-            // Without the tools the word steps down on a narrow phone and with
-            // large text, and once more with both, so that the actions stay
-            // inside the half-open sheet.
-            : showTools || !narrow && !large
-                ? null
-                : narrow && large
-                    ? 160
-                    : 190,
-        square: mobile ? 8 : 10,
-        // With nothing between them the sentence is the next thing.
-        contentGap: showTools ? 0 : KubusSpace.s34);
+    // A phone held sideways has no height for the word in squares: a small
+    // word stands beside the tools, and the first row is in sight.
+    final sideBySide =
+        mobile && showTools && !large && MapNearbyPeek.besideTools(context);
+    // A large phone on its side has the wide window's panel, as low as a
+    // phone's: the small word and the count share the first line.
+    final lowPanel =
+        !mobile && onClose != null && MapNearbyPeek.besideTools(context);
+    final plainTitle = t.rowTitle.copyWith(fontSize: 21, height: 25 / 21);
+    final word = sideBySide || lowPanel
+        ? Semantics(
+            header: true, child: Text(l10n.mapNearTitle, style: plainTitle))
+        : KubusSquareTitle(
+            title: l10n.mapNearTitle,
+            // The desktop header has 205 px between the title and tool origins.
+            // Let the square font step down for longer translated headings.
+            maxWidth: !mobile
+                ? 218
+                // Without the tools the word steps down on a narrow phone and with
+                // large text, and once more with both, so that the actions stay
+                // inside the half-open sheet.
+                : showTools || !narrow && !large
+                    ? null
+                    : narrow && large
+                        ? 160
+                        : 190,
+            square: mobile ? 8 : 10,
+            // With nothing between them the sentence is the next thing.
+            contentGap: showTools ? 0 : KubusSpace.s34);
     final title = KeyedSubtree(
         key: titleKey,
         child: onExpand == null
             ? word
-            : Semantics(
-                button: true,
-                label: l10n.commonCollapse,
-                onTap: onExpand,
-                child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTap: onExpand,
-                    child: word)));
+            : MergeSemantics(
+                child: Semantics(
+                  header: true,
+                  child: KubusPressable(
+                    label: '${l10n.mapNearTitle}, ${l10n.commonCollapse}',
+                    focusNode: collapseFocusNode,
+                    onPressed: () {
+                      onExpand!();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        final focusNode = collapseFocusNode;
+                        if (focusNode?.context != null) {
+                          focusNode!.requestFocus();
+                        }
+                      });
+                    },
+                    child: word,
+                  ),
+                ),
+              ));
     return Padding(
         key: measurementKey,
         padding: const EdgeInsets.symmetric(horizontal: 21),
         child: LayoutBuilder(builder: (context, box) {
+          if (sideBySide) {
+            return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(children: [
+                  SizedBox(width: 110, child: title),
+                  const SizedBox(width: 21),
+                  Expanded(child: tools),
+                  const SizedBox(width: 13),
+                  count,
+                ]));
+          }
+          if (lowPanel) {
+            return Padding(
+                padding: const EdgeInsets.only(top: 5, bottom: 8),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        title,
+                        const SizedBox(width: 13),
+                        Expanded(child: count),
+                        MapSquare(l10n.commonClose, KubusGlyph.close, onClose!,
+                            alignInkToEnd: true)
+                      ]),
+                      if (showTools) tools
+                    ]));
+          }
           if (!mobile &&
               showTools &&
               box.maxWidth >= 280 &&
@@ -181,7 +233,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       child: Row(children: [
                         Expanded(child: count),
                         if (onClose != null)
-                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                              alignInkToEnd: true)
                       ])),
                   Positioned(top: 29, left: 0, right: 0, child: title),
                   Positioned(top: 234, left: 0, right: 0, child: tools)
@@ -218,7 +271,8 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
                       Row(children: [
                         Expanded(child: count),
                         if (onClose != null)
-                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose)
+                          MapSquare(l10n.commonClose, KubusGlyph.close, onClose,
+                              alignInkToEnd: !mobile)
                       ]),
                     title,
                     if (showTools) tools

@@ -150,7 +150,7 @@ class _PersonaTile extends StatelessWidget {
                     Text(
                       title,
                       style: KubusTextStyles.sectionTitle.copyWith(
-                        fontSize: KubusChromeMetrics.navLabel + 1,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: scheme.onSurface,
                       ),
@@ -159,7 +159,6 @@ class _PersonaTile extends StatelessWidget {
                     Text(
                       subtitle,
                       style: KubusTextStyles.sectionSubtitle.copyWith(
-                        fontSize: KubusChromeMetrics.navMetaLabel + 0.5,
                         height: 1.2,
                         color: scheme.onSurface.withValues(alpha: 0.72),
                       ),

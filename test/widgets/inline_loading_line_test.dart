@@ -55,5 +55,14 @@ void main() {
   testWidgets('a square loading mark keeps its tiles', (tester) async {
     await _pump(tester, const InlineLoading(width: 40, height: 40));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets('a square loading mark stands still with reduced motion',
+      (tester) async {
+    await _pump(tester, const InlineLoading.square(), still: true);
+    expect(tester.hasRunningAnimations, isFalse);
+    await _pump(tester, const InlineLoading.square());
+    expect(tester.hasRunningAnimations, isTrue);
   });
 }

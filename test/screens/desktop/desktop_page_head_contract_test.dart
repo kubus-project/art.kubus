@@ -2,7 +2,9 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/block_list_service.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_wallet_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/moderation/my_reports_screen.dart';
 import 'package:art_kubus/screens/node/add_node_screen.dart';
@@ -11,6 +13,7 @@ import '../../support/messages_inbox_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/services/share/share_types.dart';
@@ -20,10 +23,13 @@ import 'package:art_kubus/utils/share_deep_link_navigation.dart';
 
 import 'package:art_kubus/widgets/community/community_composer_controls.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
+import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_composer_layout.dart';
+import 'package:art_kubus/widgets/isometric_pulse.dart';
+import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/community/community_interactions.dart';
-import 'package:art_kubus/config/app_destination.dart';
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -31,9 +37,11 @@ import 'package:art_kubus/models/community_group.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/saved_item.dart';
+import 'package:art_kubus/providers/activation_prompt_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/deep_link_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -47,6 +55,7 @@ import 'package:art_kubus/providers/marker_management_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
+import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
@@ -59,7 +68,7 @@ import 'package:art_kubus/screens/community/community_group_creation.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/community/profile_posts_screen.dart';
-import 'package:art_kubus/screens/community/profile_screen.dart';
+import 'package:art_kubus/screens/community/profile_people_screen.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart' as phone;
 import 'package:art_kubus/screens/desktop/community/desktop_user_profile_screen.dart';
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
@@ -74,6 +83,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/map_markers/manage_markers_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_analytics.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
@@ -112,8 +122,13 @@ import 'package:art_kubus/widgets/common/kubus_screen_header.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
+import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/states/kubus_product_states.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -128,12 +143,15 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
+import '../../support/account_session_fixture.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import '../../support/profile_fixtures.dart';
 import '../../support/qa_platform_provider.dart';
 import '../../support/qa_font_loader.dart';
 import '../../support/semantics_tree.dart';
 import '../../support/verification_fixtures.dart';
+import '../../support/security_page_fixture.dart';
+import '../../support/wide_page.dart';
 
 const _show = Exhibition(
     id: 'show',
@@ -148,6 +166,12 @@ const _event = KubusEvent(
     country: 'SI');
 const _collection = 'Works on paper';
 const _gallery = 'River gallery';
+
+Future<List<Map<String, dynamic>>> _emptyPeoplePage(
+  int page, {
+  required bool force,
+}) async =>
+    const <Map<String, dynamic>>[];
 const _artist = 'Ana Kovač';
 
 class _AnalyticsConfig extends ConfigProvider {
@@ -218,6 +242,39 @@ class _SavedInstitutionItems extends _NoStorageSavedItems {
   }
 }
 
+class _SavedPosts extends _NoStorageSavedItems {
+  final List<SavedItemRecord> _posts = [
+    for (var index = 0; index < 30; index++)
+      SavedItemRecord(
+        type: SavedItemType.communityPost,
+        id: 'saved-post-$index',
+        savedAt: DateTime.utc(2026, 12, 1),
+        title: 'Saved post $index',
+      ),
+  ];
+
+  @override
+  bool get isInitialized => true;
+
+  @override
+  List<SavedItemRecord> get savedPostItems => _posts;
+
+  @override
+  int get savedPostsCount => _posts.length;
+
+  @override
+  int get totalSavedCount => _posts.length;
+
+  @override
+  List<SavedItemRecord> getSavedItems({SavedItemType? type}) =>
+      type == null || type == SavedItemType.communityPost
+          ? _posts
+          : const <SavedItemRecord>[];
+
+  @override
+  bool hasMore(SavedItemType type) => false;
+}
+
 class _DesktopShellEnvironment extends StatelessWidget {
   const _DesktopShellEnvironment({
     required this.view,
@@ -274,10 +331,27 @@ class _Drafts extends ArtworkDraftsProvider {
 /// error. Pages seeded from a provider stay ready in all three.
 enum _Read { ready, loading, failed }
 
+class _HeldPinSecurityWallet extends SecurityWallet {
+  final Completer<bool> pendingPinRead = Completer<bool>();
+
+  @override
+  Future<bool> hasPinOrThrow() {
+    reads++;
+    return pendingPinRead.future;
+  }
+}
+
 var _read = _Read.ready;
+var _emptyInstitutions = false;
 
 /// One tagged post and its trending tag, for the Community panes.
 var _feed = false;
+var _longProfilePosts = false;
+var _viewerScopedProfilePosts = false;
+final List<Map<String, String>> _viewerProfilePostQueries =
+    <Map<String, String>>[];
+Completer<http.Response>? _heldOwnerProfilePostsPageTwo;
+Completer<void>? _ownerProfilePostsPageTwoStarted;
 
 /// Reads held open by [_Read.loading]; answered before the tree goes.
 final _held = <Completer<http.Response>>[];
@@ -285,12 +359,61 @@ Completer<http.Response>? _heldCreate;
 Completer<void>? _createStarted;
 
 Future<http.Response> _fixture(http.Request request) async {
+  if (_emptyInstitutions && request.url.path == '/api/institutions') {
+    return http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'institutions': <Object?>[],
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
+  }
   if (request.method == 'POST' &&
       (request.url.path == '/api/community/posts' ||
           request.url.path == '/api/groups/g1/posts') &&
       _heldCreate != null) {
     if (!(_createStarted?.isCompleted ?? true)) _createStarted!.complete();
     return _heldCreate!.future;
+  }
+  if (_viewerScopedProfilePosts &&
+      request.method == 'GET' &&
+      request.url.path == '/api/community/posts') {
+    _viewerProfilePostQueries.add(request.url.queryParameters);
+    final page = request.url.queryParameters['page'] ?? '1';
+    final signedIn = request.headers['Authorization'] != null;
+    if (signedIn && page == '2' && _heldOwnerProfilePostsPageTwo != null) {
+      final started = _ownerProfilePostsPageTwoStarted;
+      if (started != null && !started.isCompleted) started.complete();
+      return _heldOwnerProfilePostsPageTwo!.future;
+    }
+    final rows = signedIn
+        ? <Map<String, dynamic>>[
+            for (var index = 0; index < 20; index++)
+              <String, dynamic>{
+                'id': 'owner-post-$index',
+                'authorName': 'Maja Novak',
+                'authorUsername': 'maja',
+                'content': index == 0
+                    ? 'Owner page one post.'
+                    : 'Owner list row $index.',
+                'createdAt': '2026-10-01T10:00:00.000Z',
+              },
+          ]
+        : <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'guest-post-1',
+              'authorName': 'Maja Novak',
+              'authorUsername': 'maja',
+              'content': 'Guest public row.',
+              'createdAt': '2026-10-01T10:00:00.000Z',
+            },
+          ];
+    return http.Response(
+      jsonEncode(<String, dynamic>{'success': true, 'data': rows}),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
   }
   if (_read == _Read.loading) {
     final held = Completer<http.Response>();
@@ -305,14 +428,17 @@ Future<http.Response> _fixture(http.Request request) async {
           {'tag': 'tram', 'count': 3}
         ],
       '/api/community/posts' => [
-          {
-            'id': 'tram-post',
-            'authorName': 'Maja Novak',
-            'authorUsername': 'maja',
-            'content': 'Night tram mural.',
-            'tags': ['tram'],
-            'createdAt': '2026-10-01T10:00:00.000Z'
-          }
+          for (var index = 0; index < (_longProfilePosts ? 20 : 1); index++)
+            {
+              'id': index == 0 ? 'tram-post' : 'tram-post-$index',
+              'authorName': 'Maja Novak',
+              'authorUsername': 'maja',
+              'content': index == 0
+                  ? 'Night tram mural.'
+                  : 'Another night tram post $index.',
+              'tags': ['tram'],
+              'createdAt': '2026-10-01T10:00:00.000Z'
+            }
         ],
       _ => null,
     };
@@ -320,6 +446,26 @@ Future<http.Response> _fixture(http.Request request) async {
       return http.Response(jsonEncode({'success': true, 'data': feed}), 200,
           headers: {'content-type': 'application/json'});
     }
+  }
+  // A saved post shows its words only once its answer is here (N419).
+  final savedPost = RegExp(r'^/api/community/posts/saved-post-(\d+)$')
+      .firstMatch(request.url.path);
+  if (savedPost != null) {
+    return http.Response(
+      jsonEncode(<String, Object?>{
+        'success': true,
+        'data': <String, Object?>{
+          'id': 'saved-post-${savedPost[1]}',
+          'userId': '00000000-0000-4000-8000-000000000a01',
+          'authorName': 'Maja Novak',
+          'authorUsername': 'maja',
+          'content': 'Saved post ${savedPost[1]}',
+          'createdAt': '2026-12-01T10:00:00.000Z',
+        },
+      }),
+      200,
+      headers: const <String, String>{'content-type': 'application/json'},
+    );
   }
   final data = switch (request.url.path) {
     '/api/institutions' => {
@@ -402,16 +548,30 @@ List<_Case> _cases() => [
           strip: true),
       const _Case('saved', 'Saved', SavedItemsScreen(embedded: true),
           strip: true),
-      const _Case('owner', _artist, ProfileScreen(), label: 'Profile'),
+      // The shell opens the desktop page; the phone's stays with the phone.
+      const _Case('owner', _artist, desktop_owner.ProfileScreen(),
+          label: 'Profile'),
+      const _Case(
+        'profile-people',
+        'Followers',
+        ProfilePeopleScreen(
+          walletAddress: 'owner',
+          kind: ProfilePeopleScreenKind.followers,
+          pageLoader: _emptyPeoplePage,
+          initialRows: <Map<String, dynamic>>[],
+          totalCount: 0,
+          prefetchPeople: false,
+        ),
+      ),
       _Case(
           'profile-posts',
-          _artist,
+          'Posts',
           ProfilePostsScreen(
               userId: ProfileFixtures.wallet,
               initialCriticalPackage: ProfileFixtures.critical(),
               displayName: _artist,
               embedded: true),
-          label: 'Posts'),
+          label: 'Details'),
       _Case(
           'group-feed',
           'Ljubljana makers',
@@ -459,6 +619,8 @@ List<_Case> _cases() => [
                   timestamp: DateTime.utc(2026, 10, 1)))),
       const _Case('institution', _gallery,
           InstitutionDetailScreen(institutionId: 'venue', embedded: true)),
+      const _Case('institution-gone', 'Oops',
+          InstitutionDetailScreen(institutionId: 'gone', embedded: true)),
       const _Case('markers', 'Markers', ManageMarkersScreen(embedded: true),
           strip: false),
       const _Case('advanced', 'Figures',
@@ -469,8 +631,7 @@ List<_Case> _cases() => [
       const _Case('history', 'History', ViewHistoryScreen(embedded: true),
           strip: true),
       const _Case('achievements', 'Badges', AchievementsPage()),
-      const _Case(
-          'desktop-wallet', 'Connect wallet', DesktopConnectWalletScreen(),
+      const _Case('desktop-wallet', 'Wallet', DesktopConnectWalletScreen(),
           label: 'Details'),
       const _Case('wallet', 'Connect wallet', ConnectWallet(),
           label: 'Details'),
@@ -480,19 +641,13 @@ List<_Case> _cases() => [
       const _Case(
           'compact-art', 'Riverside mural', ArtDetailScreen(artworkId: 'art-a'),
           label: 'Details'),
-      _Case(
-          'web3',
-          'Wallet and archive tools',
-          Builder(
-              builder: (context) => ActivityNavigation.screenFor(
-                  context, ResolvedDestination(AppDestination.web3))!),
-          strip: true),
     ];
 
 Future<void> _pump(WidgetTester tester, double width, Widget child,
     {bool signedIn = false,
     Brightness brightness = Brightness.light,
-    List<SingleChildWidget> extraProviders = const []}) async {
+    List<SingleChildWidget> extraProviders = const [],
+    Map<String, WidgetBuilder> routes = const {}}) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -502,16 +657,20 @@ Future<void> _pump(WidgetTester tester, double width, Widget child,
       institutionIds: ['venue']));
   final previous = FlutterError.onError;
   final errors = await pumpProductSurface(tester,
-      child: Navigator(
-        pages: [
-          const MaterialPage<void>(child: SizedBox.shrink()),
-          MaterialPage<void>(child: child)
-        ],
-        onDidRemovePage: (_) {},
-      ),
+      // Named routes belong to the app's own navigator.
+      child: routes.isNotEmpty
+          ? child
+          : Navigator(
+              pages: [
+                const MaterialPage<void>(child: SizedBox.shrink()),
+                MaterialPage<void>(child: child)
+              ],
+              onDidRemovePage: (_) {},
+            ),
       size: Size(width, 960),
       brightness: brightness,
       signedInProfile: signedIn ? qaOwner() : null,
+      routes: routes,
       extraProviders: [
         ChangeNotifierProvider(create: (_) => verification),
         ChangeNotifierProvider<ConfigProvider>(
@@ -619,11 +778,14 @@ Future<void> _pumpDesktopShell(
   Widget shellChild = const DesktopShell(),
   double width = 1440,
   ChatProvider? chat,
+  List<SingleChildWidget> extraProviders = const [],
+  Map<String, WidgetBuilder> routes = const {},
 }) async {
   await _pump(
     tester,
     width,
     shellChild,
+    routes: routes,
     extraProviders: [
       if (chat != null) ChangeNotifierProvider<ChatProvider>.value(value: chat),
       ChangeNotifierProvider<DeepLinkProvider>(
@@ -633,12 +795,16 @@ Future<void> _pumpDesktopShell(
       if (savedItemsProvider != null)
         ChangeNotifierProvider<SavedItemsProvider>.value(
             value: savedItemsProvider),
+      ...extraProviders,
     ],
   );
 }
 
+/// The shell's own frame, the one that carries the rail: Community keeps a
+/// second one around its board.
 BuildContext _desktopShellContext(WidgetTester tester) =>
-    tester.element(find.byType(DesktopShellFrame));
+    tester.element(find.byWidgetPredicate(
+        (widget) => widget is DesktopShellFrame && widget.island != null));
 
 Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
   final context = _desktopShellContext(tester);
@@ -649,6 +815,28 @@ Future<void> _openImportWalletFromActivity(WidgetTester tester) async {
   expect(opened, isTrue);
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
+}
+
+/// The wallet's own page with its three ways, gone on to the import.
+Future<void> _openImportFromTheWays(WidgetTester tester) async {
+  final opened = await ActivityNavigation.openDestination(
+    _desktopShellContext(tester),
+    ResolvedDestination(AppDestination.connectWallet),
+  );
+  expect(opened, isTrue);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await _chooseImport(tester);
+}
+
+Future<void> _chooseImport(WidgetTester tester) async {
+  expect(_walletChoice(), findsOneWidget);
+  final way = find.text('Link existing wallet', findRichText: true);
+  await tester.ensureVisible(way);
+  await tester.tap(way);
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(_walletChoice(), findsNothing);
 }
 
 Future<void> _openSavedFromActivity(WidgetTester tester) async {
@@ -751,8 +939,7 @@ List<_Case> _bare() => [
       const _Case('settings-bare', 'Settings',
           DesktopSettingsScreen(embeddedInShell: true)),
       const _Case('security', 'Security', WalletBackupProtectionScreen()),
-      _Case('recovery', 'Recovery phrase',
-          MnemonicRevealScreen(onShellExit: (_) {})),
+      _Case('recovery', 'Phrase', MnemonicRevealScreen(onShellExit: (_) {})),
       const _Case('support', 'Support',
           DesktopSubScreen(title: 'Support', child: SupportCenterScreen())),
       const _Case(
@@ -816,13 +1003,46 @@ Widget _pushedAs(_Case sample) => _bare().any((c) => c.name == sample.name)
 _Case _case(String name) =>
     [..._cases(), ..._bare()].firstWhere((c) => c.name == name);
 
+/// The page's own word when its record is gone, drawn from squares.
+Finder _goneWord() => find.byWidgetPredicate(
+    (widget) => widget is KubusSquareTitle && widget.title.startsWith('Oops'));
+
+/// What the page itself shows in this state. Its name in the shell is often
+/// another word than the one it draws.
+Finder _stateSays(_Case sample, _Read read) => switch ((sample.name, read)) {
+      ('activity', _) => saidOnPage('Discover local art'),
+      ('collection-settings', _) => saidOnPage('Collection'),
+      ('institution', _Read.failed) => saidOnPage('This did not load.'),
+      ('institution', _Read.loading) => saidOnPage('Institution'),
+      // Its address answers 404 in both states.
+      ('institution-gone', _Read.ready || _Read.failed) =>
+        find.textContaining('It may have been removed or made private.'),
+      ('institution-gone', _Read.loading) => saidOnPage('Institution'),
+      ('marketplace', _) => saidOnPage('Market'),
+      ('person-gone', _Read.loading) => find.byType(KubusPageLoading),
+      ('post-bare', _Read.loading) => find.byType(InlineLoading),
+      ('post-bare', _) => saidOnPage('This did not load.'),
+      ('recovery', _) => saidOnPage('Phrase'),
+      // Its address answers 404 in both states.
+      ('scan-gone', _Read.ready || _Read.failed) => find.descendant(
+          of: find.byType(PreparedScanScreen),
+          matching: find.byType(PublicEntityNotFoundBody),
+        ),
+      ('scan-gone', _) => saidOnPage('Your yes'),
+      ('scan', _) => saidOnPage('Your yes'),
+      _ => saidOnPage(sample.title),
+    };
+
 /// The real shell at [width] with [screen] pushed into it.
 Future<void> _openInRealShell(
   WidgetTester tester,
   Widget screen, {
   double width = 1440,
   bool signedIn = false,
+  bool waitForStable = true,
   Brightness brightness = Brightness.light,
+  WalletProvider? walletProvider,
+  CommunityHubProvider? communityHub,
 }) async {
   tester.view.physicalSize = Size(width, 960);
   tester.view.devicePixelRatio = 1;
@@ -833,6 +1053,10 @@ Future<void> _openInRealShell(
     signedIn: signedIn,
     brightness: brightness,
     extraProviders: [
+      if (walletProvider != null)
+        ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
+      if (communityHub != null)
+        ChangeNotifierProvider<CommunityHubProvider>.value(value: communityHub),
       ChangeNotifierProvider<DeepLinkProvider>(
           create: (_) => DeepLinkProvider()),
     ],
@@ -840,7 +1064,11 @@ Future<void> _openInRealShell(
   tester
       .widget<DesktopShellScope>(find.byType(DesktopShellScope))
       .pushScreen(screen);
-  await _settle(tester);
+  if (waitForStable) {
+    await _settle(tester);
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -928,12 +1156,294 @@ void main() {
     }
   });
 
+  test('a page that does not centre itself is held to the shared columns', () {
+    // On a wide window these stood at the left edge while every other page
+    // stood on the centred columns.
+    for (final page in const <Widget>[
+      AchievementsPage(),
+      MessagesScreen(),
+      CollectionDetailScreen(collectionId: 'collection'),
+    ]) {
+      expect(DesktopShellFrame.usesRailBack(page), isTrue, reason: '$page');
+      expect(DesktopShellFrame.fillsWindow(page), isFalse, reason: '$page');
+    }
+  });
+
+  test('the pages that take the window are the ones named here', () {
+    // They keep the centred columns themselves; that is measured page by page
+    // under "one Back on the rail". Every other page is held by the shell.
+    expect(
+      {
+        for (final sample in [..._cases(), ..._bare()])
+          if (DesktopShellFrame.fillsWindow(sample.page)) sample.name,
+      },
+      {
+        'event',
+        'event-link',
+        'exhibition',
+        'exhibition-map',
+        'download',
+        'artwork',
+        'artwork-link',
+        'post',
+        'post-bare',
+        'institution',
+        'institution-gone',
+        'settings',
+        'settings-bare',
+        'community',
+        'compact-art',
+        'scan',
+        'scan-gone',
+        'governance',
+      },
+    );
+    expect(DesktopShellFrame.fillsWindow(const DesktopMapScreen()), isTrue);
+  });
+
+  for (final sample in _cases().where((sample) => const {
+        'group-feed',
+        'profile-people',
+        'profile-posts',
+        'advanced',
+        'dao',
+        'ar',
+      }.contains(sample.name))) {
+    testWidgets('${sample.name} title stays on grid column one',
+        (tester) async {
+      await _openInRealShell(tester, _pushedAs(sample),
+          signedIn: const {'profile-people', 'ar'}.contains(sample.name));
+      try {
+        for (final width in <double>[1024, 1280, 1440]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          final title = find.descendant(
+            of: find.byWidget(sample.page),
+            matching: find.byType(KubusSquareTitle),
+          );
+          expect(title, findsOneWidget, reason: '$width');
+          _oneTitle(tester, sample.title);
+          final titleRender =
+              tester.renderObject<RenderKubusSquareTitle>(title);
+          expect(
+            titleRender.localToGlobal(titleRender.wordInkOrigin).dx,
+            closeTo(KubusGrid.forWidth(width).titleX, .6),
+            reason: '$width',
+          );
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  for (final read in _Read.values) {
+    testWidgets('profile posts stay right of the island in ${read.name}',
+        (tester) async {
+      _read = read;
+      final sample = _case('profile-posts');
+      await _openInRealShell(tester, _pushedAs(sample));
+      try {
+        for (final width in <double>[900, 1024, 1280, 1440]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          // The word and what stands in the page's column.
+          for (final part in [
+            find.descendant(
+              of: find.byWidget(sample.page),
+              matching: find.byType(KubusSquareTitle),
+            ),
+            find.text(_artist, findRichText: true).last,
+          ]) {
+            expect(
+              tester.getRect(part).left,
+              greaterThan(KubusIslandMetrics.uprightRailLeft(width) +
+                  KubusIslandMetrics.thickness),
+              reason: '$width, ${read.name}',
+            );
+          }
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
+  for (final inShell in <bool>[false, true]) {
+    testWidgets(
+        'profile posts use the reading edge and Back its place, shell=$inShell',
+        (tester) async {
+      _feed = true;
+      _longProfilePosts = true;
+      final sample = _case('profile-posts');
+      if (inShell) {
+        await _openInRealShell(tester, _pushedAs(sample));
+      } else {
+        await _pump(
+          tester,
+          1440,
+          ProfilePostsScreen(
+            userId: ProfileFixtures.wallet,
+            initialCriticalPackage: ProfileFixtures.critical(),
+            displayName: _artist,
+          ),
+        );
+      }
+      try {
+        for (final width in <double>[1024, 1053, 1054, 1440, 2560]) {
+          tester.view.physicalSize = Size(width, 960);
+          await _settle(tester);
+          final post = find.text('Night tram mural.');
+          expect(post, findsOneWidget, reason: '$width populated post');
+          final card = find.ancestor(
+            of: post,
+            matching: find.byType(CommunityPostCard),
+          );
+          expect(card, findsOneWidget, reason: '$width post card');
+          final gridWidth = math.min(width, KubusGrid.widest).toDouble();
+          final outside = KubusGrid.outside(width);
+          final grid = KubusGrid.forWidth(gridWidth);
+          expect(
+            tester.getRect(post).left,
+            closeTo(outside + grid.readingX, .6),
+            reason: '$width first post reading edge',
+          );
+          final back = find.byTooltip('Back');
+          expect(back, findsOneWidget, reason: '$width standalone Back');
+          // Where every page has it: over the rail, or on the page's margin.
+          expect(
+            tester.getRect(back).left,
+            closeTo(inShell ? 40 : outside + grid.gutter, .6),
+            reason: '$width Back',
+          );
+          if (width == 2560) {
+            final list = find.descendant(
+              of: find.byType(ProfilePostsScreen),
+              matching: find.byType(CustomScrollView),
+            );
+            expect(list, findsOneWidget);
+            final scroll = tester.state<ScrollableState>(find
+                .descendant(
+                  of: list,
+                  matching: find.byType(Scrollable),
+                )
+                .first);
+            expect(scroll.position.maxScrollExtent, greaterThan(360));
+            for (final x in [4.0, 2556.0]) {
+              await tester.sendEventToBinding(PointerScrollEvent(
+                kind: PointerDeviceKind.mouse,
+                position: Offset(x, 400),
+                scrollDelta: const Offset(0, 180),
+              ));
+              await tester.pump();
+              expect(scroll.position.pixels, x == 4 ? 180 : 360,
+                  reason: '$width shell posts wheel at x=$x');
+            }
+          }
+        }
+      } finally {
+        _feed = false;
+        _longProfilePosts = false;
+        await _dispose(tester);
+      }
+    });
+  }
+
+  testWidgets(
+      'profile post rows drop across a viewer change and reject a late owner page',
+      (tester) async {
+    _viewerScopedProfilePosts = true;
+    _heldOwnerProfilePostsPageTwo = Completer<http.Response>();
+    _ownerProfilePostsPageTwoStarted = Completer<void>();
+    await _pump(
+      tester,
+      1440,
+      ProfilePostsScreen(
+        userId: ProfileFixtures.wallet,
+        initialCriticalPackage: ProfileFixtures.critical(),
+      ),
+      signedIn: true,
+    );
+    try {
+      await letSessionReadsAnswer(tester);
+      for (var frame = 0;
+          frame < 20 && find.text('Owner page one post.').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Owner page one post.'), findsOneWidget);
+      expect(_viewerProfilePostQueries.first['authorWallet'],
+          ProfileFixtures.wallet,
+          reason: 'the owner list uses the signed-in profile selector');
+
+      for (var step = 0;
+          step < 20 && !_ownerProfilePostsPageTwoStarted!.isCompleted;
+          step++) {
+        await tester.drag(
+            find.byType(CustomScrollView).last, const Offset(0, -900));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(_ownerProfilePostsPageTwoStarted!.isCompleted, isTrue,
+          reason: 'the owner page two request is held before account change');
+
+      final profile = tester
+          .element(find.byType(ProfilePostsScreen))
+          .read<ProfileProvider>();
+      AccountSessionFixture.end();
+      profile.signOut();
+      await tester.pump();
+      await letSessionReadsAnswer(tester);
+      for (var frame = 0;
+          frame < 20 && find.text('Guest public row.').evaluate().isEmpty;
+          frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Owner page one post.'), findsNothing,
+          reason: 'the earlier viewer rows are removed immediately');
+      expect(find.text('Guest public row.'), findsOneWidget);
+
+      _heldOwnerProfilePostsPageTwo!.complete(
+        http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'data': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'owner-late-post',
+                'authorName': 'Maja Novak',
+                'authorUsername': 'maja',
+                'content': 'Late owner page response.',
+                'createdAt': '2026-10-01T10:00:00.000Z',
+              },
+            ],
+          }),
+          200,
+          headers: const <String, String>{'content-type': 'application/json'},
+        ),
+      );
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Late owner page response.'), findsNothing);
+      expect(find.text('Guest public row.'), findsOneWidget);
+    } finally {
+      _viewerScopedProfilePosts = false;
+      _heldOwnerProfilePostsPageTwo = null;
+      _ownerProfilePostsPageTwoStarted = null;
+      await _dispose(tester);
+    }
+  });
+
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
     // A block list read left open by an earlier test would hold back the feed.
     BlockListService().setReadAccountSetOverrideForTesting(null);
     _read = _Read.ready;
     _feed = false;
+    _longProfilePosts = false;
+    _viewerScopedProfilePosts = false;
+    _viewerProfilePostQueries.clear();
+    _heldOwnerProfilePostsPageTwo = null;
+    _ownerProfilePostsPageTwoStarted = null;
     // The first-visit intro of a web3 page is a route over the whole shell.
     // A request looks at the stored sign-in before it is sent; a read left
     // open by an earlier test would hold it back.
@@ -963,14 +1473,185 @@ void main() {
     }
   });
 
+  for (final secondAbove in <bool>[false, true]) {
+    testWidgets(
+        'a private post closes when the session ends with second route above: $secondAbove',
+        (tester) async {
+      AccountIdentity.resetForTesting();
+      AccountIdentity.setAccountKey('private-post-before');
+      final post = CommunityPost(
+        id: 'private-post',
+        authorName: 'Member',
+        content: 'Private group words',
+        timestamp: DateTime.utc(2026, 12, 1),
+      );
+      final page = PostDetailScreen(post: post, isPrivateGroupPost: true);
+      try {
+        await _openInRealShell(tester, page, signedIn: true);
+        expect(find.text(post.content), findsOneWidget);
+        if (secondAbove) {
+          DesktopShellScope.of(_desktopShellContext(tester))!.pushScreen(
+            const DesktopSubScreen(
+              title: 'Support',
+              child: SupportCenterScreen(),
+            ),
+          );
+          await _settle(tester);
+          expect(find.byType(SupportCenterScreen), findsOneWidget);
+        }
+
+        AccountIdentity.setAccountKey('');
+        await AccountIdentity.notifyChanged();
+        await tester.pump();
+        await _settle(tester);
+        if (secondAbove) {
+          await tester.tap(find.byTooltip('Back'));
+          await _settle(tester);
+        }
+        expect(find.byTooltip('Back'), findsOneWidget);
+        expect(find.text(post.content), findsNothing);
+        expect(find.text('Member'), findsNothing);
+        expect(_goneWord(), findsOneWidget);
+        expect(
+          find.text(lookupAppLocalizations(const Locale('en')).commonOpenMap),
+          findsOneWidget,
+        );
+        expect(find.byType(CommunityPostCard), findsNothing);
+        await tester.tap(find.byTooltip('Back'));
+        await _settle(tester);
+        expect(find.byWidget(page), findsNothing);
+        expect(find.text(post.content), findsNothing);
+      } finally {
+        await _dispose(tester);
+        AccountIdentity.resetForTesting();
+      }
+    });
+  }
+
+  testWidgets('another person signing in takes the private post page away',
+      (tester) async {
+    AccountIdentity.resetForTesting();
+    AccountIdentity.setAccountKey('private-post-before');
+    final page = PostDetailScreen(
+      post: CommunityPost(
+        id: 'private-post',
+        authorName: 'Member',
+        content: 'Private group words',
+        timestamp: DateTime.utc(2026, 12, 1),
+      ),
+      isPrivateGroupPost: true,
+    );
+    try {
+      await _openInRealShell(tester, page, signedIn: true);
+      expect(find.text('Private group words'), findsOneWidget);
+
+      AccountIdentity.setAccountKey('private-post-after');
+      await AccountIdentity.notifyChanged();
+      await tester.pump();
+      await _settle(tester);
+      expect(find.byWidget(page), findsNothing);
+      expect(find.text('Private group words'), findsNothing);
+    } finally {
+      await _dispose(tester);
+      AccountIdentity.resetForTesting();
+    }
+  });
+
+  testWidgets('prepared scan keeps the centred columns on a very wide window',
+      (tester) async {
+    await _openInRealShell(
+      tester,
+      const PreparedScanScreen(artworkId: 'art-a'),
+    );
+    try {
+      Future<Rect> title(double width) async {
+        tester.view.physicalSize = Size(width, 960);
+        await _settle(tester);
+        return tester.getRect(find.descendant(
+            of: find.byType(PreparedScanScreen),
+            matching: find.byType(KubusSquareTitle)));
+      }
+
+      final drawn = await title(1440);
+      final wide = await title(2400);
+      expect(wide.left, closeTo(drawn.left + 480, .6));
+      expect(wide.width, closeTo(drawn.width, .6));
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('prepared scan', const PreparedScanScreen(artworkId: 'gone')),
+    (
+      'AR manager',
+      const ArtworkArManagerScreen(artworkId: 'gone'),
+    ),
+  ]) {
+    testWidgets('$name gone state clears the rail at its width boundary',
+        (tester) async {
+      _read = _Read.ready;
+      await _openInRealShell(tester, page, signedIn: true);
+      try {
+        final l = lookupAppLocalizations(const Locale('en'));
+        final messageStart = l.publicEntityNotFoundMessage.split('. ').first;
+        for (final width in <double>[900, 960, 1023, 1024, 1025]) {
+          tester.view.physicalSize = Size(width, 500);
+          await _settle(tester);
+          expect(find.byTooltip('Back'), findsOneWidget, reason: '$width');
+          expect(_goneWord(), findsOneWidget, reason: '$width gone title');
+          final message = tester.getRect(
+            find.textContaining(messageStart, findRichText: true),
+          );
+          final mapLabel = find.text(l.commonOpenMap);
+          final map = find.ancestor(
+            of: mapLabel,
+            matching: find.byType(TextButton),
+          );
+          expect(map, findsOneWidget, reason: '$width open map action');
+          final railRight = KubusIslandMetrics.uprightRailLeft(width) +
+              KubusIslandMetrics.thickness;
+          if (width < KubusGrid.desktopFrom) {
+            expect(message.left, greaterThan(railRight), reason: '$width');
+            expect(
+              tester.getRect(map).left,
+              greaterThan(railRight),
+              reason: '$width',
+            );
+          } else {
+            final reading = KubusGrid.forWidth(width).readingX;
+            expect(message.left, closeTo(reading, .6), reason: '$width');
+            expect(
+              tester.getRect(map).left,
+              closeTo(reading, .6),
+              reason: '$width',
+            );
+          }
+        }
+      } finally {
+        await _dispose(tester);
+      }
+    });
+  }
+
   for (final sample in [..._cases(), ..._bare()]) {
     for (final read in _Read.values) {
       testWidgets('one Back on the rail: ${sample.name} ${read.name}',
           (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
         _read = read;
+        _emptyInstitutions = sample.name == 'institution-gone';
+        final securityWallet = sample.name == 'security'
+            ? switch (read) {
+                _Read.loading => _HeldPinSecurityWallet(),
+                _Read.failed => SecurityWallet(pinReadFails: true),
+                _Read.ready => SecurityWallet(),
+              }
+            : null;
         try {
           await _openInRealShell(tester, _pushedAs(sample),
+              walletProvider: securityWallet,
+              waitForStable: sample.name != 'security' || read != _Read.loading,
               signedIn: const {
                 'ar',
                 'owner',
@@ -985,12 +1666,176 @@ void main() {
                 'artwork-edit',
                 'artwork-edit-missing',
                 'manager',
+                'scan-gone',
               }.contains(sample.name));
-          for (final width in [1440.0, 2400.0, 1024.0]) {
+          final page = find.byType(DesktopHomeSlot);
+          var drawn = <String, ({double left, double width})>{};
+          for (final width in [1440.0, 2400.0, 1024.0, 1025.0]) {
             tester.view.physicalSize = Size(width, 960);
-            await _settle(tester);
+            if (sample.name == 'security' && read == _Read.loading) {
+              await tester.pump();
+            } else {
+              await _settle(tester);
+            }
             _oneRailBack(tester, reason: '$width');
             _expectClearCorner(tester, reason: '$width');
+            final stateAnchor = sample.name == 'security'
+                ? switch (read) {
+                    _Read.loading => find.descendant(
+                        of: page, matching: find.byType(IsometricPulse)),
+                    _Read.failed => find.byType(KubusProblemLine),
+                    _Read.ready => find
+                        .byKey(const ValueKey<String>('security-methods-list')),
+                  }
+                : _stateSays(sample, read);
+            expect(stateAnchor, findsWidgets,
+                reason: '$width ${sample.name} ${read.name} state');
+            if (sample.name == 'security') {
+              final spinner = find.descendant(
+                  of: page, matching: find.byType(IsometricPulse));
+              final problem = find.descendant(
+                  of: page, matching: find.byType(KubusProblemLine));
+              final methods = find.descendant(
+                of: page,
+                matching:
+                    find.byKey(const ValueKey<String>('security-methods-list')),
+              );
+              switch (read) {
+                case _Read.loading:
+                  expect(spinner, findsOneWidget, reason: '$width loading');
+                  expect(problem, findsNothing, reason: '$width loading');
+                  expect(methods, findsNothing, reason: '$width loading');
+                case _Read.failed:
+                  expect(problem, findsWidgets, reason: '$width failed');
+                  expect(spinner, findsNothing, reason: '$width failed');
+                case _Read.ready:
+                  expect(methods, findsOneWidget, reason: '$width ready');
+                  expect(problem, findsNothing, reason: '$width ready');
+                  expect(spinner, findsNothing, reason: '$width ready');
+              }
+            }
+            if (width == 1440) {
+              drawn = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+            }
+            if (width == 2400) {
+              final wide = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+              // Wallet and passkey rows depend on live state, so compare only elements present at both widths.
+              expectCentred(
+                drawn,
+                wide,
+                KubusGrid.outside(width),
+                pageName: sample.name,
+                stateName: read.name,
+                commonOnly: sample.name == 'security',
+                requiredCommonKeys: sample.name == 'security'
+                    ? <String>{
+                        'the title [1]',
+                        if (read == _Read.loading) 'the loading sign [1]',
+                        if (read != _Read.loading) ...<String>{
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubPinLocalLock}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubSetPin}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityGroupThisDevice}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).securityHubBiometricUnlock}" [1]',
+                          '"${lookupAppLocalizations(const Locale('en')).settingsAutoLockTileTitle}" [1]',
+                        },
+                      }
+                    : const <String>{},
+              );
+            }
+            if ((sample.name == 'person-gone' ||
+                    sample.name == 'institution' ||
+                    sample.name == 'institution-gone') &&
+                (width == 1024 || width == 1025)) {
+              final measured = columnsOf(
+                tester,
+                page,
+                pageName: sample.name,
+                stateName: read.name,
+                stateAnchor: stateAnchor,
+              );
+              // What names the page in this state, still there at both widths.
+              final anchor = switch ((sample.name, read)) {
+                ('institution', _Read.ready) => '"River gallery" [1]',
+                ('institution', _Read.failed) => '"This did not load." [1]',
+                ('institution', _) => '"Institution" [1]',
+                ('institution-gone', _Read.ready || _Read.failed) =>
+                  '"${lookupAppLocalizations(const Locale('en')).publicEntityNotFoundMessage.split('. ').first}." [1]',
+                ('institution-gone', _) => '"Institution" [1]',
+                (_, _Read.loading) => 'the loading sign [1]',
+                _ => 'the title [1]',
+              };
+              expect(measured.keys, contains(anchor),
+                  reason: '$width ${sample.name} measured anchor');
+              if (read == _Read.ready &&
+                  (sample.name == 'person-gone' ||
+                      sample.name == 'institution-gone')) {
+                final l10n = lookupAppLocalizations(const Locale('en'));
+                final message = tester.getRect(
+                  find.descendant(
+                    of: page,
+                    matching: find.textContaining(
+                      l10n.publicEntityNotFoundMessage.split('. ').first,
+                      findRichText: true,
+                    ),
+                  ),
+                );
+                final mapLabel = find.descendant(
+                  of: page,
+                  matching: find.text(l10n.commonOpenMap),
+                );
+                final map = find.ancestor(
+                  of: mapLabel,
+                  matching: find.byType(KubusStateAction),
+                );
+                // The line on which every family page starts its text.
+                final reading = KubusGrid.forWidth(width).readingX;
+                expect(message.left, closeTo(reading, .6),
+                    reason: '$width ${sample.name} message');
+                expect(map, findsOneWidget,
+                    reason: '$width ${sample.name} Map target');
+                expect(tester.getRect(map).left, closeTo(reading, .6),
+                    reason: '$width ${sample.name} map target');
+              }
+            }
+            if (sample.name == 'security' && read != _Read.loading) {
+              final l10n = lookupAppLocalizations(const Locale('en'));
+              for (final label in <String>[
+                l10n.securityHubPinLocalLock,
+                l10n.securityHubBiometricUnlock,
+                l10n.settingsAutoLockTileTitle,
+              ]) {
+                expect(
+                  find.descendant(
+                    of: page,
+                    matching: find.byKey(ValueKey<String>(
+                      'security-method-${label.toLowerCase()}',
+                    )),
+                  ),
+                  findsOneWidget,
+                  reason: '$width ${read.name} $label device row',
+                );
+              }
+              expect(
+                find.descendant(
+                  of: page,
+                  matching: find.text(l10n.securityHubSetPin),
+                ),
+                findsOneWidget,
+                reason: '$width ${read.name} PIN action',
+              );
+            }
             if (width == 1440 &&
                 (sample.name == 'markers' ||
                     read == _Read.ready &&
@@ -1006,14 +1851,47 @@ void main() {
           expect(find.byWidget(sample.page), findsNothing);
           expect(find.byTooltip('Back'), findsNothing);
         } finally {
+          _emptyInstitutions = false;
           debugDefaultTargetPlatformOverride = null;
           await _dispose(tester);
+          if (securityWallet is _HeldPinSecurityWallet &&
+              !securityWallet.pendingPinRead.isCompleted) {
+            securityWallet.pendingPinRead.complete(false);
+            await tester.pump(const Duration(seconds: 7));
+          }
+          securityWallet?.dispose();
         }
       });
     }
   }
 
-  for (final name in ['invites', 'web3']) {
+  testWidgets('a security page can leave before its held PIN read returns',
+      (tester) async {
+    _read = _Read.loading;
+    final wallet = _HeldPinSecurityWallet();
+    await _openInRealShell(
+      tester,
+      const WalletBackupProtectionScreen(),
+      walletProvider: wallet,
+      waitForStable: false,
+    );
+    expect(find.byType(IsometricPulse), findsOneWidget);
+
+    _read = _Read.failed;
+    for (final held in _held) {
+      if (!held.isCompleted) held.complete(http.Response('{}', 500));
+    }
+    _held.clear();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    wallet.pendingPinRead.complete(false);
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.takeException(), isNull);
+    wallet.dispose();
+    SocketService().disconnect();
+  });
+
+  for (final name in ['invites']) {
     testWidgets('the page title stands beside the rail: $name', (tester) async {
       final sample = _case(name);
       await _openInRealShell(tester, _pushedAs(sample));
@@ -1283,6 +2161,8 @@ void main() {
         await tester.tap(place);
         await _settle(tester);
         await tester.enterText(find.byType(EditableText).last, 'River lane');
+        // Save wakes up with the first letter (N413).
+        await tester.pump();
         await tester.tap(find.text(l.commonSave));
         await _settle(tester);
         await back();
@@ -1327,15 +2207,20 @@ void main() {
 
   /// Community as a main place of the real shell, or pushed over Home.
   Future<AppLocalizations> openCommunity(WidgetTester tester,
-      {bool pushed = false}) async {
+      {bool pushed = false,
+      CommunityHubProvider? communityHub,
+      String? initialSearchQuery}) async {
     tester.view.physicalSize = const Size(1440, 960);
     tester.view.devicePixelRatio = 1;
     if (pushed) {
       await _openInRealShell(
           tester,
-          const DesktopSubScreen(
-              title: 'Community', child: DesktopCommunityScreen()),
-          signedIn: true);
+          DesktopSubScreen(
+              title: 'Community',
+              child: DesktopCommunityScreen(
+                  initialSearchQuery: initialSearchQuery)),
+          signedIn: true,
+          communityHub: communityHub);
     } else {
       await _pump(
           tester,
@@ -1344,6 +2229,9 @@ void main() {
               view: tester.view, child: const DesktopShell(initialIndex: 2)),
           signedIn: true,
           extraProviders: [
+            if (communityHub != null)
+              ChangeNotifierProvider<CommunityHubProvider>.value(
+                  value: communityHub),
             ChangeNotifierProvider<DeepLinkProvider>(
                 create: (_) => DeepLinkProvider()),
             ChangeNotifierProvider(
@@ -1355,9 +2243,96 @@ void main() {
     return lookupAppLocalizations(const Locale('en'));
   }
 
+  testWidgets('what a page over the shell says as it closes stays to be read',
+      (tester) async {
+    await openCommunity(tester, pushed: true);
+    try {
+      final navigator =
+          Navigator.of(tester.element(find.byType(DesktopCommunityScreen)));
+      navigator.push(MaterialPageRoute<void>(
+        builder: (_) =>
+            const Scaffold(body: SizedBox(key: ValueKey<String>('over'))),
+      ));
+      await _settle(tester);
+      ScaffoldMessenger.of(
+        tester.element(find.byKey(const ValueKey<String>('over'))),
+      ).showKubusSnackBar(const SnackBar(content: Text('Sent.')));
+      navigator.pop();
+      await _settle(tester);
+      expect(find.byKey(const ValueKey<String>('over')), findsNothing);
+      expect(find.text('Sent.').hitTestable(), findsOneWidget);
+      // The page itself still says its own things in the same place.
+      final page = tester.element(find.byType(DesktopCommunityScreen));
+      ScaffoldMessenger.of(page)
+          .showKubusSnackBar(const SnackBar(content: Text('Saved.')));
+      await _settle(tester);
+      expect(find.text('Sent.'), findsNothing);
+      expect(find.text('Saved.'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets('a real shell notice follows the full-window reading edge',
+      (tester) async {
+    await openCommunity(tester, pushed: true);
+    try {
+      for (final width in <double>[1563, 1565, 1567]) {
+        tester.view.physicalSize = Size(width, 960);
+        await _settle(tester);
+        final context = tester.element(find.byType(DesktopCommunityScreen));
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          const SnackBar(
+            content: SizedBox(
+              key: ValueKey<String>('wide-review-shell-notice'),
+              width: 390,
+              height: 48,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        final grid = KubusGrid.forWidth(width);
+        final shift = KubusIslandMetrics.pageShift(
+          window: width,
+          room: width,
+          inShell: true,
+        );
+        expect(
+          tester
+              .getRect(find.byKey(const ValueKey<String>('kubus_notice')))
+              .left,
+          closeTo(grid.readingX + shift, .6),
+          reason: '$width',
+        );
+      }
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   final composer = find.byType(CommunityComposerSurface);
   CommunityHubProvider hubOf(WidgetTester tester) =>
       _desktopShellContext(tester).read<CommunityHubProvider>();
+
+  testWidgets('the Community composer barrier covers the wide window',
+      (tester) async {
+    final l = await openCommunity(tester, pushed: true);
+    tester.view.physicalSize = const Size(2560, 960);
+    await _settle(tester);
+    await tester.tap(find.byTooltip(l.communityFabNewPost));
+    await _settle(tester);
+    final composer = find.byType(CommunityComposerSurface);
+    expect(composer, findsOneWidget);
+    final barrier = find
+        .ancestor(of: composer, matching: find.byType(GestureDetector))
+        .last;
+    expect(tester.getRect(barrier), const Rect.fromLTWH(0, 0, 2560, 960));
+    await tester.tapAt(const Offset(200, 480));
+    await _settle(tester);
+    expect(composer, findsNothing);
+    await _dispose(tester);
+  });
 
   Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -1543,14 +2518,25 @@ void main() {
     }
   });
 
-  test('kept words go with the posted draft and with the account', () {
+  test('kept words go with the posted draft and with another person', () {
+    AccountIdentity.resetForTesting();
+    addTearDown(AccountIdentity.resetForTesting);
+    AccountIdentity.setAccountKey('writer');
     final hub = CommunityHubProvider();
     addTearDown(hub.dispose);
     hub.draftBody = 'Half a thought';
     hub.resetDraft();
     expect(hub.draftBody, isEmpty);
+
     hub.draftBody = 'Half a thought';
+    AccountIdentity.setAccountKey('');
     hub.clearAccount();
+    expect(hub.draftBody, 'Half a thought',
+        reason: 'a session that merely ended keeps the words');
+    AccountIdentity.setAccountKey('writer');
+    expect(hub.draftBody, 'Half a thought',
+        reason: 'the same person finds them again');
+    AccountIdentity.setAccountKey('somebody-else');
     expect(hub.draftBody, isEmpty);
   });
 
@@ -1730,7 +2716,8 @@ void main() {
         await openComposer(tester, l);
         await addPicture(tester, l);
         unawaited(ShareDeepLinkNavigation.open(_desktopShellContext(tester),
-            ShareDeepLinkTarget(type: type, id: _institutionRecord)));
+            ShareDeepLinkTarget(type: type, id: _institutionRecord),
+            fromOutside: true));
         await _settle(tester);
         expect(find.text(leaveBody), findsOneWidget);
         await tapAndSettle(tester, find.text(l.creatorLeave));
@@ -1950,6 +2937,74 @@ void main() {
       await finishHeldPost(tester);
     }
   });
+
+  for (final floating in <bool>[false, true]) {
+    testWidgets(
+        '${floating ? 'full' : 'inline'} composer releases after a session gap',
+        (tester) async {
+      final owner = qaOwner();
+      final accountId = owner.userId ?? owner.id;
+      AccountSessionFixture.start(
+        accountId: accountId,
+        wallet: owner.walletAddress,
+      );
+      addTearDown(AccountSessionFixture.end);
+      try {
+        final l = floating
+            ? await openCommunity(tester, pushed: true)
+            : await openInline(tester);
+        if (floating) await openComposer(tester, l);
+        await letSessionReadsAnswer(tester);
+        await startHeldPost(
+          tester,
+          l,
+          'Desktop words survive the session gap',
+          floating: floating,
+        );
+        final profile = tester
+            .element(find.byType(DesktopCommunityScreen))
+            .read<ProfileProvider>();
+
+        AccountSessionFixture.end();
+        profile.signOut();
+        await tester.pump();
+        _heldCreate!.complete(http.Response('{}', 500));
+        await _settle(tester);
+        expect(
+            hubOf(tester).draftBody, 'Desktop words survive the session gap');
+
+        AccountSessionFixture.start(
+          accountId: accountId,
+          wallet: owner.walletAddress,
+        );
+        profile.setCurrentUser(owner);
+        await tester.pump();
+        await startHeldPost(
+          tester,
+          l,
+          'Edited desktop words after the gap',
+          floating: floating,
+        );
+        expect(_createStarted!.isCompleted, isTrue,
+            reason: 'one fresh Post reaches its create request');
+        _heldCreate!.complete(http.Response(
+          jsonEncode({
+            'data': {
+              'id': 'desktop-post-after-gap',
+              'content': 'Edited desktop words after the gap',
+              'createdAt': '2026-10-01T10:00:00.000Z',
+            },
+          }),
+          201,
+          headers: {'content-type': 'application/json'},
+        ));
+        await _settle(tester);
+        expect(hubOf(tester).draftBody, isEmpty);
+      } finally {
+        await finishHeldPost(tester);
+      }
+    });
+  }
 
   testWidgets('a failed picture step keeps its shared words', (tester) async {
     final previousRead = _read;
@@ -2173,6 +3228,32 @@ void main() {
     }
   });
 
+  testWidgets(
+      'a new desktop tag Feed does not replay a composer request already answered',
+      (tester) async {
+    _feed = true;
+    final hub = CommunityHubProvider()..requestComposerOpen();
+    addTearDown(hub.dispose);
+
+    final first = await openCommunity(
+      tester,
+      pushed: true,
+      communityHub: hub,
+    );
+    expect(inlineWords(first), findsOneWidget,
+        reason: 'the first Feed answers the request that was waiting');
+
+    final second = await openCommunity(
+      tester,
+      pushed: true,
+      communityHub: hub,
+      initialSearchQuery: '#mural',
+    );
+    expect(find.byType(DesktopCommunityScreen), findsOneWidget);
+    expect(inlineWords(second), findsNothing);
+    await _dispose(tester);
+  });
+
   testWidgets('Back takes the covering composer and leaves the inline one',
       (tester) async {
     try {
@@ -2216,9 +3297,19 @@ void main() {
       (tester) async {
     try {
       final l = await openInline(tester);
+      hubOf(tester).setDraftLocation(null, label: 'River lane');
       await tapAndSettle(tester,
           find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
-      await tester.enterText(find.byType(EditableText).last, 'River lane');
+      var field = find.byType(EditableText).last;
+      expect(tester.widget<EditableText>(field).controller.text, 'River lane');
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(hubOf(tester).draft.locationLabel, 'River lane');
+      await tapAndSettle(tester,
+          find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
+      field = find.byType(EditableText).last;
+      expect(tester.widget<EditableText>(field).controller.text, 'River lane');
+      await tester.enterText(field, 'River lane');
       await tapAndSettle(tester, find.text(l.commonSave));
       await tapAndSettle(tester, find.byTooltip('Back'));
       expect(find.text(l.creatorLeaveTitle), findsNothing);
@@ -2355,6 +3446,51 @@ void main() {
     }
   });
 
+  testWidgets('Studio opens Invites and Settings as the places they are',
+      (tester) async {
+    try {
+      await _openInRealShell(tester, const ArtistStudio(embedded: true),
+          signedIn: true);
+      for (final (key, title, place) in [
+        ('studio-invites', 'Invites', KubusPlace.invites),
+        ('studio-settings', 'Settings', KubusPlace.settings),
+      ]) {
+        final control = find.byKey(ValueKey<String>(key));
+        await tester.ensureVisible(control);
+        await tester.pump();
+        await tester.tap(control);
+        await _settle(tester);
+        _oneRailBack(tester, reason: title);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is KubusSquareTitle && w.title == title),
+            findsOneWidget,
+            reason: title);
+        // The phone's island is not there beside the upright menu.
+        expect(
+            find.byType(KubusIsland).evaluate().length,
+            find
+                .descendant(
+                    of: find.byType(KubusUprightIslands),
+                    matching: find.byType(KubusIsland))
+                .evaluate()
+                .length,
+            reason: title);
+        expect(
+            tester
+                .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+                .selected,
+            {place},
+            reason: title);
+        await tester.tap(find.byTooltip('Back'));
+        await _settle(tester);
+        expect(control, findsOneWidget, reason: title);
+      }
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets(
       'Activity sends Saved and Invites through the embedded shell hosts',
       (tester) async {
@@ -2410,8 +3546,8 @@ void main() {
     }
   }
   for (final page in const <Widget>[
-    DesktopConnectWalletScreen(initialStep: 1),
-    ConnectWallet(initialStep: 1)
+    DesktopConnectWalletScreen(),
+    ConnectWallet()
   ]) {
     testWidgets(
         'the rail Back returns from a wallet step before popping ${page.runtimeType}',
@@ -2419,6 +3555,7 @@ void main() {
       await _openInRealShell(
           tester, DesktopSubScreen(title: 'Details', child: page));
       try {
+        await _chooseImport(tester);
         _oneRailBack(tester);
         // The import action and the step heading share the English label.
         final label = find.text('Import wallet', findRichText: true);
@@ -2445,14 +3582,37 @@ void main() {
     });
   }
 
-  testWidgets(
-      'system Back consumes the Activity import-wallet step then closes it',
+  testWidgets('one system Back closes the import opened from Activity',
       (tester) async {
     await _pumpDesktopShell(tester);
     try {
       await _openImportWalletFromActivity(tester);
+      expect(_walletChoice(), findsNothing);
+      expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
+
+      // The three ways were never shown, so Back does not lead to them.
+      await _systemBack(tester);
+      await tester.pump();
+
+      expect(find.byType(DesktopConnectWalletScreen), findsNothing);
+      expect(find.byType(DesktopSubScreen), findsNothing);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
+  testWidgets(
+      'system Back returns from the import to the three ways, then closes',
+      (tester) async {
+    await _pumpDesktopShell(tester);
+    try {
+      await _openImportFromTheWays(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      _oneTitle(tester, 'Connect wallet');
+      // The menu beside it says the word too.
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is KubusSquareTitle && w.title == 'Wallet'),
+          findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();
@@ -2469,7 +3629,7 @@ void main() {
     }
   });
 
-  testWidgets('the Web3 activity host uses the Web3 page title',
+  testWidgets('the Web3 activity destination opens the wallet and returns Home',
       (tester) async {
     await _pumpDesktopShell(tester);
     try {
@@ -2479,11 +3639,92 @@ void main() {
       );
       expect(opened, isTrue);
       await tester.pump();
-      _oneTitle(tester, 'Wallet and archive tools');
+      expect(find.byType(DesktopWalletScreen), findsOneWidget);
+      expect(find.byType(DesktopSubScreen), findsNothing);
+      // The page hands its Back to the rail after its first frame.
+      await tester.pump();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(DesktopHomeScreen), findsOneWidget);
     } finally {
       await _dispose(tester);
     }
   });
+
+  testWidgets(
+      'guest wallet rail returns to WalletHome after linked-account sign-in',
+      (tester) async {
+    final wallet = WalletProvider(deferInit: true)
+      ..setCurrentWalletAddressForTesting(ProfileFixtures.wallet);
+    addTearDown(wallet.dispose);
+    addTearDown(AccountSessionFixture.end);
+    String? redirectRoute;
+    await _pumpDesktopShell(
+      tester,
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+        ChangeNotifierProvider(create: (_) => ActivationPromptProvider()),
+      ],
+      routes: <String, WidgetBuilder>{
+        '/sign-in': (context) {
+          redirectRoute = (ModalRoute.of(context)?.settings.arguments
+              as Map?)?['redirectRoute'] as String?;
+          return Scaffold(
+            body: TextButton(
+              key: const Key('finish-linked-wallet-sign-in'),
+              onPressed: () {
+                AccountSessionFixture.start(
+                  accountId: qaOwner().userId ?? qaOwner().id,
+                  wallet: ProfileFixtures.wallet,
+                );
+                context.read<ProfileProvider>().setCurrentUser(qaOwner());
+                Navigator.of(context)
+                    .pushNamedAndRemoveUntil('/wallet', (_) => false);
+              },
+              child: const Text('Finish linked-wallet sign-in'),
+            ),
+          );
+        },
+        '/wallet': (_) => const WalletHome(),
+      },
+    );
+    try {
+      tester
+          .widget<KubusUprightIslands>(find.byType(KubusUprightIslands))
+          .onPressed(KubusPlace.wallet);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final l10n = AppLocalizations.of(_desktopShellContext(tester))!;
+      await tester.tap(find.text(l10n.activationGateHaveAccount));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(redirectRoute, '/wallet');
+      await tester.tap(find.byKey(const Key('finish-linked-wallet-sign-in')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(WalletHome), findsOneWidget);
+      expect(
+        tester
+            .element(find.byType(WalletHome))
+            .read<ProfileProvider>()
+            .currentUser
+            ?.walletAddress,
+        ProfileFixtures.wallet,
+      );
+      final back = AppLocalizations.of(tester.element(find.byType(WalletHome)))!
+          .commonBack;
+      await tester.tap(find.byTooltip(back));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(WalletHome), findsNothing);
+      expect(find.byType(DesktopShell), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  }, skip: !AppConfig.web3Enabled);
 
   testWidgets('registered Back handler survives desktop resize',
       (tester) async {
@@ -2497,7 +3738,7 @@ void main() {
       ),
     );
     try {
-      await _openImportWalletFromActivity(tester);
+      await _openImportFromTheWays(tester);
       tester.view.physicalSize = const Size(1100, 960);
       await tester.pump();
 
@@ -2758,13 +3999,47 @@ void main() {
     }
   });
 
+  testWidgets('a saved post returns to the same section and scroll position',
+      (tester) async {
+    final savedItems = _SavedPosts();
+    addTearDown(savedItems.dispose);
+    await _pumpDesktopShell(tester, savedItemsProvider: savedItems);
+    try {
+      await _openSavedFromActivity(tester);
+      // The posts are read three at a time, each with its block check (N419).
+      await _settle(tester);
+      final savedPage = find.byType(SavedItemsScreen);
+      expect(find.text('Saved post 4'), findsOneWidget);
+      final savedState = tester.state(savedPage);
+      final scroll = find
+          .descendant(of: savedPage, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scroll).position;
+      final post = find.text('Saved post 4');
+      await tester.ensureVisible(post);
+      await tester.pump();
+      final offset = position.pixels;
+      expect(offset, greaterThan(0));
+      await tester.tap(post);
+      await _settle(tester);
+      expect(find.byType(PostDetailScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await _settle(tester);
+      expect(tester.state(savedPage), same(savedState));
+      expect(position.pixels, closeTo(offset, .6));
+      expect(find.text('Saved post 4'), findsOneWidget);
+    } finally {
+      await _dispose(tester);
+    }
+  });
+
   testWidgets(
       'system Back uses the top wallet step and preserves the lower one',
       (tester) async {
     await _pumpDesktopShell(tester);
     try {
       await _openImportWalletFromActivity(tester);
-      await _openImportWalletFromActivity(tester);
+      await _openImportFromTheWays(tester);
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
 
       await _systemBack(tester);
@@ -2777,11 +4052,6 @@ void main() {
       expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
       expect(_walletChoice(), findsNothing);
       expect(find.text('Import wallet', findRichText: true), findsNWidgets(2));
-
-      await _systemBack(tester);
-      await tester.pump();
-      expect(find.byType(DesktopConnectWalletScreen), findsOneWidget);
-      expect(_walletChoice(), findsOneWidget);
 
       await _systemBack(tester);
       await tester.pump();

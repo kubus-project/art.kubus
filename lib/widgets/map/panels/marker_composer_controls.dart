@@ -66,7 +66,8 @@ Widget _choice(BuildContext context, bool wide, String label, bool selected,
                   ? Border.all(color: selected ? c.ink : c.offset, width: 2)
                   : null),
           child: Text(label,
-              style: (selected || wide ? t.control : t.body).copyWith(
+              style: (wide ? t.control : t.body).copyWith(
+                  fontWeight: selected ? t.control.fontWeight : null,
                   color: !wide && selected
                       ? c.ground
                       : selected || wide
@@ -122,11 +123,10 @@ class _SubjectGrid extends StatelessWidget {
           : box.maxWidth >= 240
               ? 2
               : 1;
-      final gap = wide ? 13.0 : 10.0;
       return Wrap(
           key: const Key('marker_kind_grid'),
-          spacing: gap,
-          runSpacing: wide ? 13 : 12,
+          spacing: KubusSpace.s13,
+          runSpacing: KubusSpace.s13,
           children: [
             for (final item in items)
               Builder(builder: (context) {
@@ -144,24 +144,21 @@ class _SubjectGrid extends StatelessWidget {
                         if (!selected) change(item);
                         return;
                       }
-                      final choice = await showAccountModalBottomSheet<
-                              MarkerSubjectType>(
+                      final choice = await showKubusSheet<MarkerSubjectType>(
                           context: context,
-                          backgroundColor: c.ground,
-                          shape: const RoundedRectangleBorder(),
-                          builder: (context) => SafeArea(
-                                  child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                    for (final type in group)
-                                      ListTile(
-                                          title: Text(
-                                              markerSubjectLabel(l, type),
-                                              style: KubusFamilyType.of(context)
-                                                  .control),
-                                          onTap: () =>
-                                              Navigator.pop(context, type))
-                                  ])));
+                          title: l.mapMarkerGroupOther,
+                          tapBesideCloses: true,
+                          builder: (context) =>
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                                for (final type in group)
+                                  KubusOptionRow(
+                                      label: markerSubjectLabel(l, type),
+                                      trailing: type == subject
+                                          ? const KubusIcon(KubusGlyph.check,
+                                              size: 21)
+                                          : null,
+                                      onTap: () => Navigator.pop(context, type))
+                              ]));
                       if (context.mounted &&
                           choice != null &&
                           choice != subject) {
@@ -169,16 +166,17 @@ class _SubjectGrid extends StatelessWidget {
                       }
                     },
                     child: Container(
-                        width: !wide && cols == 3
-                            ? (box.maxWidth - 30) / cols
-                            : (box.maxWidth - (cols - 1) * gap) / cols,
+                        width:
+                            (box.maxWidth - (cols - 1) * KubusSpace.s13) / cols,
                         constraints: BoxConstraints(minHeight: wide ? 98 : 92),
                         padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
-                        decoration: BoxDecoration(
-                            color: selected ? c.ground : c.panel,
-                            border: selected
-                                ? Border.all(color: c.ink, width: 3)
-                                : null),
+                        decoration:
+                            BoxDecoration(color: selected ? c.ground : c.panel),
+                        // Drawn over the tile, so its words stay on the line.
+                        foregroundDecoration: selected
+                            ? BoxDecoration(
+                                border: Border.all(color: c.ink, width: 3))
+                            : null,
                         child: Column(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
@@ -216,19 +214,20 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
   @override
   Widget build(BuildContext context) {
     final c = KubusFamilyColors.of(context);
+    // Only the dashed frame sets its words in; without it they stand on the
+    // edge of the form.
+    final framed = widget.icon == KubusGlyph.add;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       KubusPressable(
           label: widget.label,
           selected: open,
           onPressed: () => setState(() => open = !open),
           child: CustomPaint(
-              painter: widget.icon == KubusGlyph.add
-                  ? _LinkBorder(c.secondary)
-                  : null,
+              painter: framed ? _LinkBorder(c.secondary) : null,
               child: Container(
                   constraints: const BoxConstraints(minHeight: 55),
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                      13, 5, widget.trailing == null ? 13 : 0, 5),
+                  padding: EdgeInsetsDirectional.fromSTEB(framed ? 13 : 0, 5,
+                      framed && widget.trailing == null ? 13 : 0, 5),
                   child: Row(children: [
                     KubusIcon(open ? KubusGlyph.minus : widget.icon, size: 21),
                     const SizedBox(width: 13),
@@ -239,7 +238,9 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
                   ])))),
       Offstage(
           offstage: !open,
-          child: ExcludeFocus(excluding: !open, child: widget.child))
+          child: Padding(
+              padding: const EdgeInsets.only(top: KubusSpace.s13),
+              child: ExcludeFocus(excluding: !open, child: widget.child)))
     ]);
   }
 }

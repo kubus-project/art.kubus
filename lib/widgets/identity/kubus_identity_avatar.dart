@@ -147,7 +147,6 @@ class KubusAvatarRoleBadge extends StatelessWidget {
                         key: const ValueKey<String>('profile-avatar-verified'),
                         decoration: BoxDecoration(
                           color: roles.success,
-                          shape: BoxShape.circle,
                           border: Border.all(
                             color: foreground,
                             width: KubusSizes.hairline,
@@ -261,7 +260,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     return KubusIdentityAvatar(
       key: key,
       wallet: avatarWallet,
-      subjectId: subjectId,
+      subjectId: subjectId ?? identity.userId,
       walletAliases: <String>[
         if (identity.walletSeed.trim().isNotEmpty &&
             identity.walletSeed.trim() != avatarWallet &&

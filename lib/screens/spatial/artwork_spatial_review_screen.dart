@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/common/kubus_date_picker.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../models/spatial_upload_draft.dart';
@@ -26,6 +27,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_page.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../widgets/spatial/spatial_viewer.dart';
@@ -704,6 +706,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
             format: shown.format,
             storageClass: 'hot')
       ],
+      unpublished: true,
     );
     final builder = widget.viewerBuilder;
     final draft = _draft;
@@ -1039,13 +1042,14 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                               variant: KubusButtonVariant.secondary,
                               label: _captureDate == null
                                   ? l10n.spatialReviewDate
-                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_captureDate!))}',
+                                  : '${MaterialLocalizations.of(context).formatMediumDate(_captureDate!)} · ${KubusDateFormat.wallClock(context, _captureDate!)}',
                               onPressed: _busy
                                   ? null
                                   : () async {
                                       final now = DateTime.now();
-                                      final date = await showDatePicker(
+                                      final date = await showKubusDatePicker(
                                           context: context,
+                                          title: l10n.spatialReviewDate,
                                           initialDate: _captureDate ?? now,
                                           firstDate: DateTime(1900),
                                           lastDate: now);
@@ -1054,8 +1058,9 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                           date == null) {
                                         return;
                                       }
-                                      final time = await showTimePicker(
+                                      final time = await showKubusTimePicker(
                                         context: context,
+                                        title: l10n.spatialReviewTime,
                                         initialTime: TimeOfDay.fromDateTime(
                                             _captureDate ?? now),
                                       );

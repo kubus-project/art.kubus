@@ -130,7 +130,7 @@ class InlineLoading extends StatelessWidget {
       }
 
       return ClipRRect(
-        borderRadius: borderRadius ?? BorderRadius.circular(6.0),
+        borderRadius: borderRadius ?? BorderRadius.zero,
         child: inner,
       );
     });
@@ -179,7 +179,7 @@ class InlineLoading extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: borderRadius ?? BorderRadius.circular(6.0),
+      borderRadius: borderRadius ?? BorderRadius.zero,
       child: inner,
     );
   }

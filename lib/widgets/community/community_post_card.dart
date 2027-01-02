@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/models/community_group.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -13,6 +15,7 @@ import '../../utils/app_color_utils.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_distance_format.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
@@ -33,6 +36,8 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
+import '../common/kubus_whole_words.dart';
 
 part 'community_post_card_flat.dart';
 part 'community_post_card_interactions.dart';
@@ -71,6 +76,7 @@ class CommunityPostCard extends StatelessWidget {
     this.flatFeed = false,
     this.desktopFeed = false,
     this.profileRow = false,
+    this.headOpensAuthor = false,
     this.desktopPostDetail = false,
     this.externalPostRail = false,
     this.desktopPostOpening = false,
@@ -195,7 +201,15 @@ class CommunityPostCard extends StatelessWidget {
   /// author's portrait.
   final bool profileRow;
 
+  /// A [profileRow] in a list of several people: its head opens the author, as
+  /// in every feed. On the author's own page it opens the post.
+  final bool headOpensAuthor;
+
   static const double flatActionReach = 20;
+
+  /// A flat post is no wider than this; what stands under it on its own page
+  /// keeps the same column.
+  static const double flatColumnWidth = 560 + flatActionReach;
 
   /// The same reach on the post's own page, where no count target takes part
   /// of the space before the next icon.
@@ -340,6 +354,9 @@ class CommunityPostCard extends StatelessWidget {
                           ? l10n?.communityPostStateSaved
                           : l10n?.communityPostStateNotSaved,
                     ]),
+                    tooltipLabel: post.isBookmarked
+                        ? l10n?.commonSavedToast
+                        : l10n?.commonSave,
                     toggled: post.isBookmarked,
                     onTap: onToggleBookmark,
                     isActive: post.isBookmarked,
@@ -415,9 +432,6 @@ class CommunityPostCard extends StatelessWidget {
                           Text(
                             _timeAgo(context, post.timestamp, l10n),
                             style: KubusTextStyles.navMetaLabel.copyWith(
-                              fontSize: isSmallScreen
-                                  ? KubusChromeMetrics.navBadgeLabel
-                                  : KubusChromeMetrics.navMetaLabel,
                               color: scheme.onSurface.withValues(alpha: 0.5),
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -618,7 +632,7 @@ class CommunityPostCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.zero,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -654,9 +668,16 @@ class _OpenPostSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (flat) {
-      return KubusFlatTap.around(
-        onTap: onTap,
-        child: SizedBox(width: double.infinity, child: child),
+      // The tint keeps a margin around the words; the words do not move.
+      return KubusTintBleed(
+        extent: KubusSpace.s8,
+        child: KubusFlatTap.around(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s8),
+            child: SizedBox(width: double.infinity, child: child),
+          ),
+        ),
       );
     }
     return MouseRegion(
@@ -726,19 +747,7 @@ String _timeAgo(
   final difference = now.difference(timestamp);
 
   if (localizations != null) {
-    if (difference.inDays > 7) {
-      return localizations.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    }
-    if (difference.inDays > 0) {
-      return localizations.commonTimeAgoDays(difference.inDays);
-    }
-    if (difference.inHours > 0) {
-      return localizations.commonTimeAgoHours(difference.inHours);
-    }
-    if (difference.inMinutes > 0) {
-      return localizations.commonTimeAgoMinutes(difference.inMinutes);
-    }
-    return localizations.commonTimeAgoJustNow;
+    return KubusDateFormat.relative(localizations, timestamp);
   }
 
   // Fallback: English relative time.

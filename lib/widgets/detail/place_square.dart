@@ -12,6 +12,7 @@ import '../../models/art_marker.dart';
 import '../../providers/tile_providers.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../art_map_view.dart';
+import '../common/kubus_tap_area.dart';
 import '../map/dialogs/kubus_map_attribution_dialog.dart';
 import '../map/kubus_map_chrome.dart';
 import '../map/map_record_drawing.dart';
@@ -77,6 +78,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
   static const double _isometricBearing = 18;
 
   final Object _leaseToken = Object();
+  ml.MapLibreMapController? _controller;
   ScrollPosition? _scrollPosition;
   PageRoute<dynamic>? _route;
   bool _afterFirstFrame = false;
@@ -219,6 +221,24 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
     if (!_mapReady) setState(() => _mapReady = true);
   }
 
+  /// Streets and the river only, as drawn: names cut by a square this small
+  /// say nothing, and the place stands in words beside it.
+  Future<void> _showWithoutNames() async {
+    final controller = _controller;
+    try {
+      for (final id in await controller?.getLayerIds() ?? const <dynamic>[]) {
+        if (_nameLayer.hasMatch('$id')) {
+          await controller!.setLayerVisibility('$id', false);
+        }
+      }
+    } catch (_) {
+      // The map is shown with its names.
+    }
+    _onStyleLoaded();
+  }
+
+  static final _nameLayer = RegExp('^(roadname|watername|place)_');
+
   void _onStyleFailure(String _) {
     if (!mounted) return;
     setState(() {
@@ -233,24 +253,27 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
     if (tiles == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    return ArtMapView(
-      initialCenter: widget.marker.position,
-      initialZoom: 15,
-      initialTilt: _isometricPitch,
-      initialBearing: _isometricBearing,
-      minZoom: 15,
-      maxZoom: 15,
-      isDarkMode: isDark,
-      styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
-      attributionButtonPosition: ml.AttributionButtonPosition.bottomLeft,
-      onMapCreated: (_) {},
-      onStyleLoaded: _onStyleLoaded,
-      onStyleFailure: _onStyleFailure,
-      rotateGesturesEnabled: false,
-      scrollGesturesEnabled: false,
-      zoomGesturesEnabled: false,
-      tiltGesturesEnabled: false,
-      compassEnabled: false,
+    // A picture of the place: nothing in it answers the keyboard.
+    return ExcludeFocus(
+      child: ArtMapView(
+        initialCenter: widget.marker.position,
+        initialZoom: 15,
+        initialTilt: _isometricPitch,
+        initialBearing: _isometricBearing,
+        minZoom: 15,
+        maxZoom: 15,
+        isDarkMode: isDark,
+        styleAsset: tiles.mapStyleAsset(isDarkMode: isDark),
+        hasOwnCredits: true,
+        onMapCreated: (controller) => _controller = controller,
+        onStyleLoaded: () => unawaited(_showWithoutNames()),
+        onStyleFailure: _onStyleFailure,
+        rotateGesturesEnabled: false,
+        scrollGesturesEnabled: false,
+        zoomGesturesEnabled: false,
+        tiltGesturesEnabled: false,
+        compassEnabled: false,
+      ),
     );
   }
 
@@ -267,7 +290,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final mapMounted = _mayOwnMap && _PlaceSquareMapLease.owns(_leaseToken);
-    final familyGround = KubusFamilyColors.of(context).ground;
+    final colors = KubusFamilyColors.of(context);
 
     return Semantics(
       container: true,
@@ -275,7 +298,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
       button: true,
       label: l10n.commonOpenOnMap,
       onTap: widget.onOpenMap,
-      child: GestureDetector(
+      child: KubusTapArea(
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpenMap,
@@ -288,7 +311,7 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  ColoredBox(color: familyGround),
+                  ColoredBox(color: colors.ground),
                   if (mapMounted)
                     ExcludeSemantics(
                       child: widget.mapBuilder?.call(
@@ -298,19 +321,17 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
                           ) ??
                           _buildMap(context),
                     ),
-                  if (mapMounted && !_mapReady)
-                    ColoredBox(
+                  if (!mapMounted || !_mapReady)
+                    CustomPaint(
                       key: const Key('place-square-ground'),
-                      color: familyGround,
-                    ),
-                  if (!mapMounted)
-                    ColoredBox(
-                      key: const Key('place-square-ground'),
-                      color: familyGround,
+                      painter: PlaceGroundPainter(
+                        ground: colors.panel,
+                        line: colors.offset,
+                      ),
                     ),
                   if (mapMounted)
                     Positioned.fill(
-                      child: GestureDetector(
+                      child: KubusTapArea(
                         excludeFromSemantics: true,
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onOpenMap,
@@ -353,6 +374,48 @@ class _PlaceSquareState extends State<PlaceSquare> with RouteAware {
       ),
     );
   }
+}
+
+/// The ground a place stands on where no map is shown: while one loads, when
+/// it fails, and in an iPhone's browser, which gets no second live map. The
+/// family's own lattice, no streets nobody has surveyed.
+class PlaceGroundPainter extends CustomPainter {
+  const PlaceGroundPainter({required this.ground, required this.line});
+
+  final Color ground;
+  final Color line;
+
+  /// Half a cell across; a cell is as steep as the map's own view.
+  static const double _halfCell = 34;
+  static const double _slope = .57735;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Offset.zero & size;
+    canvas
+      ..save()
+      ..clipRect(area)
+      ..drawRect(area, Paint()..color = ground);
+    final stroke = Paint()
+      ..color = line
+      ..strokeWidth = 1;
+    // The foot of the marker, not its picture, stands in the middle of a cell.
+    final middle = area.center.translate(0, 16);
+    final rise = size.width / 2 * _slope;
+    const step = 2 * _halfCell * _slope;
+    final reach = ((size.height / 2 + 16 + rise) / step).ceil();
+    for (var i = -reach; i <= reach; i++) {
+      final y = middle.dy + (i + .5) * step;
+      canvas
+        ..drawLine(Offset(0, y - rise), Offset(size.width, y + rise), stroke)
+        ..drawLine(Offset(0, y + rise), Offset(size.width, y - rise), stroke);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(PlaceGroundPainter oldDelegate) =>
+      oldDelegate.ground != ground || oldDelegate.line != line;
 }
 
 class _PlaceSquareMapLease {

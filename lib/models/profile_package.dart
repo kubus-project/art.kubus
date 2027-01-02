@@ -399,7 +399,7 @@ class _ProfilePackageJson {
       if (user.userId != null) 'userId': user.userId,
       if (user.profileId != null) 'profileId': user.profileId,
       if (user.walletAddress != null) 'walletAddress': user.walletAddress,
-      'allowsMessages': user.allowsMessages,
+      if (user.allowsMessagesSpecified) 'allowsMessages': user.allowsMessages,
       'name': user.name,
       'username': user.username,
       'bio': user.bio,
@@ -428,6 +428,7 @@ class _ProfilePackageJson {
       allowsMessages: json['allowsMessages'] is bool
           ? json['allowsMessages'] as bool
           : true,
+      allowsMessagesSpecified: json['allowsMessages'] is bool,
       name: json['name']?.toString() ?? 'Unknown artist',
       username: json['username']?.toString() ?? '',
       bio: json['bio']?.toString() ?? '',

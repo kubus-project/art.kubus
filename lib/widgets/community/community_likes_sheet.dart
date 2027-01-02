@@ -168,13 +168,15 @@ class _CommunityPeopleSheetContentState
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
 
-    return SizedBox(
-      height: availableHeight * 0.6,
+    // As tall as the people in it; a long list scrolls inside.
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: availableHeight * 0.6),
       child: FutureBuilder<List<_CommunityPerson>>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(
+              heightFactor: 3,
               child: InlineLoading(
                 width: KubusSpace.s34,
                 height: KubusSpace.s34,
@@ -188,6 +190,7 @@ class _CommunityPeopleSheetContentState
             }
             return Align(
               alignment: Alignment.topLeft,
+              heightFactor: 1,
               child: ProgrammeLoadFailure(
                 message: l10n.stateReadFailedTitle,
                 onRetry: _retry,
@@ -198,8 +201,8 @@ class _CommunityPeopleSheetContentState
           final people = snapshot.data ?? const <_CommunityPerson>[];
           if (people.isEmpty) {
             return Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(widget.emptyTitle, style: type.rowTitle),
                 const SizedBox(height: KubusSpace.s8),
@@ -213,6 +216,7 @@ class _CommunityPeopleSheetContentState
 
           return ListView.separated(
             padding: EdgeInsets.zero,
+            shrinkWrap: true,
             itemCount: people.length,
             separatorBuilder: (_, __) => const SizedBox(height: KubusSpace.s8),
             itemBuilder: (context, index) {
@@ -226,6 +230,7 @@ class _CommunityPeopleSheetContentState
                 minTileHeight: KubusSpace.s55,
                 leading: KubusIdentityAvatar(
                   wallet: identity.walletSeed,
+                  subjectId: identity.userId,
                   avatarUrl: identity.avatarUrl,
                   isArtist: identity.isArtist,
                   isInstitution: identity.isInstitution,

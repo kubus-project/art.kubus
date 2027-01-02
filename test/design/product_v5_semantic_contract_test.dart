@@ -237,7 +237,10 @@ void main() {
         size: const Size(1440, 1000),
         signedIn: qaOwner(),
       );
-      expect(textCount(tester, l10n.daoHubAppBarTitle), lessThanOrEqualTo(2));
+      expect(
+        textCount(tester, l10n.governancePageTitle),
+        lessThanOrEqualTo(2),
+      );
       await drain(tester);
     });
 

@@ -12,6 +12,7 @@ import '../../widgets/messaging/thread_widgets.dart';
 import '../../widgets/messaging/inbox_widgets.dart';
 import '../../widgets/common/kubus_focus_ring.dart';
 import '../../widgets/common/kubus_pressable.dart';
+import '../../widgets/common/kubus_sheet.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,6 +26,7 @@ import 'dart:math' as math;
 import '../../models/conversation.dart';
 import '../../models/user.dart';
 import '../../models/message.dart';
+import '../../models/profile_identity_data.dart';
 import '../../models/resolved_conversation_participant.dart';
 import '../../models/user_profile.dart';
 import '../../providers/chat_provider.dart';
@@ -48,10 +50,14 @@ import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_opened_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_tap_area.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -183,12 +189,12 @@ ResolvedMessagePresentation resolveMessagePresentationForTesting({
   final normalizedCurrentWallet = WalletUtils.normalize(currentUserWallet);
   final normalizedCurrentId = WalletUtils.normalize(currentUserId);
   final normalizedSender = WalletUtils.normalize(message.senderWallet);
-  // A walletless message has no wallet to compare, so it is own only when its
-  // sender account is the signed-in account.
-  final isMine = normalizedSender.isNotEmpty
-      ? (normalizedSender == normalizedCurrentWallet ||
-          normalizedSender == normalizedCurrentId)
-      : message.isSentBy(accountId: currentUserId, wallet: currentUserWallet);
+  // The sender's account says it for every message that names one: without a
+  // wallet, sent with an earlier wallet, or read before the profile arrived.
+  final isMine = (normalizedSender.isNotEmpty &&
+          (normalizedSender == normalizedCurrentWallet ||
+              normalizedSender == normalizedCurrentId)) ||
+      message.isSentBy(accountId: currentUserId, wallet: currentUserWallet);
 
   return ResolvedMessagePresentation(
     rowKey: conversationMessageRowKey(message),
@@ -221,7 +227,7 @@ ResolvedMessagePresentation resolveMessagePresentationForProfile({
     conversation: conversation,
     chatProvider: chatProvider,
     currentUserWallet: profile?.walletAddress,
-    currentUserId: profile?.accountId,
+    currentUserId: profileProvider.ownAccountId,
     currentUserDisplayName: profile?.displayName,
     currentUserAvatarUrl: profile?.avatar,
   );
@@ -707,16 +713,23 @@ class _ConversationScreenState extends State<ConversationScreen>
     // Load messages and return quickly to render UI. Heavy follow-ups run in background.
     List<ChatMessage> list = [];
     final drops = _chatProvider.dropCount(conversationId);
-    try {
-      list = await _chatProvider.loadMessages(conversationId);
-    } catch (e) {
-      debugPrint('ConversationScreen._load: loadMessages failed: $e');
-      list = [];
-    }
-    // Taken away meanwhile: nothing of it is read or subscribed again.
-    if (!isCurrentConversation() ||
-        drops != _chatProvider.dropCount(conversationId)) {
-      return;
+    while (true) {
+      final session = _chatProvider.sessionGeneration;
+      try {
+        list = await _chatProvider.loadMessages(conversationId);
+      } catch (e) {
+        debugPrint('ConversationScreen._load: loadMessages failed: $e');
+        list = [];
+      }
+      // Taken away meanwhile: nothing of it is read or subscribed again.
+      if (!isCurrentConversation() ||
+          drops != _chatProvider.dropCount(conversationId)) {
+        return;
+      }
+      // Opened by its address, the thread is asked for before the profile is
+      // there. That answer is thrown away with the wallet's arrival; an empty
+      // list would then read as "nobody has written yet". Ask again.
+      if (session == _chatProvider.sessionGeneration) break;
     }
     _threadLoading = false;
     _seedAndHydrateParticipants(list);
@@ -1004,7 +1017,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     if (diff.inMinutes < 60) return l10n.commonTimeAgoMinutes(diff.inMinutes);
     if (diff.inHours < 24) return l10n.commonTimeAgoHours(diff.inHours);
     if (diff.inDays < 7) return l10n.commonTimeAgoDays(diff.inDays);
-    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    return KubusDateFormat.dMMMy(l10n.localeName).format(dt.toLocal());
   }
 
   Future<void> _send() async {
@@ -1251,7 +1264,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     if (readAtStr != null && readAtStr.isNotEmpty) {
                       try {
                         final dt = DateTime.parse(readAtStr);
-                        suffix = ' • ${_formatTimeAgo(dt)}';
+                        suffix = ' · ${_formatTimeAgo(dt)}';
                       } catch (_) {}
                     }
                     return Tooltip(
@@ -1279,7 +1292,7 @@ class _ConversationScreenState extends State<ConversationScreen>
               ),
               child: Text('+${count - visible.length}',
                   style: KubusTypography.inter(
-                      fontSize: KubusSizes.badgeCountFontSize,
+                      fontSize: 15,
                       color: Theme.of(context).colorScheme.onSurface)),
             ),
           ),
@@ -1385,6 +1398,22 @@ class _ConversationScreenState extends State<ConversationScreen>
     }
   }
 
+  /// The server's upload rules: each extension with a type it accepts for it.
+  static const Map<String, String> _attachmentTypes = <String, String>{
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'webp': 'image/webp',
+    'gif': 'image/gif',
+    'mp4': 'video/mp4',
+    'mov': 'video/quicktime',
+    'avi': 'video/x-msvideo',
+    'webm': 'video/webm',
+    'glb': 'model/gltf-binary',
+    'gltf': 'model/gltf+json',
+    'usdz': 'model/vnd.usdz+zip',
+  };
+
   Future<void> _attachAndSend() async {
     if (_isUploading ||
         _isSending ||
@@ -1397,7 +1426,12 @@ class _ConversationScreenState extends State<ConversationScreen>
     final cacheScope = AccountCacheScope.capture();
     setState(() => _isUploading = true);
     try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
+      // What the server takes in a message, and nothing else.
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: _attachmentTypes.keys.toList(),
+        withData: true,
+      );
       if (result == null || result.files.isEmpty) return;
       if (!mounted ||
           !cacheScope.isCurrent ||
@@ -1424,13 +1458,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       }
       final filename = file.name;
       final ext = file.extension?.toLowerCase() ?? '';
-      String contentType = 'application/octet-stream';
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].contains(ext)) {
-        contentType = 'image/${ext == 'jpg' ? 'jpeg' : ext}';
-      }
-      if (['mp4', 'mov', 'webm', 'avi'].contains(ext)) {
-        contentType = 'video/$ext';
-      }
+      final contentType = _attachmentTypes[ext] ?? 'application/octet-stream';
       final uploaded = await _chatProvider.uploadAttachment(
         conversationId,
         bytes,
@@ -1536,10 +1564,9 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     final reactionCounts = <String, int>{};
     final myReactions = <String>{};
-    final currentAccount =
-        Provider.of<ProfileProvider>(context, listen: false).currentUser;
-    final currentUserWallet = currentAccount?.walletAddress;
-    final currentAccountId = currentAccount?.accountId;
+    final profile = Provider.of<ProfileProvider>(context, listen: false);
+    final currentUserWallet = profile.currentUser?.walletAddress;
+    final currentAccountId = profile.ownAccountId;
 
     for (final r in message.reactions) {
       reactionCounts[r.emoji] = r.count;
@@ -1557,12 +1584,14 @@ class _ConversationScreenState extends State<ConversationScreen>
     };
     _seenReactions[message.id] = reactionCounts.keys.toSet();
 
+    // A Wrap leaves its own spacing out of the width it asks a message for, so
+    // the last of the row would drop to the next line.
     return Wrap(
-      spacing: KubusSpace.s8,
       runSpacing: KubusSpace.s8,
       alignment: isMe ? WrapAlignment.end : WrapAlignment.start,
-      children: reactionCounts.entries.map((entry) {
-        return ThreadReaction(
+      children: reactionCounts.entries.indexed.map((item) {
+        final (index, entry) = item;
+        final chip = ThreadReaction(
           key: ValueKey('reaction_${message.id}_${entry.key}'),
           emoji: entry.key,
           count: entry.value,
@@ -1578,6 +1607,13 @@ class _ConversationScreenState extends State<ConversationScreen>
               }
             }
           },
+        );
+        return Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: isMe && index > 0 ? KubusSpace.s8 : 0,
+            end: !isMe && index < reactionCounts.length - 1 ? KubusSpace.s8 : 0,
+          ),
+          child: chip,
         );
       }).toList(),
     );
@@ -1652,7 +1688,23 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KubusOpenedPage(
+        enabled: widget.presentation != ConversationPresentation.embedded,
+        place: KubusPlace.community,
+        // A column in the middle of the window, which knows no menu.
+        aware: false,
+        builder: _build,
+      );
+
+  Widget _build(BuildContext context) {
+    // The rows name their people: another account or a new name draws them
+    // again.
+    context.select<ProfileProvider, UserProfile?>(
+      (provider) => provider.currentUser,
+    );
+    context.select<ChatProvider, int>(
+      (provider) => provider.participantIdentityRevision,
+    );
     _syncHeaderCacheScope();
     final providerMessages = _conversationScopeCurrent
         ? _chatProvider.messages[widget.conversation.id] ?? const []
@@ -1680,7 +1732,14 @@ class _ConversationScreenState extends State<ConversationScreen>
     final colors = KubusFamilyColors.of(context);
     final isEmbedded = widget.presentation == ConversationPresentation.embedded;
     final wide = isEmbedded || MediaQuery.sizeOf(context).width >= 900;
-    final gutter = KubusGrid.of(context).gutter;
+    final grid = KubusGrid.of(context);
+    final gutter = grid.gutter;
+    // On a tablet the thread keeps the page's margin, as every page does; on
+    // a wider window without the list it is a column of its own.
+    final tablet = !isEmbedded &&
+        grid.width >= KubusGrid.tabletFrom &&
+        grid.width < KubusGrid.desktopFrom;
+    final margin = tablet ? gutter : KubusSpace.s21;
     final scaler = MediaQuery.textScalerOf(context);
     // Name and handle, or the avatar, whichever is taller.
     // At large text the name takes two lines, above a second line of its own.
@@ -1689,7 +1748,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final headHeight = headTop + headRow + (wide ? KubusSpace.s34 : 8.0);
     final sidePadding = isEmbedded
         ? EdgeInsets.only(right: gutter)
-        : const EdgeInsets.symmetric(horizontal: KubusSpace.s21);
+        : EdgeInsets.symmetric(horizontal: margin);
 
     Widget column(Widget child) => Align(
           alignment: isEmbedded ? Alignment.topLeft : Alignment.topCenter,
@@ -1697,7 +1756,9 @@ class _ConversationScreenState extends State<ConversationScreen>
             constraints: BoxConstraints(
               maxWidth: isEmbedded
                   ? ThreadMetrics.wideColumn + gutter
-                  : kMessagingColumnMaxWidth,
+                  : tablet
+                      ? grid.width
+                      : kMessagingColumnMaxWidth,
             ),
             child: child,
           ),
@@ -1716,14 +1777,21 @@ class _ConversationScreenState extends State<ConversationScreen>
             Padding(
               padding: EdgeInsets.only(
                 top: headTop,
-                left: isEmbedded ? 0 : KubusSpace.s8,
-                right: isEmbedded ? math.max(0, gutter - 12) : 9,
+                // Without its own Back the portrait stands on the messages'
+                // edge.
+                left: isEmbedded
+                    ? 0
+                    : KubusIslandScope.railHasBackOf(context)
+                        ? margin
+                        : margin - 12,
+                right: isEmbedded ? math.max(0, gutter - 12) : margin - 12,
               ),
               child: SizedBox(
                 height: headRow,
                 child: Row(
                   children: [
-                    if (!isEmbedded) ...[
+                    if (!isEmbedded &&
+                        !KubusIslandScope.railHasBackOf(context)) ...[
                       IconButton(
                         // Screen readers need a label for the icon-only
                         // control.
@@ -1735,7 +1803,8 @@ class _ConversationScreenState extends State<ConversationScreen>
                         onPressed: widget.onClose ??
                             () => Navigator.of(context).maybePop(),
                       ),
-                      const SizedBox(width: KubusSpace.s13),
+                      // The portrait starts one control after the margin.
+                      const SizedBox(width: 12),
                     ],
                     Expanded(child: _buildHeaderTitle()),
                     ..._buildHeaderActions(),
@@ -1758,7 +1827,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                   child: _buildMessagesList(sidePadding, wide: wide),
                 ),
               ),
-              _buildMessageInput(isEmbedded ? gutter : null),
+              _buildMessageInput(isEmbedded ? gutter : null, margin),
               if (_isUploading)
                 InlineLoading(
                   height: 4,
@@ -1771,10 +1840,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  /// The signed-in account's id for a request, or empty when the profile
-  /// carries none.
+  /// The signed-in account's id for a request, or empty when it has none.
   String _myAccountId(ProfileProvider profile) {
-    final id = profile.currentUser?.accountId ?? '';
+    final id = profile.ownAccountId ?? '';
     return WalletUtils.isAccountUuid(id) ? id : '';
   }
 
@@ -1897,6 +1965,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           KubusIdentityAvatar(
             key: const Key('thread_avatar'),
             wallet: avatarWallet,
+            // The account's own portrait, also without a wallet.
+            subjectId:
+                isGroup ? null : widget.conversation.counterpartProfile?.userId,
             avatarUrl:
                 _normalizeAvatar(_conversationAvatar) ?? _conversationAvatar,
             radius: 24,
@@ -1930,10 +2001,57 @@ class _ConversationScreenState extends State<ConversationScreen>
     final scaffold = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     return [
-      PopupMenuButton<String>(
+      IconButton(
+        tooltip: l10n.commonMore,
         icon: KubusIcon(KubusGlyph.more,
             color: KubusFamilyColors.of(context).ink),
-        onSelected: (value) async {
+        style: IconButton.styleFrom(shape: const RoundedRectangleBorder()),
+        onPressed: () async {
+          if (_managementActionInFlight) return;
+          final openedScope = AccountCacheScope.capture();
+          final openedConversationId = widget.conversation.id;
+          final openedConversationEpoch = _conversationEpoch;
+          final value = await showKubusSheet<String>(
+            context: context,
+            title: l10n.profileMoreOptionsTitle,
+            tapBesideCloses: true,
+            builder: (sheetContext) {
+              Widget option(String value, String label,
+                      {bool destructive = false}) =>
+                  KubusOptionRow(
+                    label: label,
+                    destructive: destructive,
+                    onTap: () => Navigator.of(sheetContext).pop(value),
+                  );
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  option('members', l10n.commonMembers),
+                  option('add_member', l10n.messagesMenuAddMember),
+                  if (widget.conversation.isGroup) ...[
+                    option('rename', l10n.messagesMenuRenameConversation),
+                    option('change_group_avatar',
+                        l10n.messagesMenuChangeGroupAvatar),
+                    option('leave_group', l10n.messagesLeaveGroup,
+                        destructive: true),
+                  ] else
+                    option('delete_conversation',
+                        l10n.messagesMenuDeleteConversation,
+                        destructive: true),
+                ],
+              );
+            },
+          );
+          if (value == null ||
+              !mounted ||
+              !context.mounted ||
+              !openedScope.isCurrent ||
+              openedConversationEpoch != _conversationEpoch ||
+              openedConversationId != widget.conversation.id) {
+            return;
+          }
           if (_managementActionInFlight) return;
           _managementActionInFlight = true;
           final conversationId = widget.conversation.id;
@@ -2243,14 +2361,10 @@ class _ConversationScreenState extends State<ConversationScreen>
                           onPressed: () => Navigator.of(dialogCtx).pop(false),
                           child: Text(l10n.commonCancel),
                         ),
-                        TextButton(
+                        FilledButton(
+                          style: kubusDestructiveStyle(dialogCtx),
                           onPressed: () => Navigator.of(dialogCtx).pop(true),
-                          child: Text(
-                            l10n.commonDelete,
-                            style: TextStyle(
-                                color:
-                                    KubusColorRoles.of(dialogCtx).destructive),
-                          ),
+                          child: Text(l10n.commonDelete),
                         ),
                       ],
                     ),
@@ -2310,13 +2424,10 @@ class _ConversationScreenState extends State<ConversationScreen>
                         onPressed: () => Navigator.of(dialogCtx).pop(false),
                         child: Text(l10n.commonCancel),
                       ),
-                      TextButton(
+                      FilledButton(
+                        style: kubusDestructiveStyle(dialogCtx),
                         onPressed: () => Navigator.of(dialogCtx).pop(true),
-                        child: Text(
-                          l10n.messagesLeaveGroup,
-                          style: TextStyle(
-                              color: KubusColorRoles.of(dialogCtx).destructive),
-                        ),
+                        child: Text(l10n.messagesLeaveGroup),
                       ),
                     ],
                   ),
@@ -2355,51 +2466,12 @@ class _ConversationScreenState extends State<ConversationScreen>
             }
           }
         },
-        itemBuilder: (ctx) => [
-          PopupMenuItem(value: 'members', child: Text(l10n.commonMembers)),
-          PopupMenuItem(
-              value: 'add_member', child: Text(l10n.messagesMenuAddMember)),
-          PopupMenuItem(
-              value: 'rename',
-              child: Text(l10n.messagesMenuRenameConversation)),
-          PopupMenuItem(
-              value: 'change_group_avatar',
-              child: Text(l10n.messagesMenuChangeGroupAvatar)),
-          // A group is left; a conversation of two is deleted for oneself.
-          if (widget.conversation.isGroup)
-            _destructiveItem(
-                ctx, 'leave_group', Icons.logout, l10n.messagesLeaveGroup)
-          else
-            _destructiveItem(ctx, 'delete_conversation', Icons.delete_outline,
-                l10n.messagesMenuDeleteConversation),
-        ],
       ),
     ];
   }
 
-  PopupMenuItem<String> _destructiveItem(
-      BuildContext context, String value, IconData icon, String label) {
-    final color = KubusColorRoles.of(context).destructive;
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          KubusStockIcon(icon, color: color),
-          const SizedBox(width: KubusSpacing.sm),
-          Flexible(child: Text(label, style: TextStyle(color: color))),
-        ],
-      ),
-    );
-  }
-
   Widget _buildMessagesList(EdgeInsets side, {required bool wide}) {
-    context.select<ProfileProvider, UserProfile?>(
-      (provider) => provider.currentUser,
-    );
     final profileProvider = context.read<ProfileProvider>();
-    context.select<ChatProvider, int>(
-      (provider) => provider.participantIdentityRevision,
-    );
     // Read directly from provider as single source of truth; never fall back to local _messages
     final sourceMessages = (_conversationScopeCurrent
             ? _chatProvider.messages[widget.conversation.id] ??
@@ -2707,8 +2779,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       key: const Key('thread_older_retry'),
       style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
       onPressed: () => unawaited(_chatProvider.loadOlderMessages(id)),
-      child: Text(l10n.messagesOlderRetry,
-          textAlign: TextAlign.center, style: type.small),
+      child: Text(l10n.messagesOlderRetry, textAlign: TextAlign.center),
     );
   }
 
@@ -2803,19 +2874,20 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     // Plain text bubbles carry one merged label for screen readers. Bubbles
     // with replies or attachments keep their own interactive children.
-    final semanticBubble =
-        bubble != null && message.replyTo == null && !hasAttachment
-            ? Semantics(
-                container: true,
-                excludeSemantics: true,
-                label: [
-                  if (!isMe) displayName,
-                  message.message.trim(),
-                  _clockTime(message.createdAt),
-                ].where((part) => part.isNotEmpty).join('. '),
-                child: bubble,
-              )
-            : bubble;
+    final spokenAsOne =
+        bubble != null && message.replyTo == null && !hasAttachment;
+    final semanticBubble = spokenAsOne
+        ? Semantics(
+            container: true,
+            excludeSemantics: true,
+            label: [
+              if (!isMe) displayName,
+              message.message.trim(),
+              _clockTime(message.createdAt),
+            ].where((part) => part.isNotEmpty).join('. '),
+            child: bubble,
+          )
+        : bubble;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -2839,6 +2911,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     KubusIdentityAvatar(
                       key: Key('thread_sender_${message.id}'),
                       wallet: presentation.senderWallet,
+                      subjectId: message.senderUserId,
                       avatarUrl:
                           _normalizeAvatar(presentation.senderAvatarUrl) ??
                               presentation.senderAvatarUrl,
@@ -2858,44 +2931,68 @@ class _ConversationScreenState extends State<ConversationScreen>
                   ],
                 ),
               ),
-            KubusFocusRing(
-              borderRadius: BorderRadius.zero,
-              // Enter and the context-menu key do what a long press does.
-              child: Focus(
-                onKeyEvent: (node, event) {
-                  final opens = event is KeyDownEvent &&
-                      node.hasPrimaryFocus &&
-                      (event.logicalKey == LogicalKeyboardKey.enter ||
-                          event.logicalKey == LogicalKeyboardKey.numpadEnter ||
-                          event.logicalKey == LogicalKeyboardKey.contextMenu);
-                  if (!opens) return KeyEventResult.ignored;
-                  _showMessageOptions(message);
-                  return KeyEventResult.handled;
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment:
-                      isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                  children: [
-                    if (semanticBubble != null) semanticBubble,
-                    if (hasAttachment) ...[
-                      if (hasBubble) const SizedBox(height: KubusSpace.s8),
-                      SizedBox(
-                        width: width,
-                        child: _buildAttachmentBubble(attachment),
-                      ),
-                    ],
-                  ],
+            // The reactions and the time stand on the bubble's own edges,
+            // however narrow it is.
+            _hugged(
+              hug: !hasAttachment,
+              width: width,
+              isMe: isMe,
+              children: [
+                KubusFocusRing(
+                  borderRadius: BorderRadius.zero,
+                  // Enter and the context-menu key do what a long press does.
+                  child: Focus(
+                    onKeyEvent: (node, event) {
+                      final opens = event is KeyDownEvent &&
+                          node.hasPrimaryFocus &&
+                          (event.logicalKey == LogicalKeyboardKey.enter ||
+                              event.logicalKey ==
+                                  LogicalKeyboardKey.numpadEnter ||
+                              event.logicalKey ==
+                                  LogicalKeyboardKey.contextMenu);
+                      if (!opens) return KeyEventResult.ignored;
+                      _showMessageOptions(message);
+                      return KeyEventResult.handled;
+                    },
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: isMe
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        if (semanticBubble != null) semanticBubble,
+                        if (hasAttachment) ...[
+                          if (hasBubble) const SizedBox(height: KubusSpace.s8),
+                          SizedBox(
+                            width: width,
+                            child: _buildAttachmentBubble(attachment),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if (message.reactions.isNotEmpty) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  _sized(
+                    hasAttachment ? width : null,
+                    _buildMessageReactions(message, isMe),
+                  ),
+                ],
+                if (!unsent && showReceipt) ...[
+                  const SizedBox(height: KubusSpacing.xs + 1),
+                  _sized(
+                    hasAttachment ? width : null,
+                    _buildMessageMeta(
+                      message,
+                      isMe,
+                      showTime: groupEnd,
+                      timeIncludedInBubble: spokenAsOne,
+                    ),
+                  ),
+                ],
+              ],
             ),
-            if (message.reactions.isNotEmpty) ...[
-              const SizedBox(height: KubusSpace.s8),
-              SizedBox(
-                width: width,
-                child: _buildMessageReactions(message, isMe),
-              ),
-            ],
             if (unsent)
               TextButton(
                 key: Key('thread_retry_${message.id}'),
@@ -2908,18 +3005,36 @@ class _ConversationScreenState extends State<ConversationScreen>
                 child: Text(AppLocalizations.of(context)!.messagesNotSentRetry,
                     style: type.link),
               )
-            else if (showReceipt) ...[
-              const SizedBox(height: KubusSpacing.xs + 1),
-              SizedBox(
-                width: width,
-                child: _buildMessageMeta(message, isMe, showTime: groupEnd),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
+
+  /// One message's bubble with what stands under it. A bubble with an
+  /// attachment keeps the column's width; words alone take their own.
+  Widget _hugged({
+    required bool hug,
+    required double width,
+    required bool isMe,
+    required List<Widget> children,
+  }) {
+    Widget column(CrossAxisAlignment alignment) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: alignment,
+          children: children,
+        );
+    if (!hug) {
+      return column(isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start);
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: IntrinsicWidth(child: column(CrossAxisAlignment.stretch)),
+    );
+  }
+
+  Widget _sized(double? width, Widget child) =>
+      width == null ? child : SizedBox(width: width, child: child);
 
   /// Selectable for a mouse; for touch a long press on the words opens the
   /// options instead. The right button opens them in both.
@@ -2953,9 +3068,10 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   Widget _buildMessageMeta(ChatMessage message, bool isMe,
-      {required bool showTime}) {
+      {required bool showTime, required bool timeIncludedInBubble}) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final isRead = _hasReceivedRead(
       message.readers,
       message.senderWallet,
@@ -2966,7 +3082,13 @@ class _ConversationScreenState extends State<ConversationScreen>
       key: Key('thread_meta_${message.id}'),
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (showTime) Text(_clockTime(message.createdAt), style: type.small),
+        if (showTime)
+          timeIncludedInBubble
+              ? Semantics(
+                  excludeSemantics: true,
+                  child: Text(_clockTime(message.createdAt), style: type.small),
+                )
+              : Text(_clockTime(message.createdAt), style: type.small),
         if (isMe) ...[
           const SizedBox(width: KubusSpacing.xs),
           // Read and sent differ in shape, not in colour. A message still on
@@ -2974,12 +3096,21 @@ class _ConversationScreenState extends State<ConversationScreen>
           // Only a local row: a server may hand the old state back.
           if (message.id.startsWith('temp-') &&
               message.data?['sendStatus'] == 'sending')
-            const SizedBox(width: 14)
+            Semantics(
+              container: true,
+              label: l10n.messageStateSending,
+              child: const SizedBox(width: 14),
+            )
           else
-            KubusStockIcon(
-              isRead ? Icons.done_all : Icons.done,
-              size: 14,
-              color: colors.secondary,
+            Semantics(
+              container: true,
+              label:
+                  isRead ? l10n.messagesReceiptRead : l10n.messagesReceiptSent,
+              child: KubusStockIcon(
+                isRead ? Icons.done_all : Icons.done,
+                size: 14,
+                color: colors.secondary,
+              ),
             ),
           const SizedBox(width: KubusSpacing.xs),
           _buildReadersAvatars(
@@ -3083,7 +3214,7 @@ class _ConversationScreenState extends State<ConversationScreen>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
+          KubusTapArea(
             onTap: open,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 400),
@@ -3161,19 +3292,20 @@ class _ConversationScreenState extends State<ConversationScreen>
   }
 
   /// [wideGutter] is the side margin of the pane beside the list, where the
-  /// dock starts on the column's edge; null on a screen of its own.
-  Widget _buildMessageInput(double? wideGutter) {
+  /// dock starts on the column's edge; null on a screen of its own, whose
+  /// [margin] it keeps.
+  Widget _buildMessageInput(double? wideGutter, double margin) {
     final l10n = AppLocalizations.of(context)!;
     final padding = wideGutter == null
-        ? const EdgeInsets.fromLTRB(
-            KubusSpace.s8, KubusSpace.s8, KubusSpace.s21, KubusSpace.s13)
+        ? EdgeInsets.fromLTRB(
+            margin - 13, KubusSpace.s8, margin, KubusSpace.s13)
         : EdgeInsets.fromLTRB(0, KubusSpace.s8, wideGutter, wideGutter);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildReplyPreview(wideGutter == null
-            ? const EdgeInsets.symmetric(horizontal: KubusSpace.s21)
+            ? EdgeInsets.symmetric(horizontal: margin)
             : EdgeInsets.only(right: wideGutter)),
         MessagingComposer(
           controller: _controller,
@@ -3205,7 +3337,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
     final profile = Provider.of<ProfileProvider>(context, listen: false);
     final myWallet = profile.currentUser?.walletAddress ?? '';
-    final accountId = profile.currentUser?.accountId ?? '';
+    final accountId = profile.ownAccountId ?? '';
     final conversationId = widget.conversation.id;
     final sourceMessages =
         _chatProvider.messages[conversationId] ?? const <ChatMessage>[];
@@ -3583,8 +3715,13 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                                       wallet: wallet.isNotEmpty
                                           ? wallet
                                           : rawUsername,
+                                      subjectId:
+                                          ProfileIdentityData.accountIdOf(
+                                              suggestion),
                                       radius: KubusSpace.s21,
                                       allowFabricatedFallback: false,
+                                      // The whole row chooses the person.
+                                      enableProfileNavigation: false,
                                     ),
                                     const SizedBox(width: KubusSpace.s13),
                                     Expanded(
@@ -3652,10 +3789,11 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.commonCancel)),
-        TextButton(
-            onPressed: () => Navigator.of(context)
-                .pop(_AddMemberChoice(_controller.text.trim())),
-            child: Text(l10n.commonAdd)),
+        FilledButton(
+          onPressed: () => Navigator.of(context)
+              .pop(_AddMemberChoice(_controller.text.trim())),
+          child: Text(l10n.commonAdd),
+        ),
       ],
     );
   }
@@ -3669,6 +3807,7 @@ String memberFailureText(AppLocalizations l10n, String? code) => switch (code) {
       'MEMBER_NOT_FOUND' => l10n.messagesMemberGone,
       'OWNER_MUST_TRANSFER' => l10n.messagesHandOverFirst,
       'GROUP_HAS_NO_OWNER' => l10n.messagesGroupNoOwner,
+      'RECIPIENT_UNAVAILABLE' => l10n.messagingRecipientUnavailableToast,
       _ => l10n.messagesMemberActionUnavailable,
     };
 
@@ -3745,14 +3884,19 @@ class _MembersDialogState extends State<MembersDialog> {
                 avatar: KubusIdentityAvatar(
                     avatarUrl: effectiveAvatar,
                     wallet: wallet,
+                    subjectId: userId,
                     allowFabricatedFallback: false),
                 name: formatted.primary,
                 detail: detail,
                 menu: !widget.isOwner || member['self'] == true
                     ? null
-                    : PopupMenuButton<String>(
+                    : IconButton(
+                        tooltip: l10n.commonMore,
                         icon: const KubusStockIcon(Icons.more_vert),
-                        onSelected: (choice) async {
+                        style: IconButton.styleFrom(
+                          shape: const RoundedRectangleBorder(),
+                        ),
+                        onPressed: () async {
                           if (_managementActionInFlight) return;
                           _managementActionInFlight = true;
                           final notices = ScaffoldMessenger.of(context);
@@ -3770,115 +3914,107 @@ class _MembersDialogState extends State<MembersDialog> {
 
                           if (_failure != null) setState(() => _failure = null);
                           try {
-                            switch (choice) {
-                              case 'manage':
-                                // Open a small dialog with explicit actions
-                                final action = await showKubusDialog<String?>(
-                                  context: context,
-                                  builder: (c) => KubusAlertDialog(
-                                    title:
-                                        Text(l10n.messagesMemberOptionsTitle),
-                                    content: Text(
-                                        l10n.messagesMemberOptionsBody(
-                                            formatted.primary)),
-                                    actions: [
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop('transfer'),
-                                          child: Text(l10n
-                                              .messagesTransferOwnershipAction)),
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop('remove'),
-                                          child: Text(
-                                            l10n.messagesRemoveMemberAction,
-                                            style: TextStyle(
-                                                color: KubusColorRoles.of(c)
-                                                    .destructive),
-                                          )),
-                                      TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(c).pop(),
-                                          child: Text(l10n.commonCancel)),
-                                    ],
+                            final action = await showKubusSheet<String>(
+                              context: context,
+                              title: l10n.messagesMemberOptionsTitle,
+                              tapBesideCloses: true,
+                              builder: (c) => Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    l10n.messagesMemberOptionsBody(
+                                        formatted.primary),
+                                    style: KubusFamilyType.of(c).body,
                                   ),
-                                );
+                                  const SizedBox(height: KubusSpace.s13),
+                                  KubusOptionRow(
+                                    label: l10n.messagesTransferOwnershipAction,
+                                    onTap: () =>
+                                        Navigator.of(c).pop('transfer'),
+                                  ),
+                                  KubusOptionRow(
+                                    label: l10n.messagesRemoveMemberAction,
+                                    destructive: true,
+                                    onTap: () => Navigator.of(c).pop('remove'),
+                                  ),
+                                ],
+                              ),
+                            );
 
-                                if (!context.mounted) return;
-                                if (action == null) return;
-                                if (action == 'remove') {
-                                  // The caller removes, so it can say what happened.
-                                  Navigator.of(context)
-                                      .pop((wallet: wallet, userId: userId));
-                                  return;
-                                }
-                                if (action == 'transfer') {
-                                  // Confirm transfer
-                                  final confirmed = await showKubusDialog<bool>(
-                                    context: context,
-                                    builder: (c) => KubusAlertDialog(
-                                      size: KubusDialogSize.compact,
-                                      title: Text(
-                                          l10n.messagesTransferOwnershipTitle),
-                                      content: Text(
-                                          l10n.messagesTransferOwnershipBody(
-                                              formatted.primary)),
-                                      actions: [
-                                        TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(c).pop(false),
-                                            child: Text(l10n.commonCancel)),
-                                        TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(c).pop(true),
-                                            child: Text(l10n
-                                                .messagesTransferOwnershipAction)),
-                                      ],
+                            if (!context.mounted || !scope.isCurrent) return;
+                            if (action == null) return;
+                            if (action == 'remove') {
+                              // The caller removes, so it can say what happened.
+                              Navigator.of(context)
+                                  .pop((wallet: wallet, userId: userId));
+                              return;
+                            }
+                            if (action == 'transfer') {
+                              final confirmed = await showKubusDialog<bool>(
+                                context: context,
+                                builder: (c) => KubusAlertDialog(
+                                  size: KubusDialogSize.compact,
+                                  title:
+                                      Text(l10n.messagesTransferOwnershipTitle),
+                                  content: Text(
+                                      l10n.messagesTransferOwnershipBody(
+                                          formatted.primary)),
+                                  actions: [
+                                    TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(c).pop(false),
+                                        child: Text(l10n.commonCancel)),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.of(c).pop(true),
+                                      child: Text(
+                                          l10n.messagesTransferOwnershipAction),
                                     ),
+                                  ],
+                                ),
+                              );
+                              if (!context.mounted || !scope.isCurrent) return;
+                              if (confirmed == true) {
+                                try {
+                                  final chatProvider =
+                                      Provider.of<ChatProvider>(context,
+                                          listen: false);
+                                  final navigator = Navigator.of(context);
+                                  final scaffold =
+                                      ScaffoldMessenger.of(context);
+                                  final cacheScope =
+                                      AccountCacheScope.capture();
+                                  final result =
+                                      await chatProvider.transferOwnership(
+                                    widget.conversationId,
+                                    wallet,
+                                    userId: userId,
                                   );
-                                  if (!context.mounted) return;
-                                  if (confirmed == true) {
-                                    try {
-                                      final chatProvider =
-                                          Provider.of<ChatProvider>(context,
-                                              listen: false);
-                                      final navigator = Navigator.of(context);
-                                      final scaffold =
-                                          ScaffoldMessenger.of(context);
-                                      final cacheScope =
-                                          AccountCacheScope.capture();
-                                      final result =
-                                          await chatProvider.transferOwnership(
-                                        widget.conversationId,
-                                        wallet,
-                                        userId: userId,
-                                      );
-                                      if (!cacheScope.isCurrent) return;
-                                      if (result['success'] != true) {
-                                        say(l10n.messagesTransferFailedToast);
-                                        return;
-                                      }
-                                      if (!context.mounted ||
-                                          !(dialog?.isActive ?? true)) {
-                                        return;
-                                      }
-                                      scaffold.showKubusSnackBar(SnackBar(
-                                          content: Text(l10n
-                                              .messagesOwnershipTransferredToast)));
-                                      // Close members dialog to surface updated ownership state
-                                      navigator.pop();
-                                    } on ChatMemberFailure catch (e) {
-                                      say(memberFailureText(l10n, e.code));
-                                    } catch (e) {
-                                      if (kDebugMode) {
-                                        debugPrint(
-                                            'MembersDialog: transfer ownership failed: $e');
-                                      }
-                                      say(l10n.messagesTransferFailedToast);
-                                    }
+                                  if (!cacheScope.isCurrent) return;
+                                  if (result['success'] != true) {
+                                    say(l10n.messagesTransferFailedToast);
+                                    return;
                                   }
+                                  if (!context.mounted ||
+                                      !(dialog?.isActive ?? true)) {
+                                    return;
+                                  }
+                                  scaffold.showKubusSnackBar(SnackBar(
+                                      content: Text(l10n
+                                          .messagesOwnershipTransferredToast)));
+                                  // Close members dialog to surface updated ownership state
+                                  navigator.pop();
+                                } on ChatMemberFailure catch (e) {
+                                  say(memberFailureText(l10n, e.code));
+                                } catch (e) {
+                                  if (kDebugMode) {
+                                    debugPrint(
+                                        'MembersDialog: transfer ownership failed: $e');
+                                  }
+                                  say(l10n.messagesTransferFailedToast);
                                 }
-                                break;
+                              }
                             }
                           } catch (e) {
                             debugPrint('MembersDialog menu action failed: $e');
@@ -3887,11 +4023,6 @@ class _MembersDialogState extends State<MembersDialog> {
                             if (mounted) _managementActionInFlight = false;
                           }
                         },
-                        itemBuilder: (menuCtx) => [
-                          PopupMenuItem(
-                              value: 'manage',
-                              child: Text(l10n.messagesManageMemberAction)),
-                        ],
                       ),
               );
             },
@@ -3925,22 +4056,6 @@ class _MemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final direction = Directionality.of(context);
-    double widestWord(String text, TextStyle style) {
-      var widest = 0.0;
-      for (final word in text.split(RegExp(r'\s+'))) {
-        final painter = TextPainter(
-            text: TextSpan(text: word, style: style),
-            textScaler: scaler,
-            textDirection: direction)
-          ..layout();
-        widest = math.max(widest, painter.width);
-        painter.dispose();
-      }
-      return widest;
-    }
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
       child: LayoutBuilder(builder: (context, constraints) {
@@ -3949,8 +4064,8 @@ class _MemberRow extends StatelessWidget {
             40 -
             KubusSpace.s13 -
             (menu == null ? 0 : 48);
-        final under = math.max(widestWord(name, type.rowTitle),
-                widestWord(detail, type.small)) >
+        final under = math.max(kubusWidestWord(context, name, type.rowTitle),
+                kubusWidestWord(context, detail, type.small)) >
             beside;
         final words = Column(
           mainAxisSize: MainAxisSize.min,
@@ -4024,7 +4139,7 @@ class _RenameConversationDialogState extends State<_RenameConversationDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.commonCancel),
         ),
-        TextButton(
+        FilledButton(
           onPressed: () {
             final text = _controller.text.trim();
             if (text.isNotEmpty) {

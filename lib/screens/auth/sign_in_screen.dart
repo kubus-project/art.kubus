@@ -13,6 +13,7 @@ import '../settings_entry_screen.dart';
 import '../../config/config.dart';
 import '../../services/auth_redirect_controller.dart';
 import '../../providers/deferred_onboarding_provider.dart';
+import '../../providers/security_gate_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../widgets/security/close_on_account_change.dart';
 import '../../widgets/security/secure_screen.dart';
@@ -84,6 +85,7 @@ class SignInScreen extends StatefulWidget {
     this.onSwitchToRegister,
     this.requiresWalletSetup = false,
     this.requirements = ProtectedActionRequirements.accountOnly,
+    this.returnToOrigin = false,
     this.postAuthCoordinator = const PostAuthCoordinator(),
     this.onBusyChanged,
     this.confirmation,
@@ -105,11 +107,14 @@ class SignInScreen extends StatefulWidget {
   final bool embedded;
   final String googleAuthOrigin;
   final ValueChanged<String>? onVerificationRequired;
-  final VoidCallback? onSwitchToRegister;
+
+  /// The person goes over to making an account, with the address they typed.
+  final ValueChanged<String>? onSwitchToRegister;
   final bool requiresWalletSetup;
 
   /// The capability the originating action needs; an account alone by default.
   final ProtectedActionRequirements requirements;
+  final bool returnToOrigin;
   final PostAuthCoordinator postAuthCoordinator;
 
   @override
@@ -253,7 +258,9 @@ class _SignInScreenState extends State<SignInScreen>
     }
     final seededEmail = (widget.initialEmail ?? '').trim();
     if (seededEmail.isNotEmpty) {
+      // An address typed on the page before stands ready in its open form.
       _emailController.text = seededEmail;
+      _showCompactEmailForm = true;
     }
     // Preload rate-limit cooldown so the Google sign-in click handler can
     // start the popup flow without awaiting (browser user-activation rules).
@@ -541,6 +548,14 @@ class _SignInScreenState extends State<SignInScreen>
           if (decoded is Map && decoded['requiresEmailVerification'] == true) {
             if (widget.embedded) {
               widget.onVerificationRequired?.call(email);
+            } else if (context
+                    .read<SecurityGateProvider?>()
+                    ?.isSigningInFromLock ==
+                true) {
+              Navigator.of(context).pushNamed(
+                '/verify-email',
+                arguments: {'email': email},
+              );
             } else {
               Navigator.of(context).pushReplacementNamed(
                 '/verify-email',
@@ -670,10 +685,8 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        final mins = remaining.inMinutes;
-        final secs = remaining.inSeconds % 60;
-        final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+            l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return;
@@ -752,10 +765,8 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        final mins = remaining.inMinutes;
-        final secs = remaining.inSeconds % 60;
-        final friendly = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(friendly));
+        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+            l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
         return false;
@@ -940,6 +951,8 @@ class _SignInScreenState extends State<SignInScreen>
     final enableEmail = AppConfig.enableEmailAuth;
     final enableGoogle = alternatives.googleEnabled;
     final enablePasskey = AppConfig.isFeatureEnabled('passkeySignIn') && kIsWeb;
+    final signingInFromLock = context.select<SecurityGateProvider?, bool>(
+        (gate) => gate?.isSigningInFromLock ?? false);
 
     // A wallet asked to sign is the one request Back may call off.
     final awaitingSignature = context.select<WalletProvider?, bool>(
@@ -967,7 +980,13 @@ class _SignInScreenState extends State<SignInScreen>
         );
 
     if (widget.embedded) {
-      return form;
+      return widget.onSwitchToRegister == null || postAuthLoading != null
+          ? form
+          : AuthOtherForm(
+              form: form,
+              label: l10n.authNeedAccountRegister,
+              onPressed: _busy ? null : _navigateToRegister,
+            );
     }
 
     final shell = AuthEntryShell(
@@ -985,10 +1004,11 @@ class _SignInScreenState extends State<SignInScreen>
                 onPressed: _busy ? null : _navigateToRegister,
                 child: Text(l10n.authNeedAccountRegister),
               ),
-              TextButton(
-                onPressed: _busy ? null : _continueAsGuest,
-                child: Text(l10n.commonSkip),
-              ),
+              if (!signingInFromLock)
+                TextButton(
+                  onPressed: _busy ? null : _continueAsGuest,
+                  child: Text(l10n.commonSkip),
+                ),
             ]
           : const <Widget>[],
       form: form,
@@ -1017,7 +1037,9 @@ class _SignInScreenState extends State<SignInScreen>
   /// else out of sign-in.
   void _back() {
     if (_postAuthActive) return;
-    if (_showInlineWalletFlow && _walletBack.step()) return;
+    if (AppConfig.web3Enabled && _showInlineWalletFlow && _walletBack.step()) {
+      return;
+    }
     if (_busy) {
       // Confirming can be left at any moment: nothing is sent afterwards.
       if (widget.confirmingOnly) Navigator.of(context).pop(false);
@@ -1027,6 +1049,10 @@ class _SignInScreenState extends State<SignInScreen>
       _completeInlineWalletFlow();
     } else if (_showCompactEmailForm) {
       _closeEmailForm();
+    } else if (context.read<SecurityGateProvider?>()?.isSigningInFromLock ==
+        true) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
     } else {
       widget.confirmingOnly
           ? Navigator.of(context).pop(false)
@@ -1077,6 +1103,7 @@ class _SignInScreenState extends State<SignInScreen>
       requiresWalletBackup: false,
       requiresWalletSetup: AppConfig.web3Enabled && widget.requiresWalletSetup,
       requirements: widget.requirements,
+      returnToOrigin: widget.returnToOrigin,
       presentation: presentation,
       onBeforeSavedItemsSync:
           (origin == AuthOrigin.google || origin == AuthOrigin.googleOnboarding)
@@ -1221,13 +1248,7 @@ class _SignInScreenState extends State<SignInScreen>
           // Inside another flow there is no page Back to lead out of it.
           if (widget.embedded) ...[
             SizedBox(height: methodGap),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy ? null : _closeEmailForm,
-                child: Text(l10n.commonBack),
-              ),
-            ),
+            AuthOtherWays(onPressed: _busy ? null : _closeEmailForm),
           ],
         ],
       ],
@@ -1235,19 +1256,20 @@ class _SignInScreenState extends State<SignInScreen>
     final inlineWallet = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConnectWallet(
-          embedded: true,
-          authInline: true,
-          back: widget.embedded ? null : _walletBack,
-          initialStep: _walletInlineInitialStep,
-          telemetryAuthFlow: 'signin',
-          requiredWalletAddress: _walletInlineRequiredWalletAddress,
-          onRequestClose: () => _completeInlineWalletFlow(),
-          onFlowComplete: (result) => _completeInlineWalletFlow(result),
-          onSigningInChanged: (value) {
-            if (mounted) setState(() => _walletSigningIn = value);
-          },
-        ),
+        if (AppConfig.web3Enabled)
+          ConnectWallet(
+            embedded: true,
+            authInline: true,
+            back: widget.embedded ? null : _walletBack,
+            initialStep: _walletInlineInitialStep,
+            telemetryAuthFlow: 'signin',
+            requiredWalletAddress: _walletInlineRequiredWalletAddress,
+            onRequestClose: () => _completeInlineWalletFlow(),
+            onFlowComplete: (result) => _completeInlineWalletFlow(result),
+            onSigningInChanged: (value) {
+              if (mounted) setState(() => _walletSigningIn = value);
+            },
+          ),
         const AccountTermsLine(),
       ],
     );
@@ -1360,7 +1382,7 @@ class _SignInScreenState extends State<SignInScreen>
   void _navigateToRegister() {
     _hideEmailPassword();
     if (widget.onSwitchToRegister != null) {
-      widget.onSwitchToRegister!.call();
+      widget.onSwitchToRegister!(_emailController.text.trim());
       return;
     }
     // Carry the redirect across: creating an account is the likelier branch for
@@ -1387,6 +1409,11 @@ class _SignInScreenState extends State<SignInScreen>
 
   void _continueAsGuest() {
     _hideEmailPassword();
+    if (context.read<SecurityGateProvider?>()?.isSigningInFromLock == true) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+      return;
+    }
     // Continuing as a guest is not an authentication. Reporting it as a
     // sign-in success made unauthenticated sessions indistinguishable from
     // real ones in the funnel.

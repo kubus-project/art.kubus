@@ -161,7 +161,7 @@ void main() {
       tester
           .widgetList<KubusIcon>(find.byType(KubusIcon))
           .map((icon) => icon.glyph),
-      unorderedEquals([KubusGlyph.flash, KubusGlyph.trash, KubusGlyph.refresh]),
+      unorderedEquals([KubusGlyph.check, KubusGlyph.trash, KubusGlyph.refresh]),
     );
     expect(find.byType(Icon), findsNothing);
   });

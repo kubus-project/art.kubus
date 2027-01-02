@@ -6,6 +6,7 @@ import '../auth_entry_controls.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_title.dart';
 import '../navigation/kubus_page.dart';
+import '../navigation/kubus_page_corners.dart';
 import '../navigation/kubus_place.dart';
 import 'two_step_cube_wall.dart';
 
@@ -48,6 +49,7 @@ class TwoStepEntryPage extends StatefulWidget {
 
 class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
   final _scroll = ScrollController();
+  final _form = GlobalKey();
 
   @override
   void didUpdateWidget(TwoStepEntryPage old) {
@@ -70,23 +72,26 @@ class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
           final grid = KubusGrid.forWidth(constraints.maxWidth);
           final theme = Theme.of(context);
           final colors = KubusFamilyColors.of(context);
-          final column = Theme(
-            data: theme.copyWith(
-              // Links start on the column's edge; the target stays 48.
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(48, 48),
-                  textStyle: KubusFamilyType.of(context)
-                      .link
-                      .copyWith(decoration: TextDecoration.underline),
-                ).merge(theme.textButtonTheme.style),
+          final column = KeyedSubtree(
+            key: _form,
+            child: Theme(
+              data: theme.copyWith(
+                // Links start on the column's edge; the target stays 48.
+                textButtonTheme: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(48, 48),
+                    textStyle: KubusFamilyType.of(context)
+                        .link
+                        .copyWith(decoration: TextDecoration.underline),
+                  ).merge(theme.textButtonTheme.style),
+                ),
               ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: widget.children,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: widget.children,
+              ),
             ),
           );
           if (!grid.isDesktop) {
@@ -113,45 +118,44 @@ class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
               ],
             );
           }
+          // Back and the controls stand on the centred page, as its words do.
+          final outside = KubusGrid.outside(constraints.maxWidth);
           return Scaffold(
             backgroundColor: colors.ground,
             body: SafeArea(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      padding: EdgeInsets.fromLTRB(grid.gutter, KubusSpace.s144,
-                          grid.gutter, KubusSpace.s55),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: grid.span(4),
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.only(top: KubusSpace.s34),
-                              child: KubusSquareTitle(
-                                title: widget.title,
-                                square: 13,
-                                maxWidth: grid.span(4),
-                              ),
-                            ),
+              child: KubusPageCorners(
+                page: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.fromLTRB(outside + grid.gutter,
+                      KubusSpace.s144, outside + grid.gutter, KubusSpace.s55),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: grid.span(4),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: KubusSpace.s34),
+                          child: KubusSquareTitle(
+                            title: widget.title,
+                            square: 13,
+                            maxWidth: grid.span(4),
                           ),
-                          SizedBox(width: grid.gap),
-                          SizedBox(width: grid.span(4), child: column),
-                          SizedBox(width: grid.gap),
-                          SizedBox(
-                            width: grid.span(4),
-                            height: 610,
-                            child: TwoStepCubeWall(solved: widget.solved),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      SizedBox(width: grid.gap),
+                      SizedBox(width: grid.span(4), child: column),
+                      SizedBox(width: grid.gap),
+                      SizedBox(
+                        width: grid.span(4),
+                        height: 610,
+                        child: TwoStepCubeWall(solved: widget.solved),
+                      ),
+                    ],
                   ),
+                ),
+                corners: [
                   PositionedDirectional(
-                    start: grid.gutter - KubusSpace.s13,
+                    start: outside + grid.gutter - 12,
                     top: KubusSpace.s21,
                     child: IconButton(
                       key: const Key('page_back'),
@@ -162,7 +166,7 @@ class _TwoStepEntryPageState extends State<TwoStepEntryPage> {
                   ),
                   if (widget.entryControls)
                     PositionedDirectional(
-                      end: grid.gutter,
+                      end: outside + grid.gutter,
                       top: KubusSpace.s21,
                       child: const AuthEntryControls(),
                     ),

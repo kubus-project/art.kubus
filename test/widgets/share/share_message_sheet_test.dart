@@ -6,6 +6,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/share/share_types.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/share/share_message_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,7 @@ void main() {
     TextScaler textScaler = const TextScaler.linear(1),
     double keyboardInset = 0,
     Future<void> Function({
+      required String recipientName,
       required String recipientWallet,
       required String message,
     })? onSend,
@@ -55,8 +57,11 @@ void main() {
         builder: (_) => ShareMessageSheet(
           target: ShareTarget.artwork(artworkId: 'work-1'),
           initialMessage: 'A piece to look at',
-          onSend:
-              onSend ?? ({required recipientWallet, required message}) async {},
+          onSend: onSend ??
+              (
+                  {required recipientName,
+                  required recipientWallet,
+                  required message}) async {},
         ),
       );
     }
@@ -171,6 +176,68 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('send callback separates the recipient name from its address',
+      (tester) async {
+    String? sentName;
+    String? sentWallet;
+    useSearchClient((_) async => _searchResponse([
+          {
+            'id': 'recipient-id',
+            'displayName': 'Visible name',
+            'walletAddress': 'RecipientWallet111111111111111111111111111',
+          },
+        ]));
+    await openSheet(
+      tester,
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
+        sentName = recipientName;
+        sentWallet = recipientWallet;
+      },
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'visible');
+    await pumpSearch(tester);
+    await tester.tap(find.text('Visible name'));
+    await tester.pumpAndSettle();
+
+    expect(sentName, 'Visible name');
+    expect(sentWallet, 'RecipientWallet111111111111111111111111111');
+  });
+
+  testWidgets('a touch on the portrait sends like the rest of the row',
+      (tester) async {
+    String? sentName;
+    String? sentWallet;
+    useSearchClient((_) async => _searchResponse([
+          {
+            'id': 'recipient-id',
+            'displayName': 'Visible name',
+            'walletAddress': 'RecipientWallet111111111111111111111111111',
+          },
+        ]));
+    await openSheet(
+      tester,
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
+        sentName = recipientName;
+        sentWallet = recipientWallet;
+      },
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'visible');
+    await pumpSearch(tester);
+    await tester.tap(find.byType(KubusIdentityAvatar));
+    await tester.pumpAndSettle();
+
+    expect(sentName, 'Visible name');
+    expect(sentWallet, 'RecipientWallet111111111111111111111111111');
+  });
+
   testWidgets('a late answer for an older search cannot replace newer rows',
       (tester) async {
     final olderStarted = Completer<void>();
@@ -214,7 +281,7 @@ void main() {
   });
 
   testWidgets(
-      'the sending row says so, blocks other rows and ignores outside taps',
+      'sending keeps the note still and restores it after a failed send',
       (tester) async {
     useSearchClient((_) async => _searchResponse([
           {
@@ -231,10 +298,15 @@ void main() {
     final sendStarted = Completer<void>();
     final finishSend = Completer<void>();
     var sendCalls = 0;
+    String? sentMessage;
     await openSheet(
       tester,
-      onSend: ({required recipientWallet, required message}) async {
+      onSend: (
+          {required recipientName,
+          required recipientWallet,
+          required message}) async {
         sendCalls++;
+        sentMessage = message;
         sendStarted.complete();
         await finishSend.future;
       },
@@ -242,23 +314,39 @@ void main() {
 
     final l10n =
         AppLocalizations.of(tester.element(find.byType(ShareMessageSheet)))!;
-    await tester.enterText(find.byType(TextFormField).first, 'person');
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'person');
+    await tester.enterText(fields.last, 'The note before sending.');
     await pumpSearch(tester);
     await tester.tap(find.text('First person'));
     await sendStarted.future;
     await tester.pump();
 
     expect(find.text(l10n.supportFormSending), findsOneWidget);
+    await tester.tap(fields.last, warnIfMissed: false);
+    await tester.enterText(fields.last, 'A late note edit.');
     await tester.tap(find.text('Second person'));
     await tester.tapAt(const Offset(10, 10));
     await tester.pump();
     expect(sendCalls, 1);
     expect(find.text(l10n.shareMessageTitle), findsOneWidget);
+    expect(sentMessage, 'The note before sending.');
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'The note before sending.');
 
-    finishSend.complete();
+    finishSend.completeError(StateError('send failed'));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text(l10n.supportFormSending), findsNothing);
+    expect(find.byType(ShareMessageSheet), findsOneWidget);
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'The note before sending.');
+    await tester.tap(fields.last);
     await tester.pump();
-    await tester.pumpAndSettle();
-    expect(find.byType(ShareMessageSheet), findsNothing);
+    await tester.enterText(fields.last, 'Editable after failure.');
+    expect(tester.widget<TextFormField>(fields.last).controller!.text,
+        'Editable after failure.');
   });
 
   testWidgets('320 px at 200 percent keeps the note above the keyboard',

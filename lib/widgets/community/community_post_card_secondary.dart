@@ -31,7 +31,7 @@ class _RepostInnerCard extends StatelessWidget {
 
     if (flat) return _buildFlat(context, openAuthorProfile);
 
-    return GestureDetector(
+    return KubusTapArea(
       onTap: () => onOpenPostDetail(post),
       child: Container(
         // A quoted reference inside the post, not a second card.
@@ -69,7 +69,6 @@ class _RepostInnerCard extends StatelessWidget {
                   _timeAgo(
                       context, post.timestamp, AppLocalizations.of(context)),
                   style: KubusTextStyles.compactBadge.copyWith(
-                    fontSize: KubusChromeMetrics.navBadgeLabel + 2,
                     color: scheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),

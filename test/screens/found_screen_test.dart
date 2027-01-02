@@ -54,6 +54,41 @@ void main() {
     expect(find.text('Back to the map'), findsNothing);
   });
 
+  for (final locale in ['en', 'sl']) {
+    testWidgets('$locale: a very wide window shows the 1440 page, centred',
+        (tester) async {
+      await tester.runAsync(QaFontLoader.ensureLoaded);
+      await pumpVisit(tester,
+          size: wide, shellIndex: 0, locale: Locale(locale));
+      try {
+        await pressVisit(tester);
+        await settleFound(tester);
+        Future<List<Rect>> at(double width) async {
+          tester.view.physicalSize = Size(width, 900);
+          await settleFound(tester);
+          return [
+            tester.getRect(inFound(find.byKey(const Key('found-cube')))),
+            tester.getRect(inFound(find.byType(KubusSquareTitle))),
+          ];
+        }
+
+        final drawn = await at(1440);
+        for (final width in <double>[1520, 1920, 2560]) {
+          final shown = await at(width);
+          for (final (i, rect) in drawn.indexed) {
+            final moved = rect.translate((width - 1440) / 2, 0);
+            expect(shown[i].left, closeTo(moved.left, .6), reason: '$width $i');
+            expect(shown[i].top, closeTo(moved.top, .6), reason: '$width $i');
+            expect(shown[i].width, closeTo(moved.width, .6),
+                reason: '$width $i');
+          }
+        }
+      } finally {
+        await closeShell(tester);
+      }
+    });
+  }
+
   testWidgets('a work found before opens nothing', (tester) async {
     final scene =
         await pumpVisit(tester, answer: foundAnswer(discovery: false));
@@ -224,7 +259,7 @@ void main() {
     await pressVisit(tester);
     await settleFound(tester);
     expect(inFound(find.textContaining('KUB8')), findsOneWidget);
-    expect(inFound(find.textContaining('Attendance record: claimable')),
+    expect(inFound(find.textContaining('Attendance record: Ready to record')),
         findsOneWidget);
     expect(inFound(find.byKey(const Key('found-claim'))), findsOneWidget);
   }, skip: !AppConfig.web3Enabled);

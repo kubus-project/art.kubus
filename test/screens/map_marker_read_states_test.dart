@@ -1,3 +1,5 @@
+import 'package:art_kubus/widgets/tutorial/tutorial_overlay_scope.dart';
+import 'package:art_kubus/widgets/tutorial/tutorial_overlay_controller.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'dart:async';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
@@ -6,6 +8,7 @@ import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/map_compass_needle.dart';
+import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -167,15 +170,20 @@ void main() {
   });
 
   Future<dynamic> mount(WidgetTester tester,
-      {required bool phone, double? initialZoom}) async {
+      {required bool phone,
+      double? initialZoom,
+      TutorialOverlayController? tour}) async {
     final size = phone ? const Size(390, 844) : const Size(1440, 900);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final Widget map = phone
+        ? MapScreen(initialZoom: initialZoom)
+        : DesktopMapScreen(initialZoom: initialZoom);
     await tester.pumpWidget(_wrapWithProviders(
-        child: phone
-            ? MapScreen(initialZoom: initialZoom)
-            : DesktopMapScreen(initialZoom: initialZoom),
+        child: tour == null
+            ? map
+            : TutorialOverlayScope(controller: tour, child: map),
         size: size,
         brightness: Brightness.light,
         locale: 'en'));
@@ -281,6 +289,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Nothing on this part of the map.'), findsOneWidget);
     expect(find.text('Move the map or change the filters.'), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('a desktop map says that its places did not load, once',
+      (tester) async {
+    final state = await mount(tester, phone: false);
+    final notice = find.byType(MapDesktopReadFailed);
+    expect(notice, findsNothing);
+    state.debugSetMarkerReadForTest(failed: true);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(notice, findsOneWidget);
+    expect(find.text('The places did not load.'), findsOneWidget);
+    expect(find.text('Retry').hitTestable(), findsOneWidget);
+    final view = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getRect(notice).bottom, view.height - MapDesktopFrame.edge);
+
+    // The open list says it itself.
+    state.debugOpenNearbyPanelForTest();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(notice, findsNothing);
+    expect(find.text('The places did not load.'), findsOneWidget);
     await done(tester);
   });
 
@@ -593,10 +622,12 @@ void main() {
     testWidgets(
         'taking the ${phone ? 'phone' : 'desktop'} map down with its tour open '
         'throws nothing', (tester) async {
-      final state = await mount(tester, phone: phone);
+      final tour = TutorialOverlayController();
+      addTearDown(tour.dispose);
+      final state = await mount(tester, phone: phone, tour: tour);
       // The lower bar has been measured: nothing rebuilds under the tour.
       await tester.pump(const Duration(milliseconds: 500));
-      await state.debugOpenTutorialForTest();
+      await state.debugRequestAutomaticTutorialForTest();
       await tester.pump();
       expect(state.debugTutorialShownForTest, isTrue);
       final size = tester.view.physicalSize;

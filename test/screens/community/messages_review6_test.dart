@@ -11,6 +11,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
+import 'package:art_kubus/widgets/common/kubus_sheet.dart';
 import 'package:art_kubus/widgets/messaging/inbox_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -342,7 +343,7 @@ void main() {
       await _pump(tester, chat, _thread(group: true), locale: locale);
       await _settle(tester);
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       expect(find.text(l10n.messagesMenuDeleteConversation), findsNothing);
       final item = find.text(l10n.messagesLeaveGroup);
@@ -356,10 +357,14 @@ void main() {
               ? 'You will get no more of its messages, and the group goes from your list. If the group is yours, you hand it over to another member first.'
               : 'Sporočil skupine ne dobiš več, skupina pa izgine s tvojega seznama. Če je skupina tvoja, jo najprej predaš drugemu članu.');
       expect(find.text(l10n.messagesLeaveGroupConfirm), findsOneWidget);
-      final action = find.descendant(
-          of: find.byType(TextButton),
-          matching: find.text(l10n.messagesLeaveGroup));
-      expect(tester.widget<Text>(action).style?.color, error);
+      final action = find.widgetWithText(FilledButton, l10n.messagesLeaveGroup);
+      expect(
+          tester
+              .widget<FilledButton>(action)
+              .style
+              ?.backgroundColor
+              ?.resolve(const {}),
+          error);
       await tester.tap(action);
       await _settle(tester);
       expect(removals, <String>['/api/messages/t/members']);
@@ -373,7 +378,7 @@ void main() {
       await _pump(tester, chat, _thread(), locale: locale);
       await _settle(tester);
       final l10n = _l10n(tester, ConversationScreen);
-      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.tap(find.byTooltip(l10n.commonMore));
       await _settle(tester);
       expect(find.text(l10n.messagesLeaveGroup), findsNothing);
       await tester.tap(find.text(l10n.messagesMenuDeleteConversation));
@@ -422,7 +427,7 @@ void main() {
         profile: profile);
     await _settle(tester);
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore).first);
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
@@ -432,6 +437,9 @@ void main() {
             of: find.byType(MembersDialog),
             matching: find.byIcon(Icons.more_vert)),
         findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_vert).last);
+    await _settle(tester);
+    expect(find.text(l10n.messagesMemberOptionsTitle), findsOneWidget);
     await _close(tester);
   });
 
@@ -444,17 +452,19 @@ void main() {
         tester, chat, ConversationScreen(conversation: chat.rows!.first));
     await _settle(tester);
     final l10n = _l10n(tester, ConversationScreen);
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip(l10n.commonMore).first);
     await _settle(tester);
     await tester.tap(find.text(l10n.commonMembers));
     await _settle(tester);
     await tester.tap(find.byIcon(Icons.more_vert).last);
     await _settle(tester);
-    await tester.tap(find.text(l10n.messagesManageMemberAction).last);
-    await _settle(tester);
-    final remove = find.text(l10n.messagesRemoveMemberAction);
-    expect(tester.widget<Text>(remove).style?.color,
-        KubusColorRoles.of(tester.element(remove)).destructive);
+    expect(find.text(l10n.messagesMemberOptionsTitle), findsOneWidget);
+    expect(find.text(l10n.messagesManageMemberAction), findsNothing);
+    bool red(String label) => tester
+        .widget<KubusOptionRow>(find.widgetWithText(KubusOptionRow, label))
+        .destructive;
+    expect(red(l10n.messagesRemoveMemberAction), isTrue);
+    expect(red(l10n.messagesTransferOwnershipAction), isFalse);
     await _close(tester);
   });
 }

@@ -10,9 +10,12 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// The controller asks for the posts of a real address only.
+const String _wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+
 CommunityPost _post(String id) => CommunityPost(
       id: id,
-      authorWallet: 'profile-wallet',
+      authorWallet: _wallet,
       content: 'Post $id',
       timestamp: DateTime.utc(2026, 12, 1),
     );
@@ -66,7 +69,7 @@ class _ProfilePostsApi implements BackendApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ProfileCriticalPackage _criticalProfile({String wallet = 'profile-wallet'}) {
+ProfileCriticalPackage _criticalProfile({String wallet = _wallet}) {
   final user = User(
     id: wallet,
     name: 'Profile',
@@ -93,7 +96,7 @@ ProfileCriticalPackage _criticalProfile({String wallet = 'profile-wallet'}) {
 
 ProfilePackageController _controller(List<Object> responses) {
   final controller = ProfilePackageController(
-    walletAddress: 'profile-wallet',
+    walletAddress: _wallet,
     backendApiService: _ProfilePostsApi(responses),
   );
   controller.applyCritical(_criticalProfile());
@@ -114,7 +117,7 @@ void main() {
       <CommunityPost>[],
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -197,7 +200,7 @@ void main() {
           rawCount: 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -221,7 +224,7 @@ void main() {
           rawCount: 1),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -240,7 +243,7 @@ void main() {
     final api =
         _ProfilePostsApi(<Object>[_posts('short', 4), <CommunityPost>[]]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -261,7 +264,7 @@ void main() {
       <CommunityPost>[],
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -281,7 +284,7 @@ void main() {
     final firstPage = _posts('same', 20);
     final api = _ProfilePostsApi(<Object>[firstPage, firstPage]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -312,7 +315,7 @@ void main() {
       <CommunityPost>[],
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -337,7 +340,7 @@ void main() {
       _posts('next', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -369,7 +372,7 @@ void main() {
       _posts('next', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -397,7 +400,7 @@ void main() {
       _posts('next', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -426,7 +429,7 @@ void main() {
       _posts('must-not-load', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -447,7 +450,7 @@ void main() {
     final api =
         _ProfilePostsApi(<Object>[_posts('first', 20), secondPage.future]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -476,7 +479,7 @@ void main() {
       _posts('refreshed', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);
@@ -497,7 +500,7 @@ void main() {
       _posts('other-profile', 20),
     ]);
     final controller = ProfilePackageController(
-      walletAddress: 'profile-wallet',
+      walletAddress: _wallet,
       backendApiService: api,
     )..applyCritical(_criticalProfile());
     addTearDown(controller.dispose);

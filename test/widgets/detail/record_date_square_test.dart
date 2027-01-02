@@ -2,11 +2,14 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/utils/programme_schedule.dart';
+import 'package:art_kubus/widgets/common/kubus_ink_numeral.dart';
 import 'package:art_kubus/widgets/detail/record_date_square.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+
+import '../../support/qa_font_loader.dart';
 
 ProgrammeScheduleProjection _eventSchedule({
   required String locale,
@@ -50,6 +53,26 @@ ProgrammeScheduleProjection _exhibitionSchedule({
       ),
     );
 
+/// The figure as it is drawn: moved left by its own margin, so that its ink,
+/// not its box, stands on the line.
+Rect _figure(WidgetTester tester, String key) => tester.getRect(find.descendant(
+    of: find.byKey(ValueKey<String>(key)), matching: find.byType(Text)));
+
+/// The ink of the figure: without the margin the letter keeps at its left.
+Rect _ink(WidgetTester tester, String key) {
+  final figure = _figure(tester, key);
+  final numeral =
+      tester.widget<KubusInkNumeral>(find.byKey(ValueKey<String>(key)));
+  final drawn = tester.renderObject<RenderBox>(find.descendant(
+      of: find.byKey(ValueKey<String>(key)), matching: find.byType(Text)));
+  final lead = KubusInkNumeral.lead(numeral.text, numeral.style.fontSize!,
+          spacing: numeral.style.letterSpacing!) *
+      figure.width /
+      drawn.size.width;
+  return Rect.fromLTRB(
+      figure.left + lead, figure.top, figure.right, figure.bottom);
+}
+
 Widget _app(Locale locale, Widget child) => MaterialApp(
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -59,6 +82,7 @@ Widget _app(Locale locale, Widget child) => MaterialApp(
 
 void main() {
   setUpAll(() async {
+    await QaFontLoader.ensureLoaded();
     await initializeDateFormatting('en');
     await initializeDateFormatting('sl');
   });
@@ -124,20 +148,8 @@ void main() {
 
           final square =
               tester.getRect(find.byKey(const ValueKey('record-date-square')));
-          final first = tester.getRect(
-            find.byKey(
-              const ValueKey<String>(
-                'programme-schedule-start-day-number',
-              ),
-            ),
-          );
-          final last = tester.getRect(
-            find.byKey(
-              const ValueKey<String>(
-                'programme-schedule-end-day-number',
-              ),
-            ),
-          );
+          final first = _ink(tester, 'programme-schedule-start-day-number');
+          final last = _ink(tester, 'programme-schedule-end-day-number');
           final inset = 13 * side / 254;
           expect(first.left, greaterThanOrEqualTo(square.left + inset - .01));
           expect(first.right, lessThanOrEqualTo(square.right - inset + .01));
@@ -153,6 +165,51 @@ void main() {
               find.byKey(const ValueKey('record-date-square')), findsOneWidget);
         },
       );
+    }
+  }
+
+  // The squares of phones and tablets, from 768 to 900 and from 320 to 430.
+  for (final side in [129.0, 134.0, 143.0, 152.0, 160.0, 188.0]) {
+    for (final locale in ['en', 'sl']) {
+      for (final (start, end) in [
+        (DateTime(2026, 12, 26), DateTime(2027, 1, 28)),
+        (DateTime(2027, 9, 20), DateTime(2027, 11, 30)),
+        (DateTime(2027, 5, 1), DateTime(2027, 5, 2)),
+      ]) {
+        testWidgets(
+            'the months of $start to $end are never under 15 px, '
+            '$side $locale', (tester) async {
+          await tester.pumpWidget(_app(
+            Locale(locale),
+            SizedBox.square(
+              dimension: side,
+              child: RecordDateSquare(
+                projection:
+                    _exhibitionSchedule(locale: locale, start: start, end: end),
+                exhibition: true,
+              ),
+            ),
+          ));
+          for (final day in [start, end]) {
+            final long = DateFormat.MMMM(locale).format(day);
+            final short = DateFormat.MMM(locale).format(day);
+            final month = find.byWidgetPredicate((widget) =>
+                widget is Text &&
+                (widget.data == long || widget.data == short));
+            expect(month, findsWidgets);
+            for (final element in month.evaluate()) {
+              final box = element.renderObject! as RenderBox;
+              final drawn = MatrixUtils.transformRect(
+                  box.getTransformTo(null), Offset.zero & box.size);
+              final size = (element.widget as Text).style!.fontSize! *
+                  drawn.width /
+                  box.size.width;
+              expect(size, greaterThanOrEqualTo(14.99));
+            }
+          }
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   }
 
@@ -287,11 +344,10 @@ void main() {
             ),
           ),
         );
-        Rect at(String key) =>
-            tester.getRect(find.byKey(ValueKey<String>(key)));
-        final first = at('programme-schedule-start-day-number');
-        final second = at('programme-schedule-end-day-number');
-        final rule = at('programme-schedule-rule');
+        final first = _figure(tester, 'programme-schedule-start-day-number');
+        final second = _figure(tester, 'programme-schedule-end-day-number');
+        final rule = tester.getRect(
+            find.byKey(const ValueKey<String>('programme-schedule-rule')));
         expect(rule.center.dx, closeTo((first.right + second.left) / 2, .6));
         expect(rule.left, greaterThan(first.right));
         expect(rule.right, lessThan(second.left));

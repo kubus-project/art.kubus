@@ -6,13 +6,13 @@ import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
-import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
 import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
+import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -57,7 +57,7 @@ ExhibitionPoapStatus _exhibitionBadge({
         id: 'exhibition-badge',
         code: 'exhibition-badge-code',
         title: _badgeTitle,
-        rewardKub8: 0,
+        rewardKub8: 24,
         rarity: 'common',
         exhibitionId: _exhibition.id,
         isPoap: true,
@@ -79,14 +79,27 @@ class _Events extends EventsProvider {
 
   @override
   Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async =>
-      id == _first.id ? _first : _second;
+      (id == _first.id ? _first : _second).copyWith(status: status);
+
+  /// What the server says about every event here.
+  String? status;
+  EventPoapStatus? eventBadge;
+
+  @override
+  KubusEvent? eventById(String id) => status == null
+      ? super.eventById(id)
+      : (id == _first.id ? _first : _second).copyWith(status: status);
 
   @override
   Future<EventPoapStatus?> fetchEventPoap(
     String eventId, {
     bool force = false,
   }) async =>
-      null;
+      eventBadge;
+
+  @override
+  EventPoapStatus? poapStatusFor(String eventId) =>
+      eventId == _first.id ? eventBadge : null;
 
   @override
   List<Exhibition> exhibitionsForEvent(String eventId) =>
@@ -100,6 +113,20 @@ class _Events extends EventsProvider {
     int offset = 0,
   }) async =>
       exhibitionsForEvent(eventId);
+}
+
+/// An own draft: only "mine" holds it, and its exact read has not come back.
+class _OwnDraft extends _Exhibitions {
+  @override
+  List<Exhibition> get exhibitions => const [];
+
+  @override
+  List<Exhibition> get myExhibitions =>
+      [_exhibition.copyWith(status: 'draft', myRole: 'owner')];
+
+  @override
+  Future<Exhibition?> fetchExhibition(String id, {bool force = false}) =>
+      Completer<Exhibition?>().future;
 }
 
 class _Exhibitions extends ExhibitionsProvider {
@@ -120,14 +147,16 @@ class _Exhibitions extends ExhibitionsProvider {
       _badgeStatuses[exhibitionId];
 
   @override
-  List<Exhibition> get exhibitions => const [_exhibition];
+  List<Exhibition> get exhibitions => [_exhibition.copyWith(status: status)];
 
   @override
   List<KubusEvent> programEventsFor(String exhibitionId) => const [_second];
 
   @override
   Future<Exhibition?> fetchExhibition(String id, {bool force = false}) async =>
-      _exhibition;
+      _exhibition.copyWith(status: status);
+
+  String? status;
 
   @override
   Future<void> recordExhibitionView(String id, {String? source}) async {}
@@ -283,23 +312,80 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('Invites open in the shell from both pages and return there',
+  testWidgets('Invite sends the event or the exhibition to somebody',
       (tester) async {
     await openFirst(tester);
     await press(
         tester, find.byKey(const ValueKey<String>('event-invite-action')));
-    expect(find.byType(InvitesInboxScreen), findsOneWidget);
-    expect(stackOf(tester), hasLength(2));
-    await press(tester, find.byKey(const Key('page_back')));
+    expect(tester.widget<ShareSheet>(find.byType(ShareSheet)).target.shareId,
+        _first.id);
+    expect(find.text('Send in message'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ShareSheet))).pop();
+    await settle(tester);
     expectHosted(tester, EventDetailScreen, _first.title, 1);
 
     await press(tester, find.text(_exhibition.title));
     await press(
         tester, find.byKey(const ValueKey<String>('exhibition-invite-action')));
-    expect(find.byType(InvitesInboxScreen), findsOneWidget);
-    expect(stackOf(tester), hasLength(3));
-    await press(tester, find.byKey(const Key('page_back')));
+    expect(tester.widget<ShareSheet>(find.byType(ShareSheet)).target.shareId,
+        _exhibition.id);
+    Navigator.of(tester.element(find.byType(ShareSheet))).pop();
+    await settle(tester);
     expectHosted(tester, ExhibitionDetailScreen, _exhibition.title, 2);
+    await finish(tester);
+  });
+
+  // Nobody but its makers can open a draft: a link to it answers "not found".
+  for (final status in const ['draft', 'published']) {
+    testWidgets('a $status event and exhibition offer Invite and Share or not',
+        (tester) async {
+      events.status = status;
+      exhibitions.status = status;
+      final offered = status == 'draft' ? findsNothing : findsOneWidget;
+      await openFirst(tester);
+      expect(find.byKey(const ValueKey<String>('event-save-action')),
+          findsOneWidget);
+      expect(
+          find.byKey(const ValueKey<String>('event-invite-action')), offered);
+      expect(find.byKey(const ValueKey<String>('event-share')), offered);
+
+      await press(tester, find.text(_exhibition.title));
+      expect(find.byKey(const ValueKey<String>('exhibition-save-action')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('exhibition-invite-action')),
+          offered);
+      expect(find.byKey(const ValueKey<String>('exhibition-share')), offered);
+      await press(
+          tester, find.byKey(const ValueKey<String>('exhibition-more')));
+      expect(find.text('Share'), findsNothing);
+      expect(find.text('Refresh'), findsWidgets);
+      await finish(tester);
+    });
+  }
+
+  testWidgets('an own draft exhibition is not offered while it is still read',
+      (tester) async {
+    exhibitions = _OwnDraft();
+    final reportError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      size: const Size(1440, 1000),
+      signedInProfile: _signedInProfile(),
+      extraProviders: [
+        ChangeNotifierProvider<EventsProvider>.value(value: events),
+        ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
+      ],
+      child: ExhibitionDetailScreen(exhibitionId: _exhibition.id),
+    );
+    FlutterError.onError = reportError;
+    // The owner's list names it already; only its exact read is on its way.
+    expect(find.text(_exhibition.title), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('exhibition-save-action')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('exhibition-invite-action')),
+        findsNothing);
+    expect(
+        find.byKey(const ValueKey<String>('exhibition-share')), findsNothing);
     await finish(tester);
   });
 
@@ -316,6 +402,8 @@ void main() {
       final aggregationHint = l10n.eventDetailPoapAggregationHint;
 
       expect(find.text(_badgeTitle), findsOneWidget);
+      expect(find.textContaining('KUB8'), findsNothing,
+          reason: 'N435: a visitor card does not show organiser badge amounts');
       expect(
         find.text(aggregationHint),
         findsNothing,
@@ -348,6 +436,41 @@ void main() {
     });
   }
 
+  testWidgets('N435: the event detail card hides its badge amount',
+      (tester) async {
+    events.eventBadge = EventPoapStatus.fromJson({
+      'eventId': _first.id,
+      'claimed': false,
+      'poap': {
+        'id': 'event-badge',
+        'title': 'Event attendance badge',
+        'rewardKub8': 24,
+        'rarity': 'common',
+        'isPoap': true,
+      },
+    });
+    await openFirst(tester, signedIn: true);
+
+    expect(find.byType(PoapDetailCard), findsOneWidget);
+    expect(find.text('Event attendance badge'), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: an event visitor card hides organiser badge amounts');
+    await finish(tester);
+  });
+
+  testWidgets('N435: the exhibition detail card hides its badge amount',
+      (tester) async {
+    exhibitions.setBadgeStatus(_exhibitionBadge(claimed: false));
+    await openFirst(tester, signedIn: true);
+    await press(tester, find.text(_exhibition.title));
+
+    expect(find.byType(PoapDetailCard), findsOneWidget);
+    expect(find.text(_badgeTitle), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: the exhibition visitor card hides organiser amounts');
+    await finish(tester);
+  });
+
   testWidgets(
       'event only shows configured linked exhibition POAPs from API JSON',
       (tester) async {
@@ -374,7 +497,7 @@ void main() {
         'id': 'configured-badge-id',
         'code': 'configured-badge-code',
         'title': 'Configured badge detail',
-        'rewardKub8': 0,
+        'rewardKub8': 24,
         'rarity': 'common',
         'isPoap': true,
       },
@@ -390,6 +513,8 @@ void main() {
     final detail = tester.widget<PoapDetailCard>(find.byType(PoapDetailCard));
     expect(detail.title, _configuredPoapExhibition.title);
     expect(find.text('Configured badge detail'), findsOneWidget);
+    expect(find.textContaining('KUB8'), findsNothing,
+        reason: 'N435: an event page card does not show the badge amount');
     expect(find.textContaining('configured-badge-id'), findsNothing);
     expect(find.textContaining('configured-badge-code'), findsNothing);
     expect(

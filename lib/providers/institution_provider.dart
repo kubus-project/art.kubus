@@ -29,7 +29,9 @@ class InstitutionProvider extends ChangeNotifier {
   VenueFollowState? venueFollowState(String account, String venue) =>
       _subscriptions[(account, venue)];
 
-  Future<void> refreshVenueFollow(String account, String venue,
+  /// Reads whether [account] follows [venue], or with [following] changes it.
+  /// False when a change did not arrive: what was known before still holds.
+  Future<bool> refreshVenueFollow(String account, String venue,
       {bool? following}) async {
     final key = (account, venue);
     final api = BackendApiService();
@@ -37,22 +39,31 @@ class InstitutionProvider extends ChangeNotifier {
     if (_subscriptions[key] == VenueFollowState.loading ||
         !api.isSessionOfAccount(account) ||
         api.hasPendingAccountSwitch) {
-      return;
+      return true;
     }
+    final before = _subscriptions[key];
     _subscriptions[key] = VenueFollowState.loading;
     notifyListeners();
     try {
       final status = await api.institutionFollowStatus(account, venue,
           setFollowing: following);
-      if (epoch != _accountEpoch || !api.isSessionOfAccount(account)) return;
+      if (epoch != _accountEpoch || !api.isSessionOfAccount(account)) {
+        return true;
+      }
       _subscriptions[key] =
           status ? VenueFollowState.followed : VenueFollowState.notFollowed;
       if (following != null) ProfilePackageMutationTracker.venueFollowChanged();
     } catch (_) {
-      if (epoch != _accountEpoch) return;
-      _subscriptions[key] = VenueFollowState.failed;
+      if (epoch != _accountEpoch) return true;
+      final known = following != null &&
+          (before == VenueFollowState.followed ||
+              before == VenueFollowState.notFollowed);
+      _subscriptions[key] = known ? before! : VenueFollowState.failed;
+      notifyListeners();
+      return !known;
     }
     notifyListeners();
+    return true;
   }
 
   InstitutionProvider() {

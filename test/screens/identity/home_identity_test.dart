@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/promotion.dart';
@@ -9,26 +11,33 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/home_following_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/home_screen.dart';
+import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
+import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/widgets/home/home_search.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/forced_sign_out_fixture.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 import 'identity_test_wallets.dart';
+import '../../support/qa_font_loader.dart';
 
 class _Rails extends PromotionProvider {
   @override
@@ -36,7 +45,7 @@ class _Rails extends PromotionProvider {
   @override
   bool featuredLoading = true;
   @override
-  String? error;
+  String? homeError;
   int loads = 0;
   @override
   Future<void> loadHomeRails({String locale = 'en', bool force = false}) async {
@@ -69,6 +78,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final l10n = AppLocalizationsEn();
 
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   test('guest search copy says no account and no count in both locales', () {
     expect(AppLocalizationsEn().homeGuestNotCounted,
         'Without an account there is nothing to count here yet.');
@@ -89,6 +100,7 @@ void main() {
     RecordingStatsProvider? stats,
     HomeFollowingProvider? followingProvider,
     double desktopWidth = 1440,
+    ValueChanged<String>? onRoute,
   }) async {
     // pumpProductSurface collects render errors through FlutterError.onError; a
     // failing expect while it is installed hangs the test, so it is handed
@@ -96,8 +108,9 @@ void main() {
     final prior = FlutterError.onError;
     addTearDown(() => FlutterError.onError = prior);
     final size = desktop ? Size(desktopWidth, 4000) : const Size(390, 2400);
-    final child =
-        desktop ? qaShellHost(const DesktopHomeScreen()) : const HomeScreen();
+    final child = desktop
+        ? qaShellHost(const DesktopHomeScreen(), onRoute: onRoute)
+        : const HomeScreen();
     if (signedIn) {
       final owner = qaOwner(isArtist: !institution, isInstitution: institution);
       // The fixture's account id is its wallet; without one it needs its own.
@@ -144,6 +157,8 @@ void main() {
   testWidgets(
       'ranked rails keep loading, retry, no results and promotion disclosure separate',
       (tester) async {
+    // Whole or parted, a word is judged in its real letters.
+    await tester.runAsync(QaFontLoader.ensureLoaded);
     final p = _Rails();
     final prior = FlutterError.onError;
     final errors = await pumpProductSurface(tester,
@@ -159,14 +174,14 @@ void main() {
         matching: find.byType(HomeMessage)));
     expect(status().text, l10n.commonLoading);
     p.featuredLoading = false;
-    p.error = 'test unavailable';
+    p.homeError = 'test unavailable';
     p.update();
     await tester.pump();
     // R61.7: the common failure line.
     expect(status().text, l10n.commonDidNotLoad);
     status().retry!();
     expect(p.loads, 1);
-    p.error = null;
+    p.homeError = null;
     p.update();
     await tester.pump();
     expect(find.byKey(const ValueKey('status')), findsNothing);
@@ -198,6 +213,99 @@ void main() {
         unorderedEquals(ProgrammeCoverKind.values));
     expect(tester.takeException(), isNull);
   });
+  testWidgets('a work without a recorded artist says so in Home\'s list',
+      (tester) async {
+    final rails = _Rails()
+      ..featuredLoading = false
+      ..homeRails = [
+        HomeRail(
+            entityType: PromotionEntityType.artwork,
+            rail: 'artwork',
+            label: '',
+            items: [
+              HomeRailItem.fromJson(const {
+                'id': 'column',
+                'entityType': 'artwork',
+                'title': 'Example column',
+                'artistName': 'Unknown',
+              })
+            ])
+      ];
+    for (final (locale, words) in [
+      (const Locale('en'), 'Unknown artist'),
+      (const Locale('sl'), AppLocalizationsSl().commonUnknownArtist),
+    ]) {
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(tester,
+          child: const HomeScreen(),
+          locale: locale,
+          size: const Size(390, 5000),
+          extraProviders: [
+            ChangeNotifierProvider<PromotionProvider>.value(value: rails)
+          ]);
+      FlutterError.onError = prior;
+      expect(errors, isEmpty);
+      expect(find.text('Example column'), findsOneWidget);
+      expect(find.text(words), findsOneWidget);
+    }
+  });
+
+  for (final width in const [960.0, 1024.0, 1100.0, 1440.0, 1920.0, 2560.0]) {
+    testWidgets('desktop Home at $width gives every ranked list its room',
+        (tester) async {
+      final rails = _Rails()
+        ..featuredLoading = false
+        ..homeRails = [
+          for (final kind in PromotionEntityType.values)
+            HomeRail(entityType: kind, rail: kind.name, label: '', items: [
+              for (var i = 0; i < 4; i++)
+                HomeRailItem(
+                    id: '${kind.name}-$i',
+                    entityType: kind,
+                    title: 'Example ${kind.name} $i',
+                    stats: const {},
+                    promotion: const PromotionMetadata(),
+                    raw: const {})
+            ])
+        ];
+      final prior = FlutterError.onError;
+      final errors = await pumpProductSurface(tester,
+          // As the shell hosts it: in the centred frame of the page.
+          child:
+              qaShellHost(const DesktopShellFrame(child: DesktopHomeScreen())),
+          locale: const Locale('sl'),
+          size: Size(width, 6000),
+          extraProviders: [
+            ChangeNotifierProvider<PromotionProvider>.value(value: rails)
+          ]);
+      FlutterError.onError = prior;
+      // A tablet's page waits a moment for what was chosen to open it.
+      await tester.pump(const Duration(milliseconds: 2100));
+      expect(errors, isEmpty);
+      final flow = tester.getRect(find.byType(HomeFlow));
+      expect(flow.left, KubusGrid.outside(width));
+      expect(flow.width, math.min(width, KubusGrid.widest));
+      final page = KubusGrid.forWidth(flow.width);
+      expect(
+          find.descendant(
+              of: find.byType(HomeReading), matching: find.byType(HomeReading)),
+          findsNothing,
+          reason: 'the page margin is set once');
+      final lists = find.byType(HomeGallery);
+      expect(lists, findsNWidgets(PromotionEntityType.values.length));
+      for (final list in lists.evaluate()) {
+        final box = tester.getRect(find.byWidget(list.widget));
+        final left = tester.getRect(find.byType(HomeFlow)).left;
+        final title = (list.widget as HomeGallery).title;
+        expect(box.width, greaterThanOrEqualTo(320), reason: title);
+        expect(box.left - left, greaterThanOrEqualTo(page.readingX - .5),
+            reason: '$title keeps the margin');
+        expect(
+            box.right - left, lessThanOrEqualTo(page.width - page.gutter + .5),
+            reason: '$title keeps the margin');
+      }
+    });
+  }
   for (final width in [320.0, 390.0, 820.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
@@ -232,6 +340,20 @@ void main() {
                 .first);
         await tester.pumpAndSettle();
         expect(arrange.hitTestable(), findsOneWidget);
+        await tester.tap(arrange);
+        await tester.pumpAndSettle();
+        final back = find.byWidgetPredicate(
+            (w) => w is KubusIcon && w.glyph == KubusGlyph.back);
+        expect(tester.getTopLeft(back.last).dx, KubusSpace.s21,
+            reason: 'the arrow stands on the edge of the page');
+        expect(
+            tester
+                .getTopLeft(find
+                    .byWidgetPredicate(
+                        (w) => w is KubusIcon && w.glyph == KubusGlyph.drag)
+                    .first)
+                .dx,
+            KubusSpace.s21);
         expect(tester.takeException(), isNull);
       });
     }
@@ -266,9 +388,9 @@ void main() {
             stats: stats,
             followingProvider: following);
         if (desktop) {
-          expect(find.byKey(const Key('desktop-home-greeting-fact')),
-              findsOneWidget,
-              reason: 'the desktop greeting keeps the artist fact');
+          expect(
+              find.byKey(const Key('desktop-home-greeting-fact')), findsNothing,
+              reason: 'the Studio cube names the role (V1 point 18)');
           expect(
               tester
                   .widget<HomeProgrammeChapter>(
@@ -390,6 +512,38 @@ void main() {
         expect(find.text(l10n.homeGuestNotCounted), findsNothing);
         expect(find.text(l10n.homeNumbersNotCounted), findsOneWidget);
       });
+
+      for (final institution in [false, true]) {
+        testWidgets(
+            'without a wallet the ${institution ? 'hub' : 'Studio'} cube still opens it',
+            (tester) async {
+          final prior = FlutterError.onError;
+          final routes = <String>[];
+          await pumpHome(tester,
+              desktop: desktop,
+              signedIn: true,
+              walletless: true,
+              institution: institution,
+              onRoute: routes.add);
+          final label =
+              institution ? l10n.commonInstitution : l10n.homeBoardStudio;
+          final cube = find.byWidgetPredicate(
+              (widget) => widget is KubusCube && widget.item.label == label);
+          expect(cube, findsOneWidget);
+          FlutterError.onError = (_) {};
+          tester.widget<KubusCube>(cube).item.onPressed!();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          FlutterError.onError = prior;
+          if (desktop) {
+            // The shell opens its own page for it.
+            expect(routes, [institution ? '/institution' : '/artist-studio']);
+            return;
+          }
+          expect(find.byType(institution ? InstitutionHub : ArtistStudio),
+              findsOneWidget);
+        });
+      }
 
       testWidgets('with Search open, Home under it is out of reach',
           (tester) async {

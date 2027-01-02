@@ -18,6 +18,7 @@ import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:flutter/gestures.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_tap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -48,12 +49,13 @@ CommunityPost _post({
   int comments = 3,
   int reposts = 2,
   String category = 'post',
+  String username = 'ana',
 }) =>
     CommunityPost(
       id: id,
       category: category,
       authorName: 'Ana Kos',
-      authorUsername: 'ana',
+      authorUsername: username,
       content: content,
       mediaUrls: media,
       timestamp: DateTime.now().subtract(const Duration(hours: 2)),
@@ -113,6 +115,7 @@ Future<_Calls> _pump(
   Brightness brightness = Brightness.light,
   bool reducedMotion = false,
   bool flatPostDetail = false,
+  bool profileRow = false,
 }) async {
   final calls = _Calls();
   tester.view.physicalSize = size;
@@ -149,6 +152,7 @@ Future<_Calls> _pump(
               accentColor: roles.active,
               flatFeed: true,
               flatPostDetail: flatPostDetail,
+              profileRow: profileRow,
               onOpenPostDetail: (p) => calls.log.add('detail:${p.id}'),
               onOpenProfileIdentity: (i) => calls.log.add('profile:${i.label}'),
               onToggleLike: () => calls.log.add('like'),
@@ -290,6 +294,32 @@ void expectSquareAvatar(WidgetTester tester, Finder avatar) {
 }
 
 void main() {
+  for (final profileRow in <bool>[false, true]) {
+    testWidgets('a short caption has 44 px of press room (profile=$profileRow)',
+        (tester) async {
+      final calls = await _pump(
+        tester,
+        _post(content: 'A short caption.'),
+        profileRow: profileRow,
+      );
+      final caption = find.text('A short caption.');
+      final tap = find.ancestor(of: caption, matching: find.byType(InkWell));
+      expect(tap, findsOneWidget);
+      final rect = tester.getRect(tap);
+      expect(rect.height, greaterThanOrEqualTo(44), reason: 'short caption');
+      expect(tester.getRect(caption).center.dy, closeTo(rect.center.dy, 1),
+          reason: 'short caption sits in the middle of its press area');
+
+      await tester.tapAt(Offset(rect.center.dx, rect.top + 1));
+      await tester.pump();
+      await tester.tapAt(Offset(rect.center.dx, rect.bottom - 1));
+      await tester.pump();
+      await tester.tap(_glyphIn(_card, KubusGlyph.like));
+      await tester.pump();
+      expect(calls.log, <String>['detail:post-1', 'detail:post-1', 'like']);
+    });
+  }
+
   testWidgets('detail caption and photograph do not open the same post',
       (tester) async {
     final calls = await _pump(
@@ -1188,7 +1218,7 @@ void main() {
     });
 
     for (final pin in <({String? surface, String en, String sl})>[
-      (surface: 'following', en: 'Pinned: Following', sl: 'Pripeto: Spremljam'),
+      (surface: 'following', en: 'Pinned: Following', sl: 'Pripeto: Sledim'),
       (surface: 'art', en: 'Pinned: Art', sl: 'Pripeto: Umetnost'),
       // An id the app does not know, or none: the plain note.
       (surface: 'home', en: 'Pinned', sl: 'Pripeto'),
@@ -1218,6 +1248,26 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('double text keeps a handle whole and a name on two lines',
+        (tester) async {
+      await _pump(tester, _post(username: 'ana.umetnica'), textScale: 2);
+      final line = find.byKey(const ValueKey<String>('flat_post_context'));
+      final text = tester.widget<Text>(line);
+      final painter = TextPainter(
+        text: TextSpan(
+            text: text.data!.split('\n').first,
+            style: DefaultTextStyle.of(tester.element(line))
+                .style
+                .merge(text.style)),
+        textDirection: TextDirection.ltr,
+        textScaler: const TextScaler.linear(2),
+      )..layout();
+      expect(painter.width, lessThanOrEqualTo(tester.getSize(line).width + 1));
+      painter.dispose();
+      expect(text.style!.fontSize! * 2, greaterThanOrEqualTo(15));
+      expect(tester.widget<Text>(find.text('Ana Kos')).maxLines, 2);
+    });
 
     group('the context line under the author', () {
       String contextOf(WidgetTester tester) => tester
@@ -1355,15 +1405,22 @@ void main() {
     ) async {
       await _pump(tester, _post(tags: const ['a']));
       final tag = find.text('#a');
+      // V3 point 6: the press room no longer widens the tag.
+      final ink = tester.getRect(
+        find.ancestor(of: tag, matching: find.byType(InkWell)).first,
+      );
+      expect(ink.width, lessThan(44));
+      expect(tester.getTopLeft(tag).dx, 21);
+      final room = tester.renderObject(
+        find.ancestor(of: tag, matching: find.byType(KubusPressRoom)).first,
+      );
       expect(
         tester
-            .getSize(
-              find.ancestor(of: tag, matching: find.byType(InkWell)).first,
-            )
-            .width,
-        48,
+            .hitTestOnBinding(Offset(ink.left + 43, ink.center.dy))
+            .path
+            .map((entry) => entry.target),
+        contains(room),
       );
-      expect(tester.getTopLeft(tag).dx, 21);
     });
 
     testWidgets('Tab goes from the picture to Like, not to mouse arrows', (
@@ -1516,7 +1573,7 @@ void main() {
           expect(tester.widget<Text>(numeral).style!.fontSize, 89);
           expect(find.text('Saturday, December'), findsOneWidget);
           expect(find.text('Bodies of Water: opening night'), findsOneWidget);
-          expect(find.text('19:00 \u00b7 Maistrova 3'), findsOneWidget);
+          expect(find.text('7:00 PM \u00b7 Maistrova 3'), findsOneWidget);
           // The cover runs the full column, 16:9, with square corners.
           final media = find.byType(CommunityPostMediaCarousel);
           expect(tester.getSize(media).width, 390 - 42);
@@ -1546,7 +1603,8 @@ void main() {
         expect(find.text('Odpri dogodek'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
-            RegExp(r'^.*, Bodies of Water: opening night, 19:00'),
+            RegExp(
+                r'^sobota, 12\. december, Bodies of Water: opening night, 19:00'),
           ),
           findsOneWidget,
         );

@@ -1,6 +1,7 @@
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 
 import 'package:art_kubus/widgets/glass_components.dart';
+import '../../utils/kubus_date_format.dart';
 // NOTE: use_build_context_synchronously lint handled per-instance; avoid file-level ignore
 import 'dart:async';
 import 'dart:math' as math;
@@ -13,6 +14,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart'
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import '../../widgets/community/community_post_media_carousel.dart';
 import '../../widgets/community/community_post_token_chip.dart';
+import '../../widgets/community/community_place_name_dialog.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/wallet_utils.dart';
 import '../../utils/community_search_results.dart';
@@ -23,11 +25,11 @@ import '../../widgets/home/home_parts.dart' show HomeMessage;
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_family_brand.dart';
+import '../../widgets/common/kubus_inputs_while_busy.dart';
 import '../../widgets/community/community_inline_comments.dart';
 import '../../widgets/common/kubus_flat_link.dart';
-import '../../widgets/common/kubus_flat_tap.dart';
 import '../../widgets/common/kubus_cached_image.dart';
-import '../../widgets/empty_state_card.dart';
+import '../art/ar_sheets.dart' show showAccountKubusSheet;
 import '../../widgets/achievement/badge_unlock.dart';
 import '../../widgets/forms/kubus_form.dart'
     show KubusFlatFieldNode, kubusFlatFieldDecoration, kubusFlatFieldTextStyle;
@@ -57,6 +59,7 @@ import '../../providers/home_following_provider.dart';
 import '../../providers/task_provider.dart';
 import '../../models/community_group.dart';
 import '../../services/backend_api_service.dart';
+import '../../services/block_list_service.dart';
 import '../../services/stored_wallet_address.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
@@ -64,6 +67,7 @@ import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
+import '../../community/community_reply_draft.dart';
 import '../../community/community_feed_owner_selection.dart';
 import '../../providers/community_session.dart';
 import '../../utils/map_navigation.dart';
@@ -74,6 +78,7 @@ import '../web3/achievements/achievements_page.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_post_media.dart';
 import '../../community/community_composer_media.dart';
+import '../../services/account_identity.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_upload_feedback.dart';
 import '../../widgets/community/community_composer_character_counter.dart';
@@ -219,16 +224,29 @@ class _CommunityPostComposerPageState
   @override
   void initState() {
     super.initState();
-    _stopAccountReset =
-        context.read<CommunityHubProvider>().listenForAccountReset(() {
-      _draft.clearForAccountChange();
-      if (mounted) setState(() {});
+    AccountIdentity.addAnotherAccountListener(_clearAndClose);
+    _stopAccountReset = context
+        .read<CommunityHubProvider>()
+        .listenForAccountReset(
+            () => AccountIdentity.whenLeavingOnPurpose(_clearAndClose));
+  }
+
+  /// Nobody finds the words of the person before. A session that merely ended
+  /// keeps them on the page: Post asks for the sign-in.
+  void _clearAndClose() {
+    if (!mounted) return;
+    _draft.clearForAccountChange();
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) closeKubusRoute(context);
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
     _stopAccountReset();
+    AccountIdentity.removeAnotherAccountListener(_clearAndClose);
     _draft.dispose();
     super.dispose();
   }
@@ -257,7 +275,7 @@ class _CommunityScreenState extends State<CommunityScreen>
   // callbacks so dispose removes the same listeners from the shared socket.
   late final NotificationCallback _postListener = _handleIncomingPost;
   int _bellUnreadCount = 0;
-  int _lastHandledComposerOpenNonce = 0;
+  late int _lastHandledComposerOpenNonce;
 
   late TabController _tabController;
   // The section the last tab change landed on.
@@ -334,12 +352,15 @@ class _CommunityScreenState extends State<CommunityScreen>
   Timer? _groupSearchDebounce;
   Timer? _postFeedStartupTimer;
   late final VoidCallback _stopGroupResetListener;
+  late final VoidCallback _forgetInlineReplyDrafts =
+      _clearInlineReplyDraftsForAccountChange;
   final Set<String> _groupActionsInFlight = <String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
   final Set<String> _deleteInFlightPostIds = <String>{};
 
   // Buffered incoming posts when user is scrolled away from top
   final List<CommunityPost> _bufferedIncomingPosts = [];
+  bool _reloadFeedAfterUnblock = false;
   // Keep ids of posts we just created locally to suppress duplicate socket echoes
   final Set<String> _recentlyCreatedPostIds = <String>{};
 
@@ -350,6 +371,9 @@ class _CommunityScreenState extends State<CommunityScreen>
   @override
   void initState() {
     super.initState();
+    _lastHandledComposerOpenNonce =
+        context.read<CommunityHubProvider>().answeredComposerNonce;
+    BlockListService().addListener(_onBlockListChanged);
     // Guests have no follow graph yet: an empty "Following" tab would be the
     // first thing they see, so they land on Discover instead.
     var isSignedIn = true;
@@ -373,6 +397,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     _stopGroupResetListener = groupHub.listenForAccountReset(() {
       _following.reset();
       _discover.reset();
+      _reloadFeedAfterUnblock = false;
       _bufferedIncomingPosts.clear();
       _recentlyCreatedPostIds.clear();
       _groupSearchDebounce?.cancel();
@@ -380,10 +405,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
       _deleteInFlightPostIds.clear();
-      for (final controller in _inlineCommentControllers.values) {
-        controller.clear();
-      }
-      _inlineReplyToCommentIds.clear();
+      AccountIdentity.whenLeavingOnPurpose(_forgetInlineReplyDrafts);
       // AccountIdentity listeners run synchronously in registration order.
       // Read the profile owner after that dispatch has finished, then load the
       // matching feed. On sign-in the profile itself may still arrive later;
@@ -402,6 +424,7 @@ class _CommunityScreenState extends State<CommunityScreen>
         if (!feedChanged) _startInitialCommunityLoad(startupWork: false);
       });
     });
+    AccountIdentity.addAnotherAccountListener(_forgetInlineReplyDrafts);
     _communitySearchController = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.community,
@@ -491,6 +514,14 @@ class _CommunityScreenState extends State<CommunityScreen>
     }
   }
 
+  void _clearInlineReplyDraftsForAccountChange() {
+    if (!mounted) return;
+    for (final controller in _inlineCommentControllers.values) {
+      controller.clear();
+    }
+    _applyState(_inlineReplyToCommentIds.clear);
+  }
+
   void _recordManualDiscoverSelection(int index) {
     if (index == _tabForYou && !_applyingProfileDefault) {
       _feedOwnerSelection.recordManualDiscoverSelection();
@@ -559,11 +590,34 @@ class _CommunityScreenState extends State<CommunityScreen>
 
   DateTime? _lastConfigChange;
 
+  void _onBlockListChanged() {
+    if (!mounted) return;
+    final artBefore = _artFeedPosts.length;
+    final bufferedBefore = _bufferedIncomingPosts.length;
+    var removed = _following.removeBlocked() + _discover.removeBlocked();
+    _artFeedPosts = _artFeedPosts
+        .where((post) => !CommunityTimeline.isBlocked(post))
+        .toList();
+    removed += artBefore - _artFeedPosts.length;
+    _bufferedIncomingPosts.removeWhere(CommunityTimeline.isBlocked);
+    final totalRemoved =
+        removed + bufferedBefore - _bufferedIncomingPosts.length;
+    if (totalRemoved > 0) {
+      _reloadFeedAfterUnblock = true;
+    } else if (_reloadFeedAfterUnblock) {
+      _reloadFeedAfterUnblock = false;
+      unawaited(_loadCommunityData(followingOnly: true));
+      unawaited(_loadCommunityData(followingOnly: false));
+    }
+    _applyState(() {});
+  }
+
   // Helper to get user avatar from backend
   // _getUserAvatar removed (unused) — avatars are now resolved via UserService and ChatProvider caching
 
   @override
   void dispose() {
+    BlockListService().removeListener(_onBlockListChanged);
     _likeSettlements.detach();
     // Remove config provider listener
     try {
@@ -592,6 +646,7 @@ class _CommunityScreenState extends State<CommunityScreen>
       _feedScrollController.dispose();
     } catch (_) {}
     _stopGroupResetListener();
+    AccountIdentity.removeAnotherAccountListener(_forgetInlineReplyDrafts);
     _groupSearchDebounce?.cancel();
     _postFeedStartupTimer?.cancel();
     _groupSearchController.dispose();

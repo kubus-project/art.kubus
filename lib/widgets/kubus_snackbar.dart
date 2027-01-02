@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../screens/desktop/desktop_shell_registry.dart';
+import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_color_roles.dart';
 import '../utils/kubus_family_tokens.dart';
+import 'common/kubus_family_brand.dart';
 import 'common/kubus_offset_block.dart';
 import 'map_overlay_blocker.dart';
 import 'navigation/kubus_island.dart';
@@ -18,6 +21,33 @@ class KubusSnackBars {
 
   static const Duration _motion = Duration(milliseconds: 180);
   static const double _wideWidth = 390;
+  static const double _edge = KubusSpace.s21;
+
+  /// Where the notice stands in the [room] between the edges of the page that
+  /// shows it: the whole room on a phone, from the reading edge on a wider
+  /// page. The page may be the window, the part right of the menu or the
+  /// centred columns, so it is asked and not worked out from the window.
+  ///
+  /// Over the map there are no columns, but parts that stand in its corners:
+  /// up to a tablet the notice covers the "Nearby" bar whole, as on a phone,
+  /// and on a wide window it ends before the discovery path.
+  static (double start, double width) _place(
+      double window, double room, bool inShell, bool overMap) {
+    final width = math.min(_wideWidth, room);
+    final grid = KubusGrid.forWidth(window);
+    if (window < KubusGrid.tabletFrom || (overMap && !grid.isDesktop)) {
+      return (0, width);
+    }
+    final start = grid.readingX +
+        KubusIslandMetrics.pageShift(
+            window: window, room: room + 2 * _edge, inShell: inShell) -
+        _edge;
+    // The path is 324 wide and stands 40 from the right edge.
+    final last = overMap
+        ? room + _edge - 40 - 324 - KubusSpace.s13 - _wideWidth
+        : room - _wideWidth;
+    return (start.clamp(0.0, math.max(0.0, last)).toDouble(), width);
+  }
 
   /// Long enough to read the words and then reach the button.
   static const Duration _withAction = Duration(seconds: 8);
@@ -75,6 +105,17 @@ class KubusSnackBars {
     };
   }
 
+  /// A notice says the family name as every page does.
+  static Widget _worded(Widget content) => content is Text &&
+          KubusFamilyBrandText.containsBrandToken(content.data ?? '')
+      ? KubusFamilyBrandText(content.data!,
+          key: content.key,
+          style: content.style,
+          textAlign: content.textAlign,
+          maxLines: content.maxLines,
+          overflow: content.overflow)
+      : content;
+
   /// [persist] keeps the notice until it is swiped away or replaced. A notice
   /// with an action stays eight seconds, any other three to four.
   static SnackBar wrap(
@@ -82,6 +123,7 @@ class KubusSnackBars {
     SnackBar snackBar, {
     KubusSnackBarTone? tone,
     bool persist = false,
+    bool overMap = false,
     KubusNoticeCondition? standing,
   }) {
     final resolvedTone = tone ?? toneFromSnackBar(context, snackBar);
@@ -89,28 +131,16 @@ class KubusSnackBars {
     var margin = snackBar.margin;
     final ownPlace = margin == null && snackBar.width == null;
     if (ownPlace) {
-      final width = MediaQuery.maybeSizeOf(context)?.width ?? 0;
-      final grid = KubusGrid.forWidth(width);
-      // In the desktop shell the notice starts beside the menu, not at the
-      // edge of the window.
-      final menu = DesktopShellRegistry.instance.context == null
-          ? 0.0
-          : KubusIslandMetrics.uprightInset(width);
-      final left = width < KubusGrid.tabletFrom
-          ? KubusSpace.s21
-          : (grid.readingX - menu).clamp(0.0, double.infinity);
-      final right = width - menu - left - _wideWidth;
-      margin = EdgeInsets.only(
-        left: left,
-        right: right > KubusSpace.s21 ? right : KubusSpace.s21,
-      );
+      margin = const EdgeInsets.symmetric(horizontal: _edge);
     }
+    final place = ownPlace ? _NoticePlace() : null;
 
     Widget content = _KubusNotice(
       tone: resolvedTone,
       action: snackBar.action,
-      ownPlace: ownPlace,
-      child: snackBar.content,
+      place: place,
+      overMap: overMap,
+      child: _worded(snackBar.content),
     );
     if (standing != null) {
       content = _WhileTrue(condition: standing, child: content);
@@ -128,7 +158,9 @@ class KubusSnackBars {
       elevation: 0,
       backgroundColor: Colors.transparent,
       dismissDirection: snackBar.dismissDirection,
-      shape: const RoundedRectangleBorder(),
+      // Only the notice takes a tap, not the free room beside it.
+      shape:
+          place == null ? const RoundedRectangleBorder() : _NoticeArea(place),
       width: snackBar.width,
       onVisible: snackBar.onVisible,
       clipBehavior: Clip.none,
@@ -136,29 +168,92 @@ class KubusSnackBars {
   }
 }
 
+/// Where the notice was last laid out in its snack bar. It is written with
+/// every layout, so what is drawn and what can be pressed stay one after the
+/// window has changed.
+class _NoticePlace {
+  double start = 0;
+  double width = 0;
+}
+
+/// The part of the snack bar the notice itself covers.
+class _NoticeArea extends RoundedRectangleBorder {
+  const _NoticeArea(this.place);
+
+  final _NoticePlace place;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(
+          Rect.fromLTWH(
+              rect.left + place.start, rect.top, place.width, rect.height),
+          textDirection: textDirection);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _NoticeArea && identical(other.place, place);
+
+  @override
+  int get hashCode => identityHashCode(place);
+}
+
 class _KubusNotice extends StatelessWidget {
   const _KubusNotice({
     required this.tone,
     required this.action,
-    required this.ownPlace,
+    required this.place,
+    required this.overMap,
     required this.child,
   });
 
   final KubusSnackBarTone tone;
   final SnackBarAction? action;
+  final bool overMap;
 
-  /// The caller gave no margin or width, so the notice keeps its own distance
-  /// from the island and the edge.
-  final bool ownPlace;
+  /// Given where the caller set no margin or width: the notice then keeps its
+  /// own distance from the island and the edge.
+  final _NoticePlace? place;
   final Widget child;
 
   /// From the lower edge the scaffold gives a floating notice. The island slot
   /// already ends 13 above the island; another bottom bar gets the same 13.
   double _under(BuildContext context) {
-    if (!ownPlace) return 0;
+    if (place == null) return 0;
     final bar = Scaffold.maybeOf(context)?.widget.bottomNavigationBar;
     if (bar == null) return KubusSpace.s21;
     return bar is KubusPhoneIsland ? 0 : KubusSpace.s13;
+  }
+
+  /// Beside the action the words would need more than three lines: the action
+  /// then stands under them.
+  bool _wordsNeedTheWidth(
+      BuildContext context, double width, TextStyle body, TextStyle control) {
+    final action = this.action;
+    final words = switch (child) {
+      final Text text => text.data,
+      final KubusFamilyBrandText text => text.data,
+      _ => null,
+    };
+    if (action == null || !width.isFinite) return false;
+    // A message with a drawing is not measured: large letters get the width.
+    if (words == null) {
+      return width < 500 && MediaQuery.textScalerOf(context).scale(17) > 21;
+    }
+    TextPainter laid(String text, TextStyle style, double room) => TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: room);
+    final button = laid(action.label, control, double.infinity);
+    // Edges, square, gap and the button with its own 8 on both sides.
+    final room = width - 13 - 13 - 13 - 13 - button.width - 16 - 8;
+    button.dispose();
+    if (room < 44) return true;
+    final beside = laid(words, body, room);
+    final lines = beside.computeLineMetrics().length;
+    beside.dispose();
+    return lines > 3;
   }
 
   @override
@@ -166,8 +261,7 @@ class _KubusNotice extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final stacked =
-        scaler.scale(10) > 13 || MediaQuery.sizeOf(context).width < 340;
+    final bodyStyle = type.body.copyWith(height: 21 / 17);
     final spoken = KubusSnackBars._spokenTone(context, tone);
     final squareTop = ((scaler.scale(21) - 13) / 2).clamp(0.0, 34.0);
 
@@ -191,7 +285,7 @@ class _KubusNotice extends StatelessWidget {
           child: IconTheme.merge(
             data: IconThemeData(color: colors.ink),
             child: DefaultTextStyle(
-              style: type.body.copyWith(height: 21 / 17),
+              style: bodyStyle,
               child: child,
             ),
           ),
@@ -220,58 +314,83 @@ class _KubusNotice extends StatelessWidget {
           );
 
     final still = MediaQuery.disableAnimationsOf(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: _under(context)),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 8, end: 0),
-        duration: still ? Duration.zero : KubusSnackBars._motion,
-        curve: Curves.easeOutCubic,
-        builder: (context, rise, child) =>
-            Transform.translate(offset: Offset(0, rise), child: child),
-        // Over the map its action would otherwise fall through to the map.
-        child: MapOverlayBlocker(
-            child: DecoratedBox(
-          key: const ValueKey('kubus_notice'),
-          decoration: BoxDecoration(boxShadow: [
-            BoxShadow(
-              offset: Offset(KubusOffsetBlock.depthOf(context),
-                  KubusOffsetBlock.depthOf(context)),
-              color: colors.offset,
-            )
-          ]),
-          child: ColoredBox(
-            color: colors.ground,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  KubusSpace.s13,
-                  button == null ? KubusSpace.s13 : KubusSpace.s8,
-                  button == null ? KubusSpace.s13 : KubusSpace.s8,
-                  button == null ? KubusSpace.s13 : KubusSpace.s8),
-              child: button == null
-                  ? message
-                  : stacked
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            message,
-                            Align(
-                                alignment: Alignment.centerRight,
-                                child: button),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(child: message),
-                            const SizedBox(width: KubusSpace.s13),
-                            button,
-                          ],
-                        ),
+    Widget notice(double width) {
+      final stacked = scaler.scale(10) > 13 ||
+          MediaQuery.sizeOf(context).width < 340 ||
+          _wordsNeedTheWidth(context, width, bodyStyle, type.control);
+      return Padding(
+        padding: EdgeInsets.only(bottom: _under(context)),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 8, end: 0),
+          duration: still ? Duration.zero : KubusSnackBars._motion,
+          curve: Curves.easeOutCubic,
+          builder: (context, rise, child) =>
+              Transform.translate(offset: Offset(0, rise), child: child),
+          // Over the map its action would otherwise fall through to the map.
+          child: MapOverlayBlocker(
+              child: DecoratedBox(
+            key: const ValueKey('kubus_notice'),
+            decoration: BoxDecoration(boxShadow: [
+              BoxShadow(
+                offset: Offset(KubusOffsetBlock.depthOf(context),
+                    KubusOffsetBlock.depthOf(context)),
+                color: colors.offset,
+              )
+            ]),
+            child: ColoredBox(
+              color: colors.ground,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    KubusSpace.s13,
+                    button == null ? KubusSpace.s13 : KubusSpace.s8,
+                    button == null ? KubusSpace.s13 : KubusSpace.s8,
+                    button == null ? KubusSpace.s13 : KubusSpace.s8),
+                child: button == null
+                    ? message
+                    : stacked
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              message,
+                              Align(
+                                  alignment: Alignment.centerRight,
+                                  child: button),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: message),
+                              const SizedBox(width: KubusSpace.s13),
+                              button,
+                            ],
+                          ),
+              ),
             ),
-          ),
-        )),
-      ),
-    );
+          )),
+        ),
+      );
+    }
+
+    final place = this.place;
+    return LayoutBuilder(builder: (context, box) {
+      if (place == null) return notice(box.maxWidth);
+      final (start, width) = KubusSnackBars._place(
+        MediaQuery.sizeOf(context).width,
+        box.maxWidth,
+        KubusIslandScope.maybeOf(context) != null ||
+            DesktopShellScope.of(context) != null,
+        overMap,
+      );
+      place
+        ..start = start
+        ..width = width;
+      return Padding(
+        padding: EdgeInsets.only(
+            left: start, right: math.max(0, box.maxWidth - start - width)),
+        child: notice(width),
+      );
+    });
   }
 }
 
@@ -351,6 +470,7 @@ extension KubusScaffoldMessengerSnackBars on ScaffoldMessengerState {
     KubusSnackBarTone? tone,
     bool clearExisting = true,
     bool persist = false,
+    bool overMap = false,
     KubusNoticeCondition? standing,
   }) {
     var kept = _standingNotices[this];
@@ -365,7 +485,10 @@ extension KubusScaffoldMessengerSnackBars on ScaffoldMessengerState {
       hideCurrentSnackBar();
     }
     final wrapped = KubusSnackBars.wrap(context, snackBar,
-        tone: tone, persist: persist || standing != null, standing: standing);
+        tone: tone,
+        persist: persist || standing != null,
+        overMap: overMap,
+        standing: standing);
     final shown = _present(wrapped);
     if (standing != null) {
       _standingNotices[this] = (wrapped, standing);

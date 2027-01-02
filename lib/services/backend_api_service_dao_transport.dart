@@ -38,7 +38,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOProposals(
     }
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.getDAOProposals failed: $e');
-    return const <Map<String, dynamic>>[];
+    rethrow;
   }
 }
 
@@ -107,7 +107,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOVotes(
     }
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.getDAOVotes failed: $e');
-    return const <Map<String, dynamic>>[];
+    rethrow;
   }
 }
 
@@ -157,7 +157,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAODelegates(
     }
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.getDAODelegates failed: $e');
-    return const <Map<String, dynamic>>[];
+    rethrow;
   }
 }
 
@@ -214,7 +214,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOTransactions(
     }
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.getDAOTransactions failed: $e');
-    return const <Map<String, dynamic>>[];
+    rethrow;
   }
 }
 

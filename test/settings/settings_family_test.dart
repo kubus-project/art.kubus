@@ -1,22 +1,89 @@
 import 'dart:ui' as ui;
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
+import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/covered_marks.dart';
 import '../support/settings_fixture.dart';
 import '../support/settings_navigation.dart';
 import '../support/qa_font_loader.dart';
 
 Finder by(String name) => find.byKey(Key(name));
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(QaFontLoader.ensureLoaded);
   for (final language in ['en', 'sl']) {
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
+          'About version uses the localized build label $language $size',
+          (t) async {
+        await settingsFixture(t, size, language: language);
+        await openSetting(
+            t,
+            size.width < 600
+                ? 'settings_row_about'
+                : 'settings_category_about');
+        await openSetting(t, 'settings_row_version');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        if (size.width >= 600) {
+          // The desktop shows the row's own page first.
+          await t.tap(find.text(l.commonContinue));
+          await t.pumpAndSettle();
+        }
+        expect(find.text(l.settingsBuildValue(AppInfo.buildNumber)),
+            findsOneWidget);
+        if (language == 'sl') {
+          expect(find.text('Številka gradnje: ${AppInfo.buildNumber}'),
+              findsOneWidget);
+        }
+      });
+    }
+
+    for (final size in const [Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
+          'the transactions in Settings are the wallet\'s own list '
+          '$language $size', (t) async {
+        await settingsFixture(
+          t,
+          size,
+          language: language,
+          walletOnly: true,
+          transactions: [
+            WalletTransaction(
+              id: 'fee-only',
+              signature: 'fee-only-signature',
+              type: TransactionType.send,
+              status: TransactionStatus.failed,
+              token: 'SOL',
+              amount: 0.001,
+              timestamp: DateTime.utc(2026, 12, 29),
+            ),
+          ],
+        );
+        await openWalletSettings(t);
+        await openSetting(t, 'settings_row_transactions');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        // The entry in the list and the head of what it opened.
+        expect(find.text(l.settingsTransactionHistoryDialogTitle),
+            findsNWidgets(2));
+        expect(find.byType(WalletTransactionCard), findsOneWidget);
+        expect(find.text(l.settingsNoTransactionsDescription), findsNothing);
+        expect(t.takeException(), isNull);
+      });
+    }
+
     testWidgets('phone root measurements, one return and title $language',
         (t) async {
       await settingsFixture(t, const Size(390, 844), language: language);
@@ -89,6 +156,62 @@ void main() {
           closeTo(t.getTopLeft(title.last).dy, 1));
       expect(t.getTopLeft(title.last).dx, closeTo(960.67, .01));
     });
+    for (final size in const <Size>[Size(390, 844), Size(1440, 900)]) {
+      testWidgets(
+          'Analytics is one real settings detail and toggles by name '
+          '$language $size', (t) async {
+        final semantics = t.ensureSemantics();
+        await settingsFixture(t, size, language: language);
+        final desktop = size.width >= 1024;
+        await openSetting(
+            t, desktop ? 'settings_category_data' : 'settings_row_data');
+        if (desktop) await openSetting(t, 'settings_row_analytics');
+
+        final l = AppLocalizations.of(t.element(find.byType(SettingsScreen)))!;
+        final title = l.settingsAnalyticsTileTitle;
+        final detail = find.byKey(desktop
+            ? const Key('settings_detail')
+            : const Key('settings_body'));
+        expect(detail, findsOneWidget);
+
+        final toggle = settingsCheck(title);
+        expect(toggle, findsOneWidget);
+        expect(
+          find.descendant(of: detail, matching: toggle),
+          findsOneWidget,
+        );
+        if (desktop) {
+          expect(
+            find.descendant(
+              of: detail,
+              matching: find.text(title, findRichText: true),
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(t.widget<SettingsCheck>(toggle).showTitle, isFalse);
+        }
+        final before = t.widget<SettingsCheck>(toggle).value;
+        expect(before, isNotNull);
+        final node = t.getSemantics(toggle);
+        expect(node.getSemanticsData().label, contains(title));
+        expect(
+          RegExp(RegExp.escape(title))
+              .allMatches(node.getSemanticsData().label)
+              .length,
+          1,
+        );
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        expect(t.widget<SettingsCheck>(toggle).value, isNot(before));
+        expect(t.takeException(), isNull);
+        semantics.dispose();
+        // The consent authority is one per process, and its write queue ends on
+        // this test's clock: empty it here, or the next write waits behind it.
+        await OptionalAnalyticsConsent.instance.resetForTesting();
+      });
+    }
     testWidgets('no promotion choices while promotion is off $language',
         (t) async {
       await settingsFixture(t, const Size(1440, 900),
@@ -361,6 +484,21 @@ void main() {
     await t.pumpAndSettle();
     expect(by('settings_row_profile'), findsOneWidget);
     expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+  testWidgets('Tab goes down one column before the next, its mark on the bar',
+      (t) async {
+    await settingsFixture(t, const Size(1440, 900), rail: false);
+    expect(coveredMarks(t), isEmpty);
+    final columns = <int>[];
+    for (var i = 0; i < 40; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+      final at = FocusManager.instance.primaryFocus!.rect;
+      final column = at.left < 490 ? 1 : (at.left < 950 ? 2 : 3);
+      if (columns.isEmpty || columns.last != column) columns.add(column);
+      if (columns.length > 3) break;
+    }
+    expect(columns.take(3), [1, 2, 3]);
   });
   testWidgets('a narrower window keeps the open control and one step back',
       (t) async {

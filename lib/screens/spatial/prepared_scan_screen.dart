@@ -14,6 +14,7 @@ import '../../services/contextual_auth_gate.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_pressable.dart';
@@ -22,6 +23,7 @@ import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/legal_document_link_action.dart';
 import '../../widgets/navigation/kubus_family_header.dart';
+import '../../widgets/profile/family_page_measure.dart';
 import '../../widgets/public_entity_not_found_body.dart';
 import '../../widgets/spatial/walk/walk_stage.dart';
 import '../../widgets/spatial/walk/walk_viewport.dart';
@@ -133,7 +135,9 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
     if (!stale && _scan.status == PreparedScanStatus.unavailable) {
       return Scaffold(
         backgroundColor: colors.ground,
-        body: const SafeArea(child: PublicEntityNotFoundBody()),
+        body: const SafeArea(
+          child: PublicEntityNotFoundBody(reserveCompactRail: true),
+        ),
       );
     }
     final body = stale ? const SizedBox.shrink() : _body(context, l);
@@ -144,28 +148,38 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
         body: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.only(top: 21, bottom: 89),
-            child: grid.isDesktop
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SizedBox(width: grid.x(0)),
-                      SizedBox(width: grid.span(4), child: head),
-                      SizedBox(width: grid.x(4) - grid.x(0) - grid.span(4)),
-                      // The grid counts the window; beside the rail there is less.
-                      Flexible(
-                          child: SizedBox(width: grid.span(8), child: body)),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      head,
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: grid.gutter),
-                        child: body,
+            child: FamilyPageMeasure(
+              child: grid.isDesktop
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        SizedBox(width: grid.titleX),
+                        SizedBox(width: grid.span(3), child: head),
+                        SizedBox(width: grid.gap),
+                        // The grid counts the window; beside the rail there is less.
+                        Flexible(
+                          child: SizedBox(width: grid.span(8), child: body),
+                        ),
+                      ],
+                    )
+                  : Padding(
+                      padding: EdgeInsets.only(
+                        left: KubusIslandScope.maybeOf(context)?.uprightInset ??
+                            0,
                       ),
-                    ],
-                  ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          head,
+                          Padding(
+                            padding:
+                                EdgeInsets.symmetric(horizontal: grid.gutter),
+                            child: body,
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
           ),
         ),
       ),
@@ -175,16 +189,27 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
   Widget _body(BuildContext context, AppLocalizations l) {
     final type = KubusFamilyType.of(context);
     final scan = _scan.scan;
+    final profile = context.watch<ProfileProvider>();
+    final loading = Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        label: l.commonLoading,
+        child: const InlineLoading(width: 24, height: 24, tileSize: 6),
+      ),
+    );
     switch (_scan.status) {
       case PreparedScanStatus.loading:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            label: l.commonLoading,
-            child: const InlineLoading(width: 24, height: 24, tileSize: 6),
-          ),
-        );
+        return loading;
       case PreparedScanStatus.signedOut:
+        // Signed in, and only the profile is missing: no sign-in helps then.
+        if (profile.isAccountArriving) return loading;
+        if (profile.isAccountUnread) {
+          return _Note(
+            text: l.commonDidNotLoad,
+            action: l.commonRetry,
+            onPressed: profile.readAccountAgain,
+          );
+        }
         return _Note(
           text: l.scanAnswerSignIn,
           action: l.commonSignIn,
@@ -726,7 +751,6 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KubusFamilyColors.of(context);
     final toggle = onChanged == null ? null : () => onChanged!(!value);
     return Semantics(
       key: const Key('scan-answer-tick'),
@@ -743,18 +767,7 @@ class _Tick extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Row(
               children: <Widget>[
-                Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: value ? colors.ink : null,
-                    border: Border.all(color: colors.ink, width: 2),
-                  ),
-                  child: value
-                      ? KubusIcon(KubusGlyph.check,
-                          size: 18, color: colors.ground)
-                      : null,
-                ),
+                KubusCheckSquare(value: value, enabled: toggle != null),
                 const SizedBox(width: 13),
                 Expanded(
                   child: Text(text, style: KubusFamilyType.of(context).body),

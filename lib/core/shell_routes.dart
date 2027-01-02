@@ -1,10 +1,13 @@
 import 'package:flutter/widgets.dart';
 
 import '../config/config.dart';
+import '../features/web3/web3_entry_gate.dart';
 import '../main_app.dart';
 import '../screens/activity/advanced_analytics_screen.dart';
 import '../screens/moderation/my_reports_screen.dart';
 import '../screens/settings_entry_screen.dart';
+import '../screens/desktop/desktop_shell.dart';
+import 'creator_layout_hold.dart';
 import '../features/map/shared/map_entry_camera.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
@@ -36,16 +39,38 @@ class ShellRoutes {
     analytics,
   };
 
+  /// Pages without a record or a place of their own. Opened by address they
+  /// wait for the session too, or a signed-in person is a guest from there on.
+  static const Set<String> _coldPages = <String>{
+    MyReportsScreen.route,
+    '/ar',
+    '/spatial-library',
+    '/settings/availability-node/advanced',
+  };
+
   /// A utility destination that must wait for session restoration on a cold
   /// browser load, then open through the same shell stack as a menu tap.
-  static ResolvedDestination? coldShellDestination(Uri uri) {
+  /// `/en/support` is the same page as `/support`.
+  static ResolvedDestination? coldShellDestination(Uri address) {
+    final uri = routeLookupUri(address);
     if (uri.path == notificationUpdatesRoutePath) {
       return AppDestination.resolve(notificationUpdatesRoutePath);
     }
     final destination = AppDestination.resolve(uri);
-    if (uri.path == MyReportsScreen.route) return destination;
+    if (_coldPages.contains(uri.path)) {
+      return Web3EntryGate.failClosedDestination(uri.path) == null
+          ? destination
+          : null;
+    }
     if (destination.kind == AppDestination.preparedScan) {
       return (destination.id?.length ?? 0) <= 128 ? destination : null;
+    }
+    if (const {
+      '/wallet/backup',
+      '/connect-wallet',
+      '/import-wallet',
+    }.contains(uri.path)) {
+      return AppConfig.allowsDestination(destination) ? destination : null;
     }
     // Only the page itself: `/rewards` and `/staking` are older names whose
     // own route answers them.
@@ -61,6 +86,7 @@ class ShellRoutes {
                 AppDestination.help,
                 AppDestination.marketplace,
                 AppDestination.governance,
+                AppDestination.node,
               }.contains(destination.kind)
           ? destination
           : null;
@@ -93,10 +119,10 @@ class ShellRoutes {
   static bool shouldWrapInitialUri(Uri uri) {
     if (coldShellDestination(uri) != null) return true;
     // Mails link here; the session must be restored before Settings opens.
-    if (SettingsEntryScreen.routeFor(uri) != null) return true;
+    if (SettingsEntryScreen.routeFor(routeLookupUri(uri)) != null) return true;
     // Analytics is a cold entry only after AppInitializer has hydrated the
     // existing provider tree. Query values are deliberately inert here.
-    if (uri.path == analytics) return true;
+    if (shellRouteOf(uri) == analytics) return true;
     if (!initializerWrapped.contains(uri.path) &&
         _localizedShellRoute(uri) == null) {
       return false;
@@ -125,6 +151,9 @@ class ShellRoutes {
     if (parts == null) return null;
     final destination = AppDestination.resolve(uri);
     if (destination.id != null || destination.target != null) return null;
+    // The shell's own word behind either language (`/sl/map`, `/en/main`).
+    final plain = '/${parts.last}';
+    if (initializerWrapped.contains(plain)) return plain;
     return switch (destination.kind) {
       AppDestination.marker => map,
       AppDestination.post => community,
@@ -217,9 +246,24 @@ class ShellRoutes {
     // their canonical `/m/<id>` route identity.
     map: (_) => const ShellEntryScreen.map(),
     community: (_) => const ShellEntryScreen.community(),
-    analytics: (_) => const AdvancedAnalyticsScreen(
-          statType: 'views',
-          initialContext: AnalyticsExperienceContext.profile,
-        ),
+    analytics: (_) => const _AnalyticsRouteEntry(),
   };
+}
+
+/// A direct analytics URL uses the desktop shell at desktop widths, just like
+/// opening Figures from a profile. Phones keep the compact page route.
+class _AnalyticsRouteEntry extends StatelessWidget {
+  const _AnalyticsRouteEntry();
+
+  @override
+  Widget build(BuildContext context) => CreatorLayoutHold(
+        builder: (context, wide) {
+          final screen = const AdvancedAnalyticsScreen(
+            statType: 'views',
+            initialContext: AnalyticsExperienceContext.profile,
+          );
+          if (!wide) return screen;
+          return DesktopShell(initialScreen: screen);
+        },
+      );
 }

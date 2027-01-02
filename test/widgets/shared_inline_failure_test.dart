@@ -123,7 +123,7 @@ void main() {
     final l10n = await open(tester);
     final menu = find.descendant(
       of: find.byType(CommunityCommentRow),
-      matching: find.byType(PopupMenuButton<String>),
+      matching: find.byTooltip(l10n.commonMore),
     );
     if (menu.evaluate().isEmpty) {
       debugPrint(

@@ -32,20 +32,19 @@ class _Browser {
     }
   }
 
-  /// `history.go`: the entry changes now, the page hears of it a little later.
+  /// `history.go`: until the browser gets to it, the address is the old one.
   void go(int by) {
-    if (cursor + by < 0) {
-      left = true;
-      return;
-    }
-    if (cursor + by >= entries.length) return;
-    cursor += by;
-    final (uri, state) = entries[cursor];
-    Timer(
-      const Duration(milliseconds: 5),
-      () => provider.didPushRouteInformation(
-          RouteInformation(uri: Uri.parse(uri), state: state)),
-    );
+    Timer(const Duration(milliseconds: 5), () {
+      if (cursor + by < 0) {
+        left = true;
+        return;
+      }
+      if (cursor + by >= entries.length) return;
+      cursor += by;
+      final (uri, state) = entries[cursor];
+      provider.didPushRouteInformation(
+          RouteInformation(uri: Uri.parse(uri), state: state));
+    });
   }
 }
 
@@ -74,6 +73,10 @@ class _App {
       currentBrowserUrl: () => browser.url,
       report: (url) => router.reportVisibleUri(Uri.parse(url)),
       reportBack: (url) => router.reportVisibleBack(Uri.parse(url)),
+      reportShellForward: (url) =>
+          router.reportVisibleUri(Uri.parse(url), desktopShell: true),
+      reportShellBack: (url) =>
+          router.reportVisibleBack(Uri.parse(url), desktopShell: true),
       reportReplace: (url) =>
           router.reportVisibleUri(Uri.parse(url), replace: true),
       reportSteps: (url, count) => router.reportSteps(url, count),
@@ -258,8 +261,164 @@ class _CardPageState extends State<_CardPage> {
       );
 }
 
+enum _Names { record, address, nothing }
+
+/// The desktop shell's own stack: every page stays mounted under the next.
+class _Shell extends StatefulWidget {
+  const _Shell();
+
+  @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  final _urls = PublicEntryNavigation.instance;
+  final List<(String, _Names)> pages = [('p1', _Names.record)];
+  final List<BackStepEntry> _history = [];
+
+  void push(String name, _Names names) {
+    _urls.recordShellRouteNavigation(ShellRouteNavigation.forward);
+    _history.add(BackStepEntry.open(ModalRoute.of(context)!, onRemove: (entry) {
+      if (mounted && identical(_history.lastOrNull, entry)) pop();
+    }));
+    setState(() => pages.add((name, names)));
+  }
+
+  void pop() {
+    // The first page is the one the app was entered with.
+    pages.length > 2
+        ? _urls.recordShellRouteNavigation(ShellRouteNavigation.back)
+        : _urls.visibilityChanged();
+    setState(() {
+      _history.removeLast().remove();
+      pages.removeLast();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        for (final (index, (name, names)) in pages.indexed)
+          Offstage(
+            key: ValueKey<String>(name),
+            offstage: index != pages.length - 1,
+            child: _ShellPage(name, names, () => pages.length - 1 - index),
+          ),
+      ]);
+}
+
+class _ShellPage extends StatefulWidget {
+  const _ShellPage(this.name, this.names, this.pagesAbove);
+  final String name;
+  final _Names names;
+  final int Function() pagesAbove;
+
+  @override
+  State<_ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends State<_ShellPage> {
+  final _urls = PublicEntryNavigation.instance;
+  Object? _claim;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _claim ??= switch (widget.names) {
+      _Names.record => _urls.claim(
+          context,
+          type: ShareEntityType.profile,
+          entityId: widget.name,
+          localizedPath: (language) => '/$language/profiles/${widget.name}',
+          pagesAbove: () => widget.pagesAbove(),
+        ),
+      _Names.address => _urls.claimPageAddress(
+          context,
+          address: () => widget.pagesAbove() == 0 ? '/${widget.name}' : null,
+          restore: (_) => false,
+        ),
+      _Names.nothing => null,
+    };
+  }
+
+  @override
+  void dispose() {
+    final claim = _claim;
+    widget.names == _Names.address
+        ? WidgetsBinding.instance
+            .addPostFrameCallback((_) => _urls.releasePageAddress(claim))
+        : _urls.release(claim);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(widget.name);
+}
+
 void main() {
   tearDown(() => PublicEntryNavigation.instance.resetForTest());
+
+  /// The app entered at a person's address, on a wide window.
+  Future<(_App, _ShellState)> atProfile(WidgetTester tester) async {
+    PublicEntryNavigation.instance.setEntry(
+      type: ShareEntityType.profile,
+      entityId: 'p1',
+      browserRoute: '/en/profiles/p1',
+      shellRoute: '/main',
+    );
+    final app = _App(tester, start: '/en/profiles/p1', home: const _Shell());
+    await app.start();
+    return (app, tester.state<_ShellState>(find.byType(_Shell)));
+  }
+
+  testWidgets('a post opened from a person\'s posts goes back to those posts',
+      (tester) async {
+    final (app, shell) = await atProfile(tester);
+    shell.push('posts', _Names.nothing);
+    await app.settle();
+    expect(app.browser.urls, ['/en/profiles/p1', '/en/profiles/p1'],
+        reason: 'the posts are one step above the person');
+
+    shell.push('p2', _Names.record);
+    await app.settle();
+    expect(app.browser.url, '/en/profiles/p2');
+    shell.pop();
+    await app.settle();
+    expect(shell.pages.last.$1, 'posts');
+    expect(app.restored, isEmpty, reason: 'nothing is built again');
+    expect(app.browser.cursor, 1);
+
+    await app.back();
+    expect(shell.pages.last.$1, 'p1');
+    expect(app.browser.left, isFalse);
+    expect(app.restored, isEmpty);
+    await app.back();
+    expect(app.browser.left, isTrue);
+    await app.stop();
+  });
+
+  testWidgets('a page with an address names it over a person', (tester) async {
+    final (app, shell) = await atProfile(tester);
+    shell.push('saved', _Names.address);
+    await app.settle();
+    expect(app.browser.urls, ['/en/profiles/p1', '/saved']);
+    expect(PublicEntryNavigation.instance.entryIsTop, isFalse);
+
+    shell.push('settings', _Names.nothing);
+    await app.settle();
+    expect(PublicEntryNavigation.instance.shownEntryPath, isNull);
+    shell.pop();
+    await app.settle();
+    expect(app.browser.url, '/saved');
+
+    shell.pop();
+    await app.settle();
+    expect(shell.pages, hasLength(1));
+    expect(app.browser.url, '/en/profiles/p1');
+    expect(app.browser.cursor, 0);
+    expect(app.restored, isEmpty);
+    expect(PublicEntryNavigation.instance.entryIsTop, isTrue);
+    await app.stop();
+  });
 
   testWidgets('Back closes a page without an address, not the app',
       (tester) async {
@@ -385,6 +544,31 @@ void main() {
     await app.back();
     expect(find.text('/community 0'), findsOneWidget);
     expect(app.browser.left, isFalse);
+    expect(app.restored, isEmpty);
+    await app.stop();
+  });
+
+  testWidgets('a page that looks twice while Back is on its way goes back once',
+      (tester) async {
+    // "Following" over Home, a post over both: the arrow of the desktop shell.
+    final app = _App(tester)..rebuilds = true;
+    final urls = PublicEntryNavigation.instance;
+    await app.start();
+    await app.open('following');
+    urls.recordShellRouteNavigation(ShellRouteNavigation.forward);
+    await app.open('p0', claims: true);
+    expect(app.browser.urls, ['/community', '/community', '/en/artworks/p0']);
+
+    urls.recordShellRouteNavigation(ShellRouteNavigation.back);
+    app.navigator.pop();
+    await tester.pump();
+    // The browser has not answered yet, and the page below reads its rows.
+    urls.visibilityChanged();
+    await tester.pump();
+    await app.settle();
+
+    expect(find.text('following 0'), findsOneWidget);
+    expect(app.browser.cursor, 1);
     expect(app.restored, isEmpty);
     await app.stop();
   });

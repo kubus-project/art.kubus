@@ -22,7 +22,7 @@ class _FlatPostCard extends StatelessWidget {
 
   /// The widest a post grows. Above this (a tablet-width phone Feed) the post
   /// stays a column in the middle (on desktop, at the start) instead of stretching its media.
-  static const double maxWidth = 560 + CommunityPostCard.flatActionReach;
+  static const double maxWidth = CommunityPostCard.flatColumnWidth;
 
   /// Up to this column width the stage is the board's 4:5 portrait; a wider
   /// column uses a square stage so the art never grows taller than it is wide.
@@ -127,9 +127,10 @@ class _FlatPostCard extends StatelessWidget {
                     onTap: () => card.onOpenPostDetail(post),
                     child: Container(
                       padding: desktop ? const EdgeInsets.only(top: 8) : null,
-                      constraints:
-                          desktop ? const BoxConstraints(minHeight: 48) : null,
-                      alignment: desktop ? AlignmentDirectional.topStart : null,
+                      constraints: BoxConstraints(minHeight: desktop ? 48 : 44),
+                      alignment: desktop
+                          ? AlignmentDirectional.topStart
+                          : AlignmentDirectional.centerStart,
                       child: CommunityPostCaption(
                         text: post.content,
                         hasMedia: hasMedia,
@@ -399,12 +400,16 @@ class _ProfilePostRow extends StatelessWidget {
                   child: _OpenPostSurface(
                     flat: true,
                     onTap: () => card.onOpenPostDetail(post),
-                    child: CommunityPostCaption(
-                      text: post.content,
-                      hasMedia: mediaUrls.isNotEmpty,
-                      initiallyExpanded: card.expandCaption,
-                      style: captionStyle,
-                      flat: true,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: CommunityPostCaption(
+                        text: post.content,
+                        hasMedia: mediaUrls.isNotEmpty,
+                        initiallyExpanded: card.expandCaption,
+                        style: captionStyle,
+                        flat: true,
+                      ),
                     ),
                   ),
                 ),
@@ -502,6 +507,7 @@ class _ProfileActionRow extends StatelessWidget {
       VoidCallback? onTap, {
       bool? toggled,
       Color? color,
+      String? tooltip,
       String? focusReturnKey,
     }) =>
         _InteractionButton(
@@ -510,6 +516,7 @@ class _ProfileActionRow extends StatelessWidget {
           icon: icon,
           iconStart: place * 7,
           semanticLabel: label,
+          tooltipLabel: tooltip,
           accentColor: card.accentColor,
           onTap: onTap,
           toggled: toggled,
@@ -573,6 +580,8 @@ class _ProfileActionRow extends StatelessWidget {
           ]),
           card.onToggleBookmark,
           toggled: post.isBookmarked,
+          tooltip:
+              post.isBookmarked ? l10n?.commonSavedToast : l10n?.commonSave,
           color: post.isBookmarked ? roles.active : null,
         ),
       ],
@@ -628,7 +637,7 @@ class _FlatPostHeader extends StatelessWidget {
           child: _FlatPostAuthor(
               post: post,
               // On their own profile the head of a post opens the post.
-              onTap: card.profileRow
+              onTap: card.profileRow && !card.headOpensAuthor
                   ? () => card.onOpenPostDetail(post)
                   : openAuthorProfile,
               desktop: card.desktopFeed ||
@@ -714,11 +723,23 @@ class _FlatPostAuthor extends StatelessWidget {
                   locale: Localizations.localeOf(context),
                 ) >
                 constraints.maxWidth;
+        // Large text is drawn a little smaller, down to its plain size, before
+        // a handle is cut in two.
+        final whole = kubusWholeWordsStyle(
+            context,
+            contextLine,
+            DefaultTextStyle.of(context).style.merge(contextStyle),
+            constraints.maxWidth - 2);
+        final plain = contextStyle.fontSize! *
+            contextStyle.fontSize! /
+            MediaQuery.textScalerOf(context).scale(contextStyle.fontSize!);
         return Text(
           split ? '$prefix\n$when' : contextLine,
           key: const ValueKey<String>('flat_post_context'),
           semanticsLabel: contextSemantics,
-          style: contextStyle,
+          style: whole.copyWith(
+              fontSize: math.max(
+                  whole.fontSize!, math.min(plain, contextStyle.fontSize!))),
         );
       },
     );
@@ -733,7 +754,7 @@ class _FlatPostAuthor extends StatelessWidget {
     );
     final label = Text(
       identity.label,
-      maxLines: desktop ? null : 1,
+      maxLines: desktop ? null : (kubusLargeText(context) ? 2 : 1),
       overflow: desktop ? TextOverflow.visible : TextOverflow.ellipsis,
       style: KubusTypography.content(
         fontSize: desktop ? 17 : 15,
@@ -1033,6 +1054,8 @@ class _FlatActionRow extends StatelessWidget {
                   ? l10n?.communityPostStateSaved
                   : l10n?.communityPostStateNotSaved,
             ]),
+            tooltipLabel:
+                post.isBookmarked ? l10n?.commonSavedToast : l10n?.commonSave,
             toggled: post.isBookmarked,
             onTap: card.onToggleBookmark,
             isActive: post.isBookmarked,
@@ -1183,25 +1206,29 @@ class _FlatPostMetadata extends StatelessWidget {
         if (post.tags.isNotEmpty || post.mentions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: KubusSpacing.xs),
-            child: Wrap(
-              spacing: KubusSpacing.sm,
-              runSpacing: KubusSpacing.xs,
-              children: [
-                for (final tag in post.tags)
-                  CommunityPostTokenChip(
-                    flat: true,
-                    label: '#$tag',
-                    onTap: onTagTap == null ? null : () => onTagTap!(tag),
-                  ),
-                for (final mention in post.mentions)
-                  CommunityPostTokenChip(
-                    flat: true,
-                    label: '@$mention',
-                    onTap: onMentionTap == null
-                        ? null
-                        : () => onMentionTap!(mention),
-                  ),
-              ],
+            // The full line, so the last tag keeps its press room.
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: KubusSpacing.sm,
+                runSpacing: KubusSpacing.xs,
+                children: [
+                  for (final tag in post.tags)
+                    CommunityPostTokenChip(
+                      flat: true,
+                      label: '#$tag',
+                      onTap: onTagTap == null ? null : () => onTagTap!(tag),
+                    ),
+                  for (final mention in post.mentions)
+                    CommunityPostTokenChip(
+                      flat: true,
+                      label: '@$mention',
+                      onTap: onMentionTap == null
+                          ? null
+                          : () => onMentionTap!(mention),
+                    ),
+                ],
+              ),
             ),
           ),
         for (final preview in subjectPreviews)
@@ -1265,17 +1292,14 @@ class _FlatEventBlock extends StatelessWidget {
     // Already the wall-clock value to show (a calendar date is not shifted).
     final start = event.startsAt!;
     String weekdayMonth;
-    String time;
     try {
       weekdayMonth = DateFormat('EEEE, MMMM', localeName).format(start);
-      time = DateFormat.Hm(localeName).format(start);
     } catch (_) {
       weekdayMonth = DateFormat('EEEE, MMMM').format(start);
-      time = DateFormat.Hm().format(start);
     }
     final hasTime = event.startsAtHasTime;
     final timeAndVenue = [
-      if (hasTime) time,
+      if (hasTime) KubusDateFormat.wallClock(context, start),
       if ((event.venue ?? '').trim().isNotEmpty) event.venue!.trim(),
     ].join(' \u00b7 ');
     TextStyle muted() => KubusTypography.content(
@@ -1285,7 +1309,7 @@ class _FlatEventBlock extends StatelessWidget {
           color: roles.foregroundMuted,
         );
     final spoken = [
-      '$weekdayMonth ${start.day}',
+      KubusDateFormat.eeeeDMMMM(localeName).format(start),
       event.title,
       if (timeAndVenue.isNotEmpty) timeAndVenue,
     ].join(', ');

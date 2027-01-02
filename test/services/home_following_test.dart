@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/secure_storage_absent.dart';
+import '../support/block_server.dart';
 
 const _postsPath = '/api/community/posts/following';
 const _eventsPath = '/api/institutions/following/events';
@@ -95,12 +96,15 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // Signing in reads the block list too; these tests count the feed reads.
+    BlockListService().setReadAccountSetOverrideForTesting((_) async => {});
     api = BackendApiService()..setAuthTokenForTesting(null);
     provider = HomeFollowingProvider(api: api)..initialize();
   });
 
   tearDown(() {
     provider.dispose();
+    BlockListService().setReadAccountSetOverrideForTesting(null);
     api
       ..setAuthTokenForTesting(null)
       ..setHttpClient(http.Client());
@@ -681,17 +685,22 @@ void main() {
     final initialRevision =
         ProfilePackageMutationTracker.followingRevision.value;
     contradictWrite = true;
-    await institutionProvider.refreshVenueFollow(_accountA, _venue,
-        following: true);
+    // A change that did not arrive is reported and leaves what was known.
+    expect(
+        await institutionProvider.refreshVenueFollow(_accountA, _venue,
+            following: true),
+        isFalse);
     expect(institutionProvider.venueFollowState(_accountA, _venue),
-        VenueFollowState.failed);
+        VenueFollowState.notFollowed);
     expect(
         ProfilePackageMutationTracker.followingRevision.value, initialRevision);
     expect(provider.posts.status, HomeFollowingStatus.empty);
     expect(provider.events.status, HomeFollowingStatus.empty);
     contradictWrite = false;
-    await institutionProvider.refreshVenueFollow(_accountA, _venue,
-        following: true);
+    expect(
+        await institutionProvider.refreshVenueFollow(_accountA, _venue,
+            following: true),
+        isTrue);
     expect(institutionProvider.venueFollowState(_accountA, _venue),
         VenueFollowState.followed);
     await _when(
@@ -867,7 +876,10 @@ void main() {
     BlockListService().setReadAccountSetOverrideForTesting((_) async => {});
     addTearDown(
         () => BlockListService().setReadAccountSetOverrideForTesting(null));
+    final blocks = FakeBlockServer()..know(wallet: wallet);
     api.setHttpClient(MockClient((request) async {
+      final blockAnswer = blocks.answer(request);
+      if (blockAnswer != null) return blockAnswer;
       if (request.url.path == _eventsPath) return _page('events', []);
       return request.url.queryParameters['cursor'] == null
           ? _page(

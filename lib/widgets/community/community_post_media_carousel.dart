@@ -13,8 +13,10 @@ import '../../utils/media_url_resolver.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_icon.dart';
 import '../inline_loading.dart';
+import '../navigation/kubus_rail_ground.dart';
 import 'community_post_video_slide.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_tap_area.dart';
 
 /// Default stage proportion. Feed cards may choose another stage; within one
 /// carousel every page keeps the same proportion so swiping never moves feed.
@@ -157,8 +159,8 @@ class CommunityPostMediaCarousel extends StatefulWidget {
   final bool indicatorsOverStage;
   final Widget? failedPictureFallback;
 
-  /// Where a picture stands that is shown whole and leaves part of its stage
-  /// empty: beside the words it belongs to.
+  /// Where a picture or a film stands that is shown whole and leaves part of
+  /// its stage empty: on the edge of the words it belongs to.
   final AlignmentGeometry pictureAlignment;
 
   /// Poster probes started since the last reset. Tests read it to prove that a
@@ -434,7 +436,7 @@ class _CommunityPostMediaCarouselState
         borderRadius: widget.squareCorners
             ? BorderRadius.zero
             : BorderRadius.circular(KubusRadius.md),
-        child: GestureDetector(
+        child: KubusTapArea(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onOpenMedia == null ? null : () => _openMediaAt(0),
           child: Stack(
@@ -731,6 +733,10 @@ class _CommunityPostMediaCarouselState
         url: url,
         isActive: isActive,
         autoplay: autoplay,
+        videoAlignment: widget.pictureAlignment,
+        aspect: _videoAspectSources[url] == _VideoAspectSource.fallback
+            ? null
+            : _videoAspects[url],
         onAspect: (aspect) =>
             _learnVideoAspect(url, aspect, _VideoAspectSource.player),
       );
@@ -782,20 +788,25 @@ class _CommunityMediaImageSlide extends StatelessWidget {
       ),
     );
 
-    return GestureDetector(
+    return KubusTapArea(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ColoredBox(
         color: ground,
         child: resolved == null
             ? fallback ?? unavailable
-            : Image.network(
+            : KubusRailPicture(
+                child: Image.network(
                 resolved,
                 fit: fit,
                 alignment: alignment,
                 width: double.infinity,
                 height: double.infinity,
                 gaplessPlayback: true,
+                frameBuilder: (context, child, frame, _) {
+                  if (frame == 0) KubusRailPicture.arrived(context);
+                  return child;
+                },
                 loadingBuilder: (context, child, progress) {
                   if (progress == null) return child;
                   final loaded = progress.expectedTotalBytes != null
@@ -824,7 +835,7 @@ class _CommunityMediaImageSlide extends StatelessWidget {
                 },
                 errorBuilder: (context, error, stackTrace) =>
                     fallback ?? unavailable,
-              ),
+              )),
       ),
     );
   }
@@ -860,7 +871,7 @@ class _CountTag extends StatelessWidget {
                 color: scheme.onSurface,
               )
             : KubusTypography.inter(
-                fontSize: 12,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: scheme.onSurface,
               ),

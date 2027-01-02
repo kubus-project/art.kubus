@@ -14,6 +14,7 @@ import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
 import '../../../utils/map_tap_gating.dart';
+import '../../../utils/map_touch_witness.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import 'camera_arrival_tracker.dart';
 import '../shared/map_marker_collision_config.dart';
@@ -53,6 +54,7 @@ class KubusMarkerOverlayCompositionRequest {
     required this.cameraReserved,
     required this.cameraDuration,
     this.anchorPreference = MapMarkerOverlayAnchorPreference.above,
+    this.markerRoomPx,
   });
 
   final int selectionToken;
@@ -72,6 +74,10 @@ class KubusMarkerOverlayCompositionRequest {
   final bool cardIsFullyVisible;
   final bool cameraReserved;
   final Duration cameraDuration;
+
+  /// What the marker asks for between the safe area and its foot on a phone,
+  /// when that is more than a cube under the search field.
+  final double? markerRoomPx;
   final MapMarkerOverlayAnchorPreference anchorPreference;
 }
 
@@ -597,6 +603,7 @@ class KubusMapController {
       markerOffset: request.markerOffset,
       topChromePx: request.topChromePx,
       bottomChromePx: request.bottomChromePx,
+      markerRoomPx: request.markerRoomPx,
       maxNudgePx: math.max(120.0, request.viewportSize.height * 0.75),
       verticalComposition: MapMarkerOverlayVerticalComposition.lowerThird,
       anchorPreference: request.anchorPreference,
@@ -1309,6 +1316,7 @@ class KubusMapController {
   void _handleMapFeatureTapped(dynamic point, dynamic coordinates, dynamic id,
       dynamic layerId, dynamic annotation,
       {dynamic clusterMemberIds}) {
+    if (MapTouchWitness.clickIsAnEcho) return;
     final tapPoint = _coerceScreenPoint(point);
     final tappedCoordinates = _coerceLatLng(coordinates);
     final featureId = id?.toString();
@@ -2909,6 +2917,37 @@ class KubusMapController {
       }
       return false;
     }
+  }
+
+  /// The camera that shows a whole box inside [free] of the screen, on the
+  /// tilted map too.
+  ({LatLng center, double zoom, double bearing, double pitch}) cameraForBox(
+    LatLng southWest,
+    LatLng northEast, {
+    required Rect free,
+    required Size viewport,
+    required bool isometric,
+  }) {
+    final tilted = isometric && MapViewModePrefs.enabled;
+    final bearing = !tilted
+        ? 0.0
+        : _camera.bearing.abs() < 1
+            ? MapViewModePrefs.initialBearing
+            : _camera.bearing;
+    final pitch = tilted ? MapViewModePrefs.initialPitch : 0.0;
+    final camera = MapSpatialFraming.cameraForBox(
+        southWest: southWest,
+        northEast: northEast,
+        free: free,
+        viewport: viewport,
+        bearing: bearing,
+        pitch: pitch);
+    return (
+      center: camera.center,
+      zoom: camera.zoom,
+      bearing: bearing,
+      pitch: pitch
+    );
   }
 
   Future<void> resetBearing() async {

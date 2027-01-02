@@ -13,6 +13,7 @@ import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_frame.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -285,7 +286,7 @@ void main() {
       await _settle(tester);
       await _showEditorStep(tester, scene.step, l10n, scene.size);
       if (scene.locked) {
-        final check = find.byType(Checkbox).first;
+        final check = find.byType(KubusCheckRow).first;
         await tester.ensureVisible(check);
         await tester.pump();
         await tester.tap(check);

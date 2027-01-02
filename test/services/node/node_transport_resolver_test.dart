@@ -393,4 +393,53 @@ void main() {
       expect(https.uploads, 1);
     });
   });
+
+  group('a request that holds the person\'s sign-in', () {
+    const withAccount = KubusNodeRequest(
+      method: 'POST',
+      path: '/local/v1/compute/jobs',
+      jsonBody: {'backendAuthorization': 'Bearer t'},
+      carriesAccount: true,
+    );
+
+    test('never goes over the plain address at home', () async {
+      final lan = _FakeTransport(KubusNodeTransportKind.localDirect);
+      final rtc = _FakeTransport(KubusNodeTransportKind.webRtcDirect);
+      final resolver = KubusNodeTransportResolver(transports: [lan, rtc]);
+
+      final answer = await resolver.request(withAccount);
+
+      expect(answer.body, contains('webRtcDirect'));
+      expect(lan.requests, 0);
+    });
+
+    test('is refused where there is no other way, and nobody is blamed',
+        () async {
+      final lan = _FakeTransport(KubusNodeTransportKind.localDirect);
+      final resolver = KubusNodeTransportResolver(transports: [lan]);
+      expect(resolver.hasAccountRoute, isFalse);
+
+      await expectLater(
+        resolver.request(withAccount),
+        throwsA(isA<KubusNodeUnreachableException>()),
+      );
+
+      expect(lan.requests, 0);
+      expect(
+        resolver.health[KubusNodeTransportKind.localDirect]!.state,
+        KubusTransportHealth.unknown,
+      );
+      await resolver.request(_read);
+      expect(lan.requests, 1);
+    });
+
+    test('may use the address at home once that one is encrypted', () async {
+      final lan = _FakeTransport(KubusNodeTransportKind.localDirect);
+      final resolver = KubusNodeTransportResolver(transports: [lan])
+        ..mayCarryAccount = (_) => true;
+      expect(resolver.hasAccountRoute, isTrue);
+      await resolver.request(withAccount);
+      expect(lan.requests, 1);
+    });
+  });
 }

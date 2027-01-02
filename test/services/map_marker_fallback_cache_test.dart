@@ -13,6 +13,8 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -311,6 +313,54 @@ void main() {
     lat = 46.1;
     final moved = await controller.getArtMarkerForDirectTarget(markerId);
     expect(moved?.position.latitude, lat);
+  });
+
+  test('private-aware marker caches do not cross account changes', () async {
+    final controller = MapDataController();
+    final service = MapMarkerService.createForTest();
+    final authHeaders = <String?>[];
+    var requestNumber = 0;
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requestNumber += 1;
+      final auth = request.headers['Authorization'];
+      authHeaders.add(auth);
+      final owner = requestNumber <= 2 ? 'owner-a' : 'owner-b';
+      final row = markerJson()..['name'] = '$owner marker';
+      if (request.url.path.endsWith('/$markerId')) {
+        return http.Response(
+          jsonEncode(<String, Object?>{'data': row}),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      }
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'success': true,
+          'data': <Map<String, Object?>>[row],
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+
+    AccountSessionFixture.start(accountId: 'owner-a');
+    expect(
+        (await controller.getArtMarkerById(markerId))?.name, 'owner-a marker');
+    const center = LatLng(46.0569, 14.5058);
+    expect((await service.loadMarkers(center: center)).single.name,
+        'owner-a marker');
+
+    AccountSessionFixture.start(accountId: 'owner-b');
+    expect(
+        (await controller.getArtMarkerById(markerId))?.name, 'owner-b marker');
+    expect((await service.loadMarkers(center: center)).single.name,
+        'owner-b marker');
+
+    expect(authHeaders, hasLength(4));
+    expect(authHeaders[0], startsWith('Bearer e30.'));
+    expect(authHeaders[1], startsWith('Bearer e30.'));
+    expect(authHeaders[0], isNot(authHeaders[2]));
+    expect(authHeaders[1], isNot(authHeaders[3]));
   });
 
   for (final status in [429, 503]) {

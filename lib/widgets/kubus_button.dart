@@ -4,6 +4,7 @@ import '../utils/kubus_family_tokens.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_color_roles.dart';
+import 'common/kubus_family_brand.dart';
 import 'common/kubus_icon.dart';
 import 'common/kubus_focus_ring.dart';
 import 'glass_components.dart';
@@ -200,13 +201,13 @@ class KubusButton extends StatelessWidget {
 
     final displayIcon = isSuccess && !isLoading ? Icons.check_rounded : icon;
 
-    final text = Text(
+    final text = KubusFamilyBrandText(
       label,
       textAlign: TextAlign.center,
       style: KubusTypography.textTheme.labelLarge?.copyWith(
         fontSize: form ? 17 : null,
         color: effectiveForeground,
-        fontWeight: FontWeight.bold,
+        fontWeight: FontWeight.w800,
       ),
     );
 
@@ -302,6 +303,13 @@ class KubusButton extends StatelessWidget {
         enabled: isEnabled,
         child: Container(
           decoration: BoxDecoration(
+            // Fill and edge of one colour are one surface: at a fractional
+            // width the ground would show between them (N216).
+            color: hasFill &&
+                    borderColor == effectiveBackground &&
+                    !(allowBlur && !unavailable)
+                ? borderColor.withValues(alpha: 1)
+                : null,
             borderRadius: radius,
             border: Border.all(
               color: borderColor,
@@ -368,11 +376,11 @@ class KubusOutlineButton extends StatelessWidget {
                   KubusStockIcon(icon, size: 20),
                   const SizedBox(width: KubusSpacing.sm),
                 ],
-                Text(
+                KubusFamilyBrandText(
                   label,
                   style: KubusTypography.textTheme.labelLarge?.copyWith(
                     color: contentColor,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],

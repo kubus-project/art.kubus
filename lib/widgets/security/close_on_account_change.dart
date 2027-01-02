@@ -42,12 +42,16 @@ mixin CloseOnAccountChange<T extends StatefulWidget> on State<T> {
         (BackendApiService().pendingAuthAccountKey == _boundAccount)) {
       return;
     }
-    AccountIdentity.removeListener(_accountChanged);
-    BackendApiService().authSessionChanges.removeListener(_accountChanged);
     setState(forgetSecrets);
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
+        if (accountAttempt?.current ??
+            (BackendApiService().pendingAuthAccountKey == _boundAccount)) {
+          return;
+        }
+        AccountIdentity.removeListener(_accountChanged);
+        BackendApiService().authSessionChanges.removeListener(_accountChanged);
         final route = ModalRoute.of(context);
         if (route != null && route.isActive) {
           Navigator.of(context).removeRoute(route);

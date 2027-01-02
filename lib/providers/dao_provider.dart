@@ -8,6 +8,9 @@ import '../services/telemetry/telemetry_uuid.dart';
 import '../services/solana_wallet_service.dart';
 import 'wallet_provider.dart';
 
+/// The four lists the governance pages read.
+enum DaoList { proposals, votes, delegates, transactions }
+
 class DAOProvider extends ChangeNotifier {
   @visibleForTesting
   static int debugConstructionCount = 0;
@@ -19,7 +22,7 @@ class DAOProvider extends ChangeNotifier {
   List<Delegate> _delegates = [];
   List<DAOTransaction> _transactions = [];
   bool _isLoading = false;
-  Object? _loadError;
+  final Map<DaoList, Object> _failedReads = <DaoList, Object>{};
   double? _treasuryOnChainBalance;
   WalletProvider? _walletProvider;
 
@@ -78,9 +81,12 @@ class DAOProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
 
-  /// The last load failure, or null. Screens use it to tell a network
-  /// failure apart from "no proposals" (the lists are emptied on failure).
-  Object? get loadError => _loadError;
+  /// The last load failure, or null.
+  Object? get loadError => _failedReads.values.firstOrNull;
+
+  /// Whether [list] could not be read the last time. Screens use it to tell a
+  /// failure apart from "none"; what was read before is still in the list.
+  bool readFailed(DaoList list) => _failedReads.containsKey(list);
 
   double? get treasuryOnChainBalance {
     _scheduleInitialLoad();
@@ -102,33 +108,41 @@ class DAOProvider extends ChangeNotifier {
   }
 
   Future<void> _loadFromBackend() async {
-    _loadError = null;
+    final api = BackendApiService();
     try {
-      final api = BackendApiService();
+      await api.ensureAuthLoaded();
+    } catch (_) {}
+
+    // Each list stands for itself: one that cannot be read takes no other
+    // along, and keeps what was read before.
+    Future<void> read(DaoList list, Future<void> Function() load) async {
       try {
-        await api.ensureAuthLoaded();
-      } catch (_) {}
-
-      final proposalsJson = await api.getDAOProposals();
-      _proposals = proposalsJson.map((e) => Proposal.fromJson(e)).toList();
-
-      final votesJson = await api.getDAOVotes();
-      _votes = votesJson.map((e) => Vote.fromJson(e)).toList();
-
-      final delegatesJson = await api.getDAODelegates();
-      _delegates = delegatesJson.map((e) => Delegate.fromJson(e)).toList();
-
-      final txJson = await api.getDAOTransactions();
-      _transactions = txJson.map((e) => DAOTransaction.fromJson(e)).toList();
-    } catch (e) {
-      debugPrint('DAOProvider _loadFromBackend error: $e');
-      _loadError = e;
-      _proposals = [];
-      _votes = [];
-      _delegates = [];
-      _transactions = [];
-      _treasuryOnChainBalance = null;
+        await load();
+        _failedReads.remove(list);
+      } catch (e) {
+        debugPrint('DAOProvider could not read ${list.name}: $e');
+        _failedReads[list] = e;
+      }
     }
+
+    await Future.wait(<Future<void>>[
+      read(DaoList.proposals, () async {
+        final rows = await api.getDAOProposals();
+        _proposals = rows.map((e) => Proposal.fromJson(e)).toList();
+      }),
+      read(DaoList.votes, () async {
+        final rows = await api.getDAOVotes();
+        _votes = rows.map((e) => Vote.fromJson(e)).toList();
+      }),
+      read(DaoList.delegates, () async {
+        final rows = await api.getDAODelegates();
+        _delegates = rows.map((e) => Delegate.fromJson(e)).toList();
+      }),
+      read(DaoList.transactions, () async {
+        final rows = await api.getDAOTransactions();
+        _transactions = rows.map((e) => DAOTransaction.fromJson(e)).toList();
+      }),
+    ]);
   }
 
   Future<void>? _treasuryLoad;
@@ -164,7 +178,7 @@ class DAOProvider extends ChangeNotifier {
     final bool hasData = _delegates.isNotEmpty ||
         _proposals.isNotEmpty ||
         _transactions.isNotEmpty;
-    if (!force && hasData) return;
+    if (!force && hasData && _failedReads.isEmpty) return;
     await _loadData();
   }
 
@@ -186,15 +200,14 @@ class DAOProvider extends ChangeNotifier {
     return wallet;
   }
 
-  Future<void> _ensureBackendSessionForAction(
-      DAOSignedEnvelope envelope) async {
+  Future<void> _ensureBackendSessionForAction(String wallet) async {
     final walletProvider = _walletProvider;
     if (walletProvider == null) {
       throw StateError('A wallet provider is required for DAO actions.');
     }
 
     final ok = await walletProvider.ensureBackendSessionForActiveSigner(
-      walletAddress: envelope.walletAddress,
+      walletAddress: wallet,
     );
     if (!ok) {
       throw StateError('Unable to establish a wallet-signed backend session.');
@@ -211,6 +224,8 @@ class DAOProvider extends ChangeNotifier {
   }) async {
     final walletProvider = _walletProvider;
     final wallet = _requireSigningWallet();
+    // Before the signature: only the signed-in account's own wallet signs.
+    await _ensureBackendSessionForAction(wallet);
     return _signedEnvelopeService.signEnvelope(
       actionType: actionType,
       walletAddress: wallet,
@@ -277,7 +292,6 @@ class DAOProvider extends ChangeNotifier {
             'contentCid': metadata!['contentCid'].toString(),
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final payload = await api.createDAOProposal(
         envelope: signedEnvelope.toJson(),
       );
@@ -316,7 +330,6 @@ class DAOProvider extends ChangeNotifier {
           if (txHash != null && txHash.isNotEmpty) 'txHash': txHash,
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final payload = await api.submitDAOVote(
         proposalId: proposalId,
         envelope: signedEnvelope.toJson(),
@@ -386,7 +399,6 @@ class DAOProvider extends ChangeNotifier {
           if (metadata != null) 'metadata': metadata,
         },
       );
-      await _ensureBackendSessionForAction(signedEnvelope);
       final result = await api.delegateVotingPower(
         delegateId: delegateId,
         envelope: signedEnvelope.toJson(),

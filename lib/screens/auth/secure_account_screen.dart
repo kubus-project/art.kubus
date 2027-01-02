@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/app_mode_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
 import 'package:art_kubus/utils/kubus_failure.dart';
@@ -235,9 +236,22 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
         final payload = response['data'] is Map<String, dynamic>
             ? response['data'] as Map<String, dynamic>
             : response;
+        final securityStatus = payload['securityStatus'] is Map<String, dynamic>
+            ? payload['securityStatus'] as Map<String, dynamic>
+            : <String, dynamic>{};
         final emailVerificationSent = payload['emailVerificationSent'] == true;
         if (!mounted || !attempt.current) return;
-        if (emailVerificationSent) {
+        if (payload['requiresEmailVerification'] == false) {
+          _emailController.clear();
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+          _clearErrors();
+          setState(() => _verificationSent = false);
+          _applyStatus(securityStatus);
+          messenger.showKubusSnackBar(
+            SnackBar(content: Text(l10n.authSecureAccountPasswordAddedToast)),
+          );
+        } else if (emailVerificationSent) {
           setState(() => _verificationSent = true);
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.authVerifyEmailRegistrationToast)),
@@ -253,7 +267,8 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
       if (kDebugMode) {
         debugPrint('SecureAccountScreen: submit failed (${e.runtimeType})');
       }
-      if (!mounted || !attempt.current) return;
+      // Closing the question "Sign in again" is an answer, not a failure.
+      if (!mounted || !attempt.current || isRecentSignInRequired(e)) return;
       setState(() => _inlineError = _submitFailure(l10n, e,
           addingEmail: _mode == _SecureAccountMode.addEmailAndPassword));
     } finally {
@@ -461,9 +476,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
     if (_mode == _SecureAccountMode.loadError) {
       body = _buildLoadErrorState(l10n);
     } else if (isIpfsFallbackMode) {
-      body = const AppModeUnavailableState(
-        featureLabel: 'Secure account setup',
-        title: 'Secure account unavailable',
+      body = AppModeUnavailableState(
+        featureLabel: l10n.authSecureAccountTitle,
+        title: l10n.stateUnsupportedTitle,
         icon: Icons.security_outlined,
       );
     } else if (_verificationSent) {

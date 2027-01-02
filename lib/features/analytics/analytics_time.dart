@@ -77,7 +77,7 @@ class AnalyticsTimeWindow {
       case '90d':
         return const Duration(days: 90);
       case '1y':
-        return const Duration(days: 365);
+        return const Duration(days: 364);
       default:
         return const Duration(days: 30);
     }
@@ -122,13 +122,10 @@ class AnalyticsTimeWindow {
     );
     final startBucket = endBucket.subtract(step * (expectedPoints - 1));
     return List<String>.generate(expectedPoints, (index) {
-      final local = startBucket.add(step * index).toLocal();
-      if (bucket == 'hour') return '${local.hour.toString().padLeft(2, '0')}h';
-      if (bucket == 'day' && timeframe == '7d') {
-        const days = <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        return days[(local.weekday - 1).clamp(0, 6)];
-      }
-      return '${local.month}/${local.day}';
+      final at = startBucket.add(step * index).toLocal().toIso8601String();
+      return bucket == 'hour'
+          ? at.substring(0, 16).replaceFirst('T', ' ')
+          : at.substring(0, 10);
     }, growable: false);
   }
 }

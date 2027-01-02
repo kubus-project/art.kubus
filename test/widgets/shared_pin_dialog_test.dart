@@ -29,12 +29,13 @@ import '../support/settings_navigation.dart';
 class _Wallet extends WalletProvider {
   _Wallet() : super(deferInit: true);
   bool broken = false;
+  bool pinSet = false;
   @override
-  Future<bool> hasPin() async => false;
+  Future<bool> hasPin() async => pinSet;
   @override
   Future<bool> hasPinOrThrow() async {
     if (broken) throw Exception('storage');
-    return false;
+    return pinSet;
   }
 
   @override
@@ -103,8 +104,9 @@ void main() {
 
   Future<void> open(WidgetTester tester, String row,
       {Size size = const Size(390, 844),
-      Brightness brightness = Brightness.light}) async {
-    wallet = _Wallet();
+      Brightness brightness = Brightness.light,
+      bool pinSet = false}) async {
+    wallet = _Wallet()..pinSet = pinSet;
     final prior = FlutterError.onError;
     await pumpProductSurface(
       tester,
@@ -170,7 +172,7 @@ void main() {
       for (final brightness in Brightness.values) {
         final name = '${size.width.toInt()}-${brightness.name}';
         await open(tester, l10n.settingsSetPinTileTitle,
-            size: size, brightness: brightness);
+            size: size, brightness: brightness, pinSet: true);
         await enter(tester, '1234', '9999');
         expectSaidInside(tester, l10n.settingsPinMismatchError);
         await capture(tester, 'pin-error-$name', size);
@@ -207,6 +209,13 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
       }
     }
+  });
+
+  testWidgets('Clear PIN appears only when this device has a PIN',
+      (tester) async {
+    await open(tester, l10n.settingsSetPinTileTitle);
+
+    expect(find.text(l10n.settingsClearPinButton), findsNothing);
   });
 
   testWidgets('a refused verification is said in the auto-lock dialog',

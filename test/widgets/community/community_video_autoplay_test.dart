@@ -4,6 +4,7 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/community/community_post_video_slide.dart';
 import 'package:art_kubus/widgets/community/community_video_autoplay.dart';
 import 'package:art_kubus/widgets/community/community_video_controls.dart';
+import 'package:art_kubus/widgets/navigation/kubus_rail_ground.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart';
@@ -504,6 +505,25 @@ void main() {
         reason: 'the still is the resolved poster reference',
       );
       expect(platform.live, isEmpty, reason: 'the still shows before a player');
+    });
+
+    testAutoplay('a poster counts as a photograph before its shape is known',
+        (tester) async {
+      final top = ValueNotifier<double>(_offsetFor(1));
+      await tester.pumpWidget(_app(
+        _carouselAt(
+            top, [_hinted('https://example.test/uploads/unseen.mp4', _poster)]),
+        reducedMotion: true,
+      ));
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey<String>('community-video-still')),
+          findsNothing);
+      expect(
+        find.ancestor(
+            of: find.byType(Image), matching: find.byType(KubusRailPicture)),
+        findsOneWidget,
+      );
     });
 
     testAutoplay(

@@ -7,6 +7,7 @@ import '../../utils/kubus_family_tokens.dart';
 import 'profile_posts_preview_section.dart';
 import 'profile_opening.dart';
 import 'profile_opening_geometry.dart';
+import '../common/kubus_reading_order.dart';
 
 /// The shared two-column continuation below the owner or visitor opening.
 /// The opening owns the cover and person; this board only places public work,
@@ -18,6 +19,7 @@ class ProfileDesktopBoard extends StatelessWidget {
     required this.hasWorks,
     this.works,
     this.posts,
+    this.emptyPosts,
     this.lists,
     this.badges,
     this.account,
@@ -27,6 +29,7 @@ class ProfileDesktopBoard extends StatelessWidget {
   final bool hasWorks;
   final Widget? works;
   final Widget? posts;
+  final Widget? emptyPosts;
   final Widget? lists;
   final Widget? badges;
   final Widget? account;
@@ -83,63 +86,139 @@ class ProfileDesktopBoard extends StatelessWidget {
                 ],
               ),
             );
-            if (posts != null || lists != null) {
+            if (posts != null || emptyPosts != null || lists != null) {
               sections.add(const SizedBox(height: KubusSpace.s89));
               sections.add(
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    posts == null
-                        ? SizedBox(width: geometry.personLeft)
-                        : wordColumn(l10n.userProfilePostsTitle),
-                    if (posts != null) ...[
-                      shiftedPosts(posts!, postWidth),
-                      SizedBox(width: columnGap),
-                    ],
-                    if (lists != null)
-                      SizedBox(width: sideWidth, child: lists!),
-                  ],
-                ),
-              );
-            }
-          } else {
-            if (posts != null) {
-              sections.add(
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: math.max(34, overhang + 34 - 55),
-                  ),
+                KubusReadingOrder(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      wordColumn(l10n.userProfilePostsTitle),
-                      Expanded(child: posts!),
+                      (posts ?? emptyPosts) == null
+                          ? SizedBox(width: geometry.contentLeft)
+                          : KubusReadingOrderPart(
+                              order: 0,
+                              child: wordColumn(l10n.userProfilePostsTitle),
+                            ),
+                      if ((posts ?? emptyPosts) case final shown?)
+                        KubusReadingOrderPart(
+                          order: 1,
+                          child: shiftedPosts(shown, postWidth),
+                        ),
+                      SizedBox(width: columnGap),
+                      if (lists != null)
+                        KubusReadingOrderPart(
+                          order: 2,
+                          child: SizedBox(width: sideWidth, child: lists!),
+                        ),
                     ],
                   ),
                 ),
               );
             }
-            if (lists != null) {
-              if (posts != null) {
-                sections.add(const SizedBox(height: KubusSpace.s55));
-              }
-              sections.add(
-                Row(
+          } else if ((posts ?? emptyPosts) != null) {
+            // Keep posts at the works width so the adjacent column stays free.
+            final hasLists = lists != null;
+            final sideSection = hasLists ? lists : badges;
+            sections.add(
+              Padding(
+                padding: EdgeInsets.only(
+                  top: math.max(34, overhang + 34 - 55),
+                ),
+                child: KubusReadingOrder(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      KubusReadingOrderPart(
+                        order: 0,
+                        child: wordColumn(l10n.userProfilePostsTitle),
+                      ),
+                      KubusReadingOrderPart(
+                        order: 1,
+                        child: SizedBox(
+                          width: postWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              shiftedPosts((posts ?? emptyPosts)!, postWidth),
+                              if (!hasLists && account != null) ...[
+                                const SizedBox(height: KubusSpace.s89),
+                                account!,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: columnGap),
+                      if (sideSection != null)
+                        KubusReadingOrderPart(
+                          order: 2,
+                          child: SizedBox(width: sideWidth, child: sideSection),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          } else if (lists != null) {
+            // With no post heading, the first available section starts at reading.
+            sections.add(
+              Padding(
+                padding: EdgeInsets.only(
+                  top: math.max(34, overhang + 34 - 55),
+                ),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(width: geometry.personLeft),
-                    SizedBox(width: sideWidth, child: lists!),
+                    SizedBox(width: geometry.contentLeft),
+                    SizedBox(
+                      width: sideWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [lists!],
+                      ),
+                    ),
                   ],
                 ),
-              );
-            }
+              ),
+            );
+          } else if (badges != null || account != null) {
+            // Owner sections use the reading column when no public list exists.
+            sections.add(
+              Padding(
+                padding: EdgeInsets.only(
+                  top: math.max(34, overhang + 34 - 55),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: geometry.contentLeft),
+                    SizedBox(
+                      width: postWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (badges != null) badges!,
+                          if (badges != null && account != null)
+                            const SizedBox(height: KubusSpace.s89),
+                          if (account != null) account!,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
 
-          if (badges != null || account != null) {
+          if ((hasWorks || lists != null) &&
+              (badges != null || account != null)) {
             sections.add(const SizedBox(height: KubusSpace.s89));
             sections.add(
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // "View all" beside one heading makes its line taller; the two
+                // headings still stand on one line.
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
                   SizedBox(width: geometry.contentLeft),
                   SizedBox(

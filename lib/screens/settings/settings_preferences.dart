@@ -53,11 +53,12 @@ extension _Preferences on _SettingsScreenState {
       String? group,
       bool enabled = true,
       bool account = true,
+      bool showTitle = true,
       Key? key,
       String words = '',
       bool toast = true,
       bool underRow = false,
-      String? resolved}) {
+      KubusGlyph icon = KubusGlyph.settings}) {
     final id = account ? 'account:$name' : name;
     final generation = _generation;
     void change(bool v) {
@@ -70,9 +71,12 @@ extension _Preferences on _SettingsScreenState {
         value != null &&
         !_pending.contains(id) &&
         (!account || !_changing);
-    return _Entry(
-        name, title, name == 'effects' ? KubusGlyph.eye : KubusGlyph.check,
-        value: resolved, words: words, help: help, group: group, body: () {
+    return _Entry(name, title, icon,
+        tick: name != 'effects',
+        value: value == null ? null : (value ? l.commonOn : l.commonOff),
+        words: words,
+        help: help,
+        group: group, body: () {
       final check = _feedback(
           id,
           active ? () => change(_failed[id]! as bool) : null,
@@ -80,6 +84,7 @@ extension _Preferences on _SettingsScreenState {
               key: key ?? ValueKey('settings_switch_$name'),
               title: title,
               help: help,
+              showTitle: showTitle,
               value: value,
               onChanged: active ? change : null));
       return underRow ? _underRow([check]) : check;
@@ -136,6 +141,7 @@ extension _Preferences on _SettingsScreenState {
             words: words,
             help: help,
             group: group,
+            icon: KubusGlyph.lock,
             enabled: enabled && available,
             key: ValueKey(
                 '${widget.desktop ? 'desktop_' : ''}settings_privacy_$name'));
@@ -244,6 +250,11 @@ extension _Preferences on _SettingsScreenState {
               help: l.settingsPageAllowHelp,
               group: l.messagesTitle,
               words: 'messages sporočila'),
+          if (profile.isSignedIn)
+            _Entry('blocked', l.settingsBlockedPeopleTitle, KubusGlyph.lock,
+                words: 'block blocked unblock blokiraj blokirane odblokiraj',
+                body: () => BlockedPeopleSettings(
+                    key: ValueKey('settings_blocked_$key'))),
           if (security?.model?.activityRetention != null)
             _activityHistoryEntry(security!),
         ]);
@@ -260,6 +271,7 @@ extension _Preferences on _SettingsScreenState {
       _pushNotifications, _togglePushNotifications,
       key: const Key('settings_device_notifications'),
       help: l.settingsPushNotificationsSubtitle,
+      icon: KubusGlyph.phone,
       enabled: !_pushNotificationsUpdating,
       account: false,
       toast: false);
@@ -284,21 +296,32 @@ extension _Preferences on _SettingsScreenState {
                 await provider.updatePreferences(next(v)),
             help: help,
             group: group,
+            icon: KubusGlyph.mail,
             enabled: provider.canEdit);
-    _Entry category(String id, String title, String help, bool value,
-            NotificationPreferenceSettings Function(bool) next) =>
-        _toggle(
-            'app_$id',
-            title,
-            value,
-            (v) async =>
-                _current(profile, key) &&
-                await profile.updateNotificationPreferences(next(v),
-                    rollbackOnFailure: true),
-            help: help,
-            enabled: _current(profile, key) &&
-                !profile.isSavingPreferences &&
-                (id == 'enabled' || app.enabled));
+    List<_Entry> categories() => [
+          for (final option in notificationPreferenceOptions(
+            l,
+            app,
+            includeDao: governance,
+            includePromotion: promotionsOpen,
+          ))
+            _toggle(
+              'app_${option.id}',
+              option.title,
+              option.value,
+              (enabled) async =>
+                  _current(profile, key) &&
+                  await profile.updateNotificationPreferences(
+                    option.update(enabled),
+                    rollbackOnFailure: true,
+                  ),
+              help: option.help,
+              icon: KubusGlyph.bell,
+              enabled: _current(profile, key) &&
+                  !profile.isSavingPreferences &&
+                  (option.master || app.enabled),
+            ),
+        ];
     return _Entry('notifications', l.commonNotifications, KubusGlyph.bell,
         words: 'notifications obvestila email',
         key: ValueKey(widget.desktop
@@ -308,13 +331,9 @@ extension _Preferences on _SettingsScreenState {
           if (provider != null && email != null && provider.featureEnabled) ...[
             _Entry('email', l.settingsEmailPreferencesSectionTitle,
                 KubusGlyph.mail,
+                group: l.settingsEmailPreferencesSectionTitle,
                 body: () => _column([
-                      const SizedBox(height: 21),
-                      _heading(l.settingsEmailPreferencesSectionTitle),
-                      Text(
-                          wallet
-                              ? l.settingsEmailPreferencesTransactionalNote
-                              : l.settingsStoreSecurityNote,
+                      Text(l.settingsEmailPreferencesTransactionalNote,
                           style: type.small),
                       if (provider.isLoading)
                         const InlineLoading(height: 2)
@@ -386,19 +405,18 @@ extension _Preferences on _SettingsScreenState {
                   email.activityPromotion,
                   (v) => email.copyWith(activityPromotion: v)),
             _Entry('mandatory', l.settingsEmailGroupEssential, KubusGlyph.mail,
-                body: () => _column([
-                      _heading(l.settingsEmailGroupEssential),
-                      Text(
-                          wallet
-                              ? l.settingsEmailGroupEssentialNote
-                              : l.settingsStoreEssentialNote,
-                          style: type.small)
-                    ])),
+                group: l.settingsEmailGroupEssential,
+                body: () => Text(
+                    wallet
+                        ? l.settingsEmailGroupEssentialNote
+                        : l.settingsStoreEssentialNote,
+                    style: type.small)),
             _toggle(
                 'CriticalAccountSecurity',
                 l.settingsEmailPreferencesCriticalAccountSecurityTitle,
                 true,
                 null,
+                icon: KubusGlyph.shield,
                 help:
                     l.settingsEmailPreferencesCriticalAccountSecuritySubtitle),
             if (wallet)
@@ -407,69 +425,20 @@ extension _Preferences on _SettingsScreenState {
                   l.settingsEmailPreferencesCriticalWalletSecurityTitle,
                   true,
                   null,
+                  icon: KubusGlyph.wallet,
                   help:
                       l.settingsEmailPreferencesCriticalWalletSecuritySubtitle),
             _toggle('Transactional',
                 l.settingsEmailPreferencesTransactionalTitle, true, null,
+                icon: KubusGlyph.mail,
                 help: l.settingsEmailPreferencesTransactionalSubtitle),
           ],
           _Entry('app', l.settingsAppNotificationsSectionTitle, KubusGlyph.bell,
-              body: () => _column([
-                    _heading(l.settingsAppNotificationsSectionTitle),
-                    Text(l.settingsAppNotificationsSectionSubtitle,
-                        style: type.small)
-                  ])),
+              group: l.settingsAppNotificationsSectionTitle,
+              body: () => Text(l.settingsAppNotificationsSectionSubtitle,
+                  style: type.small)),
           _device,
-          category(
-              'enabled',
-              l.settingsInAppNotificationsMasterTitle,
-              l.settingsInAppNotificationsMasterSubtitle,
-              app.enabled,
-              (v) => app.copyWith(enabled: v)),
-          category(
-              'art',
-              l.settingsInAppNotificationsArtTitle,
-              l.settingsInAppNotificationsArtSubtitle,
-              app.art,
-              (v) => app.copyWith(art: v)),
-          category(
-              'community',
-              l.settingsInAppNotificationsCommunityTitle,
-              l.settingsInAppNotificationsCommunitySubtitle,
-              app.community,
-              (v) => app.copyWith(community: v)),
-          if (governance)
-            category(
-                'dao',
-                l.settingsInAppNotificationsDaoTitle,
-                l.settingsInAppNotificationsDaoSubtitle,
-                app.dao,
-                (v) => app.copyWith(dao: v)),
-          category(
-              'artistHub',
-              l.settingsInAppNotificationsArtistHubTitle,
-              l.settingsInAppNotificationsArtistHubSubtitle,
-              app.artistHub,
-              (v) => app.copyWith(artistHub: v)),
-          category(
-              'institutionHub',
-              l.settingsInAppNotificationsInstitutionHubTitle,
-              l.settingsInAppNotificationsInstitutionHubSubtitle,
-              app.institutionHub,
-              (v) => app.copyWith(institutionHub: v)),
-          category(
-              'account',
-              l.settingsInAppNotificationsAccountTitle,
-              l.settingsInAppNotificationsAccountSubtitle,
-              app.account,
-              (v) => app.copyWith(account: v)),
-          if (promotionsOpen)
-            category(
-                'promotion',
-                l.settingsInAppNotificationsPromotionTitle,
-                l.settingsInAppNotificationsPromotionSubtitle,
-                app.promotion,
-                (v) => app.copyWith(promotion: v)),
+          ...categories(),
         ]);
   }
 
@@ -493,7 +462,11 @@ extension _Preferences on _SettingsScreenState {
           _loaded ? _requirePin : null, (v) async {
         await _toggleRequirePin(v);
         return _requirePin == v;
-      }, help: l.settingsRequirePinTileSubtitle, toast: false, underRow: true),
+      },
+          help: l.settingsRequirePinTileSubtitle,
+          icon: KubusGlyph.key,
+          toast: false,
+          underRow: true),
       if (_hasPin)
         _toggle('biometric', l.settingsBiometricTileTitle, _biometricAuth,
             (v) async {
@@ -504,6 +477,7 @@ extension _Preferences on _SettingsScreenState {
                 ? l.settingsBiometricTileSubtitle
                 : l.settingsBiometricUnavailableToast,
             enabled: _biometricsSupported,
+            icon: KubusGlyph.fingerprint,
             underRow: true,
             toast: false),
       if (_hasPin && _biometricsSupported && _biometricAuth)
@@ -517,10 +491,15 @@ extension _Preferences on _SettingsScreenState {
                 () => _useBiometricsOnUnlock = saved.useBiometricsOnUnlock);
           }
           return saved.useBiometricsOnUnlock == v;
-        }, help: l.settingsUseBiometricsOnUnlockSubtitle, underRow: true),
+        },
+            help: l.settingsUseBiometricsOnUnlockSubtitle,
+            icon: KubusGlyph.fingerprint,
+            underRow: true),
       _Entry('autoLock', l.settingsAutoLockTileTitle, KubusGlyph.time,
           value: _loaded ? _autoLockTimes(l)[_autoLockTime] : null,
-          help: l.settingsAutoLockNotSignOutHint,
+          help: !_loaded || _requirePin || _biometricAuth
+              ? l.settingsAutoLockNotSignOutHint
+              : l.settingsAutoLockNeedsPinHint,
           action: _changing || !_loaded ? null : _showAutoLockDialog),
     ];
   }
@@ -729,6 +708,11 @@ extension _Preferences on _SettingsScreenState {
     final savedItems = context.read<SavedItemsProvider?>();
     // The app's own messenger: it outlives this screen and the way to sign-in.
     final messenger = ScaffoldMessenger.of(context);
+    final canLeave = await showRecoveryPhraseDeletionConfirmation(
+      context,
+      wallet,
+    );
+    if (!mounted || generation != _generation || !canLeave) return;
     _applyState(() => _signOutEverywhereBusy = true);
     final result = await provider.signOutEverywhere();
     if (result == AccountSecuritySignOutResult.failed ||
@@ -762,10 +746,11 @@ extension _Preferences on _SettingsScreenState {
       } catch (_) {}
     }
     await _finishSignOutEverywhere(navigator: navigator);
-    // Not for a person who has signed in since.
+    // Not for a person who has signed in since. The session answers: on a slow
+    // network the profile may still be on its way out.
     if (result == AccountSecuritySignOutResult.uncertain &&
         messenger.mounted &&
-        !profile.isSignedIn) {
+        !api.hasAuthSession) {
       messenger.showKubusSnackBar(SnackBar(
           content: Text(l10n.securityHubSignedOutHereUnconfirmed),
           duration: const Duration(seconds: 8)));

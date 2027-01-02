@@ -86,7 +86,7 @@ void main() {
                   );
             final label = switch (kind) {
               'institution' => appearance.locale.languageCode == 'sl'
-                  ? 'Ustanova'
+                  ? 'Institucija'
                   : 'Institution',
               'event' =>
                 appearance.locale.languageCode == 'sl' ? 'Dogodek' : 'Event',

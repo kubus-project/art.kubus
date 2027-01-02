@@ -152,6 +152,7 @@ class MapMarkerDialog extends StatelessWidget {
           barrierColor: Colors.transparent,
           constraints:
               BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width),
+          asPanel: false,
           builder: (context) => MapMarkerDialog(
                 subjectData: subjectData,
                 onRefreshSubjects: onRefreshSubjects,

@@ -19,7 +19,7 @@ Widget _buildApp({
   Size size = const Size(390, 844),
   bool embedded = false,
   Map<String, WidgetBuilder> routes = const <String, WidgetBuilder>{},
-  VoidCallback? onSwitchToRegister,
+  ValueChanged<String>? onSwitchToRegister,
   Key? signInKey,
   WalletProvider? walletProvider,
   PostAuthCoordinator postAuthCoordinator = const PostAuthCoordinator(),
@@ -157,7 +157,8 @@ void main() {
       await press(eye(KubusGlyph.eye));
       expect(tester.widget<EditableText>(password).obscureText, isFalse);
 
-      await press(embedded ? find.text('Back') : find.byTooltip('Back'));
+      await press(
+          embedded ? find.text('Show other options') : find.byTooltip('Back'));
       expect(find.byType(EditableText), findsNothing);
       await press(openForm);
       final again = tester.widget<EditableText>(password);
@@ -201,7 +202,7 @@ void main() {
       await press(find.text(
         route == '/forgot-password'
             ? 'Forgot password?'
-            : 'Need an account? Register',
+            : 'No account yet? Create one',
       ));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Return to sign-in'), findsOneWidget);
@@ -257,7 +258,7 @@ void main() {
     addTearDown(() async => tester.binding.setSurfaceSize(null));
     var registerOpened = false;
     await tester.pumpWidget(_buildApp(
-      onSwitchToRegister: () => registerOpened = true,
+      onSwitchToRegister: (_) => registerOpened = true,
     ));
     await tester.pump(const Duration(milliseconds: 700));
 
@@ -276,7 +277,7 @@ void main() {
     await press(eye(KubusGlyph.eye));
     expect(tester.widget<EditableText>(password).obscureText, isFalse);
 
-    await press(find.text('Need an account? Register'));
+    await press(find.text('No account yet? Create one'));
     expect(registerOpened, isTrue);
     expect(tester.widget<EditableText>(password).controller.text,
         'kept-password-20');

@@ -43,6 +43,14 @@ bool _browserSessionIsBound(BackendApiService service) {
   return bound != null && (service._authToken ?? '').trim() == bound;
 }
 
+/// Whether [token] is a stronger bearer for the account that is signed in here
+/// through the browser session, as when its own wallet signs. The browser
+/// session then stays: the same person is still there after a reload.
+bool _browserSessionServes(BackendApiService service, String? token) =>
+    !service._browserCookieBelongsElsewhere &&
+    service._sameAuthenticatedAccount(service._authToken, token) &&
+    service._sameAuthenticatedAccount(service._browserBoundToken, token);
+
 /// One cookie restore in flight in this tab. Callers share its browser request
 /// and its single commit. Only a transport timeout abandons the flight.
 /// A page leaving cancels its own wait.

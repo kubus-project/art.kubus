@@ -60,6 +60,29 @@ if (str_ends_with($path, '/family-partial')) {
     echo '<!doctype html><html lang="en"><head><link rel="stylesheet" href="/family/kubus-squares.css"><script src="/family/kubus-squares-seed.js"></script></head><body><header>origin</header><p>partial family origin</p></body></html>';
     exit;
 }
+if (str_ends_with($path, '/takeover-off')) {
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Kubus-Takeover: off');
+    echo '<!doctype html><html lang="en"><head><title>Origin</title></head><body><main id="public-document"><header>origin</header><p>origin shell</p></main></body></html>';
+    exit;
+}
+if (in_array($path, ['/i/unknown-letter', '/i/unknown-letter/'], true)) {
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(404);
+    echo '{"success":false,"error":"Not found"}';
+    exit;
+}
+if (in_array($path, ['/i/unknown-place', '/i/unknown-place/'], true)) {
+    header('Content-Type: text/html; charset=utf-8');
+    http_response_code(404);
+    echo '<h1>origin not found</h1>';
+    exit;
+}
+if (in_array($path, ['/i/place-1', '/i/place-1/'], true)) {
+    header('Location: /en/institutions/place-1');
+    http_response_code(308);
+    exit;
+}
 header('Content-Type: text/html; charset=utf-8');
 echo '<!doctype html><html lang="en"><head><title>Origin</title></head><body><header>origin</header><p>origin page</p></body></html>';
 `;
@@ -112,6 +135,7 @@ before(async () => {
   copy = exactlyOnce(copy, '$options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;', '$options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;');
   fs.writeFileSync(path.join(sandbox, 'seo-proxy.php'), copy);
   fs.writeFileSync(path.join(sandbox, 'router.php'), ORIGIN_ROUTER);
+  fs.copyFileSync(path.join(__dirname, '..', 'web', '404.html'), path.join(sandbox, '404.html'));
 
   server = childProcess.spawn(PHP, ['-S', `127.0.0.1:${port}`, 'router.php'], {
     cwd: sandbox,
@@ -209,6 +233,43 @@ test('a path outside the public set answers 404 in English, not indexed and not 
   assert.equal(response.headers['cache-control'], 'no-store, max-age=0');
   assert.equal(response.headers['x-robots-tag'], 'noindex, follow');
   assert.match(response.body, /<h1>Page not found<\/h1>/);
+});
+
+test('the gateway honors the origin takeover-off response and leaves its page unchanged', async () => {
+  const response = await request(port, 'GET', '/en/artworks/takeover-off');
+  assert.equal(response.status, 200);
+  assert.match(response.body, /<p>origin shell<\/p>/);
+  assert.doesNotMatch(response.body, /public_flutter_takeover\.js|flutter-takeover-status/);
+});
+
+test('a short institution address the origin does not know answers like any unknown address', async () => {
+  for (const requestPath of ['/i/unknown-letter', '/i/unknown-letter/']) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await request(port, method, requestPath);
+      assert.equal(response.status, 404, `${method} ${requestPath}`);
+      assert.equal(response.headers['content-type'], 'text/html; charset=utf-8');
+      assert.match(response.headers['cache-control'], /no-store/);
+      assert.equal(response.headers['x-robots-tag'], 'noindex, follow');
+      assert.equal(response.body, method === 'GET' ? fs.readFileSync(path.join(sandbox, '404.html'), 'utf8') : '');
+    }
+  }
+});
+
+test('an origin that knows the short institution address keeps its own redirect and not-found page', async () => {
+  for (const requestPath of ['/i/place-1', '/i/place-1/']) {
+    const known = await request(port, 'GET', requestPath);
+    assert.equal(known.status, 308, requestPath);
+    assert.equal(known.headers.location, '/en/institutions/place-1');
+    const head = await request(port, 'HEAD', requestPath);
+    assert.equal(head.status, 308, `HEAD ${requestPath}`);
+    assert.equal(head.headers.location, '/en/institutions/place-1');
+    assert.equal(head.body, '');
+  }
+  for (const requestPath of ['/i/unknown-place', '/i/unknown-place/']) {
+    const missing = await request(port, 'GET', requestPath);
+    assert.equal(missing.status, 404, requestPath);
+    assert.equal(missing.body, '<h1>origin not found</h1>');
+  }
 });
 
 test('a gone answer keeps the origin Cache-Control, and is stored as no-store when the origin sends none', async () => {

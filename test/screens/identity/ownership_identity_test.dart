@@ -240,8 +240,8 @@ void main() {
         reason: 'L13 owner-only AR setup action',
       );
       expect(
-        find.byTooltip(l10n.commonMore),
-        live ? findsWidgets : findsNothing,
+        find.byKey(const Key('work-more-comment-1')),
+        live ? findsOneWidget : findsNothing,
         reason: 'L14 comment edit/delete menu',
       );
       await finish(tester);

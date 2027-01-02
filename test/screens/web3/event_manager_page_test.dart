@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/events_provider.dart';
@@ -6,10 +8,11 @@ import 'package:art_kubus/screens/web3/institution/event_manager.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
-import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -228,6 +231,52 @@ void main() {
     );
   });
 
+  testWidgets('the dashed New event stroke stays inside its measured box',
+      (tester) async {
+    const captureKey = Key('event-manager-dashed-capture');
+    await _mount(
+      tester,
+      size: const Size(1440, 1000),
+      profile: _profile(),
+      respond: (_) => _page(const []),
+      child: const RepaintBoundary(
+        key: captureKey,
+        child: EventManager(),
+      ),
+    );
+
+    final capture = find.byKey(captureKey);
+    final frame = find.byKey(const Key('event-manager-new-event-dashed'));
+    final captureRect = tester.getRect(capture);
+    final frameRect = tester.getRect(frame);
+    expect(frameRect.height, closeTo(48, 0.1));
+    late final ui.Image image;
+    late final ByteData bytes;
+    // Drawing into a picture needs real time.
+    await tester.runAsync(() async {
+      image = await tester
+          .renderObject<RenderRepaintBoundary>(capture)
+          .toImage(pixelRatio: 1);
+      bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    });
+    addTearDown(image.dispose);
+
+    List<int> pixel(int x, int y) {
+      final offset = (y * image.width + x) * 4;
+      return [
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+        bytes.getUint8(offset + 3),
+      ];
+    }
+
+    final left = (frameRect.left - captureRect.left).round();
+    final top = (frameRect.top - captureRect.top).round();
+    expect(pixel(left - 1, top + 4), pixel(left - 3, top + 4));
+    expect(pixel(left, top + 4), isNot(pixel(left - 3, top + 4)));
+  });
+
   testWidgets('starting soon uses managed rows and draft share is absent',
       (tester) async {
     final soon =
@@ -333,9 +382,13 @@ void main() {
     );
     await tester
         .tap(find.byKey(const Key('event-manager-more-menu-row')).first);
-    await tester.pump();
+    await tester.pumpAndSettle();
     final barrier = tester.widget<ModalBarrier>(find.byType(ModalBarrier).last);
-    expect(barrier.color!.a, closeTo(KubusGlassEffects.backdropDimming, 0.01));
+    // The page is dimmed as behind every other window.
+    expect(
+        barrier.color,
+        kubusBarrierColor(tester
+            .element(find.byKey(const Key('event-manager-more-menu-row')))));
   });
 
   testWidgets('320 px at 2x text scale has no overflow', (tester) async {
@@ -363,7 +416,7 @@ void main() {
   });
 
   for (final scale in [1.0, 2.0]) {
-    testWidgets('day number stays on one line at ${scale}x text',
+    testWidgets('date column names its month at ${scale}x text',
         (tester) async {
       const eventId = 'day-25';
       await _mount(
@@ -382,9 +435,11 @@ void main() {
 
       final number = find.byKey(const Key('event-manager-date-number-day-25'));
       final weekday = find.byKey(const Key('event-manager-date-day-day-25'));
+      final month = find.byKey(const Key('event-manager-date-month-day-25'));
       final column = find.byKey(const Key('event-manager-date-column-day-25'));
       final text = tester.widget<Text>(number);
       final weekdayText = tester.widget<Text>(weekday);
+      final monthText = tester.widget<Text>(month);
       expect(text.data, '25');
       expect(text.maxLines, 1);
       expect(text.softWrap, isFalse);
@@ -392,6 +447,10 @@ void main() {
       expect(weekdayText.maxLines, 1);
       expect(weekdayText.softWrap, isFalse);
       expect(weekdayText.overflow, TextOverflow.visible);
+      expect(monthText.data, 'May');
+      expect(monthText.maxLines, 1);
+      expect(monthText.softWrap, isFalse);
+      expect(monthText.overflow, TextOverflow.visible);
       expect(tester.getSize(column).width, 77);
       expect(
         tester.getTopLeft(find.text('May opening')).dx -
@@ -400,6 +459,24 @@ void main() {
       );
     });
   }
+
+  testWidgets('a Slovene day at 2x text stays clear of the title',
+      (tester) async {
+    await _mount(
+      tester,
+      size: const Size(390, 1200),
+      textScale: 2,
+      locale: const Locale('sl'),
+      profile: _profile(),
+      respond: (_) => _page([
+        _event('day-28', 'Odprtje', startsAt: '2099-05-28T18:00:00Z'),
+      ]),
+    );
+    final number = find.byKey(const Key('event-manager-date-number-day-28'));
+    expect(tester.widget<Text>(number).data, '28.');
+    expect(tester.getRect(number).right,
+        lessThanOrEqualTo(tester.getRect(find.text('Odprtje')).left - 13));
+  });
 
   for (final localeName in const ['en', 'sl']) {
     for (final size in const [Size(390, 1200), Size(1440, 1200)]) {

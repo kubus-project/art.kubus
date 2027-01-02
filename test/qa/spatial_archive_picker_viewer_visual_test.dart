@@ -105,6 +105,7 @@ class _NoNode extends KubusNodeService {
   Future<List<KubusContentCandidate>> resolveContentCandidates(
     String raw, {
     String? localPath,
+    bool allowPublic = true,
   }) async =>
       const <KubusContentCandidate>[];
 }

@@ -5,7 +5,9 @@ import 'package:art_kubus/screens/community/profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
     as desktop;
 import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
+import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
@@ -260,7 +262,7 @@ void main() {
 
   for (final isArtist in [false, true]) {
     testWidgets(
-        'desktop Posts take the first column when nothing stands there '
+        'desktop without posts says so in one line where pictures start '
         '(artist $isArtist)', (tester) async {
       // Every list answers, and answers with nothing.
       final api = BackendApiService();
@@ -283,11 +285,10 @@ void main() {
             widget is KubusSquareTitle &&
             widget.title == l10n.userProfilePostsTitle,
       );
+      // The word stands over the short line too (29 December, point 4), and
+      // the line starts where pictures start.
       expect(posts, findsOneWidget);
-      // R76: "Posts." stands in the word column on the portrait's edge, and
-      // what it says starts where pictures start.
       final geometry = ProfileOpeningGeometry.desktop(width: 1440);
-      expect(tester.getTopLeft(posts).dx, closeTo(geometry.plateLeft, 1));
       expect(
         tester.getTopLeft(find.text(l10n.profileNoPostsYetDescription)).dx,
         closeTo(geometry.contentLeft, 1),
@@ -338,13 +339,24 @@ void main() {
     });
   }
 
-  for (final (width, scale) in const <(double, double)>[
-    (390, 1),
-    (320, 1),
-    (320, 2),
-    (390, 1.5),
+  // Without a cover the portrait takes the whole column where the two actions
+  // still stand above the island, else three of the four columns, else what is
+  // left for it, down to two.
+  for (final (width, height, scale, side)
+      in const <(double, double, double, double)>[
+    (390, 844, 1, 258),
+    (390, 932, 1, 348),
+    (320, 844, 1, 278),
+    // The two actions stand one under the other from here on.
+    (320, 844, 1.5, 205),
+    // "Add a cover" stands under the word here, and nothing leaves the actions
+    // in sight: two columns, so that the page opens on the name.
+    (320, 844, 2, 133),
+    // The actions stand one under the other, and the portrait gives way.
+    (390, 844, 1.5, 213),
   ]) {
-    testWidgets('R76 phone opening at $width, text $scale', (tester) async {
+    testWidgets('R76 phone opening at ${width}x$height, text $scale',
+        (tester) async {
       final user = ProfileFixtures.user(
         name: 'Tina Novak',
         username: 'tina_novak',
@@ -355,7 +367,7 @@ void main() {
         tester,
         surface: ProfileSurface.mobileOwner,
         user: user,
-        size: Size(width, 844),
+        size: Size(width, height),
         textScale: scale,
       );
 
@@ -366,7 +378,7 @@ void main() {
       expect(portrait.left, 21);
       expect(portrait.top, 103);
       expect(portrait.height, portrait.width);
-      expect(portrait.width, closeTo(width - 42, 0.5));
+      expect(portrait.width, closeTo(side, 0.5));
       for (final square in find.byType(HomeSquare).evaluate()) {
         expect(
           tester.getRect(find.byWidget(square.widget)).overlaps(portrait),
@@ -423,6 +435,158 @@ void main() {
         expect(publicView.left - edit.right, closeTo(13, 0.1));
       }
       expect(bio.top, greaterThan(publicView.bottom));
+    });
+  }
+
+  for (final (size, bars) in const <(Size, EdgeInsets)>[
+    (Size(360, 800), EdgeInsets.zero),
+    // A common Android phone with its clock and gesture bar.
+    (Size(360, 800), EdgeInsets.only(top: 24, bottom: 16)),
+    (Size(375, 812), EdgeInsets.zero),
+    (Size(390, 844), EdgeInsets.zero),
+    (Size(430, 932), EdgeInsets.zero),
+    // A low window: the portrait gives way, down to two of the four columns.
+    (Size(360, 740), EdgeInsets.zero),
+  ]) {
+    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
+      testWidgets(
+          'the own page opens with both actions above the island '
+          '(${size.width.toInt()}x${size.height.toInt()}, $bars, $locale)',
+          (tester) async {
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.mobileOwner,
+          user: ProfileFixtures.user(
+            name: 'Studio 08',
+            username: 'studio08',
+            isArtist: true,
+          ),
+          size: size,
+          locale: locale,
+          systemBars: bars,
+        );
+        for (final key in const <String>[
+          'profile-edit-button',
+          'profile-public-view-button',
+        ]) {
+          final action = find.byKey(ValueKey<String>(key));
+          expect(
+            tester.getRect(action).bottom,
+            lessThanOrEqualTo(
+              size.height - KubusIslandMetrics.slot(tester.element(action)),
+            ),
+            reason: key,
+          );
+        }
+      });
+    }
+  }
+
+  for (final size in const <Size>[Size(390, 844), Size(320, 900)]) {
+    testWidgets(
+        'with larger letters both own actions stand above the island '
+        '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobileOwner,
+        user: ProfileFixtures.user(
+          name: 'Studio 08',
+          username: 'studio08',
+          isArtist: true,
+        ),
+        size: size,
+        textScale: 1.5,
+      );
+      final action = find.byKey(
+        const ValueKey<String>('profile-public-view-button'),
+      );
+      expect(
+        tester.getRect(action).bottom,
+        lessThanOrEqualTo(
+          size.height - KubusIslandMetrics.slot(tester.element(action)),
+        ),
+      );
+    });
+  }
+
+  testWidgets('a window made lower and high again keeps both actions in sight',
+      (tester) async {
+    final portrait =
+        find.byKey(const ValueKey<String>('profile-opening-large-portrait'));
+    Future<void> pump(double height) => pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.mobileOwner,
+          user: ProfileFixtures.user(name: 'Studio 08', username: 'studio08'),
+          size: Size(390, height),
+        );
+    await pump(932);
+    expect(tester.getSize(portrait).width, 348);
+    final face = tester.state(find
+        .descendant(of: portrait, matching: find.byType(AvatarWidget))
+        .first);
+    for (final (height, side) in const [(844.0, 258.0), (932.0, 348.0)]) {
+      await pump(height);
+      expect(tester.getSize(portrait).width, side);
+      final action = find.byKey(
+        const ValueKey<String>('profile-public-view-button'),
+      );
+      expect(
+        tester.getRect(action).bottom,
+        lessThanOrEqualTo(
+            height - KubusIslandMetrics.slot(tester.element(action))),
+      );
+      // The same portrait, not one loaded anew.
+      expect(
+          tester.state(find
+              .descendant(of: portrait, matching: find.byType(AvatarWidget))
+              .first),
+          same(face));
+    }
+  });
+
+  testWidgets('on the smallest phone the page still opens on the own name',
+      (tester) async {
+    await pumpProfileSurface(
+      tester,
+      surface: ProfileSurface.mobileOwner,
+      user: ProfileFixtures.user(name: 'Studio 08', username: 'studio08'),
+      size: const Size(320, 568),
+    );
+    final portrait =
+        find.byKey(const ValueKey<String>('profile-opening-large-portrait'));
+    expect(tester.getSize(portrait).width, FirstViewColumn.twoColumns(278));
+    expect(
+      tester.getRect(find.text('Studio 08').first).bottom,
+      lessThanOrEqualTo(
+          568 - KubusIslandMetrics.slot(tester.element(portrait))),
+    );
+  });
+
+  for (final size in const [Size(390, 800), Size(390, 780)]) {
+    testWidgets(
+        'with larger letters a visitor sees Follow and Message above the '
+        'island (${size.width.toInt()}x${size.height.toInt()})',
+        (tester) async {
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobilePublic,
+        user: ProfileFixtures.user(
+          name: 'Studio 08',
+          username: 'studio08',
+          isArtist: true,
+        ),
+        size: size,
+        textScale: 1.5,
+      );
+      final message = find.byKey(
+        const ValueKey<String>('profile-message-button'),
+      );
+      expect(
+        tester.getRect(message).bottom,
+        lessThanOrEqualTo(
+          size.height - KubusIslandMetrics.slot(tester.element(message)),
+        ),
+      );
     });
   }
 

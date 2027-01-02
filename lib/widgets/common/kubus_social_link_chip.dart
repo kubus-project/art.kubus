@@ -108,7 +108,7 @@ class _KubusSocialLinkChipState extends State<KubusSocialLinkChip> {
                     Text(
                       widget.label,
                       style: KubusTypography.inter(
-                        fontSize: 12,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         height: 1.1,
                         letterSpacing: 0.1,

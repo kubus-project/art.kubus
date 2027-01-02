@@ -77,7 +77,7 @@ void main() {
     );
     FlutterError.onError = prior;
     await tester.pumpAndSettle();
-    expect(find.text('This did not load.'), findsOneWidget);
+    expect(find.text('Follow did not load.'), findsOneWidget);
     expect(find.textContaining('Follow venue'), findsNothing);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -118,6 +118,12 @@ void main() {
               targetType: PendingActionTargetType.user,
               fallbackActionLabel: 'follow'),
           l.activationGateFollowTitle);
+      expect(
+          find.text(
+              l.activationGateFollowVenueAgainBody(l.institutionFollowVenue)),
+          findsOneWidget);
+      expect(find.text(l.introActionBeforeMethod), findsNothing,
+          reason: 'the venue choice is not carried through sign-in');
       expect(pending.pending, isNull);
       expect(await const PendingActionService().read(), isNull);
       await tester.tap(find.text(l.activationGateNotNow));
@@ -290,7 +296,11 @@ void main() {
     final reply = Completer<http.Response>();
     final sent = Completer<void>();
     var calls = 0;
-    api.setHttpClient(MockClient((request) {
+    api.setHttpClient(MockClient((request) async {
+      // The next account's own reads are not this one's.
+      if (!request.url.path.endsWith('/events')) {
+        return http.Response('{}', 404);
+      }
       calls++;
       sent.complete();
       return reply.future;

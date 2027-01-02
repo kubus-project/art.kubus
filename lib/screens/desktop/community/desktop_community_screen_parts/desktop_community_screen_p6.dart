@@ -102,35 +102,14 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final controller = TextEditingController(text: _selectedLocation ?? '');
-    final result = await showKubusDialog<String>(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return KubusAlertDialog(
-          title: Text(l10n.desktopCommunityTagLocationDialogTitle),
-          content: TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              hintText: l10n.desktopCommunityLocationSearchHint,
-            ),
-            style: KubusFamilyType.of(context).body,
-            autofocus: true,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        );
-      },
+    final l10n = AppLocalizations.of(context)!;
+    final result = await showCommunityPlaceNameDialog(
+      context,
+      title: l10n.communityNameThisPlaceTitle,
+      hintText: l10n.desktopCommunityLocationSearchHint,
+      initialValue: _composerPlace ?? '',
     );
-    if (!mounted) return;
+    if (!mounted || !fence.isCurrent) return;
     if (result != null && result.isNotEmpty && fence.isCurrent) {
       _applyState(() => _selectedLocation = result);
       Provider.of<CommunityHubProvider>(context, listen: false)
@@ -485,25 +464,26 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   Future<void> _showARAttachmentInfo() {
     return showKubusDialog<void>(
       context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
+      builder: (dialogContext) {
+        final l10n = AppLocalizations.of(dialogContext)!;
         return KubusAlertDialog(
           title: Text(l10n.desktopCommunityArAttachmentsTitle),
           content: Text(
             l10n.desktopCommunityArAttachmentsBody,
-            style: KubusFamilyType.of(context).body,
+            style: KubusFamilyType.of(dialogContext).body,
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: Text(l10n.commonClose),
             ),
             // An installed app has nothing to download, and the download
             // screen names other platforms.
             if (kIsWeb)
-              TextButton(
+              FilledButton(
                 onPressed: () {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
+                  if (!mounted) return;
                   final shellScope = DesktopShellScope.of(context);
                   if (shellScope != null) {
                     shellScope.pushScreen(
@@ -533,14 +513,11 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   /// set before the first await.
   Future<void> _submitPost() async {
     if (_composerSubmitInFlight) return;
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
     _composerSubmitInFlight = true;
     try {
       await _runPost();
     } finally {
-      if (fence.isCurrent) _composerSubmitInFlight = false;
+      if (mounted) _composerSubmitInFlight = false;
     }
   }
 
@@ -715,7 +692,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                   ));
       }
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _endBackHold();
         _applyState(() => _isPosting = false);
       }

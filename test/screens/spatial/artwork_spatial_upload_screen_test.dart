@@ -155,10 +155,10 @@ void main() {
   }
 
   // The screen is built while another account's sign-in is being stored: the
-  // commit target is that account, and the owner's credential is still the live
-  // one. Nothing may be read for the other account, and the screen must not be
-  // left at loading when the owner signs in again. The draft and the source
-  // check are then read for the owner. Before the fix the phase stayed at
+  // owner's session has ended and the commit target is the other account.
+  // Nothing may be read for the other account, and the screen must not be left
+  // at loading when the owner signs in again. The draft and the source check
+  // are read for the owner as soon as the owner's session is stored. Before the fix the phase stayed at
   // loading and the source check never ran again.
   testWidgets(
       'a screen built during another account\'s switch reads its draft once the owner signs in again',
@@ -174,10 +174,10 @@ void main() {
         reason: "the other account's credential reaches the store");
     expect(api.pendingAuthAccountKey, other,
         reason: 'the precondition: the other account is the commit target');
-    expect(api.authAccountKey, _owner,
-        reason: 'the precondition: the owner is still the live account');
+    expect(api.authAccountKey, isEmpty,
+        reason: "another account's sign-in ends the owner's session first");
 
-    await mount(tester);
+    await mount(tester, accountKey: _owner);
     expect(draftReads, 0, reason: 'no draft is read for another account');
     expect(sourceReads, 0, reason: 'no source check runs for another account');
     expect(find.text('Loading the spatial draft…'), findsNothing);
@@ -187,6 +187,12 @@ void main() {
         .setAuthToken(AccountSessionFixture.jwt(accountId: _owner))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
+    expect(draftReads, 0, reason: 'nothing is read before a session is stored');
+
+    store.release.complete();
+    await untilTrue(tester, () => restored,
+        reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
 
     expect(draftReads, 1, reason: 'the draft is read for the owner');
     expect(sourceReads, 1, reason: 'the source check runs for the owner');
@@ -194,11 +200,6 @@ void main() {
         reason: 'the screen is not left at loading');
     expect(find.text('Choose and upload'), findsOneWidget,
         reason: 'the owner can choose a file once the draft is read');
-
-    store.release.complete();
-    await untilTrue(tester, () => restored,
-        reason: 'the owner is stored once the held save has returned');
-    await settle(tester);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -3,6 +3,7 @@ import 'package:art_kubus/core/shell_routes.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
@@ -70,6 +71,14 @@ void main() {
           final slant = tester.widget<KubusSquareTitle>(title).slant;
           expect(slant, isTab ? KubusSlant.falling : KubusSlant.rising);
           expect(back, isTab ? findsNothing : findsOneWidget);
+          if (!isTab) {
+            // The arrow stands on the margin, its 48 px target around it.
+            final arrow = tester.getRect(
+                find.descendant(of: back, matching: find.byType(KubusIcon)));
+            expect(arrow.left, 21);
+            expect(arrow.center.dy, 45);
+            expect(tester.getSize(back), const Size.square(48));
+          }
           final content = tester.getRect(first());
           expect(content.left, 21);
           expect(content.right, width - 21);
@@ -92,6 +101,30 @@ void main() {
         });
       }
     }
+  }
+
+  for (final (width, at) in const [
+    (390.0, Offset(21, 34)),
+    (700.0, Offset(21, 34)),
+    (834.0, Offset(40, 40)),
+  ]) {
+    testWidgets('over a record picture Back has one place at $width',
+        (tester) async {
+      await pumpWithIsland(
+        tester,
+        KubusPage(
+          title: 'A record',
+          place: KubusPlace.map,
+          onBack: () {},
+          coverFullWidth: true,
+          coverHasPhoto: true,
+          cover: const SizedBox(height: 300),
+          slivers: _rows(3),
+        ),
+        size: Size(width, 900),
+      );
+      expect(tester.getTopLeft(back), at);
+    });
   }
 
   testWidgets('Back on a page that stands alone leads into the app',
@@ -155,6 +188,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byKey(_last)).bottom, 844 - 336 - 21);
   });
+
+  for (final width in const <double>[360, 390, 834]) {
+    testWidgets('$width: Back stands as high without the island',
+        (tester) async {
+      double height() => tester
+          .getCenter(
+              find.descendant(of: back, matching: find.byType(KubusIcon)))
+          .dy;
+      final size = Size(width, 1112);
+      await pumpWithIsland(tester, _page(), size: size);
+      final withIsland = height();
+      await pumpWithIsland(
+        tester,
+        KubusPage(
+          title: 'Sign in',
+          place: KubusPlace.home,
+          island: false,
+          slivers: _rows(3),
+        ),
+        size: size,
+      );
+      expect(withIsland, 45);
+      expect(height(), withIsland);
+    });
+  }
 
   testWidgets('large text does not break the frame', (tester) async {
     await pumpWithIsland(
@@ -234,6 +292,51 @@ void main() {
         expect(back, findsNothing);
       });
     }
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('a wider window centres the 1440 page, ${brightness.name}',
+        (tester) async {
+      await pumpWithIsland(tester, _page(),
+          size: const Size(1440, 900), brightness: brightness);
+      await tester.pumpAndSettle();
+      final word = tester.getRect(title);
+      final row = tester.getRect(first());
+      final square = tester.getRect(find.byType(KubusBackSquare));
+      final ground = KubusFamilyColors.of(tester.element(title)).ground;
+
+      for (final width in const <double>[1441, 2000, 2560]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final shift = Offset((width - 1440) / 2, 0);
+        expect(tester.getRect(title), rectMoreOrLessEquals(word.shift(shift)));
+        expect(tester.getRect(first()), rectMoreOrLessEquals(row.shift(shift)));
+        expect(tester.getRect(find.byType(KubusBackSquare)),
+            rectMoreOrLessEquals(square.shift(shift)));
+        // The margins beside it are the page's own ground.
+        final sides = find.ancestor(
+            of: find.byType(Scaffold), matching: find.byType(ColoredBox));
+        expect(
+            sides.evaluate().any((e) =>
+                (e.widget as ColoredBox).color == ground &&
+                (e.renderObject! as RenderBox).size == Size(width, 900)),
+            isTrue);
+      }
+      // Dragging a window wider and back keeps the reader's place.
+      final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+      list.position.jumpTo(300);
+      for (final width in const <double>[1440, 2000]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        expect(
+            tester
+                .state<ScrollableState>(find.byType(Scrollable).first)
+                .position
+                .pixels,
+            300);
+      }
+    });
   }
 
   testWidgets('a page over the whole desktop window has its own Back square',

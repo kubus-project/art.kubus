@@ -92,6 +92,41 @@ void main() {
     });
   }
 
+  for (final locale in const ['en', 'sl']) {
+    testWidgets('on a phone on its side Start stands in sight ($locale)',
+        (tester) async {
+      final provider = WalkingNavigationProvider(directionsApi: _RouteApi());
+      addTearDown(provider.dispose);
+      provider.start(_intent);
+      await provider.updatePosition(const LatLng(46.04, 14.49));
+      for (final (size, beside) in const [
+        (Size(366, 135), true),
+        (Size(278, 135), true),
+        (Size(348, 240), false)
+      ]) {
+        await _pumpPanel(tester, provider, locale: Locale(locale), size: size);
+        await tester.pumpAndSettle();
+        final l10n = await AppLocalizations.delegate.load(Locale(locale));
+        final start = tester.getRect(find.text(l10n.mapRouteStart));
+        final time = tester.getRect(find.textContaining(' min').first);
+        final place = tester.getRect(find.byType(KubusWalkingNavigationPanel));
+        if (beside) expect(start.bottom, lessThanOrEqualTo(place.bottom));
+        expect(start.left > time.right, beside, reason: '$size');
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.text(l10n.mapRouteStart));
+        await tester.tap(find.text(l10n.mapRouteStart));
+        await tester.pumpAndSettle();
+        // The camera follows from here; nothing was paused.
+        expect(find.text(l10n.mapCenterOnMeTooltip), findsOneWidget);
+        // The first instruction keeps the panel's 21 above it.
+        final step = tester.getRect(
+            find.text('${l10n.walkingNavigationDepart} · Wall Street'));
+        expect(step.top - place.top, closeTo(21, 1));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
   // The panel is read in groups: what is wrong or what to do, the beta note,
   // the route data's source, the actions.
   for (final state in ['blocked', 'on the way', 'arrived']) {
@@ -236,6 +271,24 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('© sodelavci OpenStreetMap'), findsOneWidget);
   });
+
+  testWidgets('the panel is as wide as its place, not as its longest line',
+      (tester) async {
+    tester.view.physicalSize = const Size(4000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final provider = WalkingNavigationProvider(
+      directionsApi: _ThrowingApi(WalkingDirectionsErrorType.noRoute),
+    );
+    addTearDown(provider.dispose);
+    provider.start(_intent);
+    await provider.updatePosition(const LatLng(46.04, 14.49));
+
+    await _pumpPanel(tester, provider);
+
+    expect(
+        tester.getSize(find.byType(KubusWalkingNavigationPanel)).width, 4000);
+  });
 }
 
 WalkingNavigationProvider _providerWithLocationFailure(
@@ -252,6 +305,7 @@ Future<void> _pumpPanel(
   WalkingNavigationProvider provider, {
   Locale locale = const Locale('en'),
   bool desktop = false,
+  Size? size,
   VoidCallback? onAllowLocation,
   VoidCallback? onOpenAppSettings,
 }) =>
@@ -261,17 +315,28 @@ Future<void> _pumpPanel(
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
-          body: KubusWalkingNavigationPanel(
-            desktop: desktop,
-            navigation: provider,
-            onEnd: () {},
-            onResume: () {},
-            onRetry: () {},
-            onAllowLocation: onAllowLocation ?? () {},
-            onOpenAppSettings: onOpenAppSettings ?? () {},
-            onOpenLocationSettings: () {},
-            onUseExternalMaps: () {},
-            onViewDestination: () {},
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: size == null
+                  ? const BoxConstraints()
+                  : BoxConstraints(
+                      minWidth: size.width,
+                      maxWidth: size.width,
+                      maxHeight: size.height),
+              child: KubusWalkingNavigationPanel(
+                desktop: desktop,
+                navigation: provider,
+                onEnd: () {},
+                onResume: () {},
+                onRetry: () {},
+                onAllowLocation: onAllowLocation ?? () {},
+                onOpenAppSettings: onOpenAppSettings ?? () {},
+                onOpenLocationSettings: () {},
+                onUseExternalMaps: () {},
+                onViewDestination: () {},
+              ),
+            ),
           ),
         ),
       ),

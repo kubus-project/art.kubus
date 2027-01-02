@@ -24,13 +24,14 @@ import '../../../screens/settings_screen.dart';
 import '../../../utils/home_activity_cards.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/charts/square_bars.dart';
-import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/common/kubus_sheet.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import '../../../utils/kubus_date_format.dart';
 
 const List<String> _reachSnapshotMetrics = <String>[
   'viewsReceived',
@@ -100,6 +101,17 @@ class InstitutionReachScreen extends StatelessWidget
           ],
         );
 
+    final loading = Align(
+      alignment: Alignment.centerLeft,
+      child: InlineLoading(
+        tileSize: 10,
+        color: KubusFamilyColors.of(context).secondary,
+      ),
+    );
+    if (profile.isAccountArriving) return page(loading);
+    if (profile.isAccountUnread) {
+      return page(_ReachReadFailure(onRetry: profile.readAccountAgain));
+    }
     if (!profile.isSignedIn) {
       return page(
         notice(
@@ -117,15 +129,7 @@ class InstitutionReachScreen extends StatelessWidget
     }
 
     if (verification.load == AccountVerificationLoad.loading) {
-      return page(
-        Align(
-          alignment: Alignment.centerLeft,
-          child: InlineLoading(
-            tileSize: 10,
-            color: KubusFamilyColors.of(context).secondary,
-          ),
-        ),
-      );
+      return page(loading);
     }
     if (verification.load == AccountVerificationLoad.unavailable) {
       return page(
@@ -506,6 +510,10 @@ class _InstitutionReachDataPage extends StatelessWidget {
             ? _reachMetricFor(selectable.first.id)
             : selectedMetric;
     final effectiveSeries = selectable.isNotEmpty;
+    final shownLabel = [
+      for (final count in selectable)
+        if (count.id == effectiveMetric.id) count.label,
+    ].firstOrNull;
     final totalKnown = counts.isNotEmpty || secondaryCounts.isNotEmpty;
     final allZero = viewsKnown &&
         totalKnown &&
@@ -529,7 +537,6 @@ class _InstitutionReachDataPage extends StatelessWidget {
                 context,
                 summary: summary,
                 window: window,
-                periodLabels: periodLabels,
                 metric: effectiveMetric,
               ),
               icon: KubusIcon(KubusGlyph.share, color: colors.active),
@@ -560,10 +567,17 @@ class _InstitutionReachDataPage extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: Text(l10n.reachOverTime, style: type.heading),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(l10n.reachOverTime, style: type.heading),
+                            if (shownLabel != null)
+                              Text(shownLabel, style: type.small),
+                          ],
+                        ),
                       ),
                       HomeLink(
-                        _periodLabel(l10n, timeframe),
+                        analyticsPeriodWords(l10n, timeframe),
                         () => _openPeriodSheet(context, filters, timeframe),
                         ink: true,
                       ),
@@ -830,64 +844,56 @@ Future<void> _openShareSheet(
   BuildContext context, {
   required AnalyticsSeriesSummary summary,
   required AnalyticsTimeWindow window,
-  required List<String> periodLabels,
   required _ReachMetric metric,
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final canExport = _hasNumbers(summary);
   final subject = metric.localizedLabel(l10n);
-  await showAccountModalBottomSheet<void>(
+  // The numbers in it belong to the account that opened it.
+  await showKubusSheet<void>(
     context: context,
-    backgroundColor: KubusFamilyColors.of(context).ground,
-    // The numbers in it belong to the account that opened it.
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.all(KubusSpace.s21),
-      child: Wrap(
-        runSpacing: KubusSpace.s13,
-        children: <Widget>[
-          if (canExport)
-            HomeLink(
-              l10n.reachShareNumbers,
-              () {
-                Navigator.of(sheetContext).pop();
-                unawaited(
-                  AnalyticsExport.shareSummary(
-                    context,
-                    title: l10n.hubCubeReach,
-                    metricLabel: subject,
-                    timeframe: window.timeframe,
-                    periodLabel: _periodLabel(l10n, window.timeframe),
-                    totalValue: summary.currentTotal.toStringAsFixed(0),
-                    changeValue: _formatChange(
-                      l10n,
-                      summary.changePercent,
-                    ),
-                  ),
-                );
-              },
-              start: true,
-            ),
-          if (canExport)
-            HomeLink(
-              l10n.reachExportCsv,
-              () {
-                Navigator.of(sheetContext).pop();
-                unawaited(
-                  AnalyticsExport.exportCsv(
-                    context,
-                    title: l10n.hubCubeReach,
-                    metricLabel: subject,
-                    labels: periodLabels,
-                    values: summary.values,
-                    previousValues: summary.previousValues,
-                    hasData: canExport,
-                  ),
-                );
-              },
-              start: true,
-            ),
-        ],
-      ),
+    title: l10n.commonShare,
+    tapBesideCloses: true,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (canExport)
+          KubusOptionRow(
+            label: l10n.reachShareNumbers,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(
+                AnalyticsExport.shareSummary(
+                  context,
+                  title: l10n.hubCubeReach,
+                  metricLabel: subject,
+                  timeframe: window.timeframe,
+                  totalValue: summary.currentTotal.toStringAsFixed(0),
+                  changeValue: _formatChange(l10n, summary.changePercent),
+                ),
+              );
+            },
+          ),
+        if (canExport)
+          KubusOptionRow(
+            label: l10n.reachExportCsv,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(
+                AnalyticsExport.exportCsv(
+                  context,
+                  title: l10n.hubCubeReach,
+                  metricLabel: subject,
+                  // Whole dates; the short words belong to the drawing.
+                  labels: window.labels(),
+                  values: summary.values,
+                  previousValues: summary.previousValues,
+                  hasData: canExport,
+                ),
+              );
+            },
+          ),
+      ],
     ),
   );
 }
@@ -902,41 +908,34 @@ Future<void> _openPeriodSheet(
   String current,
 ) async {
   final l10n = AppLocalizations.of(context)!;
-  await showAccountModalBottomSheet<void>(
+  await showKubusSheet<void>(
     context: context,
-    backgroundColor: KubusFamilyColors.of(context).ground,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.all(KubusSpace.s21),
-      child: Wrap(
-        spacing: KubusSpace.s13,
-        runSpacing: KubusSpace.s13,
-        children: <Widget>[
-          for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
-            HomeLink(
-              _periodLabel(l10n, timeframe),
-              () {
+    title: l10n.reachOverTime,
+    tapBesideCloses: true,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final timeframe in AnalyticsFiltersProvider.allowedTimeframes)
+          Semantics(
+            selected: timeframe == current,
+            child: KubusOptionRow(
+              label: analyticsPeriodWords(l10n, timeframe),
+              trailing: timeframe == current
+                  ? const KubusIcon(KubusGlyph.check, size: 21)
+                  : null,
+              onTap: () {
                 filters.setTimeframeFor(
                   AnalyticsFiltersProvider.institutionContextKey,
                   timeframe,
                 );
                 Navigator.of(sheetContext).pop();
               },
-              ink: timeframe == current,
             ),
-        ],
-      ),
+          ),
+      ],
     ),
   );
 }
-
-String _periodLabel(AppLocalizations l10n, String timeframe) =>
-    switch (timeframe) {
-      '24h' => l10n.reachPeriod24h,
-      '7d' => l10n.reachPeriod7d,
-      '90d' => l10n.reachPeriod90d,
-      '1y' => l10n.reachPeriod1y,
-      _ => l10n.reachPeriod30d,
-    };
 
 String _formatChange(AppLocalizations l10n, double? value) {
   if (value == null) return l10n.reachNotAvailable;
@@ -952,7 +951,7 @@ List<String> _periodLabels(AnalyticsTimeWindow window, String locale) {
   final format = switch (window.timeframe) {
     '24h' => DateFormat.Hm(locale),
     '7d' => DateFormat.E(locale),
-    _ => DateFormat.Md(locale),
+    _ => KubusDateFormat.dM(locale),
   };
   final start = window.currentTo.subtract(window.step * window.expectedPoints);
   return List<String>.generate(

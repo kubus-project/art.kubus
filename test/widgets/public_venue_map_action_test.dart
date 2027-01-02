@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/core/mobile_shell_registry.dart';
 import 'package:art_kubus/providers/main_tab_provider.dart';
@@ -6,6 +8,8 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/widgets/detail/public_venue_map_action.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../support/qa_font_loader.dart';
 
 const _institutionId = '6ef10b33-6d94-4547-b047-044c5ef1e56e';
 const _markerId = 'a8de5833-288e-4d5a-8d0a-328b54aa218d';
@@ -32,6 +36,8 @@ class _RouteObserver extends NavigatorObserver {
 }
 
 void main() {
+  setUpAll(QaFontLoader.ensureLoaded);
+
   test('projection rejects malformed target IDs and unknown types', () {
     expect(
       PublicVenueProjection.fromJson(
@@ -122,4 +128,63 @@ void main() {
     expect(find.byKey(const ValueKey('public-venue-map-exhibition')),
         findsNothing);
   });
+
+  for (final (letters, width) in [(1.0, 390.0), (2.0, 390.0), (2.0, 167.5)]) {
+    testWidgets(
+        'the place of the link is kept until the answer comes, so nothing '
+        'under it moves (letters $letters, width $width)', (tester) async {
+      final projection = PublicVenueProjection.fromJson(
+        _payload(),
+        expectedInstitutionId: _institutionId,
+      );
+      Future<void> pump(Future<PublicVenueProjection?> answer) =>
+          tester.pumpWidget(MaterialApp(
+            key: UniqueKey(),
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(letters)),
+              child: Scaffold(
+                body: SizedBox(
+                  width: width,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PublicVenueMapAction(
+                        institutionId: _institutionId,
+                        itemId: _recordId,
+                        itemType: 'exhibition',
+                        label: 'Odpri na zemljevidu',
+                        projection: answer,
+                      ),
+                      const SizedBox(key: ValueKey('below'), height: 55),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ));
+      final link = find.byKey(const ValueKey('public-venue-map-exhibition'));
+      double below() =>
+          tester.getTopLeft(find.byKey(const ValueKey('below'))).dy;
+
+      final late = Completer<PublicVenueProjection?>();
+      await pump(late.future);
+      await tester.pump();
+      // Kept, and neither seen, spoken nor pressed.
+      expect(link, findsNothing);
+      expect(find.text('Odpri na zemljevidu').hitTestable(), findsNothing);
+      expect(find.semantics.byLabel('Odpri na zemljevidu'), findsNothing);
+      final before = below();
+      expect(before, width < 200 ? greaterThan(80) : 48);
+      late.complete(projection);
+      await tester.pumpAndSettle();
+      expect(link, findsOneWidget);
+      expect(below(), before);
+
+      // Once the answer is "no such place", no empty line stays behind.
+      await pump(Future.value(null));
+      await tester.pumpAndSettle();
+      expect(link, findsNothing);
+      expect(below(), 0);
+    });
+  }
 }

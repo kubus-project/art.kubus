@@ -12,10 +12,11 @@ import '../../providers/account_verification_provider.dart';
 import '../../screens/web3/institution/institution_claim_sheet.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/institution_kind_label.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_sheet.dart';
-import '../common/kubus_icon.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_problem_line.dart';
 import '../creator/flat/creator_fields.dart';
@@ -267,14 +268,11 @@ class InstitutionSelector extends StatelessWidget {
     if (memberships.length < 2) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final selected = provider.selectedMembership;
-    return DropdownButtonFormField<String>(
+    return KubusDropdownField<String>(
       key: const ValueKey('institution-selector'),
       initialValue: selected?.institutionId,
-      isExpanded: true,
-      icon: const KubusIcon(KubusGlyph.chevron),
       // Two lines: as tall as its words.
-      isDense: false,
-      itemHeight: null,
+      wraps: true,
       decoration:
           InputDecoration(labelText: l10n.verificationInstitutionActingFor),
       items: [
@@ -514,6 +512,7 @@ class _DirectoryRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
+              flex: 3,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,7 +541,8 @@ class _DirectoryRow extends StatelessWidget {
                 padding: const EdgeInsets.only(left: KubusSpace.s13),
               )
             else
-              Flexible(
+              Expanded(
+                flex: 2,
                 child: Text(
                   l10n.verificationInstitutionAlreadyManaged,
                   style: type.small.copyWith(color: colors.secondary),
@@ -568,23 +568,6 @@ const List<(String, InstitutionKind)> _requestKinds = [
   ('cultural_centre', InstitutionKind.culturalCentre),
   ('other', InstitutionKind.other),
 ];
-
-String _kindLabel(AppLocalizations l10n, InstitutionKind kind) {
-  switch (kind) {
-    case InstitutionKind.museum:
-      return l10n.institutionDetailKindMuseum;
-    case InstitutionKind.gallery:
-      return l10n.institutionDetailKindGallery;
-    case InstitutionKind.artsCentre:
-      return l10n.institutionDetailKindArtsCentre;
-    case InstitutionKind.exhibitionSpace:
-      return l10n.institutionDetailKindExhibitionSpace;
-    case InstitutionKind.culturalCentre:
-      return l10n.institutionDetailKindCulturalCentre;
-    case InstitutionKind.other:
-      return l10n.institutionDetailKindOther;
-  }
-}
 
 /// Opens the request form for a new institutional presence. Returns true once
 /// a request was sent.
@@ -796,7 +779,7 @@ class _PresenceRequestSheetState extends State<_PresenceRequestSheet> {
             label: l10n.verificationPresenceFieldKind,
             options: [
               for (final (code, kind) in _requestKinds)
-                (code, _kindLabel(l10n, kind)),
+                (code, institutionKindLabel(l10n, kind)),
             ],
             selected: _kind,
             onSelected:

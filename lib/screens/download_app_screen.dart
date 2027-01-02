@@ -81,8 +81,7 @@ class DownloadAppScreen extends StatelessWidget
                       foregroundColor: colors.ground,
                       minimumSize: const Size(144, 48),
                       shape: square,
-                      textStyle:
-                          type.body.copyWith(fontWeight: FontWeight.w600),
+                      textStyle: type.control,
                     ),
                     child: Text(l10n.downloadTestBuildButton),
                   ),
@@ -97,7 +96,7 @@ class DownloadAppScreen extends StatelessWidget
                       padding: EdgeInsets.zero,
                       shape: square,
                       textStyle: type.body.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           decoration: TextDecoration.underline),
                     ),
                     child: Text(l10n.downloadAppContinueBrowsingButton),

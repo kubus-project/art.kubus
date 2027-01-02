@@ -111,7 +111,7 @@ class AppBootstrapService {
     await _runTask('wallet_init', walletProvider.initialize);
     await _runTask('app_mode', appModeProvider.initialize);
 
-    final resolvedWallet = (walletAddress ?? '').trim().isNotEmpty
+    var startWallet = (walletAddress ?? '').trim().isNotEmpty
         ? walletAddress!.trim()
         : walletProvider.currentWalletAddress;
 
@@ -123,8 +123,11 @@ class AppBootstrapService {
           allowRefresh: false,
           loadWalletData: false,
         );
+        // The account's own wallet, not the one the device started with.
+        startWallet = walletProvider.currentWalletAddress;
       }
     });
+    final resolvedWallet = startWallet;
 
     final shouldLoadWeb3 = AppConfig.enableWeb3;
     final shouldLoadCommunity = AppConfig.enableUserProfiles;
@@ -301,6 +304,22 @@ class AppBootstrapService {
         'AppBootstrapService: warm-up tiers complete (p0=${p0.length}, p1=${p1.length})',
       );
     }
+  }
+
+  /// Settles the wallet kept on this device for the account that is signed in:
+  /// first what the device keeps, then what the account says. A sign-in that
+  /// makes no full [warmUp], such as a mailed link, goes through here. One
+  /// task: when the time is up, the account still has the last word over what
+  /// the device keeps.
+  Future<void> settleAccountWallet(WalletProvider walletProvider) async {
+    if (!AppConfig.web3Enabled) return;
+    await _runTask('account_wallet', () async {
+      await walletProvider.initialize();
+      await walletProvider.restoreAccountShellFromBackend(
+        allowRefresh: false,
+        loadWalletData: false,
+      );
+    });
   }
 
   Future<void> _runTask(String label, FutureOr<void> Function() task) async {

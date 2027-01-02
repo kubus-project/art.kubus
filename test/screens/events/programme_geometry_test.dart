@@ -11,7 +11,8 @@ void main() {
       (const Size(844, 390), 844),
       (const Size(1024, 768), 340.67),
       (const Size(1440, 900), 479.33),
-      (const Size(2400, 1400), 799.33),
+      // The desktop columns stop at 1440.
+      (const Size(2400, 1400), 479.33),
     ];
 
     for (final (viewport, expectedPictureWidth) in cases) {

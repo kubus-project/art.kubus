@@ -385,6 +385,30 @@ void main() {
   });
 
   // Third review, 7: a running button keeps its name.
+  testWidgets('fill and edge of a form button are one surface (N216)',
+      (tester) async {
+    Color? edge() {
+      for (final box in tester.widgetList<Container>(find.descendant(
+          of: find.byType(KubusButton), matching: find.byType(Container)))) {
+        final decoration = box.decoration;
+        if (decoration is BoxDecoration && decoration.border is Border) {
+          return decoration.color;
+        }
+      }
+      return null;
+    }
+
+    await tester.pumpWidget(
+        _wrap(KubusButton(onPressed: () {}, label: 'Save', form: true)));
+    expect(edge(), KubusFamilyColors.light.ink);
+    await tester.pumpWidget(_wrap(KubusButton(
+        onPressed: () {},
+        label: 'Cancel',
+        form: true,
+        variant: KubusButtonVariant.secondary)));
+    expect(edge(), isNull, reason: 'an outlined one stays on its ground');
+  });
+
   testWidgets('a busy button is still named for a screen reader',
       (tester) async {
     final semantics = tester.ensureSemantics();

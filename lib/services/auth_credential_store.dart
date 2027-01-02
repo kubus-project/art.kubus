@@ -81,11 +81,13 @@ class AuthCredentialStore {
         return null;
       });
 
-  /// Serialized with preparation. Only an exact match may be removed.
-  /// A failed reread or deletion leaves a durable, non-bearer retry record.
-  Future<void> discardClosureReceipt(String raw) => _run((_) async {
+  /// Serialized with preparation. Only an exact match may be removed. When a
+  /// newer attempt replaced [raw], [replacement] is restored in the same queue
+  /// operation after the newer receipt is removed.
+  Future<void> settleClosureReceipt(String raw, {String? replacement}) =>
+      _run((_) async {
         if (_web) {
-          if (_webClosureReceipt == raw) _webClosureReceipt = null;
+          if (_webClosureReceipt == raw) _webClosureReceipt = replacement;
           return;
         }
         String? stored;
@@ -104,7 +106,58 @@ class AuthCredentialStore {
         } catch (_) {
           // Still try deletion. The refusal remains known in this process.
         }
-        if (stored == raw) await _removeRefused();
+        if (stored != raw) return;
+        try {
+          await _secure.delete(key: closureReceiptKey);
+          if (await _secure.read(key: closureReceiptKey) != null) return;
+          if (replacement != null) {
+            await _secure.write(
+              key: closureReceiptKey,
+              value: replacement,
+            );
+            if (await _secure.read(key: closureReceiptKey) != replacement) {
+              return;
+            }
+          }
+          await _secure.delete(key: _refusedKey);
+          _refused = null;
+        } catch (_) {
+          // A refused operation never becomes pending again.
+        }
+      });
+
+  /// A late successful DELETE may need its operation receipt back after an
+  /// explicit not-found check released it. The serialized read/write touches
+  /// only an empty slot or this exact receipt.
+  Future<bool> restoreClosureReceiptIfEmpty(
+    String raw, {
+    String? replacing,
+    bool restoreIfMissing = true,
+  }) =>
+      _run((_) async {
+        if (_web) {
+          final stored = _webClosureReceipt;
+          if (stored == raw) return true;
+          if (stored != null && stored != replacing) return false;
+          if (stored == null && !restoreIfMissing) return false;
+          _webClosureReceipt = raw;
+          return true;
+        }
+        final stored = await _secure.read(key: closureReceiptKey);
+        if (stored == raw) return true;
+        if (stored != null && stored != replacing) return false;
+        if (stored == null && !restoreIfMissing) return false;
+        final refused = _refused ?? await _secure.read(key: _refusedKey);
+        if (refused != null) {
+          await _secure.delete(key: _refusedKey);
+          if (await _secure.read(key: _refusedKey) != null) return false;
+          _refused = null;
+        }
+        await _secure.write(key: closureReceiptKey, value: raw);
+        if (await _secure.read(key: closureReceiptKey) != raw) {
+          throw StateError('Closure receipt storage unavailable');
+        }
+        return true;
       });
 
   Future<void> _removeRefused() async {
@@ -131,6 +184,10 @@ class AuthCredentialStore {
         ...AuthGatingService.accessTokenKeys,
         ...AuthGatingService.refreshTokenKeys,
       };
+
+  /// A widget test may end with a read still in flight; its zone is gone, so
+  /// that read never completes and would hold every later one behind it.
+  void discardQueueForTesting() => _tail = null;
 
   Future<T> _run<T>(Future<T> Function(int generation) operation) {
     final generation = _generation;

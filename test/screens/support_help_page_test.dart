@@ -1,9 +1,13 @@
 // The Help page as composed for 0.8.10 (R57): the cube stair, the second level
 // on a phone, and a draft that stays with the account that wrote it.
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/core/mobile_shell_registry.dart';
+import 'package:art_kubus/core/place_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
@@ -20,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/signed_in_profile.dart';
 import '../support/support_page_fixture.dart';
+import '../support/qa_font_loader.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -65,6 +70,7 @@ Future<void> _pump(
     providers: [
       ChangeNotifierProvider<SupportCenterProvider>.value(
           value: support ?? SupportCenterProvider(supportEnabled: true)),
+      ChangeNotifierProvider(create: (_) => MainTabProvider()),
       ...islandProviders(profile: profile),
     ],
     child: MaterialApp(
@@ -113,6 +119,20 @@ void main() {
     expect(find.byType(SupportCenterScreen), findsNothing);
   });
 
+  testWidgets('a tab chosen in a part or a conversation leaves Help at once',
+      (tester) async {
+    await _pump(tester);
+    final phone = tester.element(find.text('open help', skipOffstage: false));
+    MobileShellRegistry.instance.register(phone);
+    addTearDown(() => MobileShellRegistry.instance.unregister(phone));
+    await _press(tester, _cube(SupportSection.contact));
+    final help = tester.element(find.byType(SupportCenterScreen));
+    unawaited(openShellTab(help, 4));
+    await _settle(tester);
+    expect(find.byType(SupportCenterScreen), findsNothing);
+    expect(phone.read<MainTabProvider>().index, 4);
+  });
+
   testWidgets('on a desktop the word and stair stay and the column changes',
       (tester) async {
     await _pump(tester, size: const Size(1440, 900));
@@ -122,13 +142,22 @@ void main() {
     expect(supportField('Subject'), findsOneWidget);
   });
 
-  testWidgets('labels leave the stair when a word cannot fit under a cube',
-      (tester) async {
-    await _pump(tester, size: const Size(1100, 800));
-    expect(_cube(SupportSection.faq), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey<String>('support-link-faq')), findsOneWidget);
-  });
+  // V3 point 12: at every width the labels stay under their cubes.
+  for (final width in <double>[900, 1100, 1280]) {
+    for (final code in const ['en', 'sl']) {
+      testWidgets('labels stay under their cubes at $width ($code)',
+          (tester) async {
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        await _pump(tester,
+            size: Size(width.toDouble(), 800), locale: Locale(code));
+        for (final section in SupportSection.values) {
+          expect(_cube(section), findsOneWidget);
+          expect(find.byKey(ValueKey<String>('support-link-${section.name}')),
+              findsNothing);
+        }
+      });
+    }
+  }
 
   testWidgets('one question is open at a time', (tester) async {
     await _pump(tester);
@@ -233,9 +262,10 @@ void main() {
     await _pump(tester, support: support, tickets: [
       {'id': 't', 'subject': 'One', 'status': 'pending', 'kind': 'support'},
     ]);
-    expect(find.text('Your requests (1)'), findsNothing);
+    // Under its cube the count has its own line (V3 point 12: no list).
+    expect(find.text('Your requests\n(1)'), findsNothing);
     await _press(tester, _cube(SupportSection.requests));
     await _press(tester, find.byTooltip('Back'));
-    expect(find.text('Your requests (1)'), findsOneWidget);
+    expect(find.text('Your requests\n(1)'), findsOneWidget);
   });
 }

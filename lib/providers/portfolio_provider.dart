@@ -8,6 +8,7 @@ import '../models/portfolio_entry.dart';
 import '../models/profile_artworks_page.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/app_refresh_provider.dart';
+import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../utils/page_progress.dart';
@@ -181,7 +182,12 @@ class PortfolioProvider extends ChangeNotifier {
   final BackendApiService _api;
 
   PortfolioProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService();
+      : _api = api ?? BackendApiService() {
+    AccountIdentity.addListener(_handleAccountIdentityChanged);
+    AccountIdentity.addSessionStartListener(_handleAccountIdentityChanged);
+  }
+
+  String _heldAccountKey = AccountIdentity.accountKey;
 
   String _walletAddress = '';
   bool _ownedByAccount = false;
@@ -192,6 +198,8 @@ class PortfolioProvider extends ChangeNotifier {
   /// Bumped on every wallet switch. A response from an older epoch is dropped,
   /// so a slow request for the previous account never reaches this one.
   int _epoch = 0;
+
+  int get accountEpoch => _epoch;
 
   bool _loading = false;
   String? _error;
@@ -374,6 +382,27 @@ class PortfolioProvider extends ChangeNotifier {
     }
 
     _walletAddress = next;
+    _clearOwnerData();
+    notifyListeners();
+
+    if (_walletAddress.isNotEmpty) {
+      // Avoid doing work in widget build; schedule microtask.
+      Future.microtask(() => refresh(force: true));
+    }
+  }
+
+  void _handleAccountIdentityChanged() {
+    final previous = _heldAccountKey;
+    _heldAccountKey = AccountIdentity.accountKey;
+    // A wallet linked to the same account keeps what is on screen.
+    if (previous.isEmpty || previous == _heldAccountKey) return;
+    _walletAddress = '';
+    _ownedByAccount = false;
+    _clearOwnerData();
+    notifyListeners();
+  }
+
+  void _clearOwnerData() {
     _epoch += 1;
     _loading = false;
     _lastPortfolioRefreshVersion = _appRefreshProvider?.portfolioVersion ?? -1;
@@ -397,16 +426,12 @@ class PortfolioProvider extends ChangeNotifier {
     _markersLoaded = false;
     _markersLoading = false;
     _markersError = null;
-    notifyListeners();
-
-    if (_walletAddress.isNotEmpty) {
-      // Avoid doing work in widget build; schedule microtask.
-      Future.microtask(() => refresh(force: true));
-    }
   }
 
   @override
   void dispose() {
+    AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    AccountIdentity.removeSessionStartListener(_handleAccountIdentityChanged);
     _appRefreshProvider?.removeListener(_handleAppRefreshChanged);
     super.dispose();
   }
@@ -780,8 +805,16 @@ class PortfolioProvider extends ChangeNotifier {
   Future<Artwork?> publishArtwork(String artworkId) async {
     final id = artworkId.trim();
     if (id.isEmpty) return null;
+    final epoch = _epoch;
 
-    final updated = await _api.publishArtwork(id);
+    final Artwork? updated;
+    try {
+      updated = await _api.publishArtwork(id);
+    } catch (_) {
+      if (epoch != _epoch) return null;
+      rethrow;
+    }
+    if (epoch != _epoch) return null;
     if (updated != null) {
       _upsertArtwork(updated);
       _invalidateShowcaseForArtwork(updated);
@@ -792,8 +825,16 @@ class PortfolioProvider extends ChangeNotifier {
   Future<Artwork?> unpublishArtwork(String artworkId) async {
     final id = artworkId.trim();
     if (id.isEmpty) return null;
+    final epoch = _epoch;
 
-    final updated = await _api.unpublishArtwork(id);
+    final Artwork? updated;
+    try {
+      updated = await _api.unpublishArtwork(id);
+    } catch (_) {
+      if (epoch != _epoch) return null;
+      rethrow;
+    }
+    if (epoch != _epoch) return null;
     if (updated != null) {
       _upsertArtwork(updated);
       _invalidateShowcaseForArtwork(updated);
@@ -805,8 +846,10 @@ class PortfolioProvider extends ChangeNotifier {
       String artworkId, Map<String, dynamic> updates) async {
     final id = artworkId.trim();
     if (id.isEmpty) return null;
+    final epoch = _epoch;
 
     final updated = await _api.updateArtwork(id, updates);
+    if (epoch != _epoch) return null;
     if (updated != null) {
       _upsertArtwork(updated);
       final wallet = updated.walletAddress;
@@ -821,8 +864,10 @@ class PortfolioProvider extends ChangeNotifier {
     final id = artworkId.trim();
     if (id.isEmpty) return;
 
+    final epoch = _epoch;
     final previous = artworkById(id);
     await _api.deleteArtwork(id);
+    if (epoch != _epoch) return;
     _artworks = _artworks.where((a) => a.id != id).toList(growable: false);
     _authored.removeId(id);
     _documented.removeId(id);

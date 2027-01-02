@@ -57,8 +57,7 @@ class InlineProgress extends StatelessWidget {
           inner = ClipOval(child: inner);
         } else {
           inner = ClipRRect(
-              borderRadius: borderRadius ?? BorderRadius.circular(6.0),
-              child: inner);
+              borderRadius: borderRadius ?? BorderRadius.zero, child: inner);
         }
         return inner;
       },

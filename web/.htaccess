@@ -102,7 +102,7 @@
   RewriteRule ^(?:en|sl)/.+ seo-proxy.php [L,QSA]
 
   RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$ [NC]
-  RewriteRule ^(?:a|u|e|x|p|c|n|m|artwork|artworks|profile|profiles|user|users|post|posts|event|events|exhibition|exhibitions|collection|collections|nft|nfts|collectible|collectibles|marker|markers|art-marker|art-markers)/[^/]+/?$ seo-proxy.php [L,QSA]
+  RewriteRule ^(?:a|u|e|x|p|c|n|m|i|artwork|artworks|profile|profiles|user|users|post|posts|event|events|exhibition|exhibitions|collection|collections|nft|nfts|collectible|collectibles|marker|markers|art-marker|art-markers)/[^/]+/?$ seo-proxy.php [L,QSA]
 
   # Old short record addresses inside the app namespace. They only open the bare
   # app document (the home page's title and canonical), and search engines still

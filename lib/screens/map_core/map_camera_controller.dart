@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect, Size;
+
 import 'package:latlong2/latlong.dart';
 
 import '../../features/map/map_view_mode_prefs.dart';
@@ -75,6 +77,24 @@ class MapCameraController {
       compositionYOffsetPx:
           compositionYOffsetPx.abs() > 0.5 ? compositionYOffsetPx : null,
     );
+  }
+
+  /// Shows a whole box inside [free] of the screen. Asked for before the map
+  /// is ready it takes the place of an older move that still waits.
+  Future<void> showBox(
+    LatLng southWest,
+    LatLng northEast, {
+    required Rect free,
+    required Size viewport,
+    required bool isometric,
+  }) {
+    final camera = _mapController.cameraForBox(southWest, northEast,
+        free: free, viewport: viewport, isometric: isometric);
+    return animateTo(camera.center,
+        zoom: camera.zoom,
+        rotation: camera.bearing,
+        tilt: camera.pitch,
+        duration: const Duration(milliseconds: 550));
   }
 
   /// Animates the camera into/out of isometric mode.

@@ -85,7 +85,8 @@ void main() {
 
     expect(portrait.left, 21);
     expect(portrait.top, closeTo(103, 1));
-    expect(portrait.width, 348);
+    // Three of the four columns: both actions stand above the island.
+    expect(portrait.width, 258);
     expect(paper.margin, 0);
     expect(
       tester

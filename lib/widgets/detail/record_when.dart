@@ -14,6 +14,10 @@ class RecordWhen {
   final AppLocalizations l10n;
   final bool exhibition;
 
+  /// An exhibition over several days: its hours are an opening evening and a
+  /// last evening, never the hours of one day.
+  bool get _showing => exhibition && _twoDays;
+
   ProgrammeScheduleEndpoint? get _start => projection.start;
   ProgrammeScheduleEndpoint? get _end => projection.end;
 
@@ -28,6 +32,11 @@ class RecordWhen {
   String? get timeLine {
     final start = _start?.timeLabel;
     final end = _end?.timeLabel;
+    if (_showing) {
+      if (projection.isEnded) return null;
+      if (projection.hasStarted) return l10n.recordOnView;
+      return start == null ? null : l10n.recordOpensAt(start);
+    }
     if (_twoDays) return start;
     if (start != null && end != null) return '$start\u2013$end';
     if (start != null) return start;
@@ -61,24 +70,30 @@ class RecordWhen {
 
   List<String> get phoneNotes => [..._eveningNote, ..._lastDayNote, ..._zones];
 
-  /// Beside the picture the last day is a fact of its own.
-  List<String> get desktopNotes => [..._eveningNote, ..._zones];
+  /// Beside the picture the end is a fact of its own, with its day.
+  List<String> get desktopNotes => _zones;
 
   List<RecordFact> get facts {
     final start = _start?.timeLabel;
     final end = _end?.timeLabel;
-    final startValue = start == null
+    // The square has said both days of an exhibition: only the hour that is
+    // still ahead is worth a line.
+    final startValue = start == null || _showing && projection.hasStarted
         ? null
-        : exhibition && _twoDays
+        : _showing
             ? '${_start!.dateLabel}, $start'
             : start;
     final endValue = _twoDays
         ? end != null
-            ? '${_end!.dateLabel}, $end'
+            ? _showing && (startValue != null || projection.isEnded)
+                ? null
+                : '${_end!.dateLabel}, $end'
             : exhibition
                 ? null
                 : _end!.dateLabel
-        : end;
+        : end != null && projection.isOneEvening
+            ? '${_end!.dateLabel}, $end'
+            : end;
     return [
       if (startValue != null)
         RecordFact(label: l10n.recordFactStarts, value: Text(startValue)),

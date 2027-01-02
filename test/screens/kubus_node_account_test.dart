@@ -16,6 +16,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/node/kubus_node_transport.dart';
 import 'package:art_kubus/services/node/node_identity_proof.dart';
+import 'package:art_kubus/services/node/node_transport_resolver.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/node/node_installation_pairing.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
@@ -153,6 +154,20 @@ class _Channel implements KubusNodeTransport {
       request(req);
   @override
   void close() => closed = true;
+}
+
+/// A channel that keeps what was sent over it and answers with a job.
+class _JobChannel extends _Channel {
+  _JobChannel() : super(KubusNodeTransportKind.webRtcDirect);
+  final sent = <KubusNodeRequest>[];
+  @override
+  Future<KubusNodeResponse> request(KubusNodeRequest request) async {
+    sent.add(request);
+    return const KubusNodeResponse(
+      statusCode: 200,
+      body: '{"id":"job-1","status":"queued"}',
+    );
+  }
 }
 
 KubusNodePairingPayload get _secondNode => KubusNodePairingPayload(
@@ -506,6 +521,63 @@ void main() {
     });
   });
 
+  group('network compute hands over the sign-in', () {
+    Future<(KubusNodeProvider, _Node)> atHome(
+        Future<KubusNodeTransport> Function() open) async {
+      final store = await _olderPairing();
+      _signIn('account-a');
+      final node = _Node();
+      final provider = _provider(store, node);
+      provider.service.connectChannel = (_, __) => open();
+      await provider.initialize();
+      await _drain();
+      return (provider, node);
+    }
+
+    test('over an encrypted channel, opened for it where there is none',
+        () async {
+      final channel = _JobChannel();
+      var opened = 0;
+      final (provider, node) = await atHome(() async {
+        // The first attempt, right after the start, finds nobody.
+        if (++opened == 1) throw const SocketException('down');
+        return channel;
+      });
+      expect(opened, 1);
+
+      // Two questions at once open one channel.
+      await Future.wait([
+        provider.refreshRemoteJob('job-1'),
+        provider.retrieveRemoteResult('job-1'),
+      ]);
+
+      expect(opened, 2);
+      expect(channel.sent, hasLength(2));
+      expect(
+        channel.sent.map((r) => r.jsonBody!['backendAuthorization']),
+        everyElement(startsWith('Bearer ')),
+      );
+      expect(
+          node.calls.where((call) => call.contains('/compute/jobs')), isEmpty);
+    });
+
+    test('never over the plain address at home', () async {
+      final (provider, node) =
+          await atHome(() async => throw const SocketException('down'));
+
+      await expectLater(
+        provider.refreshRemoteJob('job-1'),
+        throwsA(isA<KubusNodeUnreachableException>()),
+      );
+
+      expect(
+          node.calls.where((call) => call.contains('/compute/jobs')), isEmpty);
+      // The address at home stays good for everything else.
+      await provider.refresh();
+      expect(provider.isPaired, isTrue);
+    });
+  });
+
   group('a pairing made as a guest', () {
     test('goes to the account that signs in and has none', () async {
       final store = _Store();
@@ -626,7 +698,7 @@ void main() {
       await tester.tap(find.descendant(
           of: find.byType(KubusAlertDialog),
           matching:
-              find.widgetWithText(TextButton, l10n.kubusNodeUnpairAction)));
+              find.widgetWithText(FilledButton, l10n.kubusNodeUnpairAction)));
       await _settle(tester);
       expect(node.unpaired, 0);
     });
@@ -795,10 +867,10 @@ void main() {
       await _show(
           tester, _Lookups(), const Scaffold(body: NodeInstallationPairing()));
       await _find(tester);
-      expect(find.text('Authorize'), findsOneWidget);
+      expect(find.text('Authorise'), findsOneWidget);
       _signIn('account-b');
       await _settle(tester);
-      expect(find.text('Authorize'), findsNothing);
+      expect(find.text('Authorise'), findsNothing);
       expect(find.text('Studio tower'), findsNothing);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           isEmpty);
@@ -814,7 +886,7 @@ void main() {
       _signIn('account-b');
       node.hold!.complete();
       await _settle(tester);
-      expect(find.text('Authorize'), findsNothing);
+      expect(find.text('Authorise'), findsNothing);
     });
 
     testWidgets('Enter looks the code up', (tester) async {
@@ -825,7 +897,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _settle(tester);
       expect(node.asked, ['ABCDEFGH']);
-      expect(find.text('Authorize'), findsOneWidget);
+      expect(find.text('Authorise'), findsOneWidget);
     });
 
     for (final (failure, said, retry) in <(Object, String, bool)>[
@@ -876,7 +948,7 @@ void main() {
       await _show(
           tester, node, const Scaffold(body: NodeInstallationPairing()));
       await _find(tester);
-      await tester.tap(find.text('Authorize'));
+      await tester.tap(find.text('Authorise'));
       await _settle(tester);
       expect(
           find.textContaining('not known whether it worked'), findsOneWidget);

@@ -54,6 +54,13 @@ void main() {
     expect(find.bySemanticsLabel(l10n.commonOpenOnMap), findsOneWidget);
     await tester.tap(find.bySemanticsLabel(l10n.commonOpenOnMap));
     expect(opens, 1);
+    expect(
+      tester
+          .widgetList<MouseRegion>(find.descendant(
+              of: find.byType(PlaceSquare), matching: find.byType(MouseRegion)))
+          .where((region) => region.cursor == SystemMouseCursors.click),
+      isNotEmpty,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     expect(liveMaps.value, 0);
@@ -83,7 +90,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(liveMaps.value, 0);
-    expect(find.byKey(const Key('place-square-ground')), findsOneWidget);
+    // The marker stands on drawn ground, never on nothing.
+    final drawn = tester
+        .widget<CustomPaint>(find.byKey(const Key('place-square-ground')))
+        .painter as PlaceGroundPainter;
+    expect(drawn.ground, isNot(drawn.line));
     final l10n = AppLocalizations.of(tester.element(find.byType(PlaceSquare)))!;
     await tester.tap(find.bySemanticsLabel(l10n.commonOpenOnMap));
     expect(opens, 1);

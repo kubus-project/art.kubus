@@ -7,12 +7,22 @@ import 'package:art_kubus/features/map/filters/map_filter_state.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/map_family_chrome.dart';
+import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
+import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../support/qa_font_loader.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The word beside the choices is measured in its own squares.
+  setUpAll(QaFontLoader.ensureLoaded);
 
   // Exhibitions are violet (owner, 11 December); the drawing had kept gold.
   test('the exhibition drawing carries the exhibition colour', () {
@@ -67,6 +77,238 @@ void main() {
     expect(find.text('Near me'), findsOneWidget);
     // Ruling (coordinator item 4): no count of nothing.
     expect(find.text('Active filters: 0'), findsNothing);
+    // As drawn: 34 px under the word, and the names above a choice are quiet.
+    final word = tester.widget<KubusSquareTitle>(find.byType(KubusSquareTitle));
+    expect(word.contentGap, 34);
+    expect(
+      tester.getTopLeft(find.text('Where')).dy,
+      greaterThanOrEqualTo(
+          tester.getRect(find.byType(KubusSquareTitle)).bottom),
+    );
+    final secondary =
+        KubusFamilyColors.of(tester.element(find.text('Where'))).secondary;
+    for (final title in ['Where', 'Found by you']) {
+      expect(tester.widget<Text>(find.text(title)).style?.color, secondary,
+          reason: title);
+    }
+  });
+
+  for (final size in <Size>[const Size(844, 390), const Size(667, 375)]) {
+    for (final locale in <String>['en', 'sl']) {
+      for (final hasCount in <bool>[false, true]) {
+        for (final hasReset in <bool>[false, true]) {
+          testWidgets(
+              'low wide filters show Where beside the word '
+              '(${size.width.toInt()}x${size.height.toInt()}, $locale, '
+              'count $hasCount, reset $hasReset)', (tester) async {
+            tester.view.physicalSize = size;
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final state = hasReset
+                ? KubusMapFilterState.defaults().withScope(KubusMapScope.nearMe)
+                : KubusMapFilterState.defaults();
+            await tester.pumpWidget(MaterialApp(
+              locale: Locale(locale),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: KubusMapFilterContent(
+                    state: state,
+                    onChanged: (_) {},
+                    resultCount: hasCount ? 12 : null,
+                    onShow: () {},
+                  ),
+                ),
+              ),
+            ));
+            await tester.pumpAndSettle();
+
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(KubusMapFilterContent)),
+            )!;
+            final title = tester.getRect(find.byType(KubusSquareTitle));
+            final where = tester.getRect(find.text(l10n.mapFilterWhere));
+            final firstChoice = tester.getRect(
+              find.text(l10n.mapFilterAreaChoice).hitTestable(),
+            );
+            final found = tester.getRect(find.text(l10n.mapFilterFoundByYou));
+            expect(where.left, greaterThan(title.left + 144));
+            expect(where.top, lessThan(title.top + 21));
+            // Both first questions stand beside the word.
+            expect(found.left, where.left);
+            if (hasCount) {
+              final count = tester.getRect(
+                find.byKey(const ValueKey('map_filter_active_count')),
+              );
+              expect(count.right, closeTo(size.width - 21, 1));
+              expect(count.center.dy, closeTo(where.center.dy, 1));
+            }
+            if (hasReset) {
+              final reset = tester.getRect(find.text(l10n.commonReset));
+              expect(reset.right, closeTo(size.width - 21, 1));
+              expect(reset.center.dy, closeTo(firstChoice.center.dy, 2));
+            } else {
+              expect(find.text(l10n.commonReset), findsNothing);
+            }
+          });
+        }
+      }
+    }
+  }
+
+  testWidgets('large text stacks the filter heading and choices in one scroll',
+      (tester) async {
+    tester.view.physicalSize = const Size(667, 375);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var showed = false;
+    await tester.pumpWidget(MaterialApp(
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: KubusMapFilterContent(
+              state: KubusMapFilterState.defaults(),
+              onChanged: (_) {},
+              onShow: () => showed = true,
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final title = tester.getRect(find.byType(KubusSquareTitle));
+    final where = tester.getRect(find.text('Where'));
+    expect(where.top, greaterThanOrEqualTo(title.bottom));
+    final show = find.text(
+      AppLocalizations.of(tester.element(find.byType(KubusMapFilterContent)))!
+          .artDetailShowOnMap,
+    );
+    await tester.ensureVisible(show);
+    expect(show.hitTestable(), findsOneWidget);
+    await tester.tap(show);
+    expect(showed, isTrue);
+  });
+
+  testWidgets('desktop sort slot uses a filled choice above Show places',
+      (tester) async {
+    const sortKey = ValueKey<String>('desktop-sort-slot');
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: KubusMapFilterContent(
+            state: KubusMapFilterState.defaults(),
+            onChanged: (_) {},
+            resultCount: 3,
+            onShow: () {},
+            aboveShow: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sort by', key: sortKey),
+                KubusMapFilterChoice(
+                  label: 'Nearest first',
+                  selected: true,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(tester.element(find.byKey(sortKey)))!;
+    final show = find.text(l10n.mapFilterShowPlaces(3));
+    await tester.ensureVisible(show);
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.byKey(sortKey)).dy,
+      lessThan(tester.getTopLeft(show).dy),
+    );
+    final choice = find.widgetWithText(KubusMapFilterChoice, 'Nearest first');
+    expect(choice, findsOneWidget);
+    final colors = KubusFamilyColors.of(tester.element(choice));
+    final fill = find.ancestor(
+        of: find.text('Nearest first'), matching: find.byType(Container));
+    expect(tester.widget<Container>(fill.first).color, colors.ink);
+    expect(tester.widget<Text>(find.text('Nearest first')).style?.color,
+        colors.ground);
+  });
+
+  testWidgets('wide map panel close ink reaches its edge inside the target',
+      (tester) async {
+    void expectCloseAtEdge(Finder close) {
+      final target = tester.getRect(close);
+      final ink = tester.getRect(
+        find.descendant(
+          of: close,
+          matching: find.byType(KubusIcon),
+        ),
+      );
+      expect(tester.widget<MapSquare>(close).alignInkToEnd, isTrue);
+      expect(target.width, closeTo(48, 0.1));
+      expect(ink.right, closeTo(target.right, 0.1));
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SizedBox(
+            width: 600,
+            child: KubusMapFilterContent(
+              state: KubusMapFilterState.defaults(),
+              onChanged: (_) {},
+              resultCount: 3,
+              onShow: () {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expectCloseAtEdge(find.byType(MapSquare));
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: SizedBox(
+          width: 600,
+          child: KubusNearbyArtPanelHeader(
+            layout: KubusNearbyArtPanelLayout.desktopSidePanel,
+            titleKey: null,
+            measurementKey: null,
+            artworkCount: 3,
+            discoveryProgress: null,
+            viewportScope: false,
+            radiusKm: 5,
+            useGrid: false,
+            sort: KubusNearbyArtSort.nearest,
+            accentColor: Colors.blue,
+            onClose: () {},
+            onRadiusTap: () {},
+            onExpand: null,
+            onToggleGrid: () {},
+            onSortChanged: (_) {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expectCloseAtEdge(find.byType(MapSquare).first);
   });
 
   testWidgets(
@@ -90,6 +332,7 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.ensureVisible(find.text('Found'));
       await tester.tap(find.text('Found'));
       await tester.pump();
 

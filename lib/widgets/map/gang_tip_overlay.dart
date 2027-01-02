@@ -7,8 +7,11 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../../features/map/shared/gang_presence.dart';
 import '../../features/map/shared/gang_tip_dismissal_store.dart';
+import '../../utils/kubus_family_tokens.dart';
 import '../map_overlay_blocker.dart';
-import '../common/kubus_stock_icon.dart';
+import '../common/kubus_icon.dart';
+import '../common/kubus_offset_block.dart';
+import '../common/kubus_pressable.dart';
 
 @immutable
 class GangTipOverlayCardLayout {
@@ -22,6 +25,9 @@ class GangTipOverlayCardLayout {
   final Rect rect;
   final List<Rect> blockedRects;
 }
+
+/// What a two-line tip and its gap to the roof take above a building.
+const double gangTipRoomPx = 12 + 78;
 
 /// A selected-venue fact, positioned above its map marker when the card and
 /// map chrome leave a clear place for it.
@@ -175,17 +181,20 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
     if (!availableWidth.isFinite || availableWidth < 180) {
       return const SizedBox.shrink();
     }
+    final blockDepth = KubusOffsetBlock.depthOf(context);
     final width = math.min(280.0, availableWidth).toDouble();
-    const horizontalInset = 8.0;
+    final plateWidth = width - blockDepth;
+    const inset = KubusSpace.s13;
     const closeExtent = 44.0;
-    final textWidth = width - horizontalInset * 2 - closeExtent;
+    final textWidth = plateWidth - inset * 2 - closeExtent;
     final painter = TextPainter(
       text: TextSpan(text: widget.text, style: textStyle),
       textDirection: Directionality.of(context),
       textScaler: media.textScaler,
     )..layout(maxWidth: textWidth);
-    final height =
-        math.max(closeExtent, painter.height).toDouble() + horizontalInset * 2;
+    final plateHeight =
+        math.max(closeExtent, painter.height).toDouble() + inset * 2;
+    final height = plateHeight + blockDepth;
     painter.dispose();
 
     final maxLeft = viewport.width - right - width;
@@ -221,7 +230,6 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
       return const SizedBox.shrink();
     }
 
-    final colors = theme.colorScheme;
     return Positioned.fill(
       child: Stack(
         fit: StackFit.expand,
@@ -231,39 +239,40 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
             top: tipRect.top,
             width: tipRect.width,
             height: tipRect.height,
-            child: MapOverlayBlocker(
-              child: Semantics(
-                container: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    border: Border.all(color: colors.outlineVariant, width: 1),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: horizontalInset,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(widget.text, style: textStyle)),
-                        SizedBox(
-                          width: closeExtent,
-                          height: closeExtent,
-                          child: IconButton(
-                            onPressed: _close,
-                            tooltip: l10n.commonClose,
-                            icon: const KubusStockIcon(Icons.close),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints.tightFor(
-                              width: closeExtent,
-                              height: closeExtent,
-                            ),
-                            style: IconButton.styleFrom(
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: plateWidth,
+                height: plateHeight,
+                child: MapOverlayBlocker(
+                  child: Semantics(
+                    container: true,
+                    child: KubusOffsetBlock(
+                      depth: blockDepth,
+                      child: ColoredBox(
+                        color: KubusFamilyColors.of(context).ground,
+                        child: Padding(
+                          padding: const EdgeInsets.all(inset),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                  child: Text(widget.text, style: textStyle)),
+                              KubusPressable(
+                                label: l10n.commonClose,
+                                tooltip: l10n.commonClose,
+                                onPressed: _close,
+                                child: const SizedBox.square(
+                                  dimension: closeExtent,
+                                  child: Center(
+                                    child:
+                                        KubusIcon(KubusGlyph.close, size: 20),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

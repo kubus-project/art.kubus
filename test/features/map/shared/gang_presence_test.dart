@@ -213,8 +213,7 @@ void main() {
       );
     });
 
-    test('a tip needs a matching fact and Slovene receives only its plain fact',
-        () {
+    test('a tip needs a matching fact and speaks the reader\'s language', () {
       final english = gangTipContentFor(
         animals: const <GangAnimal>[GangAnimal.billy],
         fact: GangVenueFact.noHours,
@@ -236,8 +235,9 @@ void main() {
 
       expect(
           english?.text, "No opening hours yet. I'm closed most days myself.");
-      expect(slovene?.text, 'Odpiralni čas ni naveden.');
-      expect(slovene?.hasJoke, isFalse);
+      expect(slovene?.text,
+          'Odpiralni čas ni naveden. Vstanem, ko zašumi vrečka.');
+      expect(slovene?.hasJoke, isTrue);
       expect(mismatched, isNull);
     });
 
@@ -260,7 +260,7 @@ void main() {
       }
     });
 
-    test('a venue with nothing recorded has no hours and no plain line', () {
+    test('a venue with nothing recorded has no plain line, only the line', () {
       final venue = Institution.fromJson(<String, dynamic>{
         'id': 'v1',
         'name': 'Galerija',
@@ -304,7 +304,9 @@ void main() {
           plainFact: '',
           l10n: lookupAppLocalizations(const Locale('sl')),
         ),
-        isNull,
+        isA<GangTipContent>()
+            .having((tip) => tip.text, 'text', startsWith('Odpiralni čas ni'))
+            .having((tip) => tip.hasJoke, 'hasJoke', isTrue),
       );
     });
 

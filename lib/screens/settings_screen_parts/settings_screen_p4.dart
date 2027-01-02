@@ -45,9 +45,20 @@ extension _SettingsScreenStatePart4 on _SettingsScreenState {
                       : l.settingsLogoutTileTitle,
                   busy: busy,
                   onConfirm: () async {
-                    if (busy ||
-                        api.hasPendingAccountSwitch ||
-                        api.authAccountKey != key) {
+                    bool accountHeld() =>
+                        !api.hasPendingAccountSwitch &&
+                        api.authAccountKey == key;
+                    if (busy || !accountHeld()) return;
+                    final canLeave =
+                        await showRecoveryPhraseDeletionConfirmation(
+                      context,
+                      wallet,
+                    );
+                    if (!canLeave ||
+                        !mounted ||
+                        !ctx.mounted ||
+                        busy ||
+                        !accountHeld()) {
                       return;
                     }
                     update(() => busy = true);

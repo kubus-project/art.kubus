@@ -6,7 +6,9 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/community_comments_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../common/kubus_family_brand.dart';
@@ -79,6 +81,17 @@ class CommunityInlineComments extends StatelessWidget {
                   openProfileIdentity(context, comment.authorIdentityData),
               titleStyle: lineStyle(roles.foreground, weight: FontWeight.w800),
               subtitleStyle: lineStyle(roles.foregroundMuted),
+              wrapTitle: true,
+              titleSuffix: Text(
+                [
+                  KubusDateFormat.relative(l10n, comment.timestamp),
+                  if (comment.isEdited) l10n.commonEditedTag,
+                ].join('  ·  '),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: lineStyle(roles.foregroundMuted),
+              ),
             ),
             const SizedBox(height: KubusSpacing.xxs),
             // Its own node, so the words follow their author.
@@ -111,6 +124,17 @@ class CommunityInlineComments extends StatelessWidget {
                       final interactions =
                           context.read<CommunityInteractionsProvider>();
                       final fence = CommunitySessionFence(interactions);
+                      final authenticated =
+                          await const ContextualAuthGate().ensureAuthenticated(
+                        context,
+                        actionLabel: l10n.workSignInForLike,
+                        returnRoute: '/p/${Uri.encodeComponent(post.id)}',
+                      );
+                      if (!authenticated ||
+                          !context.mounted ||
+                          !fence.isCurrent) {
+                        return;
+                      }
                       try {
                         await interactions.toggleCommentLike(
                           postId: post.id,
@@ -146,14 +170,17 @@ class CommunityInlineComments extends StatelessWidget {
                                   ? roles.likeAction
                                   : roles.foreground,
                             ),
-                            const SizedBox(width: KubusSpacing.sm),
-                            Text(
-                              '${comment.likeCount}',
-                              style: lineStyle(
-                                roles.foreground,
-                                weight: FontWeight.w600,
+                            // No count until there is one, as on a post.
+                            if (comment.likeCount > 0) ...[
+                              const SizedBox(width: KubusSpacing.sm),
+                              Text(
+                                '${comment.likeCount}',
+                                style: lineStyle(
+                                  roles.foreground,
+                                  weight: FontWeight.w600,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),

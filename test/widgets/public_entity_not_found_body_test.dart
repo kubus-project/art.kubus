@@ -10,7 +10,7 @@ List<String> _emphasised(TextSpan root) {
     for (final child in root.children ?? const <InlineSpan>[])
       if (child is TextSpan &&
           child.style?.fontStyle == FontStyle.italic &&
-          child.style?.fontWeight == FontWeight.w700)
+          child.style?.fontWeight == FontWeight.w800)
         child.text ?? '',
   ];
 }
@@ -18,7 +18,7 @@ List<String> _emphasised(TextSpan root) {
 void main() {
   test('the English sentence keeps its words, with kubus in bold italic', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
-    final span = PublicEntityNotFoundBody.messageSpan(
+    final span = PublicEntityNotFoundWords.messageSpan(
       l10n.publicEntityNotFoundMessage,
       const TextStyle(),
     );
@@ -32,7 +32,7 @@ void main() {
 
   test('the Slovene sentence keeps its words, with kubusu in bold italic', () {
     final l10n = lookupAppLocalizations(const Locale('sl'));
-    final span = PublicEntityNotFoundBody.messageSpan(
+    final span = PublicEntityNotFoundWords.messageSpan(
       l10n.publicEntityNotFoundMessage,
       const TextStyle(),
     );
@@ -75,5 +75,33 @@ void main() {
     expect(find.text(l10n.commonBack), findsNothing);
     expect(find.text(l10n.commonRetry), findsNothing);
     expect(find.byIcon(Icons.refresh), findsNothing);
+  });
+
+  testWidgets('a very wide window shows the 1440 page, centred',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<(Rect, Rect)> at(double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpWidget(
+        const MaterialApp(
+          locale: Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: PublicEntityNotFoundBody()),
+        ),
+      );
+      return (
+        tester.getRect(find.byType(KubusSquareTitle)),
+        tester.getRect(find
+            .text(lookupAppLocalizations(const Locale('en')).commonOpenMap)),
+      );
+    }
+
+    final drawn = await at(1440);
+    final wide = await at(2560);
+    expect(wide.$1.left, closeTo(drawn.$1.left + 560, .6));
+    expect(wide.$1.width, closeTo(drawn.$1.width, .6));
+    expect(wide.$2.left, closeTo(drawn.$2.left + 560, .6));
   });
 }

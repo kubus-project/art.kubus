@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:kubus_web3_runtime/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,6 +22,7 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/security/close_on_account_change.dart';
 import '../../widgets/security/secure_screen.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// Turning two-step sign-in on: the password, the key for the authenticator,
 /// a code to prove it, then the recovery codes. The key lives only here.
@@ -87,7 +87,7 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
       'no_password' => l.securityHubTwoStepNeedsPassword,
       'password_too_new' when from != null =>
         l.securityHubTwoStepPasswordTooNew(
-            DateFormat.yMMMd(l.localeName).format(from.toLocal())),
+            KubusDateFormat.dMMMy(l.localeName).format(from.toLocal())),
       _ => l.twoStepUnavailable,
     };
   }
@@ -372,12 +372,15 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
       ),
       if (_message != null) _error(),
       const SizedBox(height: KubusSpace.s21),
-      KubusButton(
-        form: true,
-        label: l.twoStepSetupTurnOn,
-        isFullWidth: true,
-        isLoading: _busy,
-        onPressed: _confirm,
+      ListenableBuilder(
+        listenable: _code,
+        builder: (context, _) => KubusButton(
+          form: true,
+          label: l.twoStepSetupTurnOn,
+          isFullWidth: true,
+          isLoading: _busy,
+          onPressed: _code.text.length == 6 ? _confirm : null,
+        ),
       ),
     ];
   }

@@ -7,9 +7,11 @@ String _tamperBase64Url(String value) {
     return value;
   }
 
+  // The first letter always stands for whole bits of the first byte. The last
+  // one may hold spare bits, and changing those makes the text unreadable
+  // instead of altered.
   final chars = value.split('');
-  final index = chars.length - 1;
-  chars[index] = chars[index] == 'A' ? 'B' : 'A';
+  chars[0] = chars[0] == 'A' ? 'B' : 'A';
   return chars.join();
 }
 
@@ -108,6 +110,52 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('a damaged copy is not called a wrong password', () async {
+    const password = 'correct horse battery staple';
+    final whole = await backupService.buildEncryptedBackupDefinition(
+      walletAddress: walletAddress,
+      mnemonic: mnemonic,
+      recoveryPassword: password,
+    );
+    Future<Object?> open({
+      String? nonce,
+      String? words,
+      Map<String, dynamic>? params,
+      String password = password,
+    }) async {
+      try {
+        return await backupService.decryptMnemonic(
+          backupDefinition: EncryptedWalletBackupDefinition(
+            walletAddress: whole.walletAddress,
+            version: whole.version,
+            kdfName: whole.kdfName,
+            kdfParams: params ?? whole.kdfParams,
+            salt: whole.salt,
+            wrappedDekNonce: nonce ?? whole.wrappedDekNonce,
+            wrappedDekCiphertext: whole.wrappedDekCiphertext,
+            mnemonicNonce: whole.mnemonicNonce,
+            mnemonicCiphertext: words ?? whole.mnemonicCiphertext,
+          ),
+          recoveryPassword: password,
+          expectedWalletAddress: walletAddress,
+        );
+      } on EncryptedWalletBackupException catch (error) {
+        return error.problem;
+      }
+    }
+
+    expect(await open(), mnemonic);
+    expect(await open(password: 'another'), WalletBackupProblem.password);
+    expect(await open(nonce: 'not*base64'), WalletBackupProblem.other);
+    // The right password over damaged words.
+    final written = whole.mnemonicCiphertext;
+    final damaged =
+        (written.startsWith('A') ? 'B' : 'A') + written.substring(1);
+    expect(await open(words: damaged), WalletBackupProblem.other);
+    expect(await open(words: damaged, password: 'another'),
+        WalletBackupProblem.password);
   });
 
   test(

@@ -55,6 +55,19 @@ subprojects {
             }
         }
     }
+    // Some plugins still name an old Android version to compile against, which
+    // the AndroidX parts they bring in no longer accept. This changes neither
+    // the oldest device they run on nor how they behave.
+    plugins.withId('com.android.library') {
+        project.extensions.getByName('androidComponents').finalizeDsl { library ->
+            if (library.compileSdk != null && library.compileSdk < 36) {
+                library.compileSdk = 36
+            }
+            // One of them also names a rules file that its package does not
+            // contain (coinbase_wallet_sdk 1.0.10). There is nothing to keep.
+            library.defaultConfig.consumerProguardFiles.removeAll { !it.exists() }
+        }
+    }
     plugins.withId('org.jetbrains.kotlin.android') {
         def androidExt = project.extensions.findByName('android')
         if (androidExt != null && androidExt.hasProperty('kotlinOptions')) {

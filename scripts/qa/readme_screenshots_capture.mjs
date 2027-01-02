@@ -210,7 +210,7 @@ async function openExplore(page) {
 // Flies to the context geolocation and lets markers for that viewport load.
 async function centerOnMe(page, { zoomIn = true } = {}) {
   await enableSemantics(page);
-  await clickText(page, 'Center on me', { exact: true });
+  await clickText(page, 'Centre on me', { exact: true });
   await page.waitForTimeout(7000);
   if (!zoomIn) return;
   // Desktop only: mobile keeps zoom behind the Map tools menu.

@@ -288,11 +288,11 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
           Text(title, style: KubusFamilyType.of(context).section),
         const SizedBox(height: KubusSpace.s8),
         Text(description, style: KubusFamilyType.of(context).body),
-        if (isSuccess && _scanResult != null && _scanResult!.hasAmount) ...[
+        if (isSuccess && _scanResult?.displayAmountText != null) ...[
           const SizedBox(height: KubusSpace.s8),
           _statusMetric(
             l10n.qrScannerMetaAmountLabel,
-            _formatAmount(_scanResult!.amount!),
+            _scanResult!.displayAmountText!,
           ),
         ],
         if (isSuccess && _scanResult?.tokenMint != null) ...[
@@ -312,7 +312,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       children: <Widget>[
         Expanded(child: Text(label, style: family.small)),
         const SizedBox(width: KubusSpace.s13),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
@@ -339,7 +339,15 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       return;
     }
 
-    final raw = validBarcode.rawValue!.trim();
+    _handleRawValue(validBarcode.rawValue!.trim());
+  }
+
+  @visibleForTesting
+  void handleRawValueForTesting(String raw) => _handleRawValue(raw.trim());
+
+  void _handleRawValue(String raw) {
+    if (_hasCompletedScan || _scannerState == _ScannerState.success) return;
+    if (raw.isEmpty) return;
 
     final deepLinkTarget = _tryParseClaimReadyExhibitionTarget(raw);
     if (deepLinkTarget != null) {
@@ -400,15 +408,6 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
     return '${value.substring(0, 6)}...${value.substring(value.length - 4)}';
   }
 
-  String _formatAmount(double amount) {
-    final formatted =
-        amount >= 1 ? amount.toStringAsFixed(4) : amount.toStringAsFixed(8);
-    final trimmed = formatted
-        .replaceFirst(RegExp(r'0+$'), '')
-        .replaceFirst(RegExp(r'\.$'), '');
-    return trimmed.isEmpty ? '0' : trimmed;
-  }
-
   ShareDeepLinkTarget? _tryParseClaimReadyExhibitionTarget(String raw) {
     final uri = Uri.tryParse(raw);
     if (uri == null) return null;
@@ -442,9 +441,9 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
               confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
             ),
             actions: [
-              KubusFlatLink(
-                label: confirmL10n.commonCancel,
+              TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(confirmL10n.commonCancel),
               ),
               KubusButton(
                 form: true,

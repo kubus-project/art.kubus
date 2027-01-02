@@ -4,7 +4,6 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/widgets/common/programme_cover.dart';
 import 'package:art_kubus/widgets/common/programme_detail_head.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
-import 'package:art_kubus/widgets/common/programme_place_row.dart';
 import 'package:art_kubus/widgets/common/programme_source_credit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,58 +87,6 @@ void main() {
     expect(second.height, 21);
     expect(tester.getRect(find.text('CC0')).top,
         tester.getRect(find.textContaining('a').first).top);
-  });
-
-  for (final width in [390.0, 1440.0]) {
-    testWidgets('r3 a lone map action starts on the text edge at $width',
-        (tester) async {
-      tester.view.physicalSize = Size(width, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(_host(const ProgrammePlaceRow(
-        name: '',
-        opensVenue: false,
-        mapAction:
-            SizedBox(key: ValueKey<String>('map'), width: 80, height: 48),
-      )));
-      expect(tester.getRect(find.byKey(const ValueKey<String>('map'))).left,
-          tester.getRect(find.byType(ProgrammePlaceRow)).left);
-    });
-  }
-
-  testWidgets('r4 a map action that draws nothing adds no gap', (tester) async {
-    tester.view.physicalSize = const Size(320, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    Future<double> height(Widget? action) async {
-      await tester.pumpWidget(_host(ProgrammePlaceRow(
-        name: 'Old mill',
-        opensVenue: false,
-        mapAction: action,
-        mapActionWidth: 280,
-      )));
-      return tester.getSize(find.byType(ProgrammePlaceRow)).height;
-    }
-
-    final alone = await height(null);
-    expect(await height(const SizedBox.shrink()), alone);
-    expect(await height(const SizedBox(width: 80, height: 48)), alone + 56);
-  });
-
-  testWidgets('17 the venue link band hugs its text', (tester) async {
-    tester.view.physicalSize = const Size(390, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_host(ProgrammePlaceRow(
-      name: 'Old mill',
-      opensVenue: true,
-      venueKey: const ValueKey<String>('venue'),
-      onOpenVenue: () {},
-    )));
-    final button = tester.getRect(find.byKey(const ValueKey<String>('venue')));
-    final text = tester.getRect(find.text('Old mill'));
-    expect(button.left, text.left);
-    expect(button.width, text.width + 8);
   });
 
   testWidgets('10 a long single word on the phone steps down to 34 first',

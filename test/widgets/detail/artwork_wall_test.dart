@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/qa_font_loader.dart';
+
 List<ArtworkWallItem> _works(int n, {void Function(int)? open}) => [
       for (var i = 0; i < n; i++)
         ArtworkWallItem(
@@ -44,6 +46,9 @@ Offset _at(WidgetTester tester, int i) =>
     tester.getTopLeft(find.byKey(ValueKey('wall:w$i')));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(QaFontLoader.ensureLoaded);
+
   testWidgets('phone: two columns, the left one starts 55 lower',
       (tester) async {
     await _pump(tester, ArtworkWall(items: _works(4)));
@@ -92,6 +97,28 @@ void main() {
     expect(_at(tester, 1).dx, 0);
     expect(_at(tester, 1).dy, greaterThan(_at(tester, 0).dy));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('large text on a wide page keeps two columns', (tester) async {
+    for (final profile in [false, true]) {
+      await _pump(
+        tester,
+        ArtworkWall(items: _works(4), profileLayout: profile),
+        width: 980,
+        scale: 2,
+      );
+      expect({for (var i = 0; i < 4; i++) _at(tester, i).dx}, hasLength(2),
+          reason: 'profile layout: $profile');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('large text keeps a 21 pixel gap between two wide columns',
+      (tester) async {
+    await _pump(tester, ArtworkWall(items: _works(4)), width: 981, scale: 2);
+    final first = tester.getRect(find.byKey(const ValueKey('wall:w0')));
+    final second = tester.getRect(find.byKey(const ValueKey('wall:w1')));
+    expect(second.left - first.right, closeTo(21, 0.5));
   });
 
   testWidgets('twelve at a time until all sixty are shown', (tester) async {
@@ -273,4 +300,40 @@ void main() {
       expect(y(0), again);
     });
   }
+
+  testWidgets('a profile wall: equal 4:5 cells, each column 34 lower',
+      (tester) async {
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(6), profileLayout: true),
+      width: 688,
+    );
+    Size cell(int i) => tester.getSize(find
+        .descendant(
+            of: find.byKey(ValueKey('wall:w$i')), matching: find.byType(Stack))
+        .first);
+    final width = (688 - 2 * 21) / 3;
+    for (var i = 0; i < 6; i++) {
+      expect(cell(i).width, closeTo(width, .5));
+      expect(cell(i).height, closeTo(width * 5 / 4, .5));
+    }
+    expect(_at(tester, 1).dy - _at(tester, 0).dy, closeTo(34, .5));
+    expect(_at(tester, 2).dy - _at(tester, 1).dy, closeTo(34, .5));
+  });
+
+  testWidgets('seven stand four and three only where four columns fit',
+      (tester) async {
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(7), profileLayout: true),
+      width: 662,
+    );
+    expect(_at(tester, 3).dx, _at(tester, 0).dx);
+    await _pump(
+      tester,
+      ArtworkWall(items: _works(7), profileLayout: true),
+      width: 981,
+    );
+    expect(_at(tester, 3).dx, greaterThan(_at(tester, 2).dx));
+  });
 }

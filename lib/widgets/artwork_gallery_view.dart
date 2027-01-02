@@ -280,7 +280,6 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
                       horizontal: KubusSpacing.xs,
                     ),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
                       color: idx == _index
                           ? Theme.of(context).colorScheme.primary
                           : Theme.of(
@@ -443,6 +442,9 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
     final grid = KubusGrid.of(context);
     final compact = MediaQuery.sizeOf(context).height < 600;
     final edge = compact ? KubusSpace.s8 : grid.gutter;
+    final outside = grid.isDesktop
+        ? KubusGrid.outside(MediaQuery.sizeOf(context).width)
+        : 0.0;
     final head = compact ? 56.0 : KubusSpace.s89;
     final creditHeight = compact ? 76.0 : (grid.isDesktop ? 112.0 : 131.0);
     final credit = widget.creditArtwork;
@@ -495,7 +497,8 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
                           SizedBox(
                               height: head,
                               child: Padding(
-                                  padding: EdgeInsets.only(top: edge),
+                                  padding: EdgeInsets.only(
+                                      top: edge, right: outside),
                                   child: Align(
                                       alignment: Alignment.topRight,
                                       child: button(
@@ -533,8 +536,9 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
                                     padding: EdgeInsets.only(
                                         top: 5,
                                         left: grid.isDesktop
-                                            ? grid.readingX - edge
-                                            : 0),
+                                            ? outside + grid.readingX - edge
+                                            : 0,
+                                        right: outside),
                                     child: ArtworkProvenanceSection(
                                         artwork: credit,
                                         galleryIndex:

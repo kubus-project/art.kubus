@@ -38,7 +38,8 @@ void main() {
     BackendApiService().setAuthTokenForTesting(null);
   });
 
-  test('public artwork read never sends a stored stale credential', () async {
+  test('owner-aware artwork read sends the stored session without reauth',
+      () async {
     final requests = <http.Request>[];
     final coordinator = _TestAuthCoordinator();
     final api = BackendApiService();
@@ -68,7 +69,7 @@ void main() {
 
     expect(artwork.id, 'art-1');
     expect(requests, hasLength(1));
-    expect(requests.single.headers.containsKey('authorization'), isFalse);
+    expect(requests.single.headers['authorization'], 'Bearer stale-token');
     expect(coordinator.failures, 0);
   });
 

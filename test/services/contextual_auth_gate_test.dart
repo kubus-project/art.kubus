@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/onboarding_completion_navigation.dart';
@@ -8,6 +9,7 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/utils/wallet_action_guard.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,15 +51,23 @@ Widget _harness({
 }
 
 class _GateWallet extends WalletProvider {
-  _GateWallet({this.address}) : super(deferInit: true);
+  _GateWallet({this.address, this.own}) : super(deferInit: true);
 
   final String? address;
+
+  /// What the server says, when it is not simply [address].
+  final Future<String?> Function()? own;
 
   @override
   String? get currentWalletAddress => address;
 
   @override
   bool get hasWalletIdentity => (address ?? '').isNotEmpty;
+
+  /// The account's own wallet, as its server profile names it.
+  @override
+  Future<String?> readAccountWallet() async =>
+      own == null ? address : await own!();
 }
 
 void main() {
@@ -123,7 +133,11 @@ void main() {
     await tester.tap(find.text('follow'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Follow this artist'), findsOneWidget);
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
+    expect(find.text(l10n.activationGateFollowTitle), findsOneWidget);
+    expect(find.text(l10n.introActionBeforeMethod), findsOneWidget,
+        reason: 'a real account follow with its target remains kept');
   });
 
   testWidgets('a guest sees the place wallet note before choosing sign-in', (
@@ -276,6 +290,175 @@ void main() {
 
     expect(allowed, isTrue);
     expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  group('a wallet on the device that the account does not name', () {
+    const accountId = 'place-unlinked-account';
+    late List<bool> results;
+    late int linkSteps;
+
+    setUp(() {
+      results = [];
+      linkSteps = 0;
+      AccountSessionFixture.start(accountId: accountId);
+    });
+    tearDown(AccountSessionFixture.end);
+
+    Future<void> open(
+      WidgetTester tester,
+      Future<String?> Function() own, {
+      Future<bool> Function(BuildContext context)? press,
+    }) =>
+        tester.pumpWidget(
+          _harness(
+            wallet: _GateWallet(
+              address: '11111111111111111111111111111111',
+              own: own,
+            ),
+            profile: ProfileProvider()
+              ..setCurrentUser(
+                UserProfile(
+                  id: 'profile-$accountId',
+                  userId: accountId,
+                  walletAddress: '',
+                  username: 'place_account',
+                  displayName: 'Place account',
+                  bio: '',
+                  avatar: '',
+                  createdAt: DateTime(2026),
+                  updatedAt: DateTime(2026),
+                ),
+              ),
+            routes: <String, WidgetBuilder>{
+              '/onboarding': (context) {
+                final arguments =
+                    ModalRoute.of(context)?.settings.arguments as Map?;
+                if (arguments?['initialStepId'] == 'walletConnect') linkSteps++;
+                return Scaffold(
+                  appBar: AppBar(),
+                  body: const Text('wallet onboarding route'),
+                );
+              },
+            },
+            child: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => results.add(
+                  press != null
+                      ? await press(context)
+                      : await const ContextualAuthGate().ensureAuthenticated(
+                          context,
+                          actionLabel: 'add a place',
+                          returnRoute: '/map',
+                          requirements: ProtectedActionRequirements.wallet,
+                        ),
+                ),
+                child: const Text('add a place'),
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('opens the link step again each time, and leaves the session',
+        (tester) async {
+      final token = BackendApiService().getAuthToken();
+      await open(tester, () async => '');
+
+      for (var visit = 1; visit <= 2; visit++) {
+        await tester.tap(find.text('add a place'));
+        await tester.pumpAndSettle();
+        expect(find.text('wallet onboarding route'), findsOneWidget);
+        expect(linkSteps, visit);
+        // Leaving the step refuses the link.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(results, List.filled(visit, false));
+      }
+      expect(BackendApiService().getAuthToken(), token);
+    });
+
+    testWidgets('passes while the server cannot be asked', (tester) async {
+      await open(tester, () async => null);
+      await tester.tap(find.text('add a place'));
+      await tester.pumpAndSettle();
+
+      expect(results, [true]);
+      expect(linkSteps, 0);
+    });
+
+    testWidgets('a second press while it is asked opens nothing more',
+        (tester) async {
+      final answer = Completer<String?>();
+      var asked = 0;
+      await open(tester, () {
+        asked++;
+        return answer.future;
+      });
+      await tester.tap(find.text('add a place'));
+      await tester.pump();
+      await tester.tap(find.text('add a place'));
+      await tester.pump();
+      expect(results, [false]);
+
+      answer.complete('');
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      expect(linkSteps, 1);
+    });
+
+    testWidgets('another account meanwhile gets neither step nor permission',
+        (tester) async {
+      for (final own in ['', '11111111111111111111111111111111']) {
+        AccountSessionFixture.start(accountId: accountId);
+        final answer = Completer<String?>();
+        await open(tester, () => answer.future);
+        await tester.tap(find.text('add a place'));
+        await tester.pump();
+        AccountSessionFixture.start(accountId: 'another-account');
+        answer.complete(own);
+        await tester.pumpAndSettle();
+      }
+      expect(results, [false, false]);
+      expect(linkSteps, 0);
+    });
+
+    testWidgets('a vote or a proposal goes on only with the own wallet',
+        (tester) async {
+      const here = '11111111111111111111111111111111';
+      const another = '22222222222222222222222222222222';
+      Future<bool> vote(BuildContext context) =>
+          WalletActionGuard.ensureAccountWallet(
+            context: context,
+            walletProvider: context.read<WalletProvider>(),
+            returnRoute: '/governance',
+          );
+      final said = find.text(
+        lookupAppLocalizations(const Locale('en')).walletActionOtherWalletToast,
+      );
+
+      for (final (own, passes, says, steps) in [
+        (here, true, findsNothing, 0),
+        // Not known now: the signature itself asks again.
+        (null, true, findsNothing, 0),
+        (another, false, findsOneWidget, 0),
+        ('', false, findsNothing, 1),
+      ]) {
+        results.clear();
+        linkSteps = 0;
+        await open(tester, () async => own, press: vote);
+        await tester.tap(find.text('add a place'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 750));
+        expect(said, says, reason: 'own=$own');
+        expect(linkSteps, steps, reason: 'own=$own');
+        if (steps == 1) {
+          await tester.pumpAndSettle();
+          await tester.pageBack();
+        }
+        await tester.pumpAndSettle();
+        expect(results, [passes], reason: 'own=$own');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   testWidgets('institution save gate uses the localized institution name', (
@@ -560,10 +743,14 @@ void main() {
   );
 
   testWidgets('an existing-account choice routes to sign-in', (tester) async {
+    Object? signInArguments;
     await tester.pumpWidget(
       _harness(
         routes: <String, WidgetBuilder>{
-          '/sign-in': (_) => const Scaffold(body: Text('sign-in route')),
+          '/sign-in': (context) {
+            signInArguments = ModalRoute.of(context)?.settings.arguments;
+            return const Scaffold(body: Text('sign-in route'));
+          },
         },
         child: Builder(
           builder: (context) => TextButton(
@@ -574,6 +761,7 @@ void main() {
               actionType: PendingActionType.save,
               targetType: PendingActionTargetType.artwork,
               targetId: 'art-1',
+              returnToOrigin: true,
             ),
             child: const Text('save'),
           ),
@@ -587,6 +775,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('sign-in route'), findsOneWidget);
+    expect((signInArguments as Map?)?['returnToOrigin'], isTrue);
   });
 
   testWidgets(

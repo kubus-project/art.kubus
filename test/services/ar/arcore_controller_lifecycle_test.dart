@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:arcore_flutter_plugin/src/arcore_controller.dart';
+import 'package:kubus_ar_android/kubus_ar_android.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Lifecycle contract for the vendored ARCore controller.
+/// Lifecycle contract for the Android AR controller.
 ///
 /// These guard the two failure modes that reached users on device: a
 /// controller that reported itself usable while native initialization was
@@ -14,7 +14,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const id = 7;
-  final channel = MethodChannel('arcore_flutter_plugin_$id');
+  final channel = MethodChannel('kubus_ar_android_$id');
   late List<String> nativeCalls;
   late Map<String, Object?> Function(MethodCall call)? responder;
   late Object? Function(MethodCall call)? thrower;
@@ -218,10 +218,10 @@ void main() {
     test('a plane detection callback after dispose is ignored', () async {
       final controller = await ArCoreController.create(id: id, debug: false);
       var planeTaps = 0;
-      controller.onNodeTap = (_) => planeTaps++;
+      controller.onPlaneTap = (_) => planeTaps++;
 
       await controller.dispose();
-      await emitFromNative(const MethodCall('onNodeTap', 'node'));
+      await emitFromNative(const MethodCall('onPlaneTap', <dynamic>[]));
 
       expect(planeTaps, isZero);
     });

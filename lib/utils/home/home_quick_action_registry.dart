@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/web3/web3_entry_gate.dart';
 import '../../screens/activity/advanced_analytics_screen.dart';
 import '../../screens/activity/advanced_stats_screen.dart';
-import '../../screens/community/profile_screen.dart';
+import '../../screens/desktop/community/desktop_profile_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/settings_screen.dart';
 import '../../config/config.dart';
@@ -76,41 +76,43 @@ class HomeQuickActionRegistry {
         mobileTabIndex: 4,
       ),
       desktopTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.pushDesktopSubscreen,
+        // The desktop page draws its own head, as when the shell opens it.
+        type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildProfileScreen,
-        title: 'Profile',
         // The owner's profile screen opens only with a live session. The mobile
         // tab shows the guest account screen itself, so it needs no gate.
         requiresSignedIn: true,
       ),
     ),
-    'marketplace': HomeQuickActionDefinition(
-      key: 'marketplace',
-      labelKey: NavigationScreenLabelKey.marketplace,
-      icon: KubusLabsFeature.marketplace.screenIcon,
-      labsFeature: KubusLabsFeature.marketplace,
-      mobileTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.pushScreen,
-        screenBuilder: _buildMarketplace,
+    if (AppConfig.web3Enabled)
+      'marketplace': HomeQuickActionDefinition(
+        key: 'marketplace',
+        labelKey: NavigationScreenLabelKey.marketplace,
+        icon: KubusLabsFeature.marketplace.screenIcon,
+        labsFeature: KubusLabsFeature.marketplace,
+        mobileTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.pushScreen,
+          screenBuilder: _buildMarketplace,
+        ),
+        desktopTarget: const HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.desktopShellRoute,
+          desktopShellRoute: '/marketplace',
+        ),
       ),
-      desktopTarget: const HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/marketplace',
+    if (AppConfig.web3Enabled)
+      'wallet': HomeQuickActionDefinition(
+        key: 'wallet',
+        labelKey: NavigationScreenLabelKey.wallet,
+        icon: Icons.account_balance_wallet,
+        mobileTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.pushScreen,
+          screenBuilder: _buildWalletHome,
+        ),
+        desktopTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.desktopShellRoute,
+          desktopShellRoute: '/wallet',
+        ),
       ),
-    ),
-    'wallet': HomeQuickActionDefinition(
-      key: 'wallet',
-      labelKey: NavigationScreenLabelKey.wallet,
-      icon: Icons.account_balance_wallet,
-      mobileTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.pushScreen,
-        screenBuilder: _buildWalletHome,
-      ),
-      desktopTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/wallet',
-      ),
-    ),
     'events': HomeQuickActionDefinition(
       key: 'events',
       labelKey: NavigationScreenLabelKey.events,
@@ -194,20 +196,21 @@ class HomeQuickActionRegistry {
         screenBuilder: _buildAchievementsPage,
       ),
     ),
-    'dao_hub': HomeQuickActionDefinition(
-      key: 'dao_hub',
-      labelKey: NavigationScreenLabelKey.daoHub,
-      icon: KubusLabsFeature.dao.screenIcon,
-      labsFeature: KubusLabsFeature.dao,
-      mobileTarget: HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.pushScreen,
-        screenBuilder: _buildGovernanceHub,
+    if (AppConfig.web3Enabled)
+      'dao_hub': HomeQuickActionDefinition(
+        key: 'dao_hub',
+        labelKey: NavigationScreenLabelKey.daoHub,
+        icon: KubusLabsFeature.dao.screenIcon,
+        labsFeature: KubusLabsFeature.dao,
+        mobileTarget: HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.pushScreen,
+          screenBuilder: _buildGovernanceHub,
+        ),
+        desktopTarget: const HomeQuickActionTarget(
+          type: HomeQuickActionTargetType.desktopShellRoute,
+          desktopShellRoute: '/governance',
+        ),
       ),
-      desktopTarget: const HomeQuickActionTarget(
-        type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/governance',
-      ),
-    ),
     'studio': HomeQuickActionDefinition(
       key: 'studio',
       labelKey: NavigationScreenLabelKey.artistStudio,

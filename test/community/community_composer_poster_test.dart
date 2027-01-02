@@ -222,6 +222,10 @@ void main() {
       expect(uploader.fileTypes, <String>['post-video', 'post-image']);
       expect(uploader.compressFlags, <bool>[true, false]);
       expect(uploader.fileNames, <String>['clip.mp4', 'clip-poster.jpg']);
+      expect(
+        reference,
+        '$_uploadedVideo#kubus-media=video&kubus-poster=clip-still.jpg',
+      );
       expect(communityMediaUrlIsVideo(reference), isTrue);
       expect(communityMediaPosterReference(reference), _uploadedPoster);
       expect(communityMediaVideoSourceUrl(reference), _uploadedVideo);
@@ -291,7 +295,10 @@ void main() {
       );
 
       expect(submitted, isNotNull);
-      expect(submitted!.single, contains('#kubus-media=video'));
+      expect(
+        submitted!.single,
+        '$_uploadedVideo#kubus-media=video&kubus-poster=clip-still.jpg',
+      );
       expect(communityMediaPosterReference(submitted!.single), _uploadedPoster);
       expect(controller.isEmpty, isTrue);
     });

@@ -53,6 +53,16 @@ class UserProfile {
     return value.isEmpty ? null : value;
   }
 
+  /// Identifier that public profile reads may send to the API. A provisional
+  /// local ID cannot name a public profile row.
+  String get publicProfileLookupId {
+    final profileId = id.trim();
+    if (profileId.isNotEmpty && !profileId.startsWith('profile_')) {
+      return profileId;
+    }
+    return accountId ?? walletAddress.trim();
+  }
+
   UserProfile copyWith({
     String? id,
     String? userId,

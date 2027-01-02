@@ -23,6 +23,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:art_kubus/widgets/app_logo.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/kubus_activation_prompt_card.dart';
 import 'package:art_kubus/widgets/map/kubus_map_chrome.dart';
@@ -246,7 +247,7 @@ void main() {
                 nearbyTooltipWhenInactive: 'Nearby art',
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
-                centerOnMeTooltip: 'Center on me',
+                centerOnMeTooltip: 'Centre on me',
                 createMarkerTooltip: 'Create marker here',
               ),
             ),
@@ -269,7 +270,7 @@ void main() {
 
       const labels = [
         'Point north',
-        'Center on me',
+        'Centre on me',
         'Zoom in',
         'Zoom out',
         'Create marker here',
@@ -329,7 +330,7 @@ void main() {
                 buttonSize: 48,
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
-                centerOnMeTooltip: 'Center on me',
+                centerOnMeTooltip: 'Centre on me',
                 createMarkerTooltip: 'Create marker here',
               ),
             ),
@@ -351,7 +352,7 @@ void main() {
       expect(tester.widgetList<MapSquare>(buttons).map((b) => b.label), [
         'Switch to 2D',
         'Point north',
-        'Center on me',
+        'Centre on me',
         'Create marker here',
         'Zoom in',
         'Zoom out'
@@ -500,6 +501,84 @@ void main() {
         tester.getSize(find.byType(IconButton)).height,
         greaterThanOrEqualTo(KubusMapMetrics.mobileControlSize),
       );
+    });
+
+    testWidgets('phone activation prompt uses a 21px side gutter',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final provider = ActivationPromptProvider();
+      addTearDown(provider.dispose);
+      await tester.runAsync(() async {
+        for (var i = 0; i < ActivationPromptProvider.viewsBeforePrompt; i++) {
+          await provider.recordEntityView();
+        }
+      });
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ActivationPromptProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData(
+              extensions: <ThemeExtension<dynamic>>[KubusColorRoles.light],
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: SizedBox(
+                width: 390,
+                child: KubusActivationPromptCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.getRect(find.byType(KubusOffsetBlock)).left, 21);
+    });
+
+    testWidgets('"Create a free account" asks for the form that makes one',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final provider = ActivationPromptProvider();
+      addTearDown(provider.dispose);
+      await tester.runAsync(() async {
+        for (var i = 0; i < ActivationPromptProvider.viewsBeforePrompt; i++) {
+          await provider.recordEntityView();
+        }
+      });
+      RouteSettings? opened;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ActivationPromptProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: ThemeData(
+              extensions: <ThemeExtension<dynamic>>[KubusColorRoles.light],
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            onGenerateRoute: (settings) {
+              opened = settings;
+              return MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Account')));
+            },
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: KubusActivationPromptCard(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byType(KubusButton));
+      await tester.pumpAndSettle();
+      expect(opened?.name, '/onboarding');
+      expect((opened!.arguments! as Map)['makesAccount'], isTrue);
     });
   });
 

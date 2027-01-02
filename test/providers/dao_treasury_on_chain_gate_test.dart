@@ -45,7 +45,8 @@ void main() {
     BackendApiService().setHttpClient(
       MockClient((request) async {
         backendCalls++;
-        return http.Response(jsonEncode(<dynamic>[]), 200,
+        return http.Response(
+            jsonEncode(<String, dynamic>{'data': <dynamic>[]}), 200,
             headers: {'content-type': 'application/json'});
       }),
     );

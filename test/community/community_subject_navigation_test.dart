@@ -14,6 +14,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/widgets/navigation/kubus_opened_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -113,7 +114,9 @@ void main() {
 
     await _pumpUntilRoute(tester, observer);
     final route = observer.lastRoute as MaterialPageRoute;
-    final widget = route.builder(context);
+    final page = route.builder(context);
+    // The page keeps the app's menu; the profile is what it shows.
+    final widget = page is KubusOpenedPage ? page.builder(context) : page;
     expect(widget, isA<desktop_profile.UserProfileScreen>());
     expect(widget, isNot(isA<mobile_profile.UserProfileScreen>()));
   });

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/public_entry_navigation.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_over_shell.dart';
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/navigation/kubus_rail_ground.dart';
 
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
@@ -15,6 +18,7 @@ import '../../widgets/navigation/kubus_family_header.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../services/share/share_deep_link_parser.dart';
 import '../../services/share/share_types.dart';
+import '../../widgets/common/kubus_ground.dart';
 
 /// Pages that draw their own heading implement this contract. Unmarked
 /// content uses the ordinary shell strip. Public-view data semantics do not
@@ -28,6 +32,10 @@ mixin DesktopPageHead on Widget {
 
   /// A full-bleed page positions Back itself and consumes the host callback.
   bool get ownsDesktopBack => false;
+
+  /// The page is given the whole window and keeps the centred columns itself.
+  /// Otherwise the shell holds it to them, so every page starts on one line.
+  bool get fillsWindow => ownsDesktopBack;
 
   /// The place this page belongs to, where that is a property of the record
   /// and not of where the reader came from. The rail then marks it, as the
@@ -185,7 +193,14 @@ bool matchesLocalizedCanonicalPublicEntryAddress({
   return seededRoute != null &&
       browserUri.query == seededRoute.query &&
       browserUri.fragment == seededRoute.fragment &&
-      (browserUri.path == englishPath || browserUri.path == slovenianPath);
+      (PublicEntryNavigation.matchesEntryPath(
+            canonicalPath: englishPath,
+            browserPath: browserUri.path,
+          ) ||
+          PublicEntryNavigation.matchesEntryPath(
+            canonicalPath: slovenianPath,
+            browserPath: browserUri.path,
+          ));
 }
 
 String? _localizedCanonicalPublicEntryPath(
@@ -255,26 +270,28 @@ bool isCanonicalPublicEntityView(
 }
 
 /// Where one page stands in the shell's stack: its own entry, whether there is
-/// something to go back to from it, and whether another page covers it. A page
+/// something to go back to from it, and how many pages lie over it. A page
 /// that stays mounted under another must not take on the top page's identity.
 class DesktopShellPage extends InheritedWidget {
   const DesktopShellPage({
     super.key,
     required this.identity,
     required this.canPop,
-    required this.covered,
+    required this.pagesAbove,
     required super.child,
   });
 
   final Object? identity;
   final bool canPop;
-  final bool covered;
+  final int pagesAbove;
+
+  bool get covered => pagesAbove > 0;
 
   @override
   bool updateShouldNotify(DesktopShellPage oldWidget) =>
       !identical(identity, oldWidget.identity) ||
       canPop != oldWidget.canPop ||
-      covered != oldWidget.covered;
+      pagesAbove != oldWidget.pagesAbove;
 }
 
 /// Provides in-shell navigation for subscreens that should appear in the main
@@ -331,7 +348,10 @@ class DesktopShellScope extends InheritedWidget {
 
   /// A page stands over the one reading this scope. A covered page stays
   /// mounted but must not hold Back or leave on the top page's behalf.
-  final bool isCovered;
+  bool get isCovered => pagesAbove > 0;
+
+  /// How many of the shell's pages stand over the one reading this scope.
+  final int pagesAbove;
 
   const DesktopShellScope({
     super.key,
@@ -354,7 +374,7 @@ class DesktopShellScope extends InheritedWidget {
     required this.closeFunctionsPanel,
     required this.canPop,
     this.isPublicEntityView = false,
-    this.isCovered = false,
+    this.pagesAbove = 0,
     required super.child,
   });
 
@@ -379,7 +399,7 @@ class DesktopShellScope extends InheritedWidget {
         closeFunctionsPanel: closeFunctionsPanel,
         canPop: page.canPop,
         isPublicEntityView: !page.covered && isPublicEntityView,
-        isCovered: page.covered,
+        pagesAbove: page.pagesAbove,
         child: child,
       );
 
@@ -592,10 +612,17 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final page = widget.child;
+    return KubusOverShell(
+      place: page is DesktopPageHead ? page.desktopPlace : null,
+      onBack: Navigator.canPop(context) ? _back : null,
+      child: LayoutBuilder(
         builder: (context, constraints) =>
             _buildPage(context, constraints.maxWidth),
-      );
+      ),
+    );
+  }
 
   Widget _buildPage(BuildContext context, double width) {
     final shell = DesktopShellScope.of(context);
@@ -675,6 +702,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
               ]),
             ),
     );
+    final headed = strip || back != null || actions.isNotEmpty;
+    Widget belowClock(Widget controls) =>
+        SafeArea(left: false, right: false, bottom: false, child: controls);
     return DesktopPagePresentation._(
       owner: owner,
       isPublicEntityView: isPublicEntityView,
@@ -689,11 +719,22 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
           : overlay
               ? Stack(fit: StackFit.expand, children: [
                   page,
-                  Align(alignment: Alignment.topCenter, child: controls),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: belowClock(controls),
+                  ),
                 ])
               : Column(children: [
-                  if (strip || back != null || actions.isNotEmpty) controls,
-                  Expanded(child: page),
+                  if (headed)
+                    ColoredBox(
+                        color: roles.ground, child: belowClock(controls)),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: headed,
+                      child: page,
+                    ),
+                  ),
                 ]),
     );
   }
@@ -734,7 +775,10 @@ class _TitledPage extends StatelessWidget {
         final bodyWidth =
             grid.isDesktop ? box.maxWidth - grid.readingX : grid.width;
         final body = MediaQuery(
-          data: media.copyWith(size: Size(bodyWidth, media.size.height)),
+          // The page starts below the clock already.
+          data: media
+              .removePadding(removeTop: true)
+              .copyWith(size: Size(bodyWidth, media.size.height)),
           child: KeyedSubtree(
             key: const Key('titled_page_body'),
             // The room of the rail is left already.
@@ -749,9 +793,9 @@ class _TitledPage extends StatelessWidget {
                   ),
           ),
         );
-        const top = KubusFamilySquare.top;
-        return ColoredBox(
-          color: KubusFamilyColors.of(context).ground,
+        final top = media.padding.top + KubusFamilySquare.top;
+        return KubusStatusGround(
+            child: KubusGround(
           child: Padding(
             padding: EdgeInsets.only(left: left),
             child: Flex(
@@ -785,6 +829,6 @@ class _TitledPage extends StatelessWidget {
               ],
             ),
           ),
-        );
+        ));
       });
 }

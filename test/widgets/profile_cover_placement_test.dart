@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/utils/kubus_family_tokens.dart';
+import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
+import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -438,6 +444,180 @@ void main() {
       tester.view.reset();
     });
 
+    testWidgets('on a tablet Back stands at the edge of the page',
+        (tester) async {
+      tester.view.physicalSize = const Size(834, 1112);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          bytes: _markedPng(1600, 900),
+          fileName: 'tablet-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+      final edge = KubusGrid.forWidth(834).gutter;
+      expect(tester.getTopLeft(find.byType(KubusBackSquare)).dx,
+          lessThanOrEqualTo(edge));
+      final desktop = tester
+          .getRect(find.byKey(const Key('profile_cover_view_desktop_surface')));
+      expect(desktop.left, edge);
+      expect(desktop.right, lessThanOrEqualTo(834 - edge));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a phone finger moves the crop while the page scrolls outside',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _markedPng(900, 1200),
+          fileName: 'phone-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final view = find.byKey(const Key('profile_cover_view_phone'));
+      final scroll =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      final beforeDrag = scroll.position.pixels;
+      final beforeFocus = key.currentState!.debugFocus.dy;
+      await tester.drag(view, const Offset(0, -80));
+      await _settle(tester);
+      expect(key.currentState!.debugFocus.dy, isNot(beforeFocus));
+      expect(scroll.position.pixels, closeTo(beforeDrag, 0.1));
+
+      final l = AppLocalizations.of(tester.element(find.byType(
+        ProfileCoverPlacementScreen,
+      )))!;
+      final help = find.text(l.profileCoverPlacementSharedHelp);
+      await Scrollable.ensureVisible(tester.element(help), alignment: 0.5);
+      await _settle(tester);
+      final beforePageDrag = scroll.position.pixels;
+      await tester.drag(help, const Offset(0, 80));
+      await _settle(tester);
+      expect(scroll.position.pixels, lessThan(beforePageDrag));
+    });
+
+    testWidgets('pinch and mouse wheel still zoom the phone preview',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      _useTallPhoneSurface(tester);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _markedPng(1200, 900),
+          fileName: 'phone-cover.png',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final view = find.byKey(const Key('profile_cover_view_phone'));
+      final rect = tester.getRect(view);
+      final beforePinch = key.currentState!.debugZoom;
+      final first = await tester.startGesture(
+        Offset(rect.center.dx - 25, rect.center.dy),
+        pointer: 11,
+      );
+      final second = await tester.startGesture(
+        Offset(rect.center.dx + 25, rect.center.dy),
+        pointer: 12,
+      );
+      await first.moveTo(Offset(rect.center.dx - 55, rect.center.dy));
+      await second.moveTo(Offset(rect.center.dx + 55, rect.center.dy));
+      await tester.pump();
+      await first.up();
+      await second.up();
+      await _settle(tester);
+      expect(key.currentState!.debugZoom, greaterThan(beforePinch));
+
+      final beforeWheel = key.currentState!.debugZoom;
+      final wheel = TestPointer(13, PointerDeviceKind.mouse)
+        ..hover(rect.center);
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, -120)));
+      await tester.pump();
+      expect(key.currentState!.debugZoom, greaterThan(beforeWheel));
+    });
+
+    testWidgets('an animated preview still lets the phone page scroll over it',
+        (tester) async {
+      final key = GlobalKey<ProfileCoverPlacementScreenState>();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileCoverPlacementScreen(
+          key: key,
+          bytes: _animatedGif(),
+          fileName: 'moving.gif',
+          portraitBuilder: (_) => const SizedBox.expand(),
+          onUseCover: (_, __, ___) async => true,
+        ),
+      )));
+      await _settle(tester);
+
+      final scroll =
+          tester.state<ScrollableState>(find.byType(Scrollable).first);
+      final beforeScroll = scroll.position.pixels;
+      final beforeFocus = key.currentState!.debugFocus;
+      await tester.drag(
+        find.byKey(const Key('profile_cover_view_phone')),
+        const Offset(0, -80),
+      );
+      await _settle(tester);
+      expect(key.currentState!.debugFocus, beforeFocus);
+      expect(scroll.position.pixels, greaterThan(beforeScroll));
+    });
+
+    testWidgets('a very wide window shows the 1440 page, centred',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<Rect> desktopView(double width) async {
+        tester.view.physicalSize = Size(width, 1100);
+        await tester.pumpWidget(_withIslandProviders(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProfileCoverPlacementScreen(
+            key: ValueKey(width),
+            bytes: _smallPng(),
+            fileName: 'small.png',
+            portraitBuilder: (_) => const ColoredBox(color: Colors.black),
+            onUseCover: (_, __, ___) async => true,
+          ),
+        )));
+        await _settle(tester);
+        return tester
+            .getRect(find.byKey(const Key('profile_cover_view_desktop')));
+      }
+
+      final drawn = await desktopView(1440);
+      for (final width in <double>[1500, 1920, 2560]) {
+        final wide = await desktopView(width);
+        expect(wide.left, closeTo(drawn.left + (width - 1440) / 2, .6),
+            reason: '$width');
+        expect(wide.width, closeTo(drawn.width, .6), reason: '$width');
+      }
+    });
+
     testWidgets('Reset restores the aspect-specific starting placement',
         (tester) async {
       final key = GlobalKey<ProfileCoverPlacementScreenState>();
@@ -468,6 +648,7 @@ void main() {
 
     testWidgets('keeps the selected placement after upload failure and retries',
         (tester) async {
+      final semantics = tester.ensureSemantics();
       _useTallPhoneSurface(tester);
       final key = GlobalKey<ProfileCoverPlacementScreenState>();
       var attempts = 0;
@@ -499,18 +680,60 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
       await tester.tap(find.byKey(const Key('profile_cover_use')));
       await _settle(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(ProfileCoverPlacementScreen)))!;
+      final busyAction =
+          find.bySemanticsLabel(l10n.profileCoverPlacementUseCover);
+      expect(busyAction, findsOneWidget);
+      var busyNode = tester.getSemantics(busyAction);
+      final busyFlags = busyNode.getSemanticsData().flagsCollection;
+      expect(busyFlags.isButton, isTrue);
+      expect(busyFlags.isEnabled, Tristate.isFalse);
+      expect(busyNode.label, l10n.profileCoverPlacementUseCover);
+      expect(busyNode.value, l10n.commonLoading);
       await tester.tap(find.byKey(const Key('profile_cover_use')));
       expect(attempts, 1);
       gate.complete(false);
       await _settle(tester);
       expect(find.text('Cover image upload failed. Please try again.'),
           findsOneWidget);
+      final restoredAction = find.bySemanticsLabel(l10n.commonRetry);
+      expect(restoredAction, findsOneWidget);
+      busyNode = tester.getSemantics(restoredAction);
+      expect(busyNode.value, isEmpty,
+          reason: 'loading is announced only while the upload is pending');
       expect(key.currentState!.debugFocus, focus);
       expect(key.currentState!.debugZoom, zoom);
 
       await tester.tap(find.byKey(const Key('profile_cover_retry')));
       await _settle(tester);
       expect(attempts, 2);
+      semantics.dispose();
+    });
+
+    testWidgets('a permanently disabled square action has no loading value',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final theme = ThemeProvider();
+      await tester.pumpWidget(MaterialApp(
+        theme: theme.darkTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: KubusSquareButton(
+            label: 'Disabled action',
+            onPressed: null,
+          ),
+        ),
+      ));
+
+      final disabled =
+          tester.getSemantics(find.bySemanticsLabel('Disabled action'));
+      final flags = disabled.getSemanticsData().flagsCollection;
+      expect(flags.isButton, isTrue);
+      expect(flags.isEnabled, Tristate.isFalse);
+      expect(disabled.value, isEmpty);
+      semantics.dispose();
     });
 
     testWidgets('closes an idle placement when its account changes',
@@ -687,6 +910,92 @@ void main() {
       await _settle(tester);
       expect(find.text(l10n.commonDidNotLoad), findsNothing);
       expect(find.byKey(const Key('profile_cover_view_phone')), findsOneWidget);
+    });
+
+    testWidgets(
+        'cover placement keeps one Back while loading, failed and ready',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      var selectedBytes = _widePng();
+      await tester.pumpWidget(_withIslandProviders(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              key: const Key('open_cover_for_wide_review'),
+              onPressed: () {
+                final key = GlobalKey<ProfileCoverPlacementScreenState>();
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ProfileCoverPlacementScreen(
+                      key: key,
+                      bytes: selectedBytes,
+                      fileName: 'wide.png',
+                      portraitBuilder: (_) => const SizedBox.expand(),
+                      onUseCover: (_, __, ___) async => true,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open wide cover'),
+            ),
+          ),
+        ),
+      )));
+
+      for (final state in <String>['loading', 'failed', 'ready']) {
+        selectedBytes =
+            state == 'failed' ? Uint8List.fromList([0, 1, 2]) : _widePng();
+        await tester.tap(find.byKey(const Key('open_cover_for_wide_review')));
+        await tester.pump();
+        if (state != 'loading') await _settle(tester);
+        if (state == 'loading') {
+          expect(
+            find.byKey(const Key('profile_cover_view_phone')),
+            findsNothing,
+            reason: 'the first frame is still inspecting the picture',
+          );
+        }
+        for (final width in <double>[1023, 1024, 2000]) {
+          tester.view.physicalSize = Size(width, 1000);
+          tester.view.devicePixelRatio = 1;
+          await tester.pump();
+          if (state != 'loading') await _settle(tester);
+          expect(find.byTooltip('Back'), findsOneWidget,
+              reason: '$state at $width');
+          if (state == 'failed') {
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(ProfileCoverPlacementScreen)),
+            )!;
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+                reason: '$width');
+          }
+          if (state == 'ready' && width == 2000) {
+            final view = find.byKey(const Key('profile_cover_view_desktop'));
+            expect(view, findsOneWidget);
+            await tester.drag(view, const Offset(-40, 0));
+            await _settle(tester);
+            await tester.tap(find.byTooltip('Back'));
+            await _settle(tester);
+            expect(find.text('Leave without saving?'), findsOneWidget);
+            await tester.tap(find.text('Keep editing'));
+            await _settle(tester);
+            expect(find.byTooltip('Back'), findsOneWidget);
+          }
+        }
+        await tester.tap(find.byKey(const Key('page_back')));
+        await _settle(tester);
+        // The moved picture is a change, so Back asks once more.
+        if (state == 'ready') {
+          await tester.tap(find.text('Leave'));
+          await _settle(tester);
+        }
+        expect(find.byKey(const Key('open_cover_for_wide_review')),
+            findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
     });
 
     testWidgets('asks before leaving a changed placement', (tester) async {

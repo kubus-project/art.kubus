@@ -7,15 +7,16 @@ import '../../config/config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/community_subject.dart';
 import '../../models/exhibition.dart';
+import '../../models/artwork.dart';
 import '../../providers/collections_provider.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/exhibitions_provider.dart';
-import '../../providers/wallet_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/search_suggestions.dart';
 import '../../utils/media_url_resolver.dart';
+import '../../utils/page_progress.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
@@ -79,7 +80,7 @@ class _CommunitySubjectPickerContentState
   late final List<String> _types;
   final Map<String, Future<List<Map<String, dynamic>>>>
       _institutionSearchCache = {};
-  Future<List<Map<String, dynamic>>>? _artworks;
+  Future<List<Artwork>>? _artworks;
   String? _artworksOf;
 
   late String _selectedType;
@@ -219,21 +220,21 @@ class _CommunitySubjectPickerContentState
     AppLocalizations l10n,
     CommunitySubjectProvider subjectProvider,
   ) {
-    final wallet = context.watch<WalletProvider>().currentWalletAddress;
-    // The works of one wallet are never offered under the next.
-    if (wallet != _artworksOf) {
-      _artworksOf = wallet;
+    final profile = context.watch<ProfileProvider>();
+    final account = profile.accountKey ?? '';
+    // The works of one account are never offered under the next.
+    if (account != _artworksOf) {
+      _artworksOf = account;
       _artworks = null;
     }
-    if (wallet == null || wallet.isEmpty) {
-      return _buildEmptyList(l10n.communityConnectWalletFirstToast);
+    if (account.isEmpty) {
+      return _buildEmptyList(l10n.communitySubjectPickerEmptyArtwork);
     }
 
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      key: ValueKey<String>('subject-artworks-$wallet'),
-      future: _artworks ??= BackendApiService()
-          .getProfileArtworks(wallet, relationship: 'managed', limit: 50)
-          .then<List<Map<String, dynamic>>>((page) => page.items),
+    return FutureBuilder<List<Artwork>>(
+      key: ValueKey<String>('subject-artworks-$account'),
+      // Only public works belong under a post.
+      future: _artworks ??= _loadPublicArtworks(account, profile),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return _loading;
@@ -241,29 +242,81 @@ class _CommunitySubjectPickerContentState
         if (snapshot.hasError) {
           return _buildFailed(l10n, () => setState(() => _artworks = null));
         }
-        final artworks = snapshot.data ?? const [];
+        final artworks = snapshot.data ?? const <Artwork>[];
         final filtered = _filterByQuery(
           artworks,
-          (item) => (item['title'] ?? '').toString(),
+          (artwork) => artwork.title,
         );
         if (filtered.isEmpty) {
           return _buildEmptyList(l10n.communitySubjectPickerEmptyArtwork);
         }
         return _buildRows(subjectProvider, [
-          for (final raw in filtered)
+          for (final artwork in filtered)
             CommunitySubjectPreview(
               ref: CommunitySubjectRef(
                 type: 'artwork',
-                id: (raw['id'] ?? raw['artworkId']).toString(),
+                id: artwork.id,
               ),
-              title: (raw['title'] ?? l10n.commonArtwork).toString(),
+              title: artwork.title,
               imageUrl: MediaUrlResolver.resolveDisplayUrl(
-                raw['imageUrl'] ?? raw['coverImage'] ?? raw['cover_image'],
+                artwork.imageUrl,
               ),
             ),
         ]);
       },
     );
+  }
+
+  Future<List<Artwork>> _loadPublicArtworks(
+    String account,
+    ProfileProvider profile,
+  ) async {
+    const pageSize = 50;
+    const publicLimit = 50;
+    final visible = <Artwork>[];
+    final seenIds = <String>{};
+    var progress = const PageProgress();
+
+    for (var page = 1;
+        progress.hasMore && visible.length < publicLimit;
+        page++) {
+      if (!mounted ||
+          _artworksOf != account ||
+          (profile.accountKey ?? '') != account) {
+        return visible;
+      }
+      final batch = await BackendApiService().getArtworks(
+        mine: true,
+        page: page,
+        limit: pageSize,
+      );
+      if (!mounted ||
+          _artworksOf != account ||
+          (profile.accountKey ?? '') != account) {
+        return visible;
+      }
+      var newItemCount = 0;
+      var droppedCount = 0;
+      for (final artwork in batch) {
+        final id = artwork.id.trim();
+        if (id.isEmpty || !seenIds.add(id)) {
+          droppedCount++;
+          continue;
+        }
+        newItemCount++;
+        if (artwork.canUsePublicMedia) visible.add(artwork);
+        if (visible.length == publicLimit) break;
+      }
+      progress = progress.afterPage(
+        succeeded: true,
+        returnedCount: batch.length,
+        newItemCount: newItemCount,
+        droppedCount: droppedCount,
+        pageSize: pageSize,
+        shortPageEndsList: true,
+      );
+    }
+    return visible;
   }
 
   Widget _buildExhibitionList(
@@ -381,7 +434,7 @@ class _CommunitySubjectPickerContentState
           if (wallet.isEmpty) continue;
           final rawUsername = (profile['username'] ?? '').toString().trim();
           final formatted = CreatorDisplayFormat.format(
-            fallbackLabel: maskWallet(wallet),
+            fallbackLabel: l10n.commonUnknown,
             displayName:
                 (profile['displayName'] ?? profile['display_name'])?.toString(),
             username: rawUsername,
@@ -515,7 +568,7 @@ class _SubjectRow extends StatelessWidget {
                   KubusFamilyBrandText(
                     preview.title,
                     style: type.rowTitle,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (subtitle.isNotEmpty) ...[

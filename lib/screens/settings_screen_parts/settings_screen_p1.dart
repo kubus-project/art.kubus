@@ -90,22 +90,11 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
               size: KubusDialogSize.compact,
               backgroundColor: Theme.of(dialogContext).colorScheme.surface,
               shape: const RoundedRectangleBorder(),
-              title: Text(
-                l10n.desktopSettingsDisconnectWalletDialogTitle,
-                style: KubusTextStyles.sheetTitle,
-              ),
+              title: Text(l10n.desktopSettingsDisconnectWalletDialogTitle),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    l10n.desktopSettingsDisconnectWalletDialogBody,
-                    style: KubusTextStyles.detailBody.copyWith(
-                      color: Theme.of(dialogContext)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.8),
-                    ),
-                  ),
+                  Text(l10n.desktopSettingsDisconnectWalletDialogBody),
                   if (isDisconnecting) ...[
                     const SizedBox(height: KubusSpacing.md),
                     Semantics(
@@ -115,7 +104,7 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                       child: const ExcludeSemantics(
                         child: InlineLoading(
                           height: 2,
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                          borderRadius: BorderRadius.all(Radius.zero),
                         ),
                       ),
                     ),
@@ -133,12 +122,22 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
                   onPressed: isDisconnecting
                       ? null
                       : () async {
-                          setDialogState(() => isDisconnecting = true);
                           final messenger = ScaffoldMessenger.of(context);
                           final walletProvider = Provider.of<WalletProvider>(
                             context,
                             listen: false,
                           );
+                          final canDisconnect =
+                              await showRecoveryPhraseDeletionConfirmation(
+                            context,
+                            walletProvider,
+                          );
+                          if (!canDisconnect ||
+                              !mounted ||
+                              !dialogContext.mounted) {
+                            return;
+                          }
+                          setDialogState(() => isDisconnecting = true);
                           try {
                             await walletProvider.disconnectWallet();
                             if (!mounted || !dialogContext.mounted) return;

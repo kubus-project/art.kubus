@@ -201,27 +201,36 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     return null;
   }
 
-  Widget _buildFeedList(String tabName, ThemeProvider themeProvider) {
+  /// [lead] is the gap under the writing field: it belongs to the list, so
+  /// that nothing is cut before it reaches the field.
+  EdgeInsets _listPadding(double lead) =>
+      EdgeInsets.only(top: lead, right: _scrollStrip, bottom: KubusSpace.s55);
+
+  Widget _buildFeedList(
+      String tabName, ThemeProvider themeProvider, double lead) {
     // Route to appropriate tab content
     switch (tabName) {
       case 'following':
-        return _timelinePosts(_following, tabName, themeProvider);
+        return _timelinePosts(_following, tabName, themeProvider, lead);
       case 'groups':
-        return _buildGroupsTab(themeProvider);
+        return _buildGroupsTab(themeProvider, lead);
       case 'art':
-        return _buildArtFeed(themeProvider);
+        return _buildArtFeed(themeProvider, lead);
       default:
-        return _timelinePosts(_discover, tabName, themeProvider);
+        return _timelinePosts(_discover, tabName, themeProvider, lead);
     }
   }
 
   List<CommunityPost> _filterPostsForQuery(List<CommunityPost> posts) {
+    final visiblePosts = context
+        .watch<CommunityInteractionsProvider>()
+        .withoutDeletedPosts(posts);
     final query = _feedQuery;
-    if (query.isEmpty) return posts;
+    if (query.isEmpty) return visiblePosts;
     final normalizedTagQuery =
         query.startsWith('#') ? query.substring(1) : query;
 
-    return posts.where((post) {
+    return visiblePosts.where((post) {
       final contentMatch = post.content.toLowerCase().contains(query);
       final authorMatch = post.authorName.toLowerCase().contains(query) ||
           (post.authorUsername?.toLowerCase().contains(query) ?? false);
@@ -251,6 +260,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     CommunityTimeline list,
     String tab,
     ThemeProvider theme,
+    double lead,
   ) {
     final l = AppLocalizations.of(context)!;
     final posts = _sortPosts(
@@ -278,18 +288,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         list.error == null &&
         !query &&
         (context.watch<HomeFollowingProvider?>()?.isEventsEnabled ?? false);
-    final hasContribution = !context.watch<ProfileProvider>().isSignedIn &&
+    final hasContribution = context.watch<ProfileProvider>().isGuest &&
         !query &&
         list.error == null;
     final contributionIndex = math.min(3, posts.length);
 
-    Widget failure(Future<void> Function() retry) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.commonDidNotLoad,
-                style: KubusFamilyType.of(context).subheading),
-            _feedLink(l.commonRetry, () => unawaited(retry())),
-          ],
+    Widget failure(Future<void> Function() retry) => HomeMessage(
+          l.commonDidNotLoad,
+          retry: () => unawaited(retry()),
         );
 
     Widget status() {
@@ -356,7 +362,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
         onColumn(failure(refresh), bottom: KubusSpace.s13),
       if (showOffline)
         onColumn(
-          Text(l.commonOffline, style: KubusFamilyType.of(context).body),
+          KubusFamilyBrandText(l.commonOffline,
+              style: KubusFamilyType.of(context).body),
           bottom: KubusSpace.s13,
         ),
       if (showFollowingEvents)
@@ -449,17 +456,18 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       child: ListView.builder(
         key: PageStorageKey('desktop-timeline-$tab'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+        padding: _listPadding(lead),
         itemCount: rows.length,
-        itemBuilder: (context, index) => rows[index],
+        itemBuilder: (context, index) =>
+            OwnPlace(key: rows[index].key, child: rows[index]),
       ),
     );
   }
 
-  Widget _buildArtFeed(ThemeProvider themeProvider) {
+  Widget _buildArtFeed(ThemeProvider themeProvider, double lead) {
     final query = _feedQuery;
     return CommunityArtDiscoveryFeed(
-      padding: const EdgeInsets.only(bottom: KubusSpace.s55),
+      padding: _listPadding(lead),
       columnInset: CommunityPostCard.flatActionReach,
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
@@ -534,7 +542,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildGroupsTab(ThemeProvider themeProvider) {
+  Widget _buildGroupsTab(ThemeProvider themeProvider, double lead) {
     return Consumer<CommunityHubProvider>(
       builder: (context, communityProvider, _) {
         final l10n = AppLocalizations.of(context)!;
@@ -551,7 +559,16 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
         communityProvider.showDirectory();
         if (!communityProvider.groupsInitialized) {
-          return _feedLoading(l10n.desktopCommunityLoadingGroupsLabel);
+          // Where the other sections show that they are loading.
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                    padding: _listPadding(lead)
+                        .copyWith(left: CommunityPostCard.flatActionReach),
+                    child:
+                        _feedLoading(l10n.desktopCommunityLoadingGroupsLabel)),
+              ]);
         }
 
         // The search row is the list's first item even when nothing matches,
@@ -566,9 +583,8 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           },
           color: themeProvider.accentColor,
           child: ListView.builder(
-            padding: const EdgeInsets.only(
-                left: CommunityPostCard.flatActionReach,
-                bottom: KubusSpace.s55),
+            padding: _listPadding(lead)
+                .copyWith(left: CommunityPostCard.flatActionReach),
             itemCount: 2 +
                 (matches &&
                         hasGroups &&
@@ -716,6 +732,18 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
+    // The group page's question: a guest is asked for an account first.
+    if (!group.isMember && !group.isOwner) {
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        requirements: ProtectedActionRequirements.accountOnly,
+        actionLabel: AppLocalizations.of(context)!.commonJoin,
+        returnRoute: '/community',
+        sourceScreen: 'desktop_community_groups',
+      );
+      if (!mounted || !authenticated) return;
+    }
     final hub = context.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final actionKey = '${fence.session}:${group.id}';
@@ -775,30 +803,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     ));
   }
 
-  String _formatTimeAgo(DateTime? dateTime) {
-    if (dateTime == null) return '';
-    final l10n = AppLocalizations.of(context)!;
-    final now = DateTime.now();
-    final difference = now.difference(dateTime);
-
-    if (difference.inDays >= 365) {
-      return l10n.commonTimeAgoYears((difference.inDays / 365).floor());
-    }
-    if (difference.inDays >= 30) {
-      return l10n.commonTimeAgoMonths((difference.inDays / 30).floor());
-    }
-    if (difference.inDays >= 7) {
-      return l10n.commonTimeAgoWeeks((difference.inDays / 7).floor());
-    }
-    if (difference.inDays > 0) {
-      return l10n.commonTimeAgoDays(difference.inDays);
-    }
-    if (difference.inHours > 0) {
-      return l10n.commonTimeAgoHours(difference.inHours);
-    }
-    if (difference.inMinutes > 0) {
-      return l10n.commonTimeAgoMinutes(difference.inMinutes);
-    }
-    return l10n.commonTimeAgoJustNow;
-  }
+  String _formatTimeAgo(DateTime? dateTime) => dateTime == null
+      ? ''
+      : KubusDateFormat.relative(AppLocalizations.of(context)!, dateTime);
 }

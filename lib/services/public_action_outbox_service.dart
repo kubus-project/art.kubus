@@ -465,10 +465,21 @@ class PublicActionOutboxService extends ChangeNotifier {
                   .where(
                       (entry) => !removableIds.contains(entry.clientActionId))
                   .toList(growable: false);
-              removedCount += currentQueue.length - remainingQueue.length;
-              await _persistQueue(walletAddress, remainingQueue);
+              var cleanupPersisted = false;
+              for (var attempt = 0; attempt < 2; attempt += 1) {
+                try {
+                  await _persistQueue(walletAddress, remainingQueue);
+                  cleanupPersisted = true;
+                  break;
+                } catch (_) {
+                  // The server already answered; try local cleanup once more.
+                }
+              }
+              if (cleanupPersisted) {
+                removedCount += currentQueue.length - remainingQueue.length;
+              }
               await _refreshQueuedActionCountFromStorage();
-              return remainingQueue;
+              return cleanupPersisted ? remainingQueue : currentQueue;
             });
             if (removableIds.isEmpty) continue;
             notifyListeners();
@@ -549,18 +560,33 @@ class PublicActionOutboxService extends ChangeNotifier {
       throw StateError('Public action queue owner changed.');
     }
     final key = '$_queueKeyPrefix$walletAddress';
-    if (queue.isEmpty) {
-      await prefs.remove(key);
-    } else {
-      await prefs.setStringList(
-        key,
-        queue
-            .map((entry) => jsonEncode(entry.toJson()))
-            .toList(growable: false),
-      );
-    }
+    await _writeQueue(
+      prefs,
+      key,
+      queue.map((entry) => jsonEncode(entry.toJson())).toList(growable: false),
+    );
     if (shouldPersist != null && !shouldPersist()) {
       throw StateError('Public action queue owner changed.');
+    }
+  }
+
+  Future<void> _writeQueue(
+    SharedPreferences prefs,
+    String key,
+    List<String> entries,
+  ) async {
+    try {
+      final written = entries.isEmpty
+          ? await prefs.remove(key)
+          : await prefs.setStringList(key, entries);
+      if (!written) {
+        throw StateError('Public action was not queued.');
+      }
+    } catch (_) {
+      try {
+        await prefs.reload();
+      } catch (_) {}
+      rethrow;
     }
   }
 
@@ -582,11 +608,7 @@ class PublicActionOutboxService extends ChangeNotifier {
       }
     }).toList(growable: false);
     if (remaining.length == rawQueue.length) return;
-    if (remaining.isEmpty) {
-      await prefs.remove(key);
-    } else {
-      await prefs.setStringList(key, remaining);
-    }
+    await _writeQueue(prefs, key, remaining);
   }
 
   Future<List<Map<String, dynamic>>?> _postActionBatch(

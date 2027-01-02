@@ -372,6 +372,26 @@ void main() {
       expect(transform?['matrixOrder'], 'column-major');
     });
 
+    test('preserves a recorded floor origin with either transform form', () {
+      final floorOrigin = <double>[0, 1, 0];
+      final matrixTransform = SpatialWebDelivery.transformFromManifest({
+        'transform': {
+          'matrix': _upright,
+          'matrixOrder': 'column-major',
+          'floorOrigin': floorOrigin,
+        },
+      });
+      final componentTransform = SpatialWebDelivery.transformFromManifest({
+        'transform': {
+          'position': [0, 0, 0],
+          'centerOrigin': floorOrigin
+        },
+      });
+
+      expect(matrixTransform?['floorOrigin'], floorOrigin);
+      expect(componentTransform?['floorOrigin'], floorOrigin);
+    });
+
     test('a matrix of the wrong size, order or content is not applied', () {
       Object? read(Map<String, Object?> transform) =>
           SpatialWebDelivery.transformFromManifest({'transform': transform});

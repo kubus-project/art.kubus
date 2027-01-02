@@ -3,6 +3,9 @@ import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,6 +69,39 @@ void main() {
     expect(find.text('Your role: Editor'), findsOneWidget);
     expect(find.textContaining('Received'), findsOneWidget);
     expect(find.textContaining('Expires'), findsOneWidget);
+    // The sender's drawn portrait is the account's, as on their profile.
+    expect(
+      tester.widget<DefaultPortrait>(find.byType(DefaultPortrait)).subjectId,
+      'u-ana',
+    );
+  });
+
+  // V3 point 13: the third action is a text link (R64) and, where it starts a
+  // line, stands on the edge.
+  testWidgets('View is underlined and starts its own line on the edge',
+      (tester) async {
+    await _pump(
+      tester,
+      InviteRow(
+        invite: _invite(),
+        onAccept: () {},
+        onDecline: () {},
+        onOpen: () {},
+      ),
+      locale: const Locale('sl'),
+      size: const Size(240, 640),
+    );
+    final link = find.widgetWithText(KubusFlatLink, 'Poglej');
+    expect(link, findsOneWidget);
+    final style = tester.widget<TextButton>(
+        find.descendant(of: link, matching: find.byType(TextButton)));
+    expect(style.style!.textStyle!.resolve({})!.decoration,
+        TextDecoration.underline);
+    final view = tester.getRect(find.text('Poglej'));
+    final accept = tester.getRect(find.byType(KubusButton).first);
+    expect(view.top,
+        greaterThan(tester.getRect(find.byType(KubusButton).last).bottom));
+    expect(view.left, moreOrLessEquals(accept.left, epsilon: 0.5));
   });
 
   testWidgets('Accept, Decline and View are distinct actions', (tester) async {

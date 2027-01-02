@@ -91,6 +91,7 @@ class _ConfirmingLikeExecutor implements PendingActionExecutor {
     required PendingActionIntent intent,
     required ArtworkProvider artworkProvider,
     required SavedItemsProvider savedItemsProvider,
+    required bool Function() isStillCurrent,
   }) async {
     return const PendingActionExecutionResult(
       PendingActionOutcome.completed,
@@ -137,6 +138,23 @@ void main() {
       expect(node.flagsCollection.isButton, isTrue, reason: oneShot);
       expect(node.flagsCollection.isToggled, ui.Tristate.none, reason: oneShot);
     }
+    handle.dispose();
+  });
+
+  testWidgets('save tooltip is short while its spoken label keeps the state',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, _post());
+
+    expect(find.byTooltip('Save'), findsOneWidget);
+    expect(find.byTooltip('Save, not saved'), findsNothing);
+    expect(_node(tester, 'Save').label, 'Save, not saved');
+
+    await _pump(tester, _post(saved: true));
+
+    expect(find.byTooltip('Saved'), findsOneWidget);
+    expect(find.byTooltip('Save, saved'), findsNothing);
+    expect(_node(tester, 'Save').label, 'Save, saved');
     handle.dispose();
   });
 

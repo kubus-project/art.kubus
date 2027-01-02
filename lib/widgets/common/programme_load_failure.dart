@@ -26,7 +26,9 @@ class ProgrammeLoadFailure extends StatelessWidget {
           style: TextButton.styleFrom(
             padding: EdgeInsets.zero,
             minimumSize: const Size(48, 48),
-            textStyle: style.copyWith(decoration: TextDecoration.underline),
+            textStyle: style.copyWith(
+                fontWeight: FontWeight.w800,
+                decoration: TextDecoration.underline),
             foregroundColor: KubusFamilyColors.of(context).active,
           ),
           child: Text(AppLocalizations.of(context)!.commonRetry),

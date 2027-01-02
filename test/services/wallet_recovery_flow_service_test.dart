@@ -1,15 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
+import 'package:art_kubus/services/wallet_backup_passkey_service.dart';
 import 'package:art_kubus/services/wallet_recovery_flow_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FlowWalletProvider extends WalletProvider {
   _FlowWalletProvider({
@@ -25,8 +30,10 @@ class _FlowWalletProvider extends WalletProvider {
   bool hasSignerValue;
   EncryptedWalletBackupDefinition? backupDefinition;
   bool passkeyThrows;
+  bool storageFailed = false;
   final Completer<void>? passwordRestoreStarted;
   final Completer<void>? resumePasswordRestore;
+  Object? passwordRestoreError;
   int backupLookups = 0;
   int passkeyRestoreAttempts = 0;
   int? passkeyRestoreExpectedAuthEpoch;
@@ -39,6 +46,9 @@ class _FlowWalletProvider extends WalletProvider {
 
   @override
   bool get hasSigner => hasSignerValue;
+
+  @override
+  bool get recoveryPhraseStorageFailed => storageFailed;
 
   @override
   Future<void> setReadOnlyWalletIdentity(
@@ -116,6 +126,7 @@ class _FlowWalletProvider extends WalletProvider {
     if (!current) {
       return false;
     }
+    if (passwordRestoreError case final error?) throw error;
     walletAddressValue = walletAddress;
     hasSignerValue = true;
     return true;
@@ -177,6 +188,11 @@ Future<void> _pumpUntilStarted(
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+  });
+
   testWidgets('local signer ready short-circuits recovery prompts',
       (tester) async {
     final walletProvider = _FlowWalletProvider(
@@ -214,28 +230,26 @@ void main() {
     expect(find.byType(TextFormField), findsNothing);
   });
 
-  testWidgets('passkey failure shows fallback choices before password prompt',
+  testWidgets('restored signer reports a phrase storage failure',
       (tester) async {
     final walletProvider = _FlowWalletProvider(
       walletAddressValue: 'wallet-2',
       hasSignerValue: false,
       backupDefinition: _backupWithPasskey('wallet-2'),
-      passkeyThrows: true,
-    );
-    final securityGateProvider = SecurityGateProvider();
+    )..storageFailed = true;
+    WalletRecoveryResult? result;
 
     await tester.pumpWidget(_testApp(
       Builder(
         builder: (context) => TextButton(
-          onPressed: () {
-            unawaited(
-              const WalletRecoveryFlowService().recoverSignerForAccountWallet(
-                context: context,
-                walletAddress: 'wallet-2',
-                walletProvider: walletProvider,
-                securityGateProvider: securityGateProvider,
-                origin: WalletRecoveryOrigin.postAuth,
-              ),
+          onPressed: () async {
+            result = await const WalletRecoveryFlowService()
+                .recoverSignerForAccountWallet(
+              context: context,
+              walletAddress: 'wallet-2',
+              walletProvider: walletProvider,
+              securityGateProvider: _VerifiedSecurityGateProvider(),
+              origin: WalletRecoveryOrigin.postAuth,
             );
           },
           child: const Text('recover'),
@@ -245,13 +259,112 @@ void main() {
 
     await tester.tap(find.text('recover'));
     await tester.pumpAndSettle();
+    final passwordChoice = find.text('Use recovery password');
+    await tester.ensureVisible(passwordChoice);
+    await tester.pump();
+    await tester.tap(passwordChoice);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byType(TextFormField), 'test recovery password');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
 
-    expect(walletProvider.passkeyRestoreAttempts, 1);
-    expect(find.text('Passkey recovery failed'), findsOneWidget);
+    expect(result?.kind, WalletRecoveryResultKind.restored);
+    expect(
+      find.text(AppLocalizations.of(
+        tester.element(find.byType(Scaffold)),
+      )!
+          .walletImportRecoveryPhraseStorageFailed),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('passkey recovery is explicit and unavailable on native',
+      (tester) async {
+    final walletProvider = _FlowWalletProvider(
+      walletAddressValue: 'wallet-2',
+      hasSignerValue: false,
+      backupDefinition: _backupWithPasskey('wallet-2'),
+      passkeyThrows: true,
+    );
+    final securityGateProvider = SecurityGateProvider();
+    WalletRecoveryResult? result;
+
+    await tester.pumpWidget(_testApp(
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () {
+            unawaited(() async {
+              result = await const WalletRecoveryFlowService()
+                  .recoverSignerForAccountWallet(
+                context: context,
+                walletAddress: 'wallet-2',
+                walletProvider: walletProvider,
+                securityGateProvider: securityGateProvider,
+                origin: WalletRecoveryOrigin.postAuth,
+              );
+            }());
+          },
+          child: const Text('recover'),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('recover'));
+    await tester.pumpAndSettle();
+
+    expect(walletProvider.passkeyRestoreAttempts, 0);
     expect(find.text('Use recovery password'), findsOneWidget);
     expect(find.text('Import recovery phrase'), findsOneWidget);
     expect(find.text('Continue without wallet'), findsOneWidget);
+    expect(
+      find.text(AppLocalizations.of(
+        tester.element(find.byType(Scaffold)),
+      )!
+          .walletPhraseLossWarningTitle),
+      findsNothing,
+    );
+    final passkeyAvailable = kIsWeb &&
+        AppConfig.isFeatureEnabled('walletBackupPasskeyWeb') &&
+        await isWalletBackupPasskeySupported();
+    if (passkeyAvailable) {
+      final passkeyChoice = find.text('Use a passkey');
+      expect(passkeyChoice, findsOneWidget);
+      await tester.ensureVisible(passkeyChoice);
+      await tester.pump();
+      await tester.tap(passkeyChoice);
+      await tester.pumpAndSettle();
+      expect(walletProvider.passkeyRestoreAttempts, 1);
+      expect(find.text('Passkey recovery failed'), findsOneWidget);
+      expect(find.text('Use recovery password'), findsOneWidget);
+      expect(find.text('Import recovery phrase'), findsOneWidget);
+      expect(find.text('Continue without wallet'), findsOneWidget);
+    } else {
+      expect(find.text('Use a passkey'), findsNothing);
+      expect(walletProvider.passkeyRestoreAttempts, 0);
+      expect(
+        find.text(AppLocalizations.of(
+          tester.element(find.byType(Scaffold)),
+        )!
+            .walletPhraseLossWarningTitle),
+        findsNothing,
+      );
+      final readOnlyChoice = find.text('Continue without wallet');
+      await tester.ensureVisible(readOnlyChoice);
+      await tester.pump();
+      await tester.tap(readOnlyChoice);
+      await tester.pumpAndSettle();
+      expect(result?.kind, WalletRecoveryResultKind.readOnlyChosen);
+    }
     expect(find.byType(TextFormField), findsNothing);
+    if (passkeyAvailable) {
+      final readOnlyChoice = find.text('Continue without wallet');
+      await tester.ensureVisible(readOnlyChoice);
+      await tester.pump();
+      await tester.tap(readOnlyChoice);
+      await tester.pumpAndSettle();
+      expect(result?.kind, WalletRecoveryResultKind.readOnlyChosen);
+    }
   });
 
   testWidgets('password restore accepts renewal while its prompt is open',
@@ -357,6 +470,57 @@ void main() {
     expect(result?.kind, WalletRecoveryResultKind.restored);
     expect(result?.restoreMethod, WalletRecoveryRestoreMethod.recoveryPassword);
   });
+
+  for (final problem in [
+    WalletBackupProblem.password,
+    WalletBackupProblem.other,
+  ]) {
+    testWidgets('a restore that ends with ${problem.name} says just that',
+        (tester) async {
+      BackendApiService()
+          .refreshAuthSessionForTesting(_authTokenForAccount('account-a', 1));
+      final walletProvider = _FlowWalletProvider(
+        walletAddressValue: null,
+        hasSignerValue: false,
+        backupDefinition: _backupWithPasskey('wallet-6'),
+        passkeyThrows: true,
+      )..passwordRestoreError =
+          EncryptedWalletBackupException('no', problem: problem);
+      await tester.pumpWidget(_testApp(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              const WalletRecoveryFlowService().recoverSignerForAccountWallet(
+                context: context,
+                walletAddress: 'wallet-6',
+                walletProvider: walletProvider,
+                securityGateProvider: _VerifiedSecurityGateProvider(),
+                origin: WalletRecoveryOrigin.postAuth,
+              ),
+            ),
+            child: const Text('recover'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('recover'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use recovery password'));
+      await tester.pumpAndSettle();
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(TextFormField)))!;
+      await tester.enterText(
+          find.byType(TextFormField), 'safe recovery password');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+
+      final wrong = problem == WalletBackupProblem.password;
+      expect(find.text(l10n.walletBackupPasswordRefused),
+          wrong ? findsOneWidget : findsNothing);
+      expect(find.byType(TextFormField), wrong ? findsOneWidget : findsNothing);
+      expect(find.text(l10n.walletRecoveryPasswordFailedTitle),
+          wrong ? findsNothing : findsOneWidget);
+    });
+  }
 
   testWidgets('password restore cancels when another account replaces it',
       (tester) async {

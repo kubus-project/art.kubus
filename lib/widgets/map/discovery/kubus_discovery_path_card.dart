@@ -6,6 +6,7 @@ import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/kubus_map_tokens.dart';
 import '../../common/kubus_offset_block.dart';
+import '../../common/kubus_whole_words.dart';
 import '../../inline_progress.dart';
 import '../kubus_map_chrome.dart';
 
@@ -23,6 +24,9 @@ enum KubusDiscoveryExpansionDirection { downward, upward }
 /// - No provider reads.
 /// - Caller owns state (expanded/collapsed) and supplies task rows.
 class KubusDiscoveryPathCard extends StatelessWidget {
+  /// The closed card's row with the phone's padding.
+  static const double closedHeight = 56;
+
   final double overallProgress;
   final bool expanded;
   final List<Widget> taskRows;
@@ -90,31 +94,38 @@ class KubusDiscoveryPathCard extends StatelessWidget {
     ).panelEnter;
     final isUpward =
         expansionDirection == KubusDiscoveryExpansionDirection.upward;
+    final semanticToggle = MergeSemantics(
+      child: Semantics(expanded: expanded, child: toggleButton),
+    );
 
     final fullHeader = Row(
       children: [
-        InlineProgress(
-          progress: overallProgress,
-          rows: 3,
-          cols: 5,
-          color: colors.ink,
-          backgroundColor: colors.ground,
-          tileRadius: 0,
-          borderRadius: BorderRadius.zero,
+        ExcludeSemantics(
+          child: InlineProgress(
+            progress: overallProgress,
+            rows: 3,
+            cols: 5,
+            color: colors.ink,
+            backgroundColor: colors.ground,
+            tileRadius: 0,
+            borderRadius: BorderRadius.zero,
+          ),
         ),
         SizedBox(width: badgeGap),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.mapDiscoveryPathTitle,
-                style: titleStyle,
-              ),
-            ],
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.mapDiscoveryPathTitle,
+                  style: titleStyle,
+                ),
+              ],
+            ),
           ),
         ),
-        toggleButton,
+        semanticToggle,
       ],
     );
 
@@ -135,46 +146,48 @@ class KubusDiscoveryPathCard extends StatelessWidget {
     final compactHeader = Row(
       children: [
         Expanded(
-          child: LayoutBuilder(builder: (context, box) {
-            double width(TextSpan span) => TextPainter.computeWidth(
-                  text: TextSpan(
-                      style: DefaultTextStyle.of(context).style,
-                      children: [span]),
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                  locale: Localizations.maybeLocaleOf(context),
-                ).ceilToDouble();
-            // The number is never cut: a narrow card says it in words without
-            // the squares, a narrower one shows it in the squares alone.
-            final line = width(compactLine);
-            final beside = box.maxWidth - compactSquares - badgeGap;
-            final squares = line <= beside || line > box.maxWidth;
-            return Row(children: [
-              if (squares) ...[
-                InlineProgress(
-                  progress: overallProgress,
-                  rows: 2,
-                  cols: 4,
-                  tileSize: 5,
-                  gap: 2,
-                  color: colors.ink,
-                  backgroundColor: colors.ground,
-                  tileRadius: 0,
-                  borderRadius: BorderRadius.zero,
+          child: ExcludeSemantics(
+            child: LayoutBuilder(builder: (context, box) {
+              double width(TextSpan span) => TextPainter.computeWidth(
+                    text: TextSpan(
+                        style: DefaultTextStyle.of(context).style,
+                        children: [span]),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    locale: Localizations.maybeLocaleOf(context),
+                  ).ceilToDouble();
+              // The number is never cut: a narrow card says it in words without
+              // the squares, a narrower one shows it in the squares alone.
+              final line = width(compactLine);
+              final beside = box.maxWidth - compactSquares - badgeGap;
+              final squares = line <= beside || line > box.maxWidth;
+              return Row(children: [
+                if (squares) ...[
+                  InlineProgress(
+                    progress: overallProgress,
+                    rows: 2,
+                    cols: 4,
+                    tileSize: 5,
+                    gap: 2,
+                    color: colors.ink,
+                    backgroundColor: colors.ground,
+                    tileRadius: 0,
+                    borderRadius: BorderRadius.zero,
+                  ),
+                  SizedBox(width: badgeGap),
+                ],
+                Expanded(
+                  child: Text.rich(
+                    line > box.maxWidth ? compactWords : compactLine,
+                    maxLines: kubusLargeText(context) ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                SizedBox(width: badgeGap),
-              ],
-              Expanded(
-                child: Text.rich(
-                  line > box.maxWidth ? compactWords : compactLine,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ]);
-          }),
+              ]);
+            }),
+          ),
         ),
-        toggleButton,
+        semanticToggle,
       ],
     );
     // The card already speaks as one control, so these taps add no second one.
@@ -222,12 +235,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
             ),
     );
 
-    Widget card = Semantics(
-      label: compactWhenCollapsed && !expanded && compactProgress != null
-          ? '${l10n.mapDiscoveryPathTitle}, $compactProgress'
-          : l10n.mapDiscoveryPathTitle,
-      container: true,
-      child: AnimatedContainer(
+    Widget card = AnimatedContainer(
         duration: mapMotion.duration,
         curve: mapMotion.curve,
         constraints: constraints,
@@ -249,9 +257,7 @@ class KubusDiscoveryPathCard extends StatelessWidget {
                           : [header, expandedArea],
                     ),
                   ),
-                ))),
-      ),
-    );
+                ))));
 
     if (enableMouseRegion) {
       card = MouseRegion(cursor: mouseCursor, child: card);

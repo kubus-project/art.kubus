@@ -25,6 +25,7 @@ import '../services/auth_redirect_controller.dart';
 import '../services/introduction_journey.dart';
 import '../services/backend_api_service.dart';
 import '../services/app_bootstrap_service.dart';
+import '../services/onboarding_state_service.dart';
 import '../services/security/post_auth_security_setup_service.dart';
 import '../services/telemetry/telemetry_service.dart';
 import '../services/wallet_session_sync_service.dart';
@@ -168,11 +169,14 @@ class PostAuthCoordinator {
   const PostAuthCoordinator({
     AuthRedirectController redirectController = const AuthRedirectController(),
     PostAuthWalletProvisioner? walletProvisioner,
+    Future<void> Function(String?)? forgetRegistrationAddress,
   })  : _redirectController = redirectController,
-        _walletProvisioner = walletProvisioner;
+        _walletProvisioner = walletProvisioner,
+        _forgetRegistrationAddress = forgetRegistrationAddress;
 
   final AuthRedirectController _redirectController;
   final PostAuthWalletProvisioner? _walletProvisioner;
+  final Future<void> Function(String?)? _forgetRegistrationAddress;
 
   Future<PostAuthResult> complete({
     required BuildContext context,
@@ -257,7 +261,7 @@ class PostAuthCoordinator {
           (user['userId'] ?? user['user_id'] ?? user['id'] ?? userId ?? '')
               .toString()
               .trim();
-      final expectedWalletFromPayload = _expectedWalletFromPayload(data, user);
+      var expectedWalletFromPayload = _expectedWalletFromPayload(data, user);
       final isGoogleAuth =
           origin == AuthOrigin.google || origin == AuthOrigin.googleOnboarding;
       final isAccountAuth = isGoogleAuth ||
@@ -268,13 +272,14 @@ class PostAuthCoordinator {
         payload: payload,
         data: data,
       );
-      final accountAuthWithoutWallet = isAccountAuth &&
+      var accountAuthWithoutWallet = isAccountAuth &&
           expectedWalletFromPayload.isEmpty &&
           (walletAddress ?? '').trim().isEmpty;
       final isNewAccount = AuthOnboardingService.payloadIndicatesNewAccount(
         payload,
       );
       bool sessionIsCurrent() => sessionIdentity.isCurrent(response: payload);
+      bool? accountWalletKnown;
 
       Future<PostAuthResult> standAside() async {
         return PostAuthResult(
@@ -285,7 +290,41 @@ class PostAuthCoordinator {
         );
       }
 
+      if (!modalReauth && sessionIsCurrent()) {
+        await securityGateProvider.completeSignInFromLock(
+          byWallet: origin == AuthOrigin.wallet,
+        );
+        if (!sessionIsCurrent()) return standAside();
+      }
+
+      // A guest's held action becomes this account's now, before anything here
+      // waits for the server: the run may end before it can be offered.
+      if (!modalReauth) {
+        if (!sessionIsCurrent()) return standAside();
+        await pendingActionProvider?.reserveFor(normalizedUserId);
+        if (!sessionIsCurrent()) return standAside();
+      }
+
+      if (accountAuthWithoutWallet && backendApi.hasAuthSession) {
+        if (isNewAccount) {
+          accountWalletKnown = true;
+        } else {
+          final accountWallet = await walletProvider.readAccountWallet();
+          if (!sessionIsCurrent()) return standAside();
+          accountWalletKnown = accountWallet != null;
+          if (accountWallet != null) {
+            expectedWalletFromPayload = accountWallet;
+            accountAuthWithoutWallet = accountWallet.isEmpty;
+            if (accountWallet.isNotEmpty) normalizedWallet = accountWallet;
+          }
+        }
+      }
+
       final prefs = await SharedPreferences.getInstance();
+      await OnboardingStateService.forgetRegistrationAddressBestEffort(
+        backendApi.getCurrentAuthEmail(),
+        forget: _forgetRegistrationAddress,
+      );
       if (!sessionIsCurrent()) return standAside();
 
       final pendingTermsKey = AccountIdentity.scopedKey(
@@ -401,6 +440,16 @@ class PostAuthCoordinator {
             ),
           );
         }
+      }
+
+      if (!modalReauth && accountAuthWithoutWallet) {
+        await walletProvider.applyAuthenticatedWalletResolution(
+          walletKnown: accountWalletKnown ?? true,
+          accountKey:
+              sessionAtStart.isEmpty ? normalizedUserId : sessionAtStart,
+          sessionStillValid: sessionIsCurrent,
+        );
+        if (!sessionIsCurrent()) return standAside();
       }
 
       setStage(accountAuthWithoutWallet
@@ -526,7 +575,9 @@ class PostAuthCoordinator {
         // Set backup required flag
         final wallet = normalizedWallet.isNotEmpty
             ? normalizedWallet
-            : (walletProvider.currentWalletAddress ?? '').trim();
+            : accountAuthWithoutWallet && accountWalletKnown != true
+                ? ''
+                : (walletProvider.currentWalletAddress ?? '').trim();
         final shouldRequireBackup = requiresWalletBackup ||
             (AuthOnboardingService.payloadIndicatesNewAccount(payload) &&
                 wallet.isNotEmpty);
@@ -555,12 +606,6 @@ class PostAuthCoordinator {
       // socket) follows the sign-in; force re-binds after an account switch.
       if (notificationProvider != null && sessionIsCurrent()) {
         unawaited(notificationProvider.initialize(force: true));
-      }
-      // A guest's held action becomes this account's now: the run may end
-      // before it can be offered.
-      if (!modalReauth) {
-        if (!sessionIsCurrent()) return standAside();
-        await pendingActionProvider?.reserveFor(normalizedUserId);
       }
       if (!sessionIsCurrent()) return standAside();
       setStage(PostAuthStage.loadingProfile);
@@ -623,7 +668,9 @@ class PostAuthCoordinator {
       if (!modalReauth) {
         final walletForSecurity = walletForProfile.isNotEmpty
             ? walletForProfile
-            : (walletProvider.currentWalletAddress ?? '').trim();
+            : accountAuthWithoutWallet && accountWalletKnown != true
+                ? ''
+                : (walletProvider.currentWalletAddress ?? '').trim();
         if (walletForSecurity.isNotEmpty) {
           final securityOk = await const PostAuthSecuritySetupService()
               .ensurePostAuthSecuritySetup(
@@ -732,6 +779,10 @@ class PostAuthCoordinator {
         payload: payload,
         hasHydratedProfile: profileProvider.hasHydratedProfile,
         hasUsableProfile: profileProvider.hasUsablePublicProfile,
+        // A profile that did not arrive within the wait above is not known
+        // either: nobody is asked for a name they may already have.
+        accountUnknown: profileProvider.isAccountUnknown ||
+            !profileProvider.hasHydratedProfile,
         requiresWalletBackup: requiresWalletBackup,
         // Wallet setup is requested by the originating action or a trusted
         // backend requirement; generic account authentication stays Web3-free.

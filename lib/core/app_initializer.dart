@@ -561,6 +561,7 @@ class _AppInitializerState extends State<AppInitializer> {
           hasHydratedProfile: profileProvider.hasHydratedProfile,
           hydratedWalletAddress: profileProvider.heldProfile?.walletAddress,
           routeWalletAddress: walletAddress,
+          sessionNamesNoWallet: BackendApiService().sessionNamesNoWallet,
         );
         if (alreadyHydratedForWallet) {
           StartupTrace.mark(
@@ -626,6 +627,7 @@ class _AppInitializerState extends State<AppInitializer> {
         // before the route is chosen (bounded), so the guest map is not shown first.
         await BackendApiService().restoreBrowserSessionForStart();
       }
+      profileProvider.readLateAccount();
       final inMemoryToken = BackendApiService().getAuthToken();
       final sessionStatus = (inMemoryToken != null &&
               inMemoryToken.trim().isNotEmpty &&
@@ -777,6 +779,7 @@ class _AppInitializerState extends State<AppInitializer> {
                   hasAuthenticatedSession: hasValidSession,
                   hasHydratedProfile: profileProvider.hasHydratedProfile,
                   hasUsableProfile: profileProvider.hasUsablePublicProfile,
+                  accountUnknown: profileProvider.isAccountUnknown,
                   requiresWalletBackup: requiresWalletBackup,
                   heuristicNextStepId:
                       profileProvider.nextStructuredOnboardingStepId,
@@ -919,11 +922,7 @@ class _AppInitializerState extends State<AppInitializer> {
           case AuthDeepLinkType.verifyEmail:
             navigator.pushReplacementNamed(
               '/verify-email',
-              arguments: {
-                'token': pendingAuthLink.token,
-                if (pendingAuthLink.email != null)
-                  'email': pendingAuthLink.email,
-              },
+              arguments: pendingAuthLink.routeArguments,
             );
             break;
           case AuthDeepLinkType.resetPassword:
@@ -1122,7 +1121,7 @@ class _AppInitializerState extends State<AppInitializer> {
               MaterialPageRoute(
                 builder: (context) => OnboardingFlowScreen(
                   forceDesktop: isDesktop,
-                  initialStepId: 'walletConnect',
+                  initialStepId: AuthOnboardingService.walletStepId,
                   requiresWalletSetup: true,
                   requirements: ProtectedActionRequirements.wallet,
                 ),
@@ -1245,7 +1244,8 @@ class _AppInitializerState extends State<AppInitializer> {
             hasActiveAccountLinkGuard &&
             !hasResolvedWallet;
         if (!hasValidSession || accountLinkNeedsWallet) {
-          final initialStepId = hasValidSession ? 'walletConnect' : 'account';
+          final initialStepId =
+              hasValidSession ? AuthOnboardingService.walletStepId : 'account';
           if (kDebugMode) {
             debugPrint(
               'AppInitializer: route -> OnboardingFlowScreen (onboarding guard, initialStep=$initialStepId)',

@@ -4,7 +4,9 @@ import 'screens/settings_entry_screen.dart';
 import 'screens/desktop/desktop_shell_registry.dart';
 import 'utils/activity_navigation.dart';
 import 'utils/notification_navigation.dart';
+import 'utils/day_first_material.dart';
 import 'package:art_kubus/widgets/app_loading.dart';
+import 'package:art_kubus/widgets/app_system_bars.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -87,6 +89,7 @@ import 'core/browser_history_step.dart';
 import 'core/public_entry_navigation.dart';
 import 'core/startup_trace.dart';
 import 'core/app_navigator.dart';
+import 'core/account_route_observer.dart';
 import 'core/dialog_cover_observer.dart';
 import 'core/shell_routes.dart';
 import 'widgets/navigation/kubus_place.dart';
@@ -103,9 +106,9 @@ import 'screens/auth/secure_account_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/reset_password_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
-import 'screens/auth/email_verification_success_screen.dart';
 import 'screens/onboarding/onboarding_flow_screen.dart';
 import 'screens/account_closure_status_screen.dart';
+import 'models/account_closure.dart';
 import 'screens/art/ar_screen.dart';
 import 'screens/desktop/desktop_shell.dart';
 import 'screens/spatial/spatial_library_detail_screen.dart';
@@ -117,6 +120,7 @@ import 'screens/moderation/my_reports_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
 // user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
+import 'services/account_identity.dart';
 import 'services/public_entity_takeover_bridge.dart';
 import 'services/push_notification_service.dart';
 import 'services/notification_handler.dart';
@@ -238,11 +242,15 @@ void main() {
       try {
         // Initialize Flutter bindings in the guarded zone.
         WidgetsFlutterBinding.ensureInitialized();
+        unawaited(
+          AccountIdentity.waitForPendingCleanup().catchError((Object _) {}),
+        );
         await initializeDateFormatting();
         StartupTrace.mark('binding ready');
         // Third-party notices for the bundled spatial viewer go on the in-app
         // licence page; the text is read only when that page is opened.
         registerSpatialViewerLicenses();
+        registerAndroidArLicenses();
         if (kIsWeb && _enableWebSemantics) {
           // Opt in only for dedicated automation runs. Leaving semantics forced
           // on in production can place a Flutter overlay above DOM-backed
@@ -470,7 +478,7 @@ class _AppLauncherState extends State<AppLauncher> {
               navigatorKey: appNavigatorKey,
               locale: localeProvider.locale,
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: kubusLocalizationsDelegates,
               onGenerateTitle: (context) =>
                   publicEntityDocumentTitle() ??
                   localizedDocumentTitle(Localizations.localeOf(context)),
@@ -481,8 +489,10 @@ class _AppLauncherState extends State<AppLauncher> {
                 // Safety net: if any route uses transparency and forgets to
                 // paint its own backdrop, we'd otherwise see the host page's
                 // HTML background.
-                return KubusProductBackground(
-                  child: child ?? const SizedBox.shrink(),
+                return AppSystemBars(
+                  child: KubusProductBackground(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 );
               },
               home: const Scaffold(
@@ -896,6 +906,10 @@ class _AppLauncherState extends State<AppLauncher> {
                   provider.bindAccount(
                     accountId: profileProvider.currentUser?.accountId,
                     isSignedIn: profileProvider.isSignedIn,
+                    isArriving: profileProvider.isAccountArriving,
+                    readAccountAgain: profileProvider.isAccountUnread
+                        ? profileProvider.readAccountAgain
+                        : null,
                   );
                   return provider;
                 },
@@ -1076,6 +1090,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     pageState: () => PublicEntryNavigation.instance.shellPlaceState,
   );
   final DialogCoverObserver _dialogCover = DialogCoverObserver();
+  final AccountRouteObserver _accountRouteObserver = AccountRouteObserver();
   late final BrowserEntryRouterDelegate _webRouterDelegate =
       BrowserEntryRouterDelegate(
     navigatorKey: appNavigatorKey,
@@ -1088,6 +1103,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       _urlCoherenceObserver,
       _documentTitleObserver,
       _dialogCover,
+      _accountRouteObserver,
     ],
     restoreRoute: _restoreBrowserRoute,
     confirmLeave: CreatorUnsavedGuard.confirmLeave,
@@ -1226,7 +1242,12 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               const AvailabilityNodeOperatorScreen(),
         // Post-auth return target for Support Center continuations. Arguments are
         // string-only and identify the section and request, never the draft.
-        '/account-closure': (context) => const AccountClosureStatusScreen(),
+        '/account-closure': (context) {
+          final args = ModalRoute.of(context)?.settings.arguments;
+          return AccountClosureStatusScreen(
+            operation: args is AccountClosureStatusRoute ? args : null,
+          );
+        },
         '/support': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
           final map = args is Map ? args : const <Object?, Object?>{};
@@ -1246,6 +1267,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             final requestedRedirect = args['redirectRoute']?.toString();
             final redirectArguments = args['redirectArguments'];
             final email = args['email']?.toString();
+            final returnToOrigin = args['returnToOrigin'] == true;
             final savedRequirements = ProtectedActionRequirements.fromStorage(
               args['requirements']?.toString(),
             );
@@ -1255,7 +1277,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWallet: requiresWalletSetup ||
                   savedRequirements?.requiresWallet == true,
             )) {
-              return SignInScreen(initialEmail: email);
+              return SignInScreen(
+                initialEmail: email,
+                returnToOrigin: returnToOrigin,
+              );
             }
             return SignInScreen(
               redirectRoute: requestedRedirect,
@@ -1264,6 +1289,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWalletSetup: requiresWalletSetup,
               requirements:
                   savedRequirements ?? ProtectedActionRequirements.accountOnly,
+              returnToOrigin: returnToOrigin,
             );
           }
           return const SignInScreen();
@@ -1327,6 +1353,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               requiresWalletSetup: requiresWalletSetup,
               requirements: requirements,
               preferredAuthMethod: preferredAuthMethod,
+              makesAccount: args['makesAccount'] == true,
               completionNavigation: OnboardingCompletionNavigation.fromStorage(
                 args['completionNavigation']?.toString(),
               ),
@@ -1359,14 +1386,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           );
         },
         '/verify-email/success': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? email;
-          if (args is Map) {
-            email = args['email']?.toString();
-          }
-          return EmailVerificationSuccessScreen(
-            email: email?.trim().isNotEmpty == true ? email!.trim() : null,
-          );
+          return const SignInScreen();
         },
         '/forgot-password': (context) {
           final args = ModalRoute.of(context)?.settings.arguments;
@@ -1385,19 +1405,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           return ResetPasswordScreen(token: token);
         },
         '/promotions': (context) {
-          final args = ModalRoute.of(context)?.settings.arguments;
-          String? status;
-          String? sessionId;
-          if (args is Map) {
-            status = args['status']?.toString();
-            sessionId =
-                args['sessionId']?.toString() ?? args['session_id']?.toString();
-          }
-          return PromotionCheckoutReturnScreen(
-            status: status?.trim().isNotEmpty == true ? status!.trim() : null,
-            sessionId:
-                sessionId?.trim().isNotEmpty == true ? sessionId!.trim() : null,
-          );
+          return const PromotionCheckoutReturnScreen();
         },
       };
 
@@ -1442,30 +1450,24 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
 
     if (uri.path == '/verify-email') {
       final token = (uri.queryParameters['token'] ?? '').trim();
-      final email = (uri.queryParameters['email'] ?? '').trim();
       if (token.isNotEmpty) {
         return MaterialPageRoute(
           builder: (_) => VerifyEmailScreen(
             token: token,
-            email: email.isEmpty ? null : email,
           ),
           settings: RouteSettings(
             name: '/verify-email',
-            arguments: {'token': token, if (email.isNotEmpty) 'email': email},
+            arguments: {'token': token},
           ),
         );
       }
     }
 
     if (uri.path == '/verify-email/success') {
-      final email = (uri.queryParameters['email'] ?? '').trim();
+      // The URL cannot prove which address the server confirmed.
       return MaterialPageRoute(
-        builder: (_) =>
-            EmailVerificationSuccessScreen(email: email.isEmpty ? null : email),
-        settings: RouteSettings(
-          name: '/verify-email/success',
-          arguments: {if (email.isNotEmpty) 'email': email},
-        ),
+        builder: (_) => const SignInScreen(),
+        settings: const RouteSettings(name: '/sign-in'),
       );
     }
 
@@ -1496,20 +1498,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     }
 
     if (uri.path == '/promotions') {
-      final status = (uri.queryParameters['status'] ?? '').trim();
-      final sessionId = (uri.queryParameters['session_id'] ?? '').trim();
+      // Payment status must come from the server, not URL parameters.
       return MaterialPageRoute(
-        builder: (_) => PromotionCheckoutReturnScreen(
-          status: status.isNotEmpty ? status : null,
-          sessionId: sessionId.isNotEmpty ? sessionId : null,
-        ),
-        settings: RouteSettings(
-          name: '/promotions',
-          arguments: {
-            if (status.isNotEmpty) 'status': status,
-            if (sessionId.isNotEmpty) 'sessionId': sessionId,
-          },
-        ),
+        builder: (_) => const PromotionCheckoutReturnScreen(),
+        settings: const RouteSettings(name: '/promotions'),
       );
     }
 
@@ -1637,6 +1629,16 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       });
     }
   }
+
+  /// A link that reaches the running app is opened by
+  /// [PlatformDeepLinkListenerProvider]. Flutter would open the same address
+  /// once more, with a whole second shell under it: two maps, two cameras.
+  /// The address the app was started with still comes as its initial route.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async =>
+      !kIsWeb;
 
   Future<void>? _entryAttributionBootstrap;
   Uri? _bareInitialEntryUri;
@@ -1768,6 +1770,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       context,
       requirements: ProtectedActionRequirements.accountOnly,
       actionLabel: (l10n?.messagesTitle ?? 'messages').toLowerCase(),
+      body: l10n?.messagesGuestDescription,
       returnRoute: '/messages',
       returnArguments: arguments,
       sourceScreen: 'notification_direct_message',
@@ -1787,6 +1790,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _urlCoherenceObserver.dispose();
+    _accountRouteObserver.dispose();
     if (kIsWeb) {
       GestureBinding.instance.pointerRouter
           .removeGlobalRoute(_noteVisitorPointer);
@@ -1852,6 +1856,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           _urlCoherenceObserver,
           _documentTitleObserver,
           _dialogCover,
+          _accountRouteObserver,
         ];
         Widget buildApp(BuildContext context, Widget? child) {
           // Report the resolved UI locale so the funnel can compare the
@@ -1865,24 +1870,35 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
               title: documentTitle ??
                   localizedDocumentTitle(Localizations.localeOf(context)),
               color: Theme.of(context).primaryColor,
-              child: shell!,
+              // A browser does not say which clock the visitor prefers, so
+              // every hour and every time picker is 24 hours there (R51.6).
+              child: kIsWeb
+                  ? MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(alwaysUse24HourFormat: true),
+                      child: shell!,
+                    )
+                  : shell!,
             ),
-            child: KubusProductBackground(
-              child: SecurityGateOverlay(
-                // The optional analytics choice, asked once on every route and
-                // platform until it is recorded; below the security gate.
-                child: AnalyticsConsentHost(
-                  cover: _dialogCover.covered,
-                  entryPage: _dialogCover.entryPage,
-                  // Mounted above the navigator so a restored pending action
-                  // can be confirmed on whichever entity the visitor was
-                  // returned to, on mobile and desktop alike.
-                  child: PendingActionContinuationHost(
-                    navigatorKey: appNavigatorKey,
-                    child: InterruptedIntroductionHost(
+            child: AppSystemBars(
+              child: KubusProductBackground(
+                child: SecurityGateOverlay(
+                  routes: _dialogCover,
+                  // The optional analytics choice, asked once on every route
+                  // and platform until it is recorded; below the security gate.
+                  child: AnalyticsConsentHost(
+                    cover: _dialogCover.covered,
+                    entryPage: _dialogCover.entryPage,
+                    // Mounted above the navigator so a restored pending action
+                    // can be confirmed on whichever entity the visitor was
+                    // returned to, on mobile and desktop alike.
+                    child: PendingActionContinuationHost(
                       navigatorKey: appNavigatorKey,
-                      routeObserver: _dialogCover,
-                      child: child ?? const SizedBox.shrink(),
+                      child: InterruptedIntroductionHost(
+                        navigatorKey: appNavigatorKey,
+                        routeObserver: _dialogCover,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -1900,7 +1916,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             routerDelegate: _webRouterDelegate,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: kubusLocalizationsDelegates,
             onGenerateTitle: (context) =>
                 _documentTitleObserver.title.value ??
                 publicEntityDocumentTitle() ??
@@ -1918,7 +1934,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
             navigatorObservers: navigatorObservers,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: kubusLocalizationsDelegates,
             onGenerateTitle: (context) =>
                 _documentTitleObserver.title.value ??
                 publicEntityDocumentTitle() ??

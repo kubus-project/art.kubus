@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../utils/wallet_transfer.dart';
-import '../../../utils/token_amounts.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
@@ -26,7 +25,10 @@ import '../../../models/wallet.dart';
 import '../../../services/account_identity.dart';
 import '../../../services/solana_wallet_service.dart';
 import '../../../services/external_wallet_signer_service.dart';
+import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
+import '../../desktop/web3/desktop_connect_wallet_screen.dart';
+import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'qr_scanner_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 
@@ -207,14 +209,9 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                                     walletProvider: walletProvider,
                                   )
                               : null,
-                      onConnectExternalWallet: !walletProvider.canTransact
-                          ? () => WalletActionGuard.ensureSignerAccess(
-                                context: context,
-                                profileProvider:
-                                    context.read<ProfileProvider>(),
-                                walletProvider: walletProvider,
-                              )
-                          : null,
+                      onConnectExternalWallet: walletProvider.canTransact
+                          ? null
+                          : () => _connectExternal(walletProvider),
                     ),
                     const SizedBox(height: KubusSpace.s21),
                     KubusButton(
@@ -273,17 +270,26 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                           walletProvider: walletProvider,
                         )
                     : null,
-            onConnectExternalWallet: !walletProvider.canTransact
-                ? () => WalletActionGuard.ensureSignerAccess(
-                      context: context,
-                      profileProvider: context.read<ProfileProvider>(),
-                      walletProvider: walletProvider,
-                    )
-                : null,
+            onConnectExternalWallet: walletProvider.canTransact
+                ? null
+                : () => _connectExternal(walletProvider),
           ),
         ],
       ],
     );
+  }
+
+  /// "Connect external wallet" opens the external wallets. Without a wallet
+  /// the account needs one first.
+  void _connectExternal(WalletProvider walletProvider) {
+    if (walletProvider.hasWalletIdentity) {
+      return openConnectWallet(context, external: true);
+    }
+    unawaited(WalletActionGuard.ensureSignerAccess(
+      context: context,
+      profileProvider: context.read<ProfileProvider>(),
+      walletProvider: walletProvider,
+    ));
   }
 
   void _showRecentRecipients(WalletProvider walletProvider) {
@@ -300,33 +306,14 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
-                children: recipients
-                    .map(
-                      (recipient) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          KubusOptionRow(
-                            label: _shortAddress(recipient.address),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              _applyRecentRecipient(walletProvider, recipient);
-                            },
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(left: KubusSpace.s8),
-                            child: Text(
-                              l10n.sendTokenSidebarRecipientSubtitle(
-                                recipient.token,
-                                recipient.amount,
-                                _formatSidebarTime(recipient.timestamp),
-                              ),
-                              style: KubusFamilyType.of(sheetContext).small,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                    .toList(),
+                children: <Widget>[
+                  for (final recipient in recipients)
+                    _recentRecipientRow(
+                      walletProvider,
+                      recipient,
+                      before: Navigator.of(sheetContext).pop,
+                    ),
+                ],
               ),
       ),
     );
@@ -334,28 +321,24 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
 
   Widget _recentRecipientRow(
     WalletProvider walletProvider,
-    _RecentRecipientEntry recipient,
-  ) {
+    _RecentRecipientEntry recipient, {
+    VoidCallback? before,
+  }) {
     final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        KubusOptionRow(
-          label: _shortAddress(recipient.address),
-          onTap: () => _applyRecentRecipient(walletProvider, recipient),
+    return KubusOptionRow(
+      label: _shortAddress(recipient.address),
+      subtitle: Text(
+        l10n.sendTokenSidebarRecipientSubtitle(
+          recipient.token,
+          recipient.amount,
+          _formatSidebarTime(recipient.timestamp),
         ),
-        Padding(
-          padding: const EdgeInsets.only(left: KubusSpace.s8),
-          child: Text(
-            l10n.sendTokenSidebarRecipientSubtitle(
-              recipient.token,
-              recipient.amount,
-              _formatSidebarTime(recipient.timestamp),
-            ),
-            style: KubusFamilyType.of(context).small,
-          ),
-        ),
-      ],
+        style: KubusFamilyType.of(context).small,
+      ),
+      onTap: () {
+        before?.call();
+        _applyRecentRecipient(walletProvider, recipient);
+      },
     );
   }
 
@@ -422,15 +405,14 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     final actions = Wrap(
       children: <Widget>[
         Consumer<PlatformProvider>(
-          builder: (context, platformProvider, _) => KubusFlatLink(
-            label: platformProvider.supportsQRScanning
-                ? l10n.sendTokenScanQrTooltip
-                : l10n.sendTokenQrScannerUnavailableTooltip,
-            icon: platformProvider.getQRScannerIcon(),
-            onPressed: platformProvider.supportsQRScanning
-                ? _scanQRCode
-                : () => _showUnsupportedFeature(context, platformProvider),
-          ),
+          builder: (context, platformProvider, _) =>
+              platformProvider.supportsQRScanning
+                  ? KubusFlatLink(
+                      label: l10n.sendTokenScanQrTooltip,
+                      icon: platformProvider.getQRScannerIcon(),
+                      onPressed: _scanQRCode,
+                    )
+                  : const SizedBox.shrink(),
         ),
         KubusFlatLink(
           label: l10n.sendTokenSidebarRecipientsTitle,
@@ -444,11 +426,11 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         field,
-        actions,
         if (_addressError.isNotEmpty) ...<Widget>[
           const SizedBox(height: KubusSpace.s8),
           KubusProblemLine(_addressError),
         ],
+        actions,
       ],
     );
   }
@@ -531,7 +513,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           const SizedBox(height: KubusSpace.s8),
           _buildSummaryRow(
             l10n.sendTokenSummaryFeesLabel(
-                _projectFeePercent.toStringAsFixed(1)),
+              _projectFeePercent
+                  .toStringAsFixed(1)
+                  .replaceFirst(RegExp(r'\.0$'), ''),
+            ),
             show(fee),
           ),
         ],
@@ -548,7 +533,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
         ),
         const SizedBox(height: KubusSpace.s8),
         Text(
-          '${l10n.walletNetworkLabel}: ${context.watch<WalletProvider>().currentSolanaNetwork}',
+          '${l10n.walletNetworkLabel}: ${solanaNetworkLabel(l10n, context.watch<WalletProvider>().currentSolanaNetwork)}',
           style: KubusFamilyType.of(context).small,
         ),
       ],
@@ -561,13 +546,13 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          child: Text(
+          child: KubusFamilyBrandText(
             label,
             style: isTotal ? family.rowTitle : family.small,
           ),
         ),
         const SizedBox(width: KubusSpace.s13),
-        Flexible(
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
@@ -727,31 +712,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     return l10n.sendTokenSendFailedToast;
   }
 
-  void _showUnsupportedFeature(
-      BuildContext context, PlatformProvider platformProvider) {
-    final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content: Text(_qrScannerUnsupportedMessage(l10n, platformProvider)),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: Theme.of(context).colorScheme.tertiary,
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-
-  String _qrScannerUnsupportedMessage(
-      AppLocalizations l10n, PlatformProvider platformProvider) {
-    if (platformProvider.isWeb) return l10n.sendTokenQrScannerUnsupportedWeb;
-    if (platformProvider.isDesktop) {
-      return l10n.sendTokenQrScannerUnsupportedDesktop;
-    }
-    return l10n.sendTokenQrScannerUnsupportedPlatform;
-  }
-
-  String _formatScannedAmount(double amount) =>
-      TokenAmounts.formatActivity(amount);
-
   String _shortAddress(String address) {
     if (address.length <= 14) return address;
     return '${address.substring(0, 6)}...${address.substring(address.length - 6)}';
@@ -784,7 +744,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
         _RecentRecipientEntry(
           address: address,
           token: transaction.token,
-          mint: transaction.tokenMint,
           amount: transaction.activityAmount,
           timestamp: transaction.timestamp,
         ),
@@ -802,26 +761,15 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     _RecentRecipientEntry recipient,
   ) {
     if (!mounted || _isLoading || !walletProvider.holdingsAreCurrent) return;
-    setState(() {
-      _addressController.text = recipient.address;
-      _selectedMint = recipient.mint ?? _selectedMint;
-    });
+    // Who it goes to, and nothing else: the token and the amount stay as chosen.
+    setState(() => _addressController.text = recipient.address);
     _validateAddress(recipient.address);
-    _validateAmount(_amountController.text);
   }
 
   void _scanQRCode() async {
     _invalidateMax();
     final l10n = AppLocalizations.of(context)!;
-    final platformProvider =
-        Provider.of<PlatformProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-
-    // Check if platform supports QR scanning
-    if (!platformProvider.supportsQRScanning) {
-      _showUnsupportedFeature(context, platformProvider);
-      return;
-    }
 
     try {
       final result = await Navigator.push(
@@ -867,18 +815,16 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       if (_isLoading) return;
       final mint = structured?.paymentMint;
       final detectedToken = walletProvider.transactionToken(mint);
-      final params = Uri.tryParse(structured?.rawValue ?? '')?.queryParameters;
-      final amountText = params?['amount'] ??
-          params?['amt'] ??
-          (structured?.hasAmount == true
-              ? _formatScannedAmount(structured!.amount!)
-              : null);
+      final amountText = structured?.displayAmountText;
 
       setState(() {
         _addressController.text = address;
         if (mint != null) _selectedMint = mint;
         if (amountText != null) {
           _amountController.text = amountText;
+        } else if (structured?.amountText != null) {
+          _amountController.clear();
+          _amountEdited = false;
         }
       });
 
@@ -902,7 +848,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
 
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
-          content: Text(snackSegments.join(' • ')),
+          content: Text(snackSegments.join(' · ')),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Theme.of(context).colorScheme.tertiary,
         ),
@@ -977,10 +923,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
       if (result == null) throw const MissingWalletToken();
       if (!mounted || !current()) return;
       submitted = true;
-      final receipt = l10n.sendTokenSendSuccessWithSignatureToast(
+      final receipt = l10n.sendTokenSendSuccessToast(
         amountText,
         label,
-        result.primarySignature,
+        _shortAddress(toAddress),
       );
       final partial = result.feeFailed || result.feeUnknown;
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -989,7 +935,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           if (result.feeFailed) l10n.walletFeeIncomplete,
           if (result.feeUnknown) l10n.walletFeeUnknown,
           receipt,
-          '${l10n.walletTransactionToLabel} $toAddress',
         ].join('\n'))),
         tone: partial ? KubusSnackBarTone.warning : KubusSnackBarTone.success,
         persist: partial,
@@ -1037,14 +982,12 @@ class _RecentRecipientEntry {
   const _RecentRecipientEntry({
     required this.address,
     required this.token,
-    required this.mint,
     required this.amount,
     required this.timestamp,
   });
 
   final String address;
   final String token;
-  final String? mint;
   final String amount;
   final DateTime timestamp;
 }

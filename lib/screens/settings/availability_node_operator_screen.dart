@@ -6,14 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../features/web3/web3_entry_gate.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
 import '../../providers/availability_operator_provider.dart';
 import '../../providers/kubus_node_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
+import '../../utils/wallet_action_guard.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
@@ -24,7 +27,7 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/node/node_ui.dart';
 import '../node/kubus_node_screen.dart' show showKubusNodeAbout;
-import '../settings/settings_check.dart';
+import '../../widgets/common/settings_check.dart';
 
 /// The advanced, operator side of a Node: its standing, pairing and the access
 /// tokens a self-run Node signs in with.
@@ -55,6 +58,7 @@ class _AvailabilityNodeOperatorBodyState
 
   /// The tokens and the node's standing could not be read.
   bool _loadFailed = false;
+  bool _createSubmitting = false;
 
   AppLocalizations get l10n => AppLocalizations.of(context)!;
 
@@ -125,6 +129,22 @@ class _AvailabilityNodeOperatorBodyState
   }
 
   Future<void> _createToken() async {
+    if (_createSubmitting) return;
+    setState(() => _createSubmitting = true);
+    try {
+      await _createTokenOnce();
+    } finally {
+      if (mounted) {
+        setState(() => _createSubmitting = false);
+      } else {
+        _createSubmitting = false;
+      }
+    }
+  }
+
+  Future<void> _createTokenOnce() async {
+    const route = '/settings/availability-node/advanced';
+    if (!Web3EntryGate.canOpenRoute(route)) return;
     final wallet = _resolveWallet();
     if (wallet.isEmpty) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -133,6 +153,13 @@ class _AvailabilityNodeOperatorBodyState
     }
 
     final walletProvider = context.read<WalletProvider>();
+    if (!await WalletActionGuard.ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: route,
+    )) {
+      return;
+    }
     final signed = await walletProvider.ensureBackendSessionForActiveSigner(
       walletAddress: wallet,
     );
@@ -221,11 +248,10 @@ class _AvailabilityNodeOperatorBodyState
       );
       if (!mounted) return;
       context.read<AvailabilityOperatorProvider>().clearCreatedToken();
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-            content: Text('${l10n.availabilityNodeCreateFailedToast}: $e')),
+        SnackBar(content: Text(l10n.availabilityNodeCreateFailedToast)),
       );
     }
   }
@@ -252,10 +278,18 @@ class _AvailabilityNodeOperatorBodyState
       ),
     );
     if (confirmed != true || !mounted) return;
-    await context.read<AvailabilityOperatorProvider>().revokeToken(
-          tokenId: token.id,
-          walletAddress: wallet,
-        );
+    try {
+      await context.read<AvailabilityOperatorProvider>().revokeToken(
+            tokenId: token.id,
+            walletAddress: wallet,
+          );
+    } catch (_) {
+      // Said aloud: a token that still works must not look revoked.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.availabilityNodeRevokeFailedToast)),
+      );
+    }
   }
 
   Future<void> _pairLocalNode() async {
@@ -272,10 +306,10 @@ class _AvailabilityNodeOperatorBodyState
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.kubusNodePairedToast)),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text('${l10n.kubusNodePairFailed}: $error')),
+        SnackBar(content: Text(l10n.kubusNodePairRefused)),
       );
     }
   }
@@ -425,10 +459,11 @@ class _AvailabilityNodeOperatorBodyState
           ),
           const SizedBox(height: KubusSpace.s13),
           NodeButton(
+            key: const ValueKey<String>('availability-node-create'),
             label: l10n.commonCreate,
             solid: false,
-            busy: operator.isLoading,
-            onPressed: _createToken,
+            busy: operator.isLoading || _createSubmitting,
+            onPressed: _createSubmitting ? null : _createToken,
           ),
           const SizedBox(height: KubusSpace.s21),
           NodeHeading(l10n.availabilityNodeExistingTokensTitle),
@@ -464,13 +499,22 @@ class _AvailabilityNodeOperatorBodyState
 
   String _formatDate(DateTime? date) {
     if (date == null) return '-';
-    return date.toLocal().toIso8601String().split('.').first;
+    return KubusDateFormat.dateTime(context, date);
   }
 
+  String? _tokenStatusLabel(String status) =>
+      switch (status.trim().toLowerCase()) {
+        'active' => l10n.securityHubStatusActive,
+        'revoked' => l10n.verificationRequestStatusRevoked,
+        'expired' => l10n.spatialNetworkStateExpired,
+        _ => null,
+      };
+
   String _buildTokenSubtitle(AvailabilityOperatorTokenRecord token) {
+    final status = _tokenStatusLabel(token.status);
     final parts = <String>[
       token.tokenPrefix,
-      token.status,
+      if (status != null) status,
       '${l10n.availabilityNodeExpiresLabel}: ${_formatDate(token.expiresAt)}',
     ];
     if (token.lastUsedAt != null) {
@@ -494,13 +538,16 @@ class _LocalNodeStanding extends StatelessWidget {
     final snapshot = provider.snapshot;
     final paired = provider.isPaired;
     final online = provider.state == KubusNodeConnectionState.paired;
-    final participation = snapshot?.participationState ?? 'UNCONFIGURED';
-    final participationLabel = switch (participation) {
-      'CONTRIBUTING' => l10n.kubusNodeParticipationContributing,
-      'DEGRADED' => l10n.kubusNodeParticipationDegraded,
-      'LOCKED' => l10n.kubusNodeParticipationLocked,
-      _ => online ? l10n.kubusNodeOnline : l10n.kubusNodeOffline,
-    };
+    // A Node that cannot be reached keeps its last reading; what it did then
+    // is not what it does now.
+    final participationLabel = !online
+        ? l10n.kubusNodeOffline
+        : switch (snapshot?.participationState) {
+            'CONTRIBUTING' => l10n.kubusNodeParticipationContributing,
+            'DEGRADED' => l10n.kubusNodeParticipationDegraded,
+            'LOCKED' => l10n.kubusNodeParticipationLocked,
+            _ => l10n.kubusNodeOnline,
+          };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -510,7 +557,7 @@ class _LocalNodeStanding extends StatelessWidget {
           severity: online ? NodeSeverity.good : NodeSeverity.neutral,
         ),
         Text(
-          online ? participationLabel : provider.error ?? participationLabel,
+          participationLabel,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: type.small,
@@ -710,10 +757,12 @@ class _ComputeSection extends StatelessWidget {
   ) async {
     try {
       await provider.updateComputeSettings(settings);
-    } catch (error) {
+    } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(error.toString())),
+        SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.commonActionFailedToast)),
       );
     }
   }

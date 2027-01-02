@@ -284,8 +284,7 @@ class Preview extends StatelessWidget {
               ])
             ]),
             feed: lately),
-        falls: true,
-        centered: true);
+        falls: true);
     final desktop = HomeFlow(
         header: header,
         sections: [

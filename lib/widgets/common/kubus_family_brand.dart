@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 /// Styles the letters of the kubus family name wherever they are displayed.
 ///
 /// The text remains byte for byte the same for selection, copy and assistive
-/// technology. URLs, e-mail addresses, handles and tags stay as written.
+/// technology. URLs, e-mail addresses and handles stay as written; a tag such as
+/// #art.kubus wears the name's letters like any other mention.
 class KubusFamilyBrandText extends StatelessWidget {
   const KubusFamilyBrandText(
     this.data, {
@@ -234,7 +235,7 @@ class KubusFamilyBrandText extends StatelessWidget {
 
     if (start > 0) {
       final previous = text[start - 1];
-      if (_isWordCharacter(previous) || previous == '@' || previous == '#') {
+      if (_isWordCharacter(previous) || previous == '@') {
         return false;
       }
       if (previous == '/' || previous == r'\') return false;
@@ -284,7 +285,7 @@ class KubusFamilyBrandText extends StatelessWidget {
 
     final chunk = text.substring(chunkStart, chunkEnd);
     if (chunk.contains('@') ||
-        chunk.contains('#') ||
+        chunk.lastIndexOf('#') > 0 ||
         chunk.contains('/') ||
         chunk.contains(r'\') ||
         chunk.contains('://')) {
@@ -312,7 +313,7 @@ class KubusFamilyBrandText extends StatelessWidget {
       }
       if (start > 0 &&
           (_isWordCharacter(text[start - 1]) ||
-              const <String>{'.', '/', r'\', '@', '#', ':'}
+              const <String>{'.', '/', r'\', '@', ':'}
                   .contains(text[start - 1]))) {
         continue;
       }

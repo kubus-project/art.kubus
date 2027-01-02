@@ -350,6 +350,31 @@ test('native library scan catches specific wallet copy and network labels', () =
   }
 });
 
+test('the exact names of Android libraries pass, and the word beside them does not', () => {
+  const names = [
+    ['classes.dex', 'NodeMetaAndNextMask\0\x0cNodeMetaMask\0\x0eNodeVisitedBit'],
+    ['classes5.dex', 'domain-config\0\x13domainNetworkPolicy\0\x04done'],
+    ['org/apache/tika/mime/tika-mimetypes.xml',
+      '<tika:link>http://www.adobe.com/devnet/pdf/pdf_reference_archive.html</tika:link>'],
+  ];
+  const clean = scan(apk(names.map(([name, text]) => [name, Buffer.from(text, 'latin1')])));
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.deepEqual(clean.report.hits, []);
+
+  for (const [name, text, pattern] of [
+    ['classes.dex', 'NodeMetaMask\0MetaMask', 'metamask'],
+    ['classes.dex', 'nodemetamask', 'metamask'],
+    ['classes.dex', 'NodeMetaMaskConnector', 'metamask'],
+    ['classes5.dex', 'domainNetworkPolicy\0mainnet', 'mainnet'],
+    ['classes5.dex', 'subdomainNetworkPolicy', 'mainnet'],
+    ['org/apache/tika/mime/tika-mimetypes.xml', 'http://www.adobe.com/devnet/ https://api.devnet.example/', 'devnet'],
+  ]) {
+    const result = scan(apk([[name, Buffer.from(text, 'latin1')]]));
+    assert.equal(result.status, 1, text);
+    assert.deepEqual(result.report.hits.map((hit) => hit.pattern), [pattern], text);
+  }
+});
+
 test('native library payload scans forbidden literals as ASCII and UTF-16LE', () => {
   for (const [label, payload] of [
     ['ASCII', Buffer.from('package:solana/src/rpc.dart', 'ascii')],

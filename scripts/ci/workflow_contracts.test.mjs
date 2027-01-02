@@ -36,6 +36,13 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const workflow = (name) => readFileSync(resolve(repositoryRoot, '.github/workflows', name), 'utf8');
+function filesUnder(directory) {
+  return readdirSync(resolve(repositoryRoot, directory), { withFileTypes: true })
+    .flatMap((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? filesUnder(path) : [path];
+    });
+}
 
 test('store owner profiles use the account-filtered posts path', () => {
   for (const file of ['lib/screens/community/profile_screen.dart',
@@ -305,6 +312,17 @@ test('PR validation installs php-curl with the gateway runtime: the origin fetch
   assert.match(gatewayStep, /node --test test\/seo_proxy_gateway\.test\.js/);
 });
 
+test('PR validation runs the deployment contracts with host tools and with the BusyBox a release ships', () => {
+  const guardrails = jobBlock(workflow('pr-validation.yml'), 'guardrails');
+  const steps = guardrails.split('\n      - ').filter((step) => /verify:ci|verify:deploy/.test(step));
+  assert.equal(steps.length, 2);
+  for (const step of steps) {
+    assert.match(step, /if: \$\{\{ needs\.changes\.outputs\.full == 'true' \|\| needs\.changes\.outputs\.deployment == 'true' \}\}/);
+  }
+  assert.match(steps[0], /run: npm run verify:ci/);
+  assert.match(steps[1], /package_web_tools\.sh\n\s+KUBUS_TEST_BUSYBOX="\$PWD\/web-tools\/busybox" npm run verify:deploy/);
+});
+
 test('PR validation runs store-profile tests with Web3 disabled', () => {
   const content = workflow('pr-validation.yml');
   const start = content.indexOf('\n  flutter_contracts:');
@@ -368,6 +386,7 @@ test('store-profile verifier runs only when store-related paths or a full run ch
     'scripts/assert_store_build_define.test.mjs',
     'scripts/scan_store_artifact.test.mjs',
     'scripts/store_profile_scripts.test.mjs',
+    'scripts/ci/android_16kb_alignment.test.mjs',
   ]) assert.ok(step.includes(command), `${command} is run by the store verifier`);
   assert.doesNotMatch(step, /flutter build|gradle|xcodebuild/i, 'store PR verification does not add a platform build');
 });
@@ -408,7 +427,7 @@ test('manual store workflow builds checked artifacts without store credentials o
       '--dart-define=KUBUS_WEB3_ENABLED=false',
     ]) assert.ok(job.includes(command), `${name} runs ${command}`);
     assert.match(job, /actions\/upload-artifact@[0-9a-f]{40}/);
-    assert.match(job, /name: store-(?:android|ios)-\$\{\{ steps\.source\.outputs\.sha \}\}/);
+    assert.match(job, /name: store-(?:android|ios)-\$\{\{ needs\.source\.outputs\.sha \}\}/);
   }
   const android = content.slice(content.indexOf('\n  android:'), content.indexOf('\n  ios:'));
   assert.match(android, /keytool -genkeypair/);
@@ -427,6 +446,81 @@ test('manual store workflow builds checked artifacts without store credentials o
   assert.match(content, /refs\/heads\/integration\/\*/);
   assert.match(content, /source_ref must be a v\* tag, dev or master/);
   assert.doesNotMatch(content, /GRADLE_USER_HOME/);
+});
+
+test('store test jobs build one source commit and both packaged APK and AAB enforce 16 KB LOAD alignment', () => {
+  const content = workflow('store-test-build.yml');
+  const source = jobBlock(content, 'source');
+  assert.match(source, /outputs:[\s\S]*sha:\s*\$\{\{ steps\.source\.outputs\.sha \}\}/);
+  for (const name of ['android', 'ios']) {
+    const job = jobBlock(content, name);
+    assert.match(job, /needs: source/);
+    assert.match(job, /ref: \$\{\{ needs\.source\.outputs\.sha \}\}/);
+    assert.doesNotMatch(job, /git rev-parse --verify "refs\/remotes\/origin\/\$ref\^\{commit\}"/);
+    assert.match(job, /name: store-(?:android|ios)-\$\{\{ needs\.source\.outputs\.sha \}\}/);
+  }
+  const android = jobBlock(content, 'android');
+  assert.match(android, /node scripts\/ci\/assert_android_16kb_alignment\.mjs "\$apk"/);
+  assert.doesNotMatch(android, /report only; no release gate/i);
+
+  const mobile = jobBlock(workflow('mobile-release.yml'), 'android-store');
+  assert.match(mobile, /node scripts\/ci\/assert_android_16kb_alignment\.mjs "\$aab"/);
+  const order = ['node scripts/scan_store_artifact.mjs', "grep -Fqx 'jar verified.'", 'assert_android_16kb_alignment', 'cp "$aab"']
+    .map((command) => mobile.indexOf(command));
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])),
+    `the AAB is scanned, verified and measured before it is packaged: ${order}`);
+});
+
+test('the community multi-media rollback input requires a never-deployed commit', () => {
+  for (const file of ['release-production.yml', 'web-artifact.yml']) {
+    assert.match(workflow(file), /false only for a .*commit that has never been\s+deployed[\s\S]*hotfix\/\*/i, file);
+  }
+  assert.match(readFileSync(resolve(repositoryRoot, 'docs/release-0.8.2.md'), 'utf8'),
+    /cancel the push-triggered run for the merge SHA before its preparation step starts[\s\S]*no successful development run has deployed that SHA and that `kubus-web-revision\.txt` does not name it[\s\S]*dispatch `deploy-development\.yml` with `community_multi_media_enabled=false`/i);
+  assert.match(workflow('deploy-development.yml'), /false only for a .*commit that has never been\s+deployed[\s\S]*hotfix\/\*/i);
+  const developmentInput = workflow('deploy-development.yml').split('      bootstrap_web_root:')[0];
+  assert.match(developmentInput,
+    /Cancel the push-triggered run for this SHA before its preparation\s+step starts\.[\s\S]*Check that this SHA has never been deployed and that\s+`kubus-web-revision\.txt` does not name it\.[\s\S]*Then dispatch with\s+`community_multi_media_enabled=false`\./i);
+});
+
+test('old-tag rebuild documentation matches Android selection, both targets, and both iOS profiles', () => {
+  const workflowText = workflow('mobile-release.yml');
+  assert.match(workflowText, /options: \[android, ios, both\]/);
+  const signedIos = jobBlock(workflowText, 'ios');
+  assert.match(signedIos, /if: \$\{\{ needs\.source\.outputs\.ios_mode == 'signed' \}\}/);
+  const ascStepStart = signedIos.indexOf('- name: Validate or upload with App Store Connect');
+  assert.ok(ascStepStart >= 0, 'the signed iOS job has its own App Store Connect step');
+  const ascStep = signedIos.slice(ascStepStart);
+  assert.match(ascStep, /if: \$\{\{ vars\.IOS_ASC_ACTION == 'validate' \|\| vars\.IOS_ASC_ACTION == 'upload' \}\}/);
+  assert.match(ascStep, /if \[ "\$IOS_ASC_ACTION" = upload \]; then[\s\S]*xcrun altool --upload-app/);
+  const docs = readFileSync(resolve(repositoryRoot, 'docs/engineering/branching-and-deployment.md'), 'utf8');
+  assert.match(docs, /Before 0\.8\.10, the store AAB job fails only when Android is selected; an iOS-only run skips that job\./);
+  assert.match(docs, /With `targets=android`, the workflow produces an APK and does not run iOS\./);
+  assert.match(docs, /With `targets=ios`, the workflow runs iOS and does not produce an APK or AAB\./);
+  assert.match(docs, /With `targets=both`, the workflow requests the APK, the store AAB and an iOS IPA\./);
+  assert.match(docs, /A source without store scripts can build the standard iOS profile, but its store iOS profile fails\./);
+  assert.match(docs, /The selected iOS profile is signed when `IOS_RELEASE_ENABLED=true`; otherwise its IPA is unsigned\./);
+  assert.match(docs, /A stable numeric tag push selects publication automatically after successful jobs\./);
+  assert.match(docs, /A hyphenated candidate tag push is an unpublished prerelease: it creates no GitHub Release and produces workflow artifacts\./);
+  assert.match(docs, /A manual run from `master` publishes only with `publish_github_release=true` and `targets=both`; with `publish_github_release=false`, it creates no GitHub Release and produces workflow artifacts\./);
+  assert.match(docs, /An enabled signed iOS job still uploads to App Store Connect for TestFlight processing when `IOS_ASC_ACTION=upload`, regardless of GitHub Release publication; for an artifacts-only signed build, leave `IOS_ASC_ACTION` unset\./);
+  assert.match(docs, /When publication is requested, an existing release or draft for that tag refuses the run before building\./);
+  assert.match(docs, /To rebuild `v0\.8\.3` from `master`, choose `targets=both` and `publish_github_release=false`/);
+  const gates = readFileSync(resolve(repositoryRoot, 'docs/DEPLOYMENT_GATES.md'), 'utf8');
+  assert.match(gates, /The iOS job runs only for `targets=ios` or `targets=both`/);
+  assert.match(gates, /A store-profile iOS build requires the store scripts in the tagged source/);
+  assert.match(gates, /A stable tag push selects publication automatically; a hyphenated candidate tag push is an unpublished prerelease: it creates no GitHub Release and produces workflow artifacts\./);
+  assert.match(gates, /A manual run publishes only with `publish_github_release=true` and `targets=both`; with `publish_github_release=false`, it creates no GitHub Release and produces workflow artifacts\./);
+  assert.match(gates, /An enabled signed iOS job still uploads to App Store Connect for TestFlight processing when `IOS_ASC_ACTION=upload`, regardless of GitHub Release publication; for an artifacts-only signed build, leave `IOS_ASC_ACTION` unset\./);
+  assert.match(gates, /When publication is requested, an existing release or draft for that tag refuses the run before building\./);
+});
+
+test('an interrupted manual rollback no-op tells the operator to check the live revision', () => {
+  const recovery = readFileSync(resolve(repositoryRoot, 'scripts/deploy/atomic_web_release.sh'), 'utf8');
+  const docs = readFileSync(resolve(repositoryRoot, 'docs/engineering/branching-and-deployment.md'), 'utf8');
+  assert.match(recovery, /No interrupted switch found, nothing was moved\. Live revision:/);
+  assert.match(recovery, /No switch matched this manual attempt; a pending record remains\./);
+  assert.match(docs, /read `kubus-web-revision\.txt`[\s\S]*run rollback again/i);
 });
 
 test('store config writer output passes the exact Android and iOS workflow guard arguments', () => {
@@ -701,7 +795,7 @@ test('mobile and scheduled work remain outside normal branch deployment', () => 
   assert.doesNotMatch(scheduled, /SFTP_|HTTP_BASIC_/);
 });
 
-test('the weekly browser, Windows and backend checks can start', () => {
+test('the weekly browser and Windows checks can start', () => {
   const artifact = workflow('web-artifact.yml');
   const scheduled = workflow('scheduled-quality.yml');
   // The browser list is comma separated and the cache action refuses commas.
@@ -714,9 +808,20 @@ test('the weekly browser, Windows and backend checks can start', () => {
   // A job stopped at its time limit is cancelled: its pictures are kept too.
   assert.match(jobBlock(scheduled, 'flutter_platform_matrix'),
     /if: failure\(\) \|\| cancelled\(\)\n\s*uses: actions\/upload-artifact/);
-  const backend = jobBlock(scheduled, 'trusted_backend');
-  assert.ok(backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') > 0 &&
-    backend.indexOf('npm@${{ env.BACKEND_NPM_VERSION }}') < backend.indexOf('run: npm ci'));
+});
+
+test('server checks run only in the server repository', () => {
+  for (const file of [
+    ...filesUnder('.github/workflows'),
+    ...filesUnder('.github/actions'),
+  ]) {
+    const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
+    assert.doesNotMatch(source, /BACKEND_SUBMODULE_SSH_KEY/, file);
+    assert.doesNotMatch(source, /checkout_backend_submodules/, file);
+    assert.doesNotMatch(source, /working-directory:\s*backend\b/, file);
+    assert.doesNotMatch(source, /verify:account-node-contract/, file);
+    assert.doesNotMatch(source, /submodules:\s*['"]?(?:true|recursive)\b/i, file);
+  }
 });
 
 test('the unsigned iOS build is manual, secret-free and never publishes', () => {
@@ -746,9 +851,28 @@ test('the unsigned iOS build is manual, secret-free and never publishes', () => 
 
 test('a release candidate tag is signed for testing and never published as a release', () => {
   const source = jobBlock(workflow('mobile-release.yml'), 'source');
-  assert.match(source, /case "\$tag" in v\*-rc\.\[0-9\]\*\) publish=false; prerelease=true ;; esac/);
-  // The case sits in the tag-push branch, before publish is exported.
-  assert.ok(source.indexOf('publish=false; prerelease=true ;; esac') < source.indexOf('# Manual runs rebuild'));
+  const match = /case "\$tag" in v\*-\*\) publish=false; prerelease=true ;; esac/.exec(source);
+  assert.ok(match, 'every suffix tag is marked as a candidate');
+  const manualBranch = source.indexOf('# Manual runs rebuild');
+  const endOfBranches = source.indexOf('\n          fi\n', manualBranch);
+  assert.ok(manualBranch >= 0 && endOfBranches > manualBranch && match.index > endOfBranches,
+    'the candidate rule runs after both push and manual inputs are selected');
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const policy = `tag="$1"; publish="$2"; prerelease="$3"; ${match[0]}; printf '%s %s' "$publish" "$prerelease"`;
+  const apply = (tag, publish = 'true', prerelease = 'false') => {
+    const run = spawnSync(bash, ['--noprofile', '--norc', '-c', policy, 'candidate-policy', tag, publish, prerelease],
+      { encoding: 'utf8' });
+    assert.equal(run.error, undefined);
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  for (const tag of ['v0.8.10-rc.1', 'v0.8.10-rc1', 'v0.8.10-beta.1', 'v0.8.10-alpha', 'v0.8.10-test']) {
+    assert.equal(apply(tag), 'false true', tag);
+    assert.equal(apply(tag, 'true', 'false'), 'false true', `manual ${tag}`);
+  }
+  assert.equal(apply('v0.8.10'), 'true false');
+  assert.equal(apply('v0.8.10.1'), 'true false');
   // The signing environments, the master-ancestry gate and the publish condition are unchanged.
   assert.match(source, /is not contained by master/);
   assert.match(jobBlock(workflow('mobile-release.yml'), 'android'), /environment: android-release/);
@@ -1098,11 +1222,21 @@ test('PR validation workflow wires the tiers without weakening the required chec
   assert.ok(accountAt > mapStepAt, 'the account browser tests run after the map test');
   const accountStep = mapBrowser.slice(accountAt, mapBrowser.indexOf('- name: Spatial viewer page smoke in Chromium'));
   assert.match(accountStep, /timeout-minutes:\s*10/);
-  for (const file of ['test/web/sign_in_web_google_auth_browser_test.dart', 'test/web/connectwallet_browser_wallet_ui_test.dart']) {
+  for (const file of ['test/web/sign_in_web_google_auth_browser_test.dart', 'test/web/connectwallet_browser_wallet_ui_test.dart', 'test/web/browser_session_logout_intent_store_browser_test.dart']) {
     assert.ok(accountStep.includes(file), `${file} runs in Chrome`);
     assert.ok(existsSync(resolve(repositoryRoot, file)), `${file} exists`);
   }
   assert.match(accountStep, /flutter test --platform chrome --reporter expanded --concurrency=1 "\$file"[\s\S]*grep -q "All tests passed"/);
+  // The canonical public-entry resize cases need a real browser because they
+  // change the live viewport and exercise the route observer during hand-off.
+  const resizeAt = mapBrowser.indexOf('- name: Canonical public entry resize in Chrome');
+  const spatialAt = mapBrowser.indexOf('- name: Spatial viewer page smoke in Chromium');
+  assert.ok(resizeAt > accountAt && spatialAt > resizeAt, 'the public-entry resize browser test has its own step');
+  const resizeStep = mapBrowser.slice(resizeAt, spatialAt);
+  assert.match(resizeStep, /timeout-minutes:\s*20/);
+  assert.match(resizeStep, /flutter test --platform chrome --reporter expanded --concurrency=1 test\/screens\/desktop\/canonical_public_entry_resize_test\.dart/);
+  assert.match(resizeStep, /grep -q "All tests passed" public-entry-resize\.log/);
+  assert.ok(existsSync(resolve(repositoryRoot, 'test/screens/desktop/canonical_public_entry_resize_test.dart')));
   // The spatial viewer's browser proof and asset contract are wired into CI, not manual-only.
   assert.match(mapBrowser, /node scripts\/qa\/spatial_viewer_smoke\.mjs/);
   assert.match(mapBrowser, /flutter build web --release -t tool\/qa\/spatial_viewer_web_harness_main\.dart --output build\/spatial-harness/);
@@ -1305,7 +1439,7 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   const content = workflow('pr-validation.yml');
   const android = content.slice(content.indexOf('\n  android:'));
   const retryStart = android.indexOf('      - name: Retry transient Gradle dependency resolution');
-  const testsStart = android.indexOf('      - name: ARCore plugin JVM unit tests');
+  const testsStart = android.indexOf('      - name: AR plugin JVM unit tests');
   const apkStart = android.indexOf('      - run: flutter build apk --release');
   assert.ok(retryStart >= 0, 'Android job must keep the retry preflight step');
   assert.ok(testsStart > retryStart, 'retry preflight must precede the unit-test Gradle call');
@@ -1314,7 +1448,7 @@ test('Android workflow keeps bounded download retry before the ordinary test and
   const retryStep = android.slice(retryStart, testsStart);
   assert.match(retryStep, /working-directory: android/);
   assert.match(retryStep, /node \.\.\/scripts\/ci\/gradle_transient_retry\.mjs -- \.\/gradlew --init-script \.\.\/scripts\/ci\/resolve_android_preflight\.gradle help :app:resolveCiReleaseAndTestDependencies --console=plain/);
-  assert.doesNotMatch(retryStep, /:app:dependencies|:arcore_flutter_plugin:dependencies/);
+  assert.doesNotMatch(retryStep, /:app:dependencies|:kubus_ar_android:dependencies/);
 
   const contractSource = readFileSync(resolve(repositoryRoot, 'scripts/ci/gradle_transient_retry.mjs'), 'utf8');
   assert.match(contractSource, /export const MAX_ATTEMPTS = 4/);
@@ -1357,8 +1491,104 @@ test('a release tag must name the app version it builds', () => {
     assert.equal(run.error, undefined);
     return run.status === 0;
   };
-  for (const tag of ['v0.8.10', 'v0.8.10.1', 'v0.8.10-rc.1', 'v0.8.10-alpha']) assert.ok(accepts(tag), tag);
-  for (const tag of ['v0.8.1', 'v0.8.9', 'v0.8.100', 'v0.8.10rc', 'v0.8.10.', 'v0.8.10-']) assert.ok(!accepts(tag), tag);
+  for (const tag of ['v0.8.10', 'v0.8.10.1', 'v0.8.10.12', 'v0.8.10-rc.1', 'v0.8.10-alpha']) assert.ok(accepts(tag), tag);
+  for (const tag of ['v0.8.1', 'v0.8.9', 'v0.8.100', 'v0.8.10rc', 'v0.8.10.', 'v0.8.10-',
+    'v0.8.10.1beta', 'v0.8.10.1.test', 'v0.8.10.1.2']) assert.ok(!accepts(tag), tag);
+});
+
+test('push and manual tag selection reach output and the exact version check', () => {
+  const source = jobBlock(workflow('mobile-release.yml'), 'source').replaceAll('\r\n', '\n');
+  const selectionStart = source.indexOf('if [ "$EVENT_NAME" = push ]; then');
+  const selectionEnd = source.indexOf('\n          [ "$build_ios" = true ] || ios_mode=none', selectionStart);
+  assert.ok(selectionStart >= 0 && selectionEnd > selectionStart);
+  const selection = source.slice(selectionStart, selectionEnd).replace(/^ {10}/gm, '');
+  const outputLine = source.match(/^\s*printf 'sha=%s.*ios_mode=%s.*$/m)?.[0].trim();
+  assert.ok(outputLine, 'the source step writes its selected values to GITHUB_OUTPUT');
+  const versionSource = source.match(/- name: Check that the tag names the version it builds\n[\s\S]*?^ {8}run: \|\n((?:^ {10}[^\n]*\n)+)/m)?.[1];
+  assert.ok(versionSource, 'the exact version check is present');
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const root = mkdtempSync(join(tmpdir(), 'kubus-mobile-tag-selection-'));
+  try {
+    const run = (event, tag) => {
+      const output = join(root, `${event}-${tag.replace(/[^a-z0-9]/gi, '_')}.txt`);
+      const env = {
+        ...process.env,
+        EVENT_NAME: event,
+        EVENT_REF: 'refs/heads/master',
+        PUSH_TAG: tag,
+        MANUAL_TAG: tag,
+        MANUAL_TARGETS: 'both',
+        MANUAL_PUBLISH: 'true',
+        MANUAL_PRERELEASE: 'false',
+        IOS_RELEASE_ENABLED: 'false',
+        GITHUB_OUTPUT: output,
+      };
+      const sourceScript = `set -euo pipefail\nfail() { echo "::error::$1"; exit 1; }\nios_mode=unsigned\n${selection}\n[ "$build_ios" = true ] || ios_mode=none\nsha=0123456789abcdef\n${outputLine}\n`;
+      const selected = spawnSync(bash, ['--noprofile', '--norc', '-c', sourceScript], { env, encoding: 'utf8' });
+      assert.equal(selected.error, undefined);
+      assert.equal(selected.status, 0, selected.stderr);
+      const values = Object.fromEntries(readFileSync(output, 'utf8').trim().split('\n').map((line) => line.split('=')));
+      const checked = spawnSync(bash, ['--noprofile', '--norc', '-c', versionSource.replace(/^ {10}/gm, '')], {
+        env: { ...env, RELEASE_TAG: values.tag, APP_VERSION: '0.8.10' },
+        encoding: 'utf8',
+      });
+      assert.equal(checked.error, undefined);
+      return { values, accepted: checked.status === 0 };
+    };
+
+    for (const event of ['push', 'workflow_dispatch']) {
+      for (const tag of ['v0.8.10', 'v0.8.10.1']) {
+        const selected = run(event, tag);
+        assert.equal(selected.values.publish, 'true', `${event} ${tag}`);
+        assert.equal(selected.values.prerelease, 'false', `${event} ${tag}`);
+        assert.equal(selected.accepted, true, `${event} ${tag}`);
+      }
+      for (const tag of ['v0.8.10-rc.1', 'v0.8.10.1-rc.1']) {
+        const candidate = run(event, tag);
+        assert.equal(candidate.values.publish, 'false', `${event} ${tag} is not published`);
+        assert.equal(candidate.values.prerelease, 'true', `${event} ${tag} is marked prerelease`);
+        assert.equal(candidate.accepted, true, `${event} ${tag} names this version`);
+      }
+      for (const tag of ['v0.8.10.1beta', 'v0.8.10.1.test', 'v0.8.10.1.2']) {
+        const malformed = run(event, tag);
+        assert.equal(malformed.values.publish, 'true', `${event} selection is checked before publication`);
+        assert.equal(malformed.accepted, false, `${event} rejects ${tag}`);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an existing mobile release blocks publication but allows the same tag as workflow artifacts', () => {
+  const source = jobBlock(workflow('mobile-release.yml'), 'source');
+  const start = source.indexOf('if [ "$publish" = true ] && gh release view');
+  const end = source.indexOf('\n          fi', start);
+  assert.ok(start >= 0 && end > start, 'the existing-release publication guard is present');
+  const guard = source.slice(start, end + '\n          fi'.length).replace(/^ {10}/gm, '');
+  const gitBash = join(process.env.ProgramFiles || 'C:/Program Files', 'Git/bin/bash.exe');
+  const bash = process.env.BASH_BIN || (process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash');
+  const run = (publish) => spawnSync(bash, ['--noprofile', '--norc', '-c', [
+    'set -euo pipefail',
+    'fail() { echo "::error::$1"; exit 1; }',
+    'tag=v0.8.3',
+    'GITHUB_REPOSITORY=kubus/test',
+    'gh() { [ "$1" = release ] && [ "$2" = view ] && [ "$3" = "$tag" ] && [ "$4" = --repo ] && [ "$5" = "$GITHUB_REPOSITORY" ]; }',
+    `publish=${publish}`,
+    guard,
+  ].join('\n')], { encoding: 'utf8' });
+
+  const publish = run('true');
+  assert.equal(publish.error, undefined);
+  assert.equal(publish.status, 1, publish.stdout + publish.stderr);
+  assert.match(publish.stdout, /publish_github_release=false/);
+  assert.match(publish.stdout, /skips GitHub publication/i);
+  assert.match(publish.stdout, /IOS_ASC_ACTION.*unset/i);
+  assert.doesNotMatch(publish.stdout, /to get workflow artifacts only/i);
+  const artifactsOnly = run('false');
+  assert.equal(artifactsOnly.error, undefined);
+  assert.equal(artifactsOnly.status, 0, artifactsOnly.stdout + artifactsOnly.stderr);
 });
 
 test('production browsers verify the same sealed artifact in parallel before protected promotion', () => {

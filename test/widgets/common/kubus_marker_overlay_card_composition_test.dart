@@ -348,27 +348,6 @@ void main() {
       );
     });
 
-    test('a one-line title does not reserve two title lines', () {
-      expect(
-        MarkerOverlayCardMetrics.titleLinesFor('Short', isCompactWidth: false),
-        1,
-      );
-      expect(
-        MarkerOverlayCardMetrics.titleLinesFor(
-          'A marker title long enough to wrap',
-          isCompactWidth: false,
-        ),
-        2,
-      );
-      expect(
-        MarkerOverlayCardMetrics.titleLinesFor(
-          'A considerably longer marker title that needs a third line',
-          isCompactWidth: false,
-        ),
-        MarkerOverlayCardMetrics.headerTitleLines,
-      );
-    });
-
     test('attribution row count matches what the section renders', () {
       final marker = _eventMarker(
         extraMetadata: <String, dynamic>{

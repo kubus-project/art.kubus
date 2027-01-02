@@ -4,9 +4,24 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/exhibition.dart';
 import 'package:art_kubus/models/profile_artworks_page.dart';
+import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
+import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+Artwork _draftArtwork(String title) => Artwork(
+      id: 'private-draft-a',
+      title: title,
+      artist: '',
+      description: '',
+      position: const LatLng(0, 0),
+      rewards: 0,
+      createdAt: DateTime.utc(2026),
+      isPublic: false,
+    );
 
 ProfileArtworksPage _page(List<Map<String, dynamic>> items, {int? total}) =>
     ProfileArtworksPage(
@@ -42,6 +57,16 @@ class _PortfolioApi implements BackendApiService {
   final List<int> collectionPages = <int>[];
   final Map<int, Completer<List<Map<String, dynamic>>>> heldCollectionPages =
       <int, Completer<List<Map<String, dynamic>>>>{};
+  Completer<void>? updateArtworkStarted;
+  Completer<Artwork?>? updateArtworkAnswer;
+  Completer<void>? publishArtworkStarted;
+  Completer<Artwork?>? publishArtworkAnswer;
+  Completer<void>? unpublishArtworkStarted;
+  Completer<Artwork?>? unpublishArtworkAnswer;
+  Completer<void>? updateCollectionStarted;
+  Completer<Map<String, dynamic>>? updateCollectionAnswer;
+  Completer<void>? deleteArtworkStarted;
+  Completer<bool>? deleteArtworkAnswer;
 
   @override
   Future<ProfileArtworksPage> getProfileArtworks(String walletAddress,
@@ -91,7 +116,10 @@ class _PortfolioApi implements BackendApiService {
   }
 
   @override
-  Future<bool> deleteArtwork(String artworkId) async => true;
+  Future<bool> deleteArtwork(String artworkId) {
+    deleteArtworkStarted?.complete();
+    return deleteArtworkAnswer?.future ?? Future<bool>.value(true);
+  }
 
   @override
   Future<List<Exhibition>> listExhibitions({
@@ -111,11 +139,47 @@ class _PortfolioApi implements BackendApiService {
   Future<List<ArtMarker>> getMyArtMarkers() async => const <ArtMarker>[];
 
   @override
+  Future<Artwork?> updateArtwork(
+    String artworkId,
+    Map<String, dynamic> updates,
+  ) {
+    updateArtworkStarted?.complete();
+    return updateArtworkAnswer?.future ?? Future<Artwork?>.value();
+  }
+
+  @override
+  Future<Artwork?> publishArtwork(String artworkId) {
+    publishArtworkStarted?.complete();
+    return publishArtworkAnswer?.future ?? Future<Artwork?>.value();
+  }
+
+  @override
+  Future<Artwork?> unpublishArtwork(String artworkId) {
+    unpublishArtworkStarted?.complete();
+    return unpublishArtworkAnswer?.future ?? Future<Artwork?>.value();
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateCollection({
+    required String collectionId,
+    String? name,
+    String? description,
+    bool? isPublic,
+    String? thumbnailUrl,
+  }) {
+    updateCollectionStarted?.complete();
+    return updateCollectionAnswer?.future ??
+        Future<Map<String, dynamic>>.value(<String, dynamic>{});
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
   const section = PortfolioStudioSection.authoredArtworks;
+
+  tearDown(AccountIdentity.resetForTesting);
 
   test('a missing pagination total stays unknown', () {
     final page = ProfileArtworksPage.fromJson(
@@ -160,6 +224,168 @@ void main() {
     expect(provider.statusFor(section).hasMore, isFalse);
     await provider.loadMore(section);
     expect(api.authoredOffsets, <int>[0]);
+  });
+
+  test('a late owner refresh cannot seed the previous account artwork',
+      () async {
+    final pendingAuthored = Completer<ProfileArtworksPage>();
+    final draft = _draftArtwork('Private draft');
+    final api = _PortfolioApi(
+      <FutureOr<ProfileArtworksPage> Function()>[() => pendingAuthored.future],
+      artworkBatches: <List<Artwork>>[
+        <Artwork>[draft]
+      ],
+    );
+    final artworkProvider = ArtworkProvider()
+      ..seedArtworksForTesting(<Artwork>[draft]);
+    final provider = PortfolioProvider(api: api)
+      ..bindArtworkProvider(artworkProvider)
+      ..setWalletAddress('wallet-a');
+    addTearDown(artworkProvider.dispose);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('portfolio-account-a');
+
+    final refresh = provider.refresh(force: true);
+    await Future<void>.delayed(Duration.zero);
+    AccountIdentity.setAccountKey('portfolio-account-b');
+    await AccountIdentity.notifyChanged();
+    pendingAuthored.complete(_page(_artworks('private-draft-a', 1), total: 1));
+    await refresh;
+
+    expect(provider.artworks, isEmpty);
+    expect(artworkProvider.artworks, isEmpty);
+  });
+
+  test('a late artwork update cannot repopulate the previous account',
+      () async {
+    final draft = _draftArtwork('Updated private draft');
+    final api =
+        _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
+          ..updateArtworkStarted = Completer<void>()
+          ..updateArtworkAnswer = Completer<Artwork?>();
+    final artworkProvider = ArtworkProvider();
+    final provider = PortfolioProvider(api: api)
+      ..bindArtworkProvider(artworkProvider);
+    addTearDown(artworkProvider.dispose);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('portfolio-account-a');
+
+    final update = provider.updateArtwork(draft.id, const <String, dynamic>{});
+    await api.updateArtworkStarted!.future;
+    AccountIdentity.setAccountKey('portfolio-account-b');
+    await AccountIdentity.notifyChanged();
+    api.updateArtworkAnswer!.complete(draft);
+    await update;
+
+    expect(provider.artworks, isEmpty);
+    expect(artworkProvider.artworks, isEmpty);
+  });
+
+  for (final publish in <bool>[true, false]) {
+    test(
+        'a late ${publish ? 'publish' : 'unpublish'} result is cancelled on account change',
+        () async {
+      final result = Completer<Artwork?>();
+      final started = Completer<void>();
+      final draft = _draftArtwork('Private draft');
+      final api =
+          _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
+            ..publishArtworkAnswer = publish ? result : null
+            ..unpublishArtworkAnswer = publish ? null : result
+            ..publishArtworkStarted = publish ? started : null
+            ..unpublishArtworkStarted = publish ? null : started;
+      final provider = PortfolioProvider(api: api);
+      addTearDown(provider.dispose);
+      AccountIdentity.setAccountKey('portfolio-account-a');
+
+      final pending = publish
+          ? provider.publishArtwork(draft.id)
+          : provider.unpublishArtwork(draft.id);
+      await started.future;
+      AccountIdentity.setAccountKey('portfolio-account-b');
+      await AccountIdentity.notifyChanged();
+      result.complete(draft);
+
+      expect(await pending, isNull);
+      expect(provider.artworks, isEmpty);
+    });
+  }
+
+  for (final fail in <bool>[false, true]) {
+    test(
+        'a late artwork delete ${fail ? 'failure' : 'success'} cannot change B cache',
+        () async {
+      final deleteStarted = Completer<void>();
+      final deleteAnswer = Completer<bool>();
+      final updateStarted = Completer<void>();
+      final updateAnswer = Completer<Artwork?>();
+      final api =
+          _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
+            ..deleteArtworkStarted = deleteStarted
+            ..deleteArtworkAnswer = deleteAnswer
+            ..updateArtworkStarted = updateStarted
+            ..updateArtworkAnswer = updateAnswer;
+      final provider = PortfolioProvider(api: api);
+      addTearDown(provider.dispose);
+      AccountIdentity.setAccountKey('portfolio-account-a');
+      await AccountIdentity.notifyChanged();
+
+      final deleting = provider.deleteArtwork('shared-id');
+      await deleteStarted.future;
+      AccountIdentity.setAccountKey('portfolio-account-b');
+      await AccountIdentity.notifyChanged();
+      final bArtwork = Artwork(
+        id: 'shared-id',
+        title: 'B work',
+        artist: 'Artist B',
+        description: '',
+        position: const LatLng(0, 0),
+        rewards: 0,
+        createdAt: DateTime.utc(2026),
+        isPublic: true,
+      );
+      final updating = provider.updateArtwork('shared-id', const {});
+      await updateStarted.future;
+      updateAnswer.complete(bArtwork);
+      expect(await updating, same(bArtwork));
+
+      if (fail) {
+        deleteAnswer.completeError(StateError('delete failed'));
+        await expectLater(deleting, throwsStateError);
+      } else {
+        deleteAnswer.complete(true);
+        await deleting;
+      }
+
+      expect(provider.artworks, contains(same(bArtwork)));
+    });
+  }
+
+  test('a late collection update cannot repopulate the previous account',
+      () async {
+    final api =
+        _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
+          ..updateCollectionStarted = Completer<void>()
+          ..updateCollectionAnswer = Completer<Map<String, dynamic>>();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+    AccountIdentity.setAccountKey('portfolio-account-a');
+
+    final update = provider.updateCollection(
+      id: 'private-collection-a',
+      name: 'Private collection',
+    );
+    await api.updateCollectionStarted!.future;
+    AccountIdentity.setAccountKey('portfolio-account-b');
+    await AccountIdentity.notifyChanged();
+    api.updateCollectionAnswer!.complete(<String, dynamic>{
+      'id': 'private-collection-a',
+      'name': 'Private collection',
+    });
+    await update;
+
+    expect(provider.getCollectionById('private-collection-a'), isNull);
+    expect(provider.collections, isEmpty);
   });
 
   test('a failed first portfolio page offers retry without load more',

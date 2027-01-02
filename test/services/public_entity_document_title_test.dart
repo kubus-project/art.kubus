@@ -27,6 +27,31 @@ void main() {
   test('preserves semantic title for the exact supported entry', () {
     expect(resolve(bootstrap()), 'River Memory by Maja Novak | art.kubus');
   });
+  test('accepts one incoming trailing slash but keeps payload paths canonical',
+      () {
+    expect(
+      resolve(bootstrap(), pathname: '$path/'),
+      'River Memory by Maja Novak | art.kubus',
+    );
+    expect(resolve(bootstrap(), pathname: '$path//'), isNull);
+
+    final mismatched = bootstrap();
+    (mismatched['presentation'] as Map)['canonicalPath'] = '$path/';
+    expect(
+      resolve(mismatched, pathname: '$path/'),
+      isNull,
+      reason: 'identity and presentation must keep the same canonical path',
+    );
+
+    final nonCanonical = bootstrap();
+    (nonCanonical['identity'] as Map)['canonicalPath'] = '$path/';
+    (nonCanonical['presentation'] as Map)['canonicalPath'] = '$path/';
+    expect(
+      resolve(nonCanonical, pathname: '$path/'),
+      isNull,
+      reason: 'the payload canonical path itself stays slashless',
+    );
+  });
   test('does not retain entity title after navigating to another URL', () {
     expect(resolve(bootstrap(), pathname: '/en'), isNull);
   });

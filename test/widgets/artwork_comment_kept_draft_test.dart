@@ -1,10 +1,16 @@
+import 'dart:async';
+
+import 'package:art_kubus/core/record_page_memory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/pending_action_service.dart';
+import 'package:art_kubus/services/share/share_types.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/detail/artwork_engagement_sections.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +22,9 @@ import '../support/artwork_page_fixture.dart';
 /// Records what is sent, and can refuse it.
 class _SentComments extends SampleProvider {
   bool refuse = false;
+
+  /// Holds an answer back until it completes.
+  Completer<void>? held;
   final sent = <(String, String?)>[];
 
   @override
@@ -25,6 +34,7 @@ class _SentComments extends SampleProvider {
     String? parentCommentId,
   }) async {
     sent.add((content, parentCommentId));
+    await held?.future;
     if (refuse) throw Exception('refused');
   }
 }
@@ -57,6 +67,8 @@ void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
   const service = PendingActionService();
 
+  setUp(RecordPageMemory.resetForTest);
+
   Future<void> frames(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 200));
@@ -67,8 +79,12 @@ void main() {
   /// fixture, with a provider for kept actions above it.
   Future<PendingActionProvider> showCard(
     WidgetTester tester,
-    _SentComments provider,
-  ) async {
+    _SentComments provider, {
+    ValueNotifier<Artwork?>? shown,
+    double sideGutter = 21,
+    bool initiallyExpanded = true,
+    VoidCallback? onClose,
+  }) async {
     tester.view.physicalSize = const Size(800, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -79,6 +95,8 @@ void main() {
       ..bindIdentityOwner(viewer);
     addTearDown(pending.dispose);
     await pending.restore();
+    final work = provider.getArtworkById(artworkKey)!;
+    shown?.value = work;
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<ArtworkProvider>.value(value: provider),
@@ -91,9 +109,15 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SingleChildScrollView(
-            child: ArtworkCommentsExpandableCard(
-              artwork: provider.getArtworkById(artworkKey)!,
-              isSignedIn: true,
+            child: ValueListenableBuilder<Artwork?>(
+              valueListenable: shown ?? ValueNotifier(work),
+              builder: (_, artwork, __) => ArtworkCommentsExpandableCard(
+                artwork: artwork!,
+                isSignedIn: true,
+                sideGutter: sideGutter,
+                initiallyExpanded: initiallyExpanded,
+                onClose: onClose,
+              ),
             ),
           ),
         ),
@@ -112,6 +136,8 @@ void main() {
       (tester) async {
     final provider = _SentComments();
     final pending = await showCard(tester, provider);
+    expect(tester.getRect(find.textContaining(l10n.commonComments).first).left,
+        21);
     // The composer stayed open under the sign-in with its words in it.
     await tester.enterText(find.byType(TextField), 'Words before sign in');
     await tester.pump();
@@ -129,6 +155,132 @@ void main() {
     expect(provider.sent, [('Words before sign in', null)]);
     expect(await service.read(), isNull,
         reason: 'a sent comment is not offered again as a draft');
+    await close(tester);
+  });
+
+  testWidgets('map comments can meet the surrounding panel gutter',
+      (tester) async {
+    await showCard(tester, _SentComments(), sideGutter: 0);
+
+    expect(
+        tester.getRect(find.textContaining(l10n.commonComments).first).left, 0);
+    await close(tester);
+  });
+
+  testWidgets('comments stay open in a sheet with a close action',
+      (tester) async {
+    var closeTaps = 0;
+    await showCard(
+      tester,
+      _SentComments(),
+      initiallyExpanded: false,
+      onClose: () => closeTaps++,
+    );
+
+    expect(find.byTooltip(l10n.commonCollapse), findsNothing);
+    expect(find.byTooltip(l10n.commonRefresh), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    final closeIcon = find.byWidgetPredicate(
+      (widget) => widget is KubusIcon && widget.glyph == KubusGlyph.close,
+    );
+    expect(closeIcon, findsOneWidget);
+    final panelRect = tester.getRect(
+      find.byKey(const ValueKey<String>('map-comments-ground')),
+    );
+    expect(tester.getRect(closeIcon).right, closeTo(panelRect.right - 21, 0.5));
+
+    final closeTarget = find.byTooltip(l10n.commonClose);
+    expect(tester.getSize(closeTarget), const Size(44, 44));
+    await tester.tap(closeTarget);
+    expect(closeTaps, 1);
+    await close(tester);
+  });
+
+  testWidgets('a late answer leaves the words begun meanwhile', (tester) async {
+    final provider = _SentComments()..held = Completer<void>();
+    final shown = ValueNotifier<Artwork?>(null);
+    addTearDown(shown.dispose);
+    await showCard(tester, provider, shown: shown);
+    String words() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    final send = find.widgetWithText(KubusSquareButton, l10n.commonSend);
+
+    // The map's panel goes on to the next work while the first one answers.
+    await tester.enterText(find.byType(TextField), 'About the first work');
+    await tester.tap(send);
+    await frames(tester);
+    expect(provider.sent, [('About the first work', null)]);
+    shown.value = shown.value!.copyWith(id: 'work-3');
+    await frames(tester);
+    expect(words(), isEmpty);
+    await tester.enterText(find.byType(TextField), 'About the second');
+    provider.held!.complete();
+    await frames(tester);
+    expect(words(), 'About the second');
+
+    // Its own answer still empties the field.
+    await tester.tap(send);
+    await frames(tester);
+    expect(words(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('words begun stay when the card closes, until they are sent',
+      (tester) async {
+    final provider = _SentComments();
+    final shown = ValueNotifier<Artwork?>(null);
+    addTearDown(shown.dispose);
+    await showCard(tester, provider, shown: shown);
+    String words() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    await tester.enterText(find.byType(TextField), 'Half a thought');
+    await close(tester);
+
+    await showCard(tester, provider, shown: shown);
+    expect(words(), 'Half a thought');
+    // The next work has its own words, and the first one keeps its.
+    final first = shown.value!;
+    shown.value = first.copyWith(id: 'work-3');
+    await frames(tester);
+    expect(words(), isEmpty);
+    shown.value = first;
+    await frames(tester);
+    expect(words(), 'Half a thought');
+
+    // Sent while the card closes: not offered again.
+    provider.held = Completer<void>();
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
+    await frames(tester);
+    await close(tester);
+    provider.held!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await showCard(tester, provider, shown: shown);
+    expect(provider.sent, [('Half a thought', null)]);
+    expect(words(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a late answer leaves the words of the next account',
+      (tester) async {
+    final provider = _SentComments()..held = Completer<void>();
+    await showCard(tester, provider);
+    await tester.enterText(find.byType(TextField), 'The same words');
+    await tester.tap(find.widgetWithText(KubusSquareButton, l10n.commonSend));
+    await frames(tester);
+    expect(provider.sent, hasLength(1));
+
+    // The account is left while the comment is still on its way, and the next
+    // one begins the same words on the same work.
+    RecordPageMemory.forget();
+    final next =
+        RecordPageMemory.of(ShareEntityType.artwork, 'comments/$artworkKey')
+          ..write(
+              text: 'The same words',
+              replyToCommentId: null,
+              replyToAuthorName: null);
+    provider.held!.complete();
+    await frames(tester);
+    expect(next.draft?.text, 'The same words');
     await close(tester);
   });
 

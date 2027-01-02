@@ -2,6 +2,16 @@ import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('the account of a row is its id, never a wallet or a handle', () {
+    const wallet = '9xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+    String? of(Map<String, dynamic> row) =>
+        ProfileIdentityData.accountIdOf(row);
+    expect(of({'id': 'u9', 'username': 'ana'}), 'u9');
+    expect(of({'id': wallet, 'user_id': 'u9'}), 'u9');
+    expect(of({'id': wallet, 'username': 'ana'}), isNull);
+    expect(of({'username': 'ana'}), isNull);
+  });
+
   test('compact author payload prefers displayName', () {
     final identity = ProfileIdentityData.fromIdentityPayload({
       'author': {

@@ -19,6 +19,11 @@
 <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 <uses-feature android:name="android.hardware.biometrics" android:required="false" />
 <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
+<!-- Every one of these is a help, none a condition: a tablet without a camera or a microphone may still install the app. -->
+<uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required" />
+<uses-feature android:name="android.hardware.microphone" android:required="false" />
+<uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+<uses-feature android:name="android.hardware.location" android:required="false" />
 <!-- AR is one feature, not a condition of install: a phone without it says so on the AR page. -->
 <uses-feature android:name="android.hardware.camera.ar" android:required="false" tools:replace="android:required"/>
 <uses-feature android:glEsVersion="0x00030000" android:required="false" tools:replace="android:required"/>
@@ -102,7 +107,6 @@
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/exhibitions/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/x/" />
 
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/n/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/sign-in" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/register" />
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/verify-email" />
@@ -122,12 +126,12 @@
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zbirke/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/map/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zemljevid/" />
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/collectibles/" />
-                <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/zbirateljski-predmeti/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/en/institutions/" />
                 <data android:scheme="https" android:host="app.kubus.site" android:pathPrefix="/sl/institucije/" />
                 <!-- Direct interactive map target used by public entity actions. -->
                 <data android:scheme="https" android:host="app.kubus.site" android:path="/map" />
+                <data android:scheme="https" android:host="app.kubus.site" android:path="/en/map" />
+                <data android:scheme="https" android:host="app.kubus.site" android:path="/sl/zemljevid" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

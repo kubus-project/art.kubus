@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/public_entry_navigation.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/public_entity_takeover_provider.dart';
 import '../../utils/artwork_navigation.dart';
@@ -10,6 +11,7 @@ import '../../utils/institution_navigation.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'detail_shell_sections.dart';
 import 'detail_shell_tokens.dart';
+import '../common/kubus_sheet.dart';
 import '../common/kubus_stock_icon.dart';
 
 /// Most rows one link block shows (contract 3.2).
@@ -169,7 +171,7 @@ Map<String, dynamic>? publicLinksForEntity(
         .publicLinksForCanonicalPath(
           type: type,
           id: id,
-          pathname: Uri.base.path,
+          pathname: PublicEntryNavigation.instance.browserUri.path,
         );
   } catch (_) {
     return null;
@@ -203,10 +205,10 @@ Future<void> openPublicLinkItem(
 
 /// The city block: the institutions and artworks of one city, opened from a city row.
 Future<void> showPublicCityBlock(BuildContext context, PublicLinkItem city) {
-  return showModalBottomSheet<void>(
+  return showKubusSheet<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
+    title: city.title,
+    tapBesideCloses: true,
     builder: (sheetContext) {
       final l10n = AppLocalizations.of(sheetContext)!;
       final sections = <PublicLinkSection>[
@@ -221,39 +223,18 @@ Future<void> showPublicCityBlock(BuildContext context, PublicLinkItem city) {
             items: city.artworks,
           ),
       ];
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            DetailSpacing.lg,
-            0,
-            DetailSpacing.lg,
-            DetailSpacing.xl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                city.title,
-                style: DetailTypography.screenTitle(sheetContext),
-              ),
-              const SizedBox(height: DetailSpacing.lg),
-              if (sections.isEmpty)
-                Text(
-                  l10n.publicLinksCityEmpty,
-                  style: DetailTypography.body(sheetContext),
-                )
-              else
-                PublicLinkBlocks(
-                  sections: sections,
-                  onOpen: (item) {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(openPublicLinkItem(context, item));
-                  },
-                ),
-            ],
-          ),
-        ),
-      );
+      return sections.isEmpty
+          ? Text(
+              l10n.publicLinksCityEmpty,
+              style: DetailTypography.body(sheetContext),
+            )
+          : PublicLinkBlocks(
+              sections: sections,
+              onOpen: (item) {
+                Navigator.of(sheetContext).pop();
+                unawaited(openPublicLinkItem(context, item));
+              },
+            );
     },
   );
 }

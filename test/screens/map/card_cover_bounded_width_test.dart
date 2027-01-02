@@ -8,6 +8,7 @@ import 'package:art_kubus/utils/media_url_resolver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import '../../support/island_harness.dart' show islandReads;
 
 /// Map detail covers are shown in cards and panels, so they request the card
 /// width (`MediaUrlResolver.cardMaxWidth`), not the hero width.
@@ -33,8 +34,12 @@ void main() {
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ChangeNotifierProvider<ThemeProvider>(
-          create: (_) => ThemeProvider(),
+        home: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ThemeProvider>(
+                create: (_) => ThemeProvider()),
+            ...islandReads(person: true),
+          ],
           child: MarkerInfoDetailScreen(
             marker: markerWithCover(
               'https://cdn.example.com/cover.jpg?width=4000',

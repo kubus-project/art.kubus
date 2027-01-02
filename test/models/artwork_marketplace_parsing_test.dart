@@ -31,6 +31,15 @@ void main() {
         ['Photographer', 'Second photographer']);
   });
 
+  test('the number of scans of a work is read from the answer', () {
+    int scans(Map<String, dynamic> more) => parseArtworkFromBackendJson(
+          <String, dynamic>{'id': 'scanned', 'title': 'Scanned', ...more},
+        ).spatialCaptureCount;
+    expect(scans(const {'spatialCaptureCount': 2}), 2);
+    expect(scans(const {'spatial_capture_count': '3'}), 3);
+    expect(scans(const {}), 0);
+  });
+
   test('detail images and identity metadata survive parsing independently', () {
     final artwork = parseArtworkFromBackendJson(<String, dynamic>{
       'id': 'canonical-artwork',

@@ -236,7 +236,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   onPressed: () => Navigator.of(dialogContext).pop(),
                   child: Text(AppLocalizations.of(context)!.commonCancel),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: controller.text.trim().isEmpty
                       ? null
                       : () => Navigator.of(dialogContext)
@@ -272,7 +272,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     try {
       await _runInlinePost(fence);
     } finally {
-      if (fence.isCurrent) _composerSubmitInFlight = false;
+      if (mounted) _composerSubmitInFlight = false;
     }
   }
 
@@ -478,7 +478,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                   ));
       }
     } finally {
-      if (mounted && fence.isCurrent) {
+      if (mounted) {
         _endBackHold();
         _applyState(() => _isPosting = false);
       }
@@ -871,7 +871,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 KubusSpace.s34,
                 KubusSpace.s21,
                 KubusSpace.s34,
-                KubusSpace.s34,
+                KubusSpace.s8,
               ),
               body: CommunityComposerFormBody(
                 category: _buildCategorySelector(),
@@ -879,8 +879,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 textField: CommunityComposerTextField(
                   label:
                       AppLocalizations.of(context)!.communityComposerTextLabel,
-                  hint: AppLocalizations.of(context)!
-                      .desktopCommunityComposerWhatsHappeningHint,
+                  hint: AppLocalizations.of(context)!.communityComposerTextHint,
                   controller: _composeController,
                   maxLines: 5,
                   onChanged: (_) => _applyState(() {}),
@@ -951,14 +950,22 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                         retryLabel: AppLocalizations.of(context)!.commonRetry,
                         onRetry: _isPosting ? null : _retryProfileThenPost,
                       ),
-                action: CommunityComposerSubmitAction(
-                  label: AppLocalizations.of(context)!
-                      .communityComposerSubmitPostButton,
-                  isLoading: _isPosting,
-                  width: 208,
-                  onPressed:
-                      !_canSubmitComposer || _isPosting ? null : _submitPost,
-                ),
+              ),
+              // On a low laptop window the form scrolls; Post stays in view.
+              // What scrolls away under it never touches the button.
+              footerPadding: const EdgeInsets.fromLTRB(
+                KubusSpace.s34,
+                KubusSpace.s13,
+                KubusSpace.s34,
+                KubusSpace.s34,
+              ),
+              footer: CommunityComposerSubmitAction(
+                label: AppLocalizations.of(context)!
+                    .communityComposerSubmitPostButton,
+                isLoading: _isPosting,
+                width: 208,
+                onPressed:
+                    !_canSubmitComposer || _isPosting ? null : _submitPost,
               ),
             ),
           ),

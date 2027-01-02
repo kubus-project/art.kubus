@@ -10,6 +10,7 @@ import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
 import '../models/user_persona.dart';
 import '../services/account_identity.dart';
+import '../services/account_cache_store.dart';
 import '../services/backend_api_service.dart';
 import '../services/stats_api_service.dart';
 import '../models/user.dart';
@@ -166,7 +167,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final hasAccountProfile = _currentUser?.accountId != null;
 
     if (hasAccountProfile) {
+      // Only the session's own wallet: one that merely lies on this device is
+      // not the account's yet.
       if (nextWallet.isNotEmpty &&
+          WalletUtils.equals(
+              nextWallet, BackendApiService().authWalletAddress) &&
           (_currentUser?.walletAddress.trim().isEmpty ?? true)) {
         _currentUser = _currentUser?.copyWith(walletAddress: nextWallet);
       }
@@ -211,7 +216,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (hasHeld || _profileLoadAccountKey != key) {
       _profileLoadEpoch += 1;
     }
-    if (!hasHeld) return;
+    if (!hasHeld) {
+      // A read that failed for somebody else says nothing of this account.
+      if (_profileLoadAccountKey != key) _error = null;
+      return;
+    }
     _clearProfileState();
     notifyListeners();
   }
@@ -570,6 +579,45 @@ class ProfileProvider extends foundation.ChangeNotifier {
   bool get isAccountProfileHydrationPending =>
       _isAccountProfileHydrationPending;
 
+  /// Somebody is signed in and only their profile is still on its way. A page
+  /// waits then: it does not ask for a sign-in and tells nobody what a guest
+  /// is told.
+  bool get isAccountArriving =>
+      !isSignedIn &&
+      ((isAccountProfileHydrationPending && error == null) ||
+          (isLoading && BackendApiService().hasAuthSession));
+
+  /// Somebody is signed in, but the read of their profile failed. A page says
+  /// that and offers [readAccountAgain]: a sign-in is not what is missing.
+  bool get isAccountUnread =>
+      !isSignedIn &&
+      !isAccountArriving &&
+      error != null &&
+      BackendApiService().hasAuthSession;
+
+  /// Signed in, and nothing is known of the profile yet: what the account
+  /// holds or still owes cannot be told, so nothing is asked of it (N356).
+  bool get isAccountUnknown => isAccountArriving || isAccountUnread;
+  bool get isGuest => !isSignedIn && !isAccountUnknown;
+
+  /// The signed-in account's id, known from the session itself before the
+  /// profile has arrived. It says which records are one's own, nothing else.
+  String? get ownAccountId {
+    final known = currentUser?.accountId;
+    if (known != null || isGuest) return known;
+    final session = BackendApiService().authAccountKey;
+    return session.isEmpty ? null : session;
+  }
+
+  void readAccountAgain() =>
+      unawaited(loadAuthenticatedProfile().catchError((Object _) {}));
+
+  /// Reads the profile of a session that came back after the start had looked
+  /// for one: nobody else reads it then, and it would stay on its way.
+  void readLateAccount() {
+    if (isAccountArriving && !isLoading) readAccountAgain();
+  }
+
   /// See [isUsablePublicProfile]: hydrated, with a display name.
   bool get hasUsablePublicProfile => isUsablePublicProfile(
         hydrated: _hasHydratedProfile,
@@ -883,13 +931,15 @@ class ProfileProvider extends foundation.ChangeNotifier {
       } catch (_) {}
       if (!isCurrentSession()) return;
     }
-    if (walletAddress != null && walletAddress.isNotEmpty) {
+    if (walletAddress != null &&
+        walletAddress.isNotEmpty &&
+        !BackendApiService().sessionNamesNoWallet) {
       await loadProfile(walletAddress);
       if (!isCurrentSession()) return;
       // Load additional stats from backend
       await _loadBackendStats(walletAddress, isCurrent: isCurrentSession);
     } else if (BackendApiService().hasAuthSession) {
-      // A restored email or Google session has no wallet; restore it from the
+      // A restored email or Google session names no wallet; restore it from the
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();
@@ -924,21 +974,35 @@ class ProfileProvider extends foundation.ChangeNotifier {
         sessionEpoch == _accountSessionEpoch &&
         (isCurrent?.call() ?? true);
     try {
-      final snapshot = await _statsApi.fetchSnapshot(
-        entityType: 'user',
-        entityId: walletAddress,
-        metrics: const [
-          'collections',
-          'followers',
-          'following',
-          'posts',
-          'artworks',
-          'nftsMinted',
-          'achievementsUnlocked',
-        ],
-        scope: 'public',
-        forceRefresh: forceRefresh,
-      );
+      final api = BackendApiService();
+      final currentUser = _currentUser;
+      final accountKey = api.authAccountKey;
+      final isOwnerSession = currentUser != null &&
+          accountKey.isNotEmpty &&
+          WalletUtils.sameIdentity(currentUser.accountId, accountKey) &&
+          WalletUtils.sameIdentity(currentUser.walletAddress, walletAddress);
+      final metrics = const [
+        'collections',
+        'followers',
+        'following',
+        'posts',
+        'artworks',
+        'nftsMinted',
+        'achievementsUnlocked',
+      ];
+      final snapshot = isOwnerSession
+          ? await _statsApi.fetchOwnerSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+            )
+          : await _statsApi.fetchSnapshot(
+              entityType: 'user',
+              entityId: walletAddress,
+              metrics: metrics,
+              scope: 'public',
+              forceRefresh: forceRefresh,
+            );
       // A sign-out or account switch while the request was in flight must not
       // apply the previous account's counts.
       if (!isCurrentRequest()) return;
@@ -1072,6 +1136,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
+  String _profileIdForCachedUser(User user) {
+    final profileId = user.profileId?.trim();
+    if (profileId != null && profileId.isNotEmpty) return profileId;
+    return 'profile_${user.id}';
+  }
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1113,7 +1183,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           // Normalize username coming from UserService: strip leading '@' if present
           final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
           _currentUser = UserProfile(
-            id: 'profile_${user.id}',
+            id: _profileIdForCachedUser(user),
+            userId: user.userId,
             walletAddress: user.id,
             username: normalized,
             displayName: user.name,
@@ -1233,7 +1304,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
           if (user != null) {
             final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
             _currentUser = UserProfile(
-              id: 'profile_${user.id}',
+              id: _profileIdForCachedUser(user),
+              userId: user.userId,
               walletAddress: user.id,
               username: normalized,
               displayName: user.name,
@@ -1506,6 +1578,10 @@ class ProfileProvider extends foundation.ChangeNotifier {
           profileJson['userId'] = heldUserId;
         }
       }
+      _profileLoadEpoch += 1;
+      _profileLoadAccountKey = BackendApiService().authAccountKey;
+      _hasHydratedProfile = true;
+      _isAccountProfileHydrationPending = false;
       _currentUser = UserProfile.fromJson(profileJson);
       // A saved avatar must stay in the cache even when the response omits it.
       final submittedAvatar = effectiveAvatar;
@@ -2051,16 +2127,28 @@ class ProfileProvider extends foundation.ChangeNotifier {
             ProfilePreferences();
       }
       final wallet = _currentWalletAddress ?? '';
-      final bool isPrivate = prefs.getBool('private_profile') ?? false;
-      final bool showActivityStatus =
-          prefs.getBool('show_activity_status') ?? true;
-      final bool showAchievements = prefs.getBool('show_achievements') ??
-          prefs.getBool('showAchievements') ??
-          true;
-      final bool shareLastVisitedLocation =
-          prefs.getBool('share_last_visited_location') ?? false;
-      final bool showCollection = prefs.getBool('show_collection') ?? true;
-      final bool allowMessages = prefs.getBool('allow_messages') ?? true;
+      final privacyCleanupPending = AccountIdentity.cleanupPending ||
+          AccountCacheStore.hasPendingPurge(prefs);
+      final bool isPrivate = privacyCleanupPending
+          ? false
+          : prefs.getBool('private_profile') ?? false;
+      final bool showActivityStatus = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_activity_status') ?? true;
+      final bool showAchievements = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_achievements') ??
+              prefs.getBool('showAchievements') ??
+              true;
+      final bool shareLastVisitedLocation = privacyCleanupPending
+          ? false
+          : prefs.getBool('share_last_visited_location') ?? false;
+      final bool showCollection = privacyCleanupPending
+          ? true
+          : prefs.getBool('show_collection') ?? true;
+      final bool allowMessages = privacyCleanupPending
+          ? true
+          : prefs.getBool('allow_messages') ?? true;
       final String? persona = wallet.isNotEmpty
           ? prefs.getString(_personaKeyForWallet(wallet))
           : null;

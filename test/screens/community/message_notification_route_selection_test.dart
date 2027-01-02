@@ -232,7 +232,9 @@ void main() {
   testWidgets('phone inbox controls stay below the status safe area',
       (tester) async {
     _signIn(profile, 'messages-safe-area-account');
-    chat.conversations.add(Conversation(id: 'conversation-a', title: 'A'));
+    chat.dispose();
+    chat = InboxChat(
+        rows: <Conversation>[Conversation(id: 'conversation-a', title: 'A')]);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 32, bottom: 18);
@@ -262,7 +264,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      chat.conversations.add(Conversation(id: 'conversation-a', title: 'A'));
+      chat.dispose();
+      chat = InboxChat(
+          rows: <Conversation>[Conversation(id: 'conversation-a', title: 'A')]);
 
       const originKey = ValueKey<String>('community-origin');
       await tester.pumpWidget(app(

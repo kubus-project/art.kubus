@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/common/kubus_meter_bar.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../../../config/config.dart';
@@ -36,6 +35,7 @@ import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
 import '../../../screens/map_core/map_ui_state_coordinator.dart';
+import '../../../widgets/common/kubus_pointer_shield.dart';
 import '../../../widgets/common/kubus_stock_icon.dart';
 
 /// Shared helper utilities used by both MapScreen (mobile) and DesktopMapScreen.
@@ -50,11 +50,11 @@ import '../../../widgets/common/kubus_stock_icon.dart';
 class KubusMapWebPointerInterceptor {
   const KubusMapWebPointerInterceptor._();
 
-  /// Wraps [child] with [PointerInterceptor] on web to prevent pointer events
+  /// Wraps [child] with [KubusPointerShield] on web to prevent pointer events
   /// leaking through overlays to MapLibre's DOM surface.
   static Widget wrap({required Widget child, bool enabled = true}) {
     if (!kIsWeb || !enabled) return child;
-    return PointerInterceptor(child: child);
+    return KubusPointerShield(child: child);
   }
 }
 
@@ -789,13 +789,20 @@ class KubusMapTaskProgressRow {
                     KubusSpace.s13 -
                     value.width));
         final stacked = beside.computeLineMetrics().length > 2;
+        final line = value.height;
         value.dispose();
         beside.dispose();
         return Row(
+          // The square, the name and the count stand on one line, the meter
+          // under it.
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // The category's colour is its 13 px square and the meter.
-            ColoredBox(
-                color: accent, child: const SizedBox.square(dimension: 13)),
+            Padding(
+              padding: EdgeInsets.only(top: math.max(0, (line - 13) / 2)),
+              child: ColoredBox(
+                  color: accent, child: const SizedBox.square(dimension: 13)),
+            ),
             const SizedBox(width: KubusSpace.s8),
             Expanded(
               child: Column(
@@ -905,6 +912,7 @@ class KubusMarkerOverlayHelpers {
     required double maxCardHeight,
     required double cardWidth,
     double textScale = 1.0,
+    String locale = 'en',
     String? distanceText,
     String? venueFactText,
     bool canPresentExhibition = false,
@@ -922,6 +930,9 @@ class KubusMarkerOverlayHelpers {
       hasSecondaryActions: hasSecondaryActions,
       stackCount: stackCount,
       isCompactWidth: isCompactWidth,
+      cardWidth: cardWidth,
+      textScale: textScale,
+      locale: locale,
       venueFactText: venueFactText,
     );
     final composition = MarkerOverlayCardMetrics.resolveComposition(

@@ -56,10 +56,28 @@ class WalkingNavigationMapCoordinator {
   /// centering and follow are both suppressed until Resume.
   bool _routeOverviewActive = false;
 
+  /// Set once the walk was started: from then on a new way around a wrong turn
+  /// never takes the camera away from the walker.
+  bool _started = false;
+
   bool get isRouteOverviewActive => _routeOverviewActive;
 
+  /// Applies a compass bearing only after the overview has handed the camera
+  /// back to the walker. The location sign can keep updating independently.
+  void applyHeadingToCamera(
+    double heading, {
+    required bool passiveCameraAllowed,
+    required void Function(double) rotateCamera,
+  }) {
+    if (!passiveCameraAllowed || _routeOverviewActive) return;
+    rotateCamera(heading);
+  }
+
   /// Leaves route-overview mode and hands the camera back to follow mode.
-  void resumeFollow() => _routeOverviewActive = false;
+  void resumeFollow() {
+    _routeOverviewActive = false;
+    _started = true;
+  }
 
   int _revisionCounter = 0;
   int _latestRevision = 0;
@@ -129,6 +147,16 @@ class WalkingNavigationMapCoordinator {
 
   Future<void> sync(WalkingNavigationProvider navigation) async {
     _pendingNavigation = navigation;
+    // The next destination is shown whole again.
+    if (navigation.route == null) _started = false;
+    final incomingRoute = navigation.route;
+    if (incomingRoute != null &&
+        !_started &&
+        !identical(incomingRoute, _fittedRoute)) {
+      // Take camera ownership as soon as a new route exists. Rendering and its
+      // fit can wait for the style, but compass events cannot steal that view.
+      _routeOverviewActive = true;
+    }
     final manager = layersManager();
     if (manager == null || !isStyleReady()) {
       // The controller or style is not usable yet. Nothing external is
@@ -268,7 +296,9 @@ class WalkingNavigationMapCoordinator {
     if (route != null && request.visible) {
       // Overview first, so follow mode never starts on a route that is
       // technically drawn outside the viewport.
-      if (!identical(route, _fittedRoute)) {
+      if (_started) {
+        _fittedRoute = route;
+      } else if (!identical(route, _fittedRoute)) {
         final bounds = route.renderableBounds;
         if (bounds != null) {
           _fittedRoute = route;

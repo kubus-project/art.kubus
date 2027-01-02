@@ -117,6 +117,7 @@ class _SubjectOptionsList extends StatelessWidget {
         children: [
           for (final action in actions)
             KubusOptionRow(
+              key: ValueKey<String>('option-${action.id}'),
               label: action.label,
               destructive: action.isDestructive,
               onTap: action.enabled ? () => onChoose(action) : null,
@@ -201,6 +202,12 @@ Widget _buildSubjectOptionsDialog(
     size: KubusDialogSize.standard,
     scrollable: true,
     semanticLabel: title,
+    titlePadding: const EdgeInsets.fromLTRB(
+      KubusSpace.s34,
+      KubusSpace.s34,
+      KubusSpace.s34 - 12,
+      KubusSpace.s13,
+    ),
     title: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

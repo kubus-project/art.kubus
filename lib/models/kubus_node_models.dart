@@ -454,6 +454,7 @@ class SpatialContent {
     this.transform,
     this.viewerDefaults = const {},
     this.manifestCid,
+    this.unpublished = false,
   });
   final String id;
   final String type;
@@ -470,7 +471,15 @@ class SpatialContent {
   /// The public history does not inline the manifest's `transform`; a viewer
   /// that wants the piece to open upright reads the manifest by this CID.
   final String? manifestCid;
-  factory SpatialContent.fromJson(Map<String, dynamic> json) {
+
+  /// Work its owner has not published: its bytes and its CIDs are never asked
+  /// for from a public gateway.
+  final bool unpublished;
+
+  factory SpatialContent.fromJson(
+    Map<String, dynamic> json, {
+    bool unpublished = false,
+  }) {
     if (json['schema'] != 'kubus.spatial/1') {
       throw const FormatException('Unsupported spatial manifest');
     }
@@ -493,6 +502,7 @@ class SpatialContent {
       viewerDefaults: json['viewerDefaults'] is Map<String, dynamic>
           ? json['viewerDefaults'] as Map<String, dynamic>
           : const {},
+      unpublished: unpublished,
     );
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:ui' show PlatformDispatcher;
 
+import '../utils/kubus_slider_track.dart';
+import '../services/web_page_theme.dart';
 import '../utils/app_animations.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/kubus_color_roles.dart';
@@ -98,6 +100,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           : Color(accentColorValue);
 
       _isInitialized = true;
+      _dressPage();
       notifyListeners();
     } catch (e) {
       debugPrint('Error loading theme preferences: $e');
@@ -130,8 +133,12 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       debugPrint('Theme mode not stored: $e');
     }
     _themeMode = mode;
+    _dressPage();
     notifyListeners();
   }
+
+  void _dressPage() =>
+      setWebPageTheme(dark: getCurrentBrightness() == Brightness.dark);
 
   /// As [setThemeMode], for the accent colour.
   Future<void> setAccentColor(Color color, {bool mustStore = false}) async {
@@ -168,6 +175,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     if (_themeMode == ThemeMode.system) {
+      _dressPage();
       notifyListeners();
     }
   }
@@ -256,6 +264,30 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
       bodyColor: family.ink,
       displayColor: family.ink,
     );
+    final menuFrame = RoundedRectangleBorder(
+      side: BorderSide(color: family.ink, width: 2),
+    );
+    // KubusFamilyType.control, which needs a page to be read from.
+    final menuWords = KubusTypography.content(
+      fontSize: 17,
+      height: 21 / 17,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0,
+    );
+    Color menuInk(Set<WidgetState> states) =>
+        states.contains(WidgetState.disabled) ? family.secondary : family.ink;
+    // A filled button that cannot be pressed yet stands on the offset (R63.1),
+    // whatever its colour is otherwise.
+    WidgetStateProperty<Color?> fill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled) ? family.offset : on);
+    WidgetStateProperty<Color?> onFill(Color? on) =>
+        WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.disabled)
+                ? (scheme.brightness == Brightness.dark
+                    ? family.ink
+                    : family.secondary)
+                : on);
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -286,6 +318,10 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         error: roles.error,
         onError: roles.onError,
       ),
+      // One geometry on every device: a control in a desktop browser is as
+      // large and stands where it stands on a phone.
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       scaffoldBackgroundColor: family.ground,
       shadowColor: Colors.transparent,
       dividerTheme: const DividerThemeData(color: Colors.transparent),
@@ -317,11 +353,30 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         showDragHandle: false,
         shape: _square,
       ),
+      // One menu for the whole app: the page's ground in an ink frame, its
+      // words set as a control's. Flutter has two kinds of menu, both follow.
       popupMenuTheme: PopupMenuThemeData(
-        color: roles.surfaceRaised,
+        color: family.ground,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: family.ink, width: 2),
+        shape: menuFrame,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => menuWords.copyWith(color: menuInk(states)),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(family.ground),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(0),
+          shape: WidgetStatePropertyAll(menuFrame),
+        ),
+      ),
+      menuButtonTheme: MenuButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+          shape: const WidgetStatePropertyAll(_square),
+          textStyle: WidgetStatePropertyAll(menuWords),
+          foregroundColor: WidgetStateProperty.resolveWith(menuInk),
         ),
       ),
       tooltipTheme: TooltipThemeData(
@@ -347,10 +402,28 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         shape: _square,
       ),
       checkboxTheme: const CheckboxThemeData(shape: _square),
+      // The line and knob of the approved cover drawing. The value stands in
+      // words beside every slider, so no bubble says it again.
+      sliderTheme: SliderThemeData(
+        trackHeight: 2,
+        trackShape: KubusSliderTrackShape(family.ink),
+        activeTrackColor: family.active,
+        inactiveTrackColor: family.ground,
+        disabledActiveTrackColor: family.offset,
+        disabledInactiveTrackColor: family.ground,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
+        thumbColor: family.active,
+        disabledThumbColor: family.offset,
+        overlayColor: family.active.withValues(alpha: 0.16),
+        showValueIndicator: ShowValueIndicator.never,
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           // Inner ring in the on-active colour: it reads on the active fill.
           side: _keyboardFocusSide(roles.onActive),
+          foregroundColor: onFill(roles.onActive),
+          backgroundColor: fill(roles.active),
         ).merge(
           ElevatedButton.styleFrom(
             backgroundColor: roles.active,
@@ -377,6 +450,14 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
         ),
         labelStyle: TextStyle(color: roles.foregroundMuted),
         hintStyle: TextStyle(color: roles.foregroundSubtle),
+        // Nothing is written smaller than 15 px, and a sentence that says what
+        // is wrong is never cut. A label that has moved up is drawn at three
+        // quarters of its size: 20 reads as 15.
+        floatingLabelStyle: const TextStyle(fontSize: 20),
+        helperStyle: const TextStyle(fontSize: 15),
+        errorStyle: const TextStyle(fontSize: 15),
+        helperMaxLines: 3,
+        errorMaxLines: 3,
       ),
       // A text that does something is blue and underlined; without the line a
       // short bold word reads as a heading.
@@ -391,6 +472,7 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           ),
           textStyle: WidgetStateProperty.resolveWith<TextStyle?>(
             (states) => textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w800,
               decoration: states.contains(WidgetState.disabled)
                   ? TextDecoration.none
                   : TextDecoration.underline,
@@ -402,8 +484,12 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
           side: _keyboardFocusSide(roles.focus),
         ),
       ),
-      filledButtonTheme: const FilledButtonThemeData(
-        style: ButtonStyle(shape: _controlShape),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          shape: _controlShape,
+          foregroundColor: onFill(null),
+          backgroundColor: fill(null),
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(

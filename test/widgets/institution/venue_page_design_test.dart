@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -344,9 +345,15 @@ void main() {
     expect(name.left, 21);
     expect(address.left, 21);
     expect(directions.left, 21);
-    expect(address.top, closeTo(name.bottom + 8, .01));
+    // The way to the map fits beside the address: one line, 8 under the name.
+    final map = tester.getRect(find.byKey(_map));
+    expect(map.top, closeTo(name.bottom + 8, .01));
+    expect(map.left, closeTo(address.right + 21, 1));
+    expect(address.top, greaterThan(map.top));
+    expect(address.bottom, lessThanOrEqualTo(map.bottom));
+    expect(directions.top, greaterThan(map.bottom));
     expect(website.right, closeTo(390 - 21, .01));
-    expect(tester.getSize(find.byKey(_map)).height, greaterThanOrEqualTo(44));
+    expect(map.height, greaterThanOrEqualTo(44));
     expect(tester.getTopLeft(find.text('1,204')).dx, closeTo(21, .01));
     expect(tester.getTopLeft(find.text('340')).dx, closeTo(201.5, .01));
   });
@@ -616,13 +623,12 @@ void main() {
       );
 
   for (final width in <double>[390, 900, 1440]) {
-    testWidgets('a failed read stands where the name would, ${width.toInt()}',
+    testWidgets('a failed read says so on the reading edge, ${width.toInt()}',
         (tester) async {
       _install(_venue());
       expect(await _pump(tester, size: Size(width, 900), child: pushed()),
           isEmpty);
       await tester.pump(const Duration(seconds: 1));
-      final name = tester.getTopLeft(find.byKey(_name));
       final back = tester.getRect(find.byType(KubusBackSquare));
       _install(_venue(), fail: true);
       // A venue nothing has read yet, so that no earlier answer serves it.
@@ -630,15 +636,22 @@ void main() {
           await _pump(tester, size: Size(width, 900), child: pushed(_unread)),
           isEmpty);
       await tester.pump(const Duration(seconds: 1));
-      // R77: the opening keeps its shape; the kind stands for the name and the
-      // failure follows it on the name's edge.
-      final title = tester.getRect(
-          find.byKey(const ValueKey<String>('institution-state-title')));
-      final failure = tester.getTopLeft(find.byType(ProgrammeLoadFailure));
-      expect(title.left, closeTo(name.dx, .01));
-      expect(failure.dx, closeTo(name.dx, .01));
-      expect(failure.dy, closeTo(title.bottom + 8, .01));
-      expect(tester.getRect(find.byType(KubusBackSquare)), back);
+      // A record that did not load has no opening: it says so in the shared
+      // words, on the page's reading edge, with Retry and the one Back.
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(InstitutionDetailScreen)))!;
+      final title = tester.getTopLeft(find.text(l10n.stateReadFailedTitle));
+      final sentence =
+          tester.getTopLeft(find.text(l10n.stateReadFailedSentence));
+      expect(find.byKey(_name), findsNothing);
+      expect(find.text(l10n.mapMarkerSubjectTypeInstitution), findsNothing);
+      expect(sentence.dx, title.dx);
+      expect(sentence.dy, greaterThan(title.dy));
+      expect(find.text(l10n.commonRetry).hitTestable(), findsOneWidget);
+      final ways = find.byWidgetPredicate(
+          (widget) => widget is KubusBackSquare || widget is IconButton);
+      expect(ways, findsOneWidget);
+      expect(tester.getRect(ways).overlaps(back), isTrue);
     });
   }
 
@@ -656,5 +669,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(back, 1);
     expect(said, 1);
+  });
+
+  testWidgets('institution loading says its kind once', (tester) async {
+    final hold = Completer<void>();
+    _install(_venue(), hold: hold);
+    expect(await _pump(tester, size: const Size(390, 844), child: pushed()),
+        isEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(InstitutionDetailScreen)),
+    )!;
+    expect(find.text(l10n.mapMarkerSubjectTypeInstitution), findsOneWidget);
+
+    hold.complete();
+    await tester.pump(const Duration(milliseconds: 500));
   });
 }

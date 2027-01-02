@@ -19,6 +19,7 @@ Future<Map<String, dynamic>> _finishSignIn(
   AuthSignInMethod method, {
   bool continuesSession = false,
   bool registration = false,
+  String? signedInAs,
 }) async {
   attempt.check();
   final epoch = attempt._epoch;
@@ -45,6 +46,12 @@ Future<Map<String, dynamic>> _finishSignIn(
       throw const DifferentAccountException();
     }
   }
+  // A signature that renews a session never brings another account's.
+  if (signedInAs != null &&
+      !service._sameAuthenticatedAccount(
+          signedInAs, _browserSessionTokenOf(data))) {
+    throw const DifferentAccountException();
+  }
   if (attempt._confirming) {
     attempt._accept(_browserSessionTokenOf(data));
     return const {'success': true};
@@ -55,7 +62,7 @@ Future<Map<String, dynamic>> _finishSignIn(
   try {
     if (method == AuthSignInMethod.email && !registration) {
       data = await _browserSessionIssueAfterEmailLogin(service, data, attempt);
-    } else {
+    } else if (!_browserSessionServes(service, _browserSessionTokenOf(data))) {
       await _browserSessionEndForSignIn(service, data, attempt);
     }
     attempt.check();
@@ -206,6 +213,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
   required String signature,
   required String message,
   int? expectedEpoch,
+  String? signedInAs,
 }) async {
   final attempt = service._signInAttempt()..check();
   if (attempt._confirming) {
@@ -235,7 +243,12 @@ Future<Map<String, dynamic>> _backendApiLoginWithWallet(
     if (response.statusCode == 200) {
       final data = _authMap(response);
       return await _finishSignIn(
-          service, attempt, data, AuthSignInMethod.wallet);
+        service,
+        attempt,
+        data,
+        AuthSignInMethod.wallet,
+        signedInAs: signedInAs,
+      );
     }
     throw BackendApiRequestException(
         statusCode: response.statusCode, path: path, body: response.body);
@@ -605,7 +618,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
   required String email,
   required bool includeAuth,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
+  final sessionEpoch = service._authSessionEpoch;
   try {
     const path = '/api/auth/resend-verification';
     final uri = service._buildApiUri(service.baseUrl, path);
@@ -805,7 +818,6 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
   BackendApiService service, {
   required String token,
 }) async {
-  var sessionEpoch = service._authSessionEpoch;
   try {
     final attempt = AuthAttempt();
     const path = '/api/auth/verify-email';
@@ -823,13 +835,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
       body: await _backendApiSignInBody({'token': token}),
     );
     if (response.statusCode == 200) {
-      final data = _authMap(response);
-      // Another account's status is not written over the signed-in one's.
-      if (!service.isResponseForAnotherAccount(data)) {
-        await service.syncSecureAccountStatusFromResponse(data,
-            sessionEpoch: sessionEpoch);
-      }
-      return data;
+      return _authMap(response);
     }
     if (response.statusCode == 429) {
       service._markRateLimited(key, response, defaultWindowMs: 900000);

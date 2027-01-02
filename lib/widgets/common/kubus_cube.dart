@@ -26,7 +26,8 @@ class KubusCubeItem {
     this.onDropped,
     this.labelReach,
   })  : photo = null,
-        isOpen = false;
+        isOpen = false,
+        keepsStartEdge = false;
 
   /// A person, with their photo on the front face. [photo] fills the face, so
   /// give it a cover fit; leave it out when there is none.
@@ -37,6 +38,7 @@ class KubusCubeItem {
     this.id,
     this.isNew = false,
     this.semanticLabel,
+    this.keepsStartEdge = false,
   })  : glyph = null,
         isOpen = false,
         current = null,
@@ -59,7 +61,8 @@ class KubusCubeItem {
         showLabel = true,
         drop = false,
         onDropped = null,
-        labelReach = null;
+        labelReach = null,
+        keepsStartEdge = false;
 
   /// An empty place, drawn as the open cube with no icon on its face.
   const KubusCubeItem.empty({
@@ -75,7 +78,8 @@ class KubusCubeItem {
         showLabel = true,
         drop = false,
         onDropped = null,
-        labelReach = null;
+        labelReach = null,
+        keepsStartEdge = false;
 
   /// The flat words under the cube.
   final String label;
@@ -106,6 +110,10 @@ class KubusCubeItem {
   /// How far the label may reach past the cube on each side, where the usual
   /// [KubusCube.labelOverhang] would cross the page margin.
   final double? labelReach;
+
+  /// The cube stands on the page's left edge: a name wider than the cube
+  /// starts there and reaches to the right only.
+  final bool keepsStartEdge;
 }
 
 /// An isometric cube, one grid column wide, with a flat label under it.
@@ -136,12 +144,17 @@ class KubusCube extends StatelessWidget {
   /// How far a label may reach past the cube on each side.
   static const double labelOverhang = 8;
   static const double iconSize = 24;
+
+  /// The icon keeps clear of the edges of its face, which is half as wide as
+  /// the cube: on a narrow one it is smaller.
+  static double iconSizeFor(double width) => math.min(iconSize, width * .4);
   static const double newMarkSize = 13;
 
   /// The edge of a cube that is [width] wide.
   static double edgeFor(double width) => width / math.sqrt(3);
 
-  static TextStyle _labelStyle([Color? color]) => TextStyle(
+  /// The words under every cube.
+  static TextStyle labelStyle([Color? color]) => TextStyle(
         fontFamily: KubusTypography.contentFamily,
         fontSize: 15,
         height: 18 / 15,
@@ -150,6 +163,26 @@ class KubusCube extends StatelessWidget {
         letterSpacing: 0,
         color: color,
       );
+
+  /// The widest single word of [labels] as a cube's label sets it, at the
+  /// reader's text size where that is smaller than standard.
+  static double longestWordWidth(
+    BuildContext context,
+    Iterable<String> labels,
+  ) {
+    final wanted = MediaQuery.textScalerOf(context).scale(15) / 15;
+    var longest = 0.0;
+    for (final word in labels.expand((label) => label.split(RegExp(r'\s+')))) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: labelStyle()),
+        textDirection: Directionality.of(context),
+        textScaler: TextScaler.linear(math.min(1, wanted)),
+      )..layout();
+      longest = math.max(longest, painter.width);
+      painter.dispose();
+    }
+    return longest;
+  }
 
   /// Whether no word of [labels] has to break under a cube [width] wide.
   static bool wordsFit(
@@ -160,7 +193,7 @@ class KubusCube extends StatelessWidget {
     final wanted = MediaQuery.textScalerOf(context).scale(15) / 15;
     for (final word in labels.expand((label) => label.split(RegExp(r'\s+')))) {
       final painter = TextPainter(
-        text: TextSpan(text: word, style: _labelStyle()),
+        text: TextSpan(text: word, style: labelStyle()),
         textDirection: Directionality.of(context),
         textScaler: TextScaler.linear(math.min(1, wanted)),
       )..layout();
@@ -183,7 +216,7 @@ class KubusCube extends StatelessWidget {
     var longest = 0.0;
     for (final word in label.split(RegExp(r'\s+'))) {
       final painter = TextPainter(
-        text: TextSpan(text: word, style: _labelStyle()),
+        text: TextSpan(text: word, style: labelStyle()),
         textDirection: Directionality.of(context),
       )..layout();
       longest = math.max(longest, painter.width);
@@ -226,7 +259,7 @@ class KubusCube extends StatelessWidget {
   }) {
     final room = width + 2 * (reach ?? labelOverhang);
     final painter = TextPainter(
-      text: TextSpan(text: label, style: _labelStyle()),
+      text: TextSpan(text: label, style: labelStyle()),
       textDirection: Directionality.of(context),
       textScaler: _labelScaler(context, label, room),
       maxLines: _linesFor(label),
@@ -246,6 +279,19 @@ class KubusCube extends StatelessWidget {
     final glyph = item.glyph;
     final reach = item.labelReach ?? labelOverhang;
     final shown = labelled && item.showLabel;
+    final startsAtEdge = item.keepsStartEdge;
+    var wider = false;
+    if (shown && startsAtEdge) {
+      final painter = TextPainter(
+        text: TextSpan(text: item.label, style: labelStyle()),
+        textDirection: Directionality.of(context),
+        textScaler: _labelScaler(context, item.label, width + 2 * reach),
+        maxLines: _linesFor(item.label),
+      )..layout(maxWidth: width + 2 * reach);
+      wider =
+          painter.computeLineMetrics().any((line) => line.width > width + .5);
+      painter.dispose();
+    }
 
     final Color? front;
     final Color? side;
@@ -266,7 +312,7 @@ class KubusCube extends StatelessWidget {
         ? item.photo
         : Center(
             child: CustomPaint(
-              size: const Size.square(iconSize),
+              size: Size.square(iconSizeFor(width)),
               painter: KubusGlyphPainter(
                 glyph: glyph,
                 color: item.isOpen || item.current == false
@@ -331,13 +377,13 @@ class KubusCube extends StatelessWidget {
               ),
             if (shown)
               Positioned(
-                left: -reach,
-                right: -reach,
+                left: startsAtEdge ? 0 : -reach,
+                right: startsAtEdge ? (wider ? -2 * reach : 0) : -reach,
                 top: 2 * edge + labelGap,
                 child: Text(
                   item.label,
-                  style: _labelStyle(colors.ink),
-                  textAlign: TextAlign.center,
+                  style: labelStyle(colors.ink),
+                  textAlign: wider ? TextAlign.start : TextAlign.center,
                   textScaler: _labelScaler(
                     context,
                     item.label,
@@ -408,7 +454,7 @@ class KubusCubeLinks extends StatelessWidget {
                     Flexible(
                       child: Text(
                         item.label,
-                        style: KubusCube._labelStyle(colors.ink)
+                        style: KubusCube.labelStyle(colors.ink)
                             .copyWith(decoration: TextDecoration.underline),
                       ),
                     ),

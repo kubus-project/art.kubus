@@ -11,9 +11,11 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/public_venue_projection.dart';
 import '../../../utils/app_color_utils.dart';
+import '../../../utils/kubus_date_format.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_distance_format.dart';
+import '../../../utils/kubus_family_tokens.dart';
 import '../../common/programme_source_credit.dart';
 import '../../common/kubus_offset_block.dart';
 import '../map_family_chrome.dart';
@@ -26,7 +28,6 @@ import 'kubus_nearby_art_panel_items.dart';
 import '../../../features/map/shared/map_marker_read.dart';
 import 'kubus_nearby_art_panel_states.dart';
 import 'kubus_nearby_art_panel_types.dart';
-import '../../common/kubus_family_brand.dart';
 
 class KubusNearbyArtPanelBody extends StatelessWidget {
   const KubusNearbyArtPanelBody({
@@ -57,6 +58,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
+    this.nearbyPeekFocusNode,
     required this.scrollController,
     required this.onSortChanged,
     required this.onToggleGrid,
@@ -91,6 +93,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;
+  final FocusNode? nearbyPeekFocusNode;
   final ScrollController scrollController;
   final ValueChanged<KubusNearbyArtSort> onSortChanged;
   final VoidCallback onToggleGrid;
@@ -231,6 +234,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
       return _ProgrammeRow(
         venue: row.venue!,
         item: row.item!,
+        distanceMeters: row.metres,
         onTap: (venue, item) => controller.handleProgrammeTap(
           venue: venue,
           item: item,
@@ -265,8 +269,8 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
       for (final (index, run) in runs.indexed)
         if (cell(run.first))
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-                16, 0, 16, index == runs.length - 1 ? 0 : 13),
+            padding: EdgeInsets.fromLTRB(KubusSpace.s21, 0, KubusSpace.s21,
+                index == runs.length - 1 ? 0 : KubusSpace.s13),
             sliver: SliverGrid(
               delegate: SliverChildBuilderDelegate((context, index) {
                 final artwork = run[index].work!;
@@ -286,10 +290,12 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
               }, childCount: run.length),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 mainAxisExtent:
-                    180 + MediaQuery.textScalerOf(context).scale(72),
+                    // The picture and its gaps, then five lines of words: the
+                    // kind, the name on two, the maker, the distance.
+                    138 + MediaQuery.textScalerOf(context).scale(114),
                 crossAxisCount: 2,
-                mainAxisSpacing: KubusSpacing.md,
-                crossAxisSpacing: KubusSpacing.md,
+                mainAxisSpacing: KubusSpace.s13,
+                crossAxisSpacing: KubusSpace.s13,
               ),
             ),
           )
@@ -410,15 +416,18 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
               right: 0,
               top: 0,
               child: Offstage(
-                  child: SizeChangedLayoutNotifier(
-                      child: MapNearbyPeek(
-                          key: headerMeasurementKey,
-                          count: shownCount,
-                          countKnown: knownCount,
-                          loading: loading,
-                          read: markerRead,
-                          retry: onRetry,
-                          expand: onExpand!)))),
+                  child: ExcludeFocus(
+                      excluding: true,
+                      child: ExcludeSemantics(
+                          child: SizeChangedLayoutNotifier(
+                              child: MapNearbyPeek(
+                                  key: headerMeasurementKey,
+                                  count: shownCount,
+                                  countKnown: knownCount,
+                                  loading: loading,
+                                  read: markerRead,
+                                  retry: onRetry,
+                                  expand: onExpand!)))))),
         if (!peek)
           const Positioned.fill(
               child: KubusOffsetBlock(child: SizedBox.expand())),
@@ -440,7 +449,8 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                             read: markerRead,
                             retry: onRetry,
                             expand: onExpand!,
-                            titleKey: titleKey)))
+                            titleKey: titleKey,
+                            focusNode: nearbyPeekFocusNode)))
               else ...[
                 SliverToBoxAdapter(
                   child: SizeChangedLayoutNotifier(
@@ -469,6 +479,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                       onClose: onClose,
                       onRadiusTap: onRadiusTap,
                       onExpand: onExpand,
+                      collapseFocusNode: nearbyPeekFocusNode,
                       onToggleGrid: onToggleGrid,
                       onSortChanged: onSortChanged,
                       showTools: markerRead != MapMarkerRead.noLocation &&
@@ -539,40 +550,80 @@ class _NearRow {
 }
 
 class _ProgrammeRow extends StatelessWidget {
-  const _ProgrammeRow(
-      {required this.venue, required this.item, required this.onTap});
+  const _ProgrammeRow({
+    required this.venue,
+    required this.item,
+    required this.distanceMeters,
+    required this.onTap,
+  });
   final PublicVenueProjection venue;
   final PublicVenueItemProjection item;
+  final double? distanceMeters;
   final Future<void> Function(PublicVenueProjection, PublicVenueItemProjection)
       onTap;
   @override
-  Widget build(BuildContext context) => ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        // No picture comes with a programme row: its default drawing.
-        leading: SizedBox(
-          width: 40,
-          height: 56,
-          child: MapRecordDrawing(
-              type: ArtMarkerType.event,
-              exhibition: item.type == 'exhibition',
-              recordId: item.id),
-        ),
-        title: KubusFamilyBrandText(item.title,
-            maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The kind stands with the venue: one list has no group headings.
-            Text(
-                '${item.type == 'exhibition' ? AppLocalizations.of(context)!.mapMarkerSubjectTypeExhibition : AppLocalizations.of(context)!.mapMarkerLayerEvent}'
-                ' · ${venue.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis),
-            ProgrammeSourceCredit(credit: item.sourceAttribution),
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final type = KubusFamilyType.of(context);
+    final kind = item.type == 'exhibition'
+        ? l10n.mapMarkerSubjectTypeExhibition
+        : l10n.mapMarkerLayerEvent;
+    final detail = '$kind \u00b7 ${venue.name}';
+    final date = KubusDateFormat.range(
+      item.startsAt ?? item.startsOn,
+      item.endsAt ?? item.endsOn,
+      locale: l10n.localeName,
+    );
+    final distance = distanceMeters == null
+        ? null
+        : formatDistanceMeters(l10n, distanceMeters!);
+
+    final row = MapResultRow(
+      title: item.title,
+      // Spoken with the row: the byline below is only its drawing.
+      detail: [detail, if (date != null) date].join(', '),
+      color: AppColorUtils.markerSubjectColor(
+        markerType: item.type,
+        metadata: null,
+        scheme: Theme.of(context).colorScheme,
+        roles: KubusColorRoles.of(context),
+      ),
+      distance: distance == null || distance.isEmpty ? null : distance,
+      placeholder: MapRecordDrawing(
+        type: ArtMarkerType.event,
+        exhibition: item.type == 'exhibition',
+        recordId: item.id,
+      ),
+      byline: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            detail,
+            style: type.small,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (date != null) ...[
+            const SizedBox(height: KubusSpace.s8),
+            Text(date, style: type.small),
           ],
+        ],
+      ),
+      onTap: () => onTap(venue, item),
+    );
+    if (!ProgrammeSourceCredit.hasContent(item.sourceAttribution)) return row;
+    // The source is a link of its own, under the words of the row.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 77 + KubusSpace.s13),
+          child: ProgrammeSourceCredit(credit: item.sourceAttribution),
         ),
-        onTap: () => onTap(venue, item),
-      );
+      ],
+    );
+  }
 }

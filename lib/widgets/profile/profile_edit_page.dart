@@ -111,108 +111,105 @@ class ProfileEditPage extends StatelessWidget {
       KeyboardInsetResolver.effectiveBottomInset(context) -
           MediaQuery.viewInsetsOf(context).bottom,
     );
-    return FamilyPageMeasure(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final desktop = KubusGrid.forWidth(constraints.maxWidth).isDesktop;
-          final available = unavailable == null;
-          final uploading = l10n.communityComposerMediaStatusUploading;
-          final topInBody = !desktop &&
-              MediaQuery.textScalerOf(context).scale(17) >= 17 * 1.3;
-          Widget save() => KubusSquareButton(
-                key: const Key('profile_edit_save_top'),
-                label: isUploading ? uploading : l10n.commonSave,
-                isLoading: isSaving,
-                onPressed: isUploading ? null : onSave,
-              );
-          Widget top() => Align(
-                alignment: Alignment.centerRight,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: _saveSize.width),
-                  child: save(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = KubusGrid.forWidth(constraints.maxWidth).isDesktop;
+        final available = unavailable == null;
+        final uploading = l10n.communityComposerMediaStatusUploading;
+        final topInBody =
+            !desktop && MediaQuery.textScalerOf(context).scale(17) >= 17 * 1.3;
+        Widget save() => KubusSquareButton(
+              key: const Key('profile_edit_save_top'),
+              label: isUploading ? uploading : l10n.commonSave,
+              isLoading: isSaving,
+              onPressed: isUploading ? null : onSave,
+            );
+        Widget top() => Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: _saveSize.width),
+                child: save(),
+              ),
+            );
+        final body = unavailable ??
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The same slots at every width, so a resize rebuilds
+                // nothing below them.
+                if (topInBody)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: KubusSpace.s21),
+                    child: save(),
+                  )
+                else
+                  const SizedBox.shrink(),
+                // Desktop: the top Save ends on the form's right edge, on
+                // the first heading's line.
+                ProfileEditTopAction(
+                    action: desktop ? top() : null, child: form),
+                const SizedBox(height: KubusSpace.s34),
+                KubusSquareButton(
+                  key: const Key('profile_edit_save'),
+                  label: isUploading ? uploading : l10n.profileEditSaveChanges,
+                  isLoading: isSaving,
+                  onPressed: isUploading ? null : onSave,
                 ),
-              );
-          final body = unavailable ??
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // The same slots at every width, so a resize rebuilds
-                  // nothing below them.
-                  if (topInBody)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: KubusSpace.s21),
-                      child: save(),
-                    )
-                  else
-                    const SizedBox.shrink(),
-                  // Desktop: the top Save ends on the form's right edge, on
-                  // the first heading's line.
-                  ProfileEditTopAction(
-                      action: desktop ? top() : null, child: form),
-                  const SizedBox(height: KubusSpace.s34),
-                  KubusSquareButton(
-                    key: const Key('profile_edit_save'),
-                    label:
-                        isUploading ? uploading : l10n.profileEditSaveChanges,
-                    isLoading: isSaving,
-                    onPressed: isUploading ? null : onSave,
-                  ),
-                  if (onCancel != null) ...[
-                    const SizedBox(height: KubusSpace.s8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        key: const Key('profile_edit_cancel'),
-                        onPressed: isSaving ? null : onCancel,
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: EdgeInsets.zero,
-                          shape: const RoundedRectangleBorder(),
-                        ),
-                        child: Text(
-                          l10n.commonCancel,
-                          style: KubusFamilyType.of(context).link,
-                        ),
+                if (onCancel != null) ...[
+                  const SizedBox(height: KubusSpace.s8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('profile_edit_cancel'),
+                      onPressed: isSaving ? null : onCancel,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                        shape: const RoundedRectangleBorder(),
+                      ),
+                      child: Text(
+                        l10n.commonCancel,
+                        style: KubusFamilyType.of(context).link,
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              );
-          final page = KubusPage(
-            title: l10n.commonEdit,
-            place: KubusPlace.profile,
-            onBack: onBack,
-            controller: controller,
-            underHighEnd: available && !desktop && !topInBody ? top() : null,
-            slivers: [
-              SliverToBoxAdapter(
-                child: LayoutBuilder(
-                  builder: (context, column) {
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: SizedBox(
-                        width: math.min(_formWidth, column.maxWidth),
-                        child: ContentRise(child: body),
-                      ),
-                    );
-                  },
-                ),
+              ],
+            );
+        final page = KubusPage(
+          title: l10n.commonEdit,
+          place: KubusPlace.profile,
+          onBack: onBack,
+          controller: controller,
+          underHighEnd: available && !desktop && !topInBody ? top() : null,
+          slivers: [
+            SliverToBoxAdapter(
+              child: LayoutBuilder(
+                builder: (context, column) {
+                  return Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: math.min(_formWidth, column.maxWidth),
+                      child: ContentRise(child: body),
+                    ),
+                  );
+                },
               ),
-              SliverToBoxAdapter(child: SizedBox(height: keyboard)),
-            ],
-          );
-          // A drag on the page puts the phone's keyboard away.
-          return NotificationListener<ScrollUpdateNotification>(
-            onNotification: (scroll) {
-              if (!desktop && scroll.depth == 0 && scroll.dragDetails != null) {
-                FocusManager.instance.primaryFocus?.unfocus();
-              }
-              return false;
-            },
-            child: page,
-          );
-        },
-      ),
+            ),
+            SliverToBoxAdapter(child: SizedBox(height: keyboard)),
+          ],
+        );
+        // A drag on the page puts the phone's keyboard away.
+        return NotificationListener<ScrollUpdateNotification>(
+          onNotification: (scroll) {
+            if (!desktop && scroll.depth == 0 && scroll.dragDetails != null) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+            return false;
+          },
+          child: page,
+        );
+      },
     );
   }
 }

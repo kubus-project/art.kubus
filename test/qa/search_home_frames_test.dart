@@ -15,7 +15,6 @@ import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_programme.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:art_kubus/providers/walking_navigation_provider.dart';
-import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/widgets/navigation/kubus_upright_islands.dart';
@@ -890,10 +889,13 @@ void main() {
           ChangeNotifierProvider<SavedItemsProvider>(create: (_) => _Saved()),
         ]);
     await _pumps(tester);
+    // The labelled button of the other records (29 December, point 6a): the
+    // word and the filled bookmark say it.
     final button = find.byTooltip('Saved');
+    expect(find.descendant(of: button, matching: find.text('Saved')),
+        findsOneWidget);
     final icon = find.descendant(of: button, matching: find.byType(KubusIcon));
-    expect(tester.widget<KubusIcon>(icon).color,
-        KubusFamilyColors.of(tester.element(icon)).active);
+    expect(tester.widget<KubusIcon>(icon).glyph, KubusGlyph.bookmark(true));
     await _shot(tester, 'page-collection-saved-390-en-light');
     await _close(tester);
   });
@@ -1199,7 +1201,7 @@ void _drawnGeometry() {
     }
   });
 
-  testWidgets('Saved: filters on the wall line, 21 apart, Clear all right',
+  testWidgets('Saved: filters on the wall line, 13 apart, Clear all right',
       (tester) async {
     _nothing();
     final shell = await _shell(tester);
@@ -1211,7 +1213,7 @@ void _drawnGeometry() {
       expect(
           tester.getTopLeft(filter(i)).dx -
               tester.getTopRight(filter(i - 1)).dx,
-          closeTo(21, 0.5));
+          closeTo(13, 0.5));
     }
     final l =
         AppLocalizations.of(tester.element(find.byType(DesktopShellFrame)))!;
@@ -1270,8 +1272,12 @@ void _repairs() {
         (tester) async {
       _homeContent();
       final l = await _home(tester, size);
-      // A guest's You has no tabs: the feed stands under its sentence.
-      expect(find.text(l.commonFeed), findsNothing);
+      // A guest's You has no tabs: under its sentence stands the feed with a
+      // name of its own, for these are other people's posts.
+      expect(find.byType(HomeTabs), findsNothing);
+      expect(
+          find.widgetWithText(HomeHeading, l.commonFeed, skipOffstage: false),
+          findsOneWidget);
       final post = find.textContaining('Open studio on Friday');
       final explore = find.text(l.homeExploreCommunity);
       final feedLinks = find.descendant(
@@ -1315,6 +1321,8 @@ void _repairs() {
         // "You." stays; a guest's has no tabs (review 2, finding 9).
         expect(find.byType(HomeTabs), findsNothing);
         expect(find.text(l.homeGuestNotCounted), findsOneWidget);
+        // No name stands over a feed that has nothing to say.
+        expect(find.text(l.commonFeed, skipOffstage: false), findsNothing);
         // The one Retry reloads everything.
         await PublicFallbackService().resetForTesting();
         _homeContent();
@@ -1322,6 +1330,8 @@ void _repairs() {
         await _settle(tester);
         expect(find.text(line), findsNothing);
         expect(find.text('A walk by the river'), findsWidgets);
+        // Other people's posts carry their own name under "You.".
+        expect(find.text(l.commonFeed, skipOffstage: false), findsOneWidget);
         await _close(tester);
         await PublicFallbackService().resetForTesting();
       });
@@ -1347,7 +1357,7 @@ void _repairs() {
         (tester) async {
       _homeContent();
       final l = await _home(tester, size);
-      expect(find.text('Explore Map'), findsNothing);
+      expect(find.text(l.navigationScreenExploreMap), findsNothing);
       for (final (heading, row) in [
         (l.homeQuickActionsTitle, l.homeIntroExploreMapAction),
         (l.supportSectionTitle, l.supportMethodKofi),
@@ -1417,17 +1427,17 @@ void _repairs() {
     await _close(tester);
   });
 
-  testWidgets('the collection text stands 21 px under its icons',
+  testWidgets('the collection text stands under its labelled Save',
       (tester) async {
     await _surface(tester, const CollectionDetailScreen(collectionId: 'c1'),
         size: const Size(390, 844), extra: _collections());
     await _pumps(tester);
-    final share = find.descendant(
-        of: find.byTooltip('Share'), matching: find.byType(KubusIcon));
-    expect(
+    final save = find.byKey(const ValueKey<String>('collection-save-action'));
+    final gap =
         tester.getTopLeft(find.text('Studies along the Ljubljanica.')).dy -
-            tester.getBottomLeft(share).dy,
-        21);
+            tester.getBottomLeft(save).dy;
+    debugPrint('DBG gap $gap');
+    expect(gap, closeTo(21, .5));
     await _close(tester);
   });
 

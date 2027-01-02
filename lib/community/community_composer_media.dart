@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
@@ -8,6 +7,8 @@ import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../services/backend_api_service.dart';
 import '../services/telemetry/telemetry_uuid.dart';
+import '../utils/image_dimensions.dart';
+import 'community_upload_feedback.dart';
 import 'community_post_media.dart';
 import 'community_video_poster.dart';
 
@@ -209,19 +210,8 @@ class CommunityComposerMediaController extends ChangeNotifier {
     }());
   }
 
-  static Future<double?> _capturePosterAspectRatio(Uint8List poster) async {
-    final codec = await ui.instantiateImageCodec(poster);
-    try {
-      final frame = await codec.getNextFrame();
-      try {
-        return frame.image.width / frame.image.height;
-      } finally {
-        frame.image.dispose();
-      }
-    } finally {
-      codec.dispose();
-    }
-  }
+  static Future<double?> _capturePosterAspectRatio(Uint8List poster) async =>
+      (await readImageDimensions(poster))?.aspectRatio;
 
   @override
   void dispose() {
@@ -367,6 +357,9 @@ class CommunityComposerMediaController extends ChangeNotifier {
       return result;
     } catch (error) {
       if (session != _session) throw const CommunityPublishCancelled();
+      if (communityPostEarlierVersionCommitted(error)) {
+        _submissionKey = null;
+      }
       _publishError = error;
       rethrow;
     } finally {

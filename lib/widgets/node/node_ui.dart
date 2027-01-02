@@ -90,7 +90,7 @@ class NodeIdentifierRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: KubusFamilyBrandText(label, style: type.small)),
-        Flexible(
+        Expanded(
           child: Text(
             NodeStatePresentation.shortId(value),
             textAlign: TextAlign.end,
@@ -139,7 +139,7 @@ class NodeDetailRow extends StatelessWidget {
 
 /// Progressive disclosure. Advanced material is available but never the
 /// default view.
-class NodeDisclosure extends StatelessWidget {
+class NodeDisclosure extends StatefulWidget {
   const NodeDisclosure({
     super.key,
     required this.title,
@@ -150,16 +150,71 @@ class NodeDisclosure extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          title: Text(title, style: KubusFamilyType.of(context).control),
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: KubusSpacing.sm),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
+  State<NodeDisclosure> createState() => _NodeDisclosureState();
+}
+
+class _NodeDisclosureState extends State<NodeDisclosure> {
+  bool _expanded = false;
+
+  void _toggle() => setState(() => _expanded = !_expanded);
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final family = KubusFamilyColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          label: widget.title,
+          button: true,
+          expanded: _expanded,
+          onTap: _toggle,
+          child: ExcludeSemantics(
+            child: InkWell(
+              onTap: _toggle,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(widget.title, style: type.control),
+                      ),
+                      const SizedBox(width: KubusSpace.s13),
+                      KubusIcon(
+                        KubusGlyph.chevron,
+                        size: 16,
+                        quarterTurns: _expanded ? 0 : 3,
+                        color: family.secondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-      );
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: KubusSpace.s8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: widget.children,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
 }
 
 /// Stage-based progress. Used where the runtime cannot estimate completion, so
@@ -206,7 +261,7 @@ class NodeStageProgress extends StatelessWidget {
                         : i <= safeIndex
                             ? scheme.primary
                             : scheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.zero,
                   ),
                 ),
               ),
@@ -466,6 +521,9 @@ class NodeScannerChrome extends StatelessWidget {
                       child: IconButton(
                         tooltip:
                             MaterialLocalizations.of(context).backButtonTooltip,
+                        // The arrow, not its target, starts on the margin.
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerStart,
                         onPressed: onBack,
                         icon: KubusIcon(KubusGlyph.back, color: colors.ink),
                       ),

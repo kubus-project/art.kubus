@@ -9,7 +9,19 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// What a phone page's island reads beside the person: for a test that pumps
+/// such a page with providers of its own. [person] adds a signed-out one.
+List<SingleChildWidget> islandReads({bool person = false}) => [
+      if (person) ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ChangeNotifierProvider(create: (_) => NotificationProvider()),
+      ChangeNotifierProvider(create: (_) => CollabProvider()),
+      ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
+      ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
+      ChangeNotifierProvider(create: (_) => MainTabProvider()),
+    ];
 
 /// Pumps [child] with what the island reads, at a real window size and with the
 /// app's own theme.

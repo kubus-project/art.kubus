@@ -5,6 +5,7 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/node/my_nodes_screen.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,6 +162,8 @@ void main() {
 
   testWidgets('a failed lookup is said as itself, with one retry',
       (tester) async {
+    BackendApiService().setAuthTokenForTesting('signed-in');
+    addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
     final node = _NodeState(discoveryFailure: 'offline');
     final l10n = await _pump(tester, node);
 
@@ -175,6 +178,28 @@ void main() {
     expect(node.loadCalls, 1);
 
     // The front door is still the front door.
+    expect(find.byKey(_primary), findsOneWidget);
+  });
+
+  testWidgets('a guest reads what a Node is for and is offered to sign in',
+      (tester) async {
+    BackendApiService().setAuthTokenForTesting(null);
+    final node = _NodeState(discoveryFailure: 'no session');
+    final l10n = await _pump(tester, node);
+
+    expect(find.text(l10n.kubusMyNodesDiscoveryFailed), findsNothing);
+    expect(find.text(l10n.commonRetry), findsNothing);
+    expect(find.text(l10n.kubusNodeNoNodeTitle), findsOneWidget);
+    expect(find.text(l10n.kubusMyNodesGuest), findsOneWidget);
+    // Pairing by code needs no account.
+    expect(find.byKey(_primary), findsOneWidget);
+
+    await tester.tap(find.text(l10n.commonSignIn));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.kubusMyNodesGuestAction), findsOneWidget);
+    expect(node.loadCalls, 0);
+    await tester.tap(find.text(l10n.activationGateNotNow));
+    await tester.pumpAndSettle();
     expect(find.byKey(_primary), findsOneWidget);
   });
 

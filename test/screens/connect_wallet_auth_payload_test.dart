@@ -47,6 +47,7 @@ class _SecondStepWallet extends WalletProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     signIns++;
     held = true;
@@ -79,6 +80,7 @@ class _DirectSigner extends WalletProvider {
   Future<bool> ensureBackendSessionForActiveSigner({
     String? walletAddress,
     int? expectedAuthEpoch,
+    bool allowUnauthenticatedSignIn = false,
   }) async {
     await BackendApiService().loginWithWallet(
         walletAddress: 'wallet-made-up', signature: 's', message: 'm');
@@ -88,6 +90,13 @@ class _DirectSigner extends WalletProvider {
   @override
   TwoFactorRequiredException? takeSecondStepChallenge(String walletAddress) =>
       null;
+}
+
+/// The profile answers nobody, before and after the wallet is linked.
+class _UnreadProfile extends ProfileProvider {
+  @override
+  Future<void> loadAuthenticatedProfile() async =>
+      throw Exception('temporarily unavailable');
 }
 
 class _LinkingSigner extends WalletProvider {
@@ -303,89 +312,100 @@ void main() {
     BackendApiService().resetCredentialStoreForTesting();
   });
 
-  testWidgets('linking with an old sign-in confirms once and goes on',
-      (tester) async {
-    installEmptySecureStorage();
-    SharedPreferences.setMockInitialValues({
-      'secure_account_email': 'person@example.test',
-      'secure_account_status_cache_v1': confirmationStatus(),
-    });
-    // Even a signer of the account's own wallet is not offered while linking.
-    final token = AccountSessionFixture.jwt(
-        accountId: 'sample', wallet: 'wallet-made-up');
-    var binds = 0;
-    BackendApiService()
-      ..resetCredentialStoreForTesting()
-      ..setAuthTokenForTesting(token)
-      ..setHttpClient(MockClient((request) async {
-        final path = request.url.path;
-        if (path == '/api/auth/bind-wallet') {
-          return ++binds == 1
-              ? reauthRequired()
-              : jsonAnswer(200, {
-                  'success': true,
-                  'data': {'token': token},
-                });
-        }
-        if (path == '/api/profiles/me') {
-          return jsonAnswer(200, {
-            'success': true,
-            'data': {'id': 'sample', 'walletAddress': 'wallet-made-up'},
-          });
-        }
-        if (path == '/api/auth/login/email') {
-          return jsonAnswer(200, {
-            'success': true,
-            'data': {
-              'token': token,
-              'user': {'id': 'sample'},
-            },
-          });
-        }
-        return jsonAnswer(404, {'success': false});
-      }));
-    addTearDown(AccountSessionFixture.end);
-    Object? completed;
+  for (final unreadable in [false, true]) {
+    testWidgets(
+        'linking with an old sign-in confirms once and goes on'
+        '${unreadable ? ', also when the profile does not load again' : ''}',
+        (tester) async {
+      installEmptySecureStorage();
+      SharedPreferences.setMockInitialValues({
+        'secure_account_email': 'person@example.test',
+        'secure_account_status_cache_v1': confirmationStatus(),
+      });
+      // Even a signer of the account's own wallet is not offered while linking.
+      final token = AccountSessionFixture.jwt(
+          accountId: 'sample', wallet: 'wallet-made-up');
+      var binds = 0;
+      BackendApiService()
+        ..resetCredentialStoreForTesting()
+        ..setAuthTokenForTesting(token)
+        ..setHttpClient(MockClient((request) async {
+          final path = request.url.path;
+          if (path == '/api/auth/bind-wallet') {
+            return ++binds == 1
+                ? reauthRequired()
+                : jsonAnswer(200, {
+                    'success': true,
+                    'data': {'token': token},
+                  });
+          }
+          if (path == '/api/profiles/me') {
+            return jsonAnswer(200, {
+              'success': true,
+              'data': {'id': 'sample', 'walletAddress': 'wallet-made-up'},
+            });
+          }
+          if (path == '/api/auth/login/email') {
+            return jsonAnswer(200, {
+              'success': true,
+              'data': {
+                'token': token,
+                'user': {'id': 'sample'},
+              },
+            });
+          }
+          return jsonAnswer(404, {'success': false});
+        }));
+      addTearDown(AccountSessionFixture.end);
+      Object? completed;
 
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<WalletProvider>(
-          create: (_) => _LinkingSigner(),
-        ),
-        ChangeNotifierProvider<ProfileProvider>(
-            create: (_) => ProfileProvider()),
-        ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
-      ],
-      child: MaterialApp(
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: ConnectWallet(
-            embedded: true,
-            authenticatedAccountLinkingOnly: true,
-            onFlowComplete: (result) => completed = result,
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WalletProvider>(
+            create: (_) => _LinkingSigner(),
+          ),
+          ChangeNotifierProvider<ProfileProvider>(
+              create: (_) => unreadable ? _UnreadProfile() : ProfileProvider()),
+          ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectWallet(
+              embedded: true,
+              authenticatedAccountLinkingOnly: true,
+              onFlowComplete: (result) => completed = result,
+            ),
           ),
         ),
-      ),
-    ));
-    await tester.pump();
+      ));
+      await tester.pump();
 
-    _state(tester).debugCloseConnectedWalletFlow();
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    expect(
-        find.text(
-            AppLocalizations.of(tester.element(find.byType(ConnectWallet)))!
-                .reauthSheetWalletAction),
-        findsNothing);
-    await confirmWithPassword(tester);
-    await tester.pump(const Duration(seconds: 8));
+      _state(tester).debugCloseConnectedWalletFlow();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(
+          find.text(
+              AppLocalizations.of(tester.element(find.byType(ConnectWallet)))!
+                  .reauthSheetWalletAction),
+          findsNothing);
+      await confirmWithPassword(tester);
+      await tester.pump(const Duration(seconds: 8));
 
-    expect(binds, 2);
-    expect((completed! as Map)['walletAddress'], 'wallet-made-up');
-  });
+      expect(binds, 2);
+      expect((completed! as Map)['walletAddress'], 'wallet-made-up');
+      expect(
+          find.text(
+              AppLocalizations.of(tester.element(find.byType(ConnectWallet)))!
+                  .authWalletSignInFailed),
+          findsNothing,
+          reason: 'the wallet is linked');
+    });
+  }
+
   for (final (held, walletless) in [
     (false, false),
     (true, false),

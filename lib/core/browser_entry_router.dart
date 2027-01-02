@@ -677,6 +677,13 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
     final next = _configuration.withVisibleUri(uri,
         desktopShell: desktopShell, step: open);
     if (next == _configuration) return;
+    // A report repeated while the browser was on its way: it stands there now.
+    // The entry of a page without an address does not name the shell, so the
+    // two are never equal; a second step would leave that page behind.
+    if (open == _configuration.step &&
+        BrowserHistoryMirror.sameLocation(uri, _configuration.visibleUri)) {
+      return;
+    }
     final mirror = history;
     final step = stepBrowserBack;
     final distance = mirror == null
@@ -928,7 +935,12 @@ class BrowserEntryRouterDelegate extends RouterDelegate<BrowserEntryRoute>
       notifyListeners();
       return _closeFor(configuration, navigator, open, entriesDown);
     }
+    // An entry with steps names only the page beneath them. What the app went
+    // back to stands open above that page, so nothing is built again.
+    final backOnStep = arrivedByInAppBack && configuration.step > 0;
+    if (backOnStep) _shownRoute = configuration;
     if (sameScreen ||
+        backOnStep ||
         (arrivedByInAppBack &&
             configuration.desktopShell == _shownRoute.desktopShell)) {
       // Browser hash-only navigation, or the browser returned to the page on

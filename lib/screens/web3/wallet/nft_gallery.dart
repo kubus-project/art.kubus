@@ -8,12 +8,15 @@ import '../../../models/collectible.dart';
 import '../../../providers/collectibles_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
+import '../../../utils/artwork_navigation.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/wallet_action_guard.dart';
 import '../../../widgets/inline_loading.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/artwork_wall.dart';
+import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
+import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
@@ -28,20 +31,20 @@ class NFTGallery extends StatefulWidget {
 
 class _NFTGalleryState extends State<NFTGallery>
     with ReadsWalletEditions<NFTGallery> {
-  bool _requestedInit = false;
-
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_requestedInit) return;
-    _requestedInit = true;
-
-    final provider = Provider.of<CollectiblesProvider>(context, listen: false);
-    if (!provider.isLoading &&
-        provider.allSeries.isEmpty &&
-        provider.allCollectibles.isEmpty) {
-      unawaited(provider.initialize());
-    }
+  void initState() {
+    super.initState();
+    // Not while the page is being built: whoever listens to the editions would
+    // then stay as it is for good.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<CollectiblesProvider>();
+      if (!provider.isLoading &&
+          provider.allSeries.isEmpty &&
+          provider.allCollectibles.isEmpty) {
+        unawaited(provider.initialize());
+      }
+    });
   }
 
   @override
@@ -215,14 +218,32 @@ class _NFTGalleryState extends State<NFTGallery>
       id: collectible.id,
       title: title,
       imageUrl: resolvedImage,
+      onOpen: _opener(context, series),
       below: Text(
-        '${_collectibleFacts(l10n, collectible, series)}\n'
-        '${(collectible.transactionHash ?? '').isNotEmpty ? l10n.walletGalleryTransaction(
-            _shortenHash(collectible.transactionHash ?? ''),
-          ) : l10n.walletGalleryTransactionUnavailable}',
+        <String>[
+          _collectibleFacts(l10n, collectible, series),
+          if (_transaction(l10n, collectible) case final transaction?)
+            transaction,
+        ].join('\n'),
         style: KubusFamilyType.of(context).small,
       ),
     );
+  }
+
+  /// An edition opens the work it was made of.
+  VoidCallback? _opener(BuildContext context, CollectibleSeries? series) {
+    final artworkId = series?.artworkId.trim() ?? '';
+    if (artworkId.isEmpty) return null;
+    return () => unawaited(
+          openArtwork(context, artworkId, source: 'wallet_editions'),
+        );
+  }
+
+  String? _transaction(AppLocalizations l10n, Collectible collectible) {
+    final hash = collectible.transactionHash?.trim() ?? '';
+    return hash.isEmpty
+        ? null
+        : l10n.walletGalleryTransaction(_shortenHash(hash));
   }
 
   Widget _buildCollectibleRow(
@@ -232,35 +253,35 @@ class _NFTGalleryState extends State<NFTGallery>
   ) {
     final l10n = AppLocalizations.of(context)!;
     final title = series?.name ?? l10n.walletGalleryDigitalEditionFallbackTitle;
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(title, style: KubusFamilyType.of(context).rowTitle),
-                  Text(
-                    _collectibleFacts(l10n, collectible, series),
-                    style: KubusFamilyType.of(context).small,
-                  ),
-                  Text(
-                    (collectible.transactionHash ?? '').isNotEmpty
-                        ? l10n.walletGalleryTransaction(
-                            _shortenHash(collectible.transactionHash ?? ''),
-                          )
-                        : l10n.walletGalleryTransactionUnavailable,
-                    style: KubusFamilyType.of(context).small,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+    final facts = _collectibleFacts(l10n, collectible, series);
+    final transaction = _transaction(l10n, collectible);
+    final open = _opener(context, series);
+    final row = Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          KubusFamilyBrandText(
+            title,
+            style: KubusFamilyType.of(context).rowTitle,
+          ),
+          Text(facts, style: KubusFamilyType.of(context).small),
+          if (transaction != null)
+            Text(transaction, style: KubusFamilyType.of(context).small),
+        ],
       ),
+    );
+    if (open == null) return Semantics(container: true, child: row);
+    return KubusPressable(
+      label: <String>[
+        title,
+        facts,
+        if (transaction != null) transaction,
+      ].join(', '),
+      onPressed: open,
+      child: row,
     );
   }
 

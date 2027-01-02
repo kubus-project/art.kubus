@@ -61,7 +61,7 @@ class KubusShadowSafeStrip extends StatelessWidget {
     if (equalHeight) row = IntrinsicHeight(child: row);
 
     return ClipRect(
-      clipper: const _SideBleedClipper(sideBleed),
+      clipper: const SideBleedClipper(sideBleed),
       child: SingleChildScrollView(
         controller: controller,
         scrollDirection: Axis.horizontal,
@@ -77,8 +77,9 @@ class KubusShadowSafeStrip extends StatelessWidget {
   }
 }
 
-class _SideBleedClipper extends CustomClipper<Rect> {
-  const _SideBleedClipper(this.bleed);
+/// Lets a sideways row run on [bleed] past its own edges, into the page's margin.
+class SideBleedClipper extends CustomClipper<Rect> {
+  const SideBleedClipper(this.bleed);
 
   final double bleed;
 
@@ -87,5 +88,5 @@ class _SideBleedClipper extends CustomClipper<Rect> {
       Rect.fromLTRB(-bleed, 0, size.width + bleed, size.height);
 
   @override
-  bool shouldReclip(_SideBleedClipper oldClipper) => oldClipper.bleed != bleed;
+  bool shouldReclip(SideBleedClipper oldClipper) => oldClipper.bleed != bleed;
 }

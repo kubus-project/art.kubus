@@ -28,6 +28,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/account_session_fixture.dart';
 import '../../support/creator_fixtures.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/verification_fixtures.dart';
@@ -92,6 +93,10 @@ void main() {
     Locale locale = const Locale('en'),
     double scale = 1,
   }) async {
+    // The person is signed in before the draft is made: a draft does not pass
+    // to somebody else who signs in.
+    AccountSessionFixture.start(
+        accountId: _profile.accountId!, wallet: _profile.walletAddress);
     final drafts = ArtworkDraftsProvider();
     final id = drafts.createDraft();
     final prior = FlutterError.onError;

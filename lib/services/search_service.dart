@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../community/community_interactions.dart';
 import '../community/community_post_media.dart';
+import '../config/config.dart';
 import '../models/artwork.dart';
 import '../models/institution.dart';
 import '../utils/artwork_media_resolver.dart';
@@ -212,9 +213,7 @@ class SearchService {
           (institution) => KubusSearchResult(
             label: institution.name,
             kind: KubusSearchResultKind.institution,
-            detail: institution.address.isNotEmpty
-                ? institution.address
-                : (institution.type.isNotEmpty ? institution.type : null),
+            detail: institution.address.isNotEmpty ? institution.address : null,
             id: institution.id,
             position: LatLng(institution.latitude, institution.longitude),
             data: <String, dynamic>{
@@ -345,7 +344,9 @@ class SearchService {
 
       final detail = (authorUsername != null && authorUsername.isNotEmpty)
           ? '@${authorUsername.startsWith('@') ? authorUsername.substring(1) : authorUsername}'
-          : (authorWallet.isNotEmpty ? maskWallet(authorWallet) : null);
+          : (AppConfig.web3Enabled && authorWallet.isNotEmpty
+              ? maskWallet(authorWallet)
+              : null);
 
       results.add(
         KubusSearchResult(

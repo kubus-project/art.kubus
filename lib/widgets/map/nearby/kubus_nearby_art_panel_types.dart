@@ -12,6 +12,7 @@ class KubusNearbyArtSheetExtentBounds {
     required double headerHeight,
     double? expandedHeaderHeight,
     double? firstRowHeight,
+    double topClear = 0,
   }) {
     final minExtent = _resolveMinimum(availableHeight, headerHeight);
     final middleExtent = _resolveMiddle(
@@ -19,6 +20,7 @@ class KubusNearbyArtSheetExtentBounds {
       minExtent: minExtent,
       expandedHeaderHeight: expandedHeaderHeight,
       firstRowHeight: firstRowHeight,
+      topClear: topClear,
     );
     return KubusNearbyArtSheetExtentBounds._(
       minExtent,
@@ -60,6 +62,7 @@ class KubusNearbyArtSheetExtentBounds {
     required double minExtent,
     required double? expandedHeaderHeight,
     required double? firstRowHeight,
+    required double topClear,
   }) {
     if (!availableHeight.isFinite || availableHeight <= 0) return minExtent;
     // The rows are laid out only once the sheet shows them, so its first
@@ -69,7 +72,12 @@ class KubusNearbyArtSheetExtentBounds {
     final wanted = known(expandedHeaderHeight, usualHeaderHeight) +
         known(firstRowHeight, usualRowHeight) * 1.5 +
         rowGap;
-    return (wanted / availableHeight).clamp(minExtent, maxExtent).toDouble();
+    // On a low phone it stops under the search row, where the other sheets of
+    // the map stop, instead of leaving a slit of map between the two.
+    final room = availableHeight - topClear;
+    return ((wanted > room ? room : wanted) / availableHeight)
+        .clamp(minExtent, maxExtent)
+        .toDouble();
   }
 
   static List<double> _resolveSnaps(double minExtent, double middleExtent) =>

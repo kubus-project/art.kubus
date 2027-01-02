@@ -22,12 +22,18 @@ import 'account_security_provider.dart';
 
 enum ArtworkReservationKind { publication, deletion, edition }
 
+class ArtworkCommentEditAlreadyInFlightException implements Exception {
+  const ArtworkCommentEditAlreadyInFlightException();
+}
+
 class ArtworkProvider extends ChangeNotifier {
   final List<Artwork> _artworks = [];
   final Map<String, Artwork> _artworkById = <String, Artwork>{};
   final Map<String, List<ArtworkComment>> _comments = {};
   final Map<String, String?> _commentLoadErrors = <String, String?>{};
   final Map<String, String?> _commentSubmitErrors = <String, String?>{};
+  final Map<String, int> _commentOperationGenerations = <String, int>{};
+  final Set<String> _commentLikesUnderWay = <String>{};
   final Map<String, bool> _loadingStates = {};
   final Map<String, int> _loadingGenerations = <String, int>{};
   final Map<String, Future<bool>> _inFlightLikeWrites =
@@ -252,6 +258,8 @@ class ArtworkProvider extends ChangeNotifier {
     _comments.clear();
     _commentLoadErrors.clear();
     _commentSubmitErrors.clear();
+    _commentOperationGenerations.clear();
+    _commentLikesUnderWay.clear();
 
     for (final id in _artworkById.keys.toList(growable: false)) {
       final artwork = _artworkById[id]!;
@@ -1368,6 +1376,7 @@ class ArtworkProvider extends ChangeNotifier {
   Future<void> loadComments(String artworkId, {bool force = false}) async {
     final operation = 'load_comments_$artworkId';
     if (!force && isLoading(operation)) return;
+    final requestGeneration = _advanceCommentOperationGeneration(artworkId);
     _commentLoadErrors[artworkId] = null;
     final epoch = _accountEpoch;
     final loadingGeneration = _beginLoading(operation);
@@ -1378,7 +1387,10 @@ class ArtworkProvider extends ChangeNotifier {
         limit: 100,
       );
       // Comments fetched for an account that has since changed are dropped.
-      if (epoch != _accountEpoch) return;
+      if (epoch != _accountEpoch ||
+          _commentOperationGenerations[artworkId] != requestGeneration) {
+        return;
+      }
       // Keep ordering consistent with Community comments: oldest-first so threads read naturally.
       // Backend provides an ORDER BY, but sort defensively to keep behavior stable.
       final sorted = [...fetched]
@@ -1396,12 +1408,15 @@ class ArtworkProvider extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      if (epoch == _accountEpoch) {
+      if (epoch == _accountEpoch &&
+          _commentOperationGenerations[artworkId] == requestGeneration) {
         _commentLoadErrors[artworkId] = 'Failed to load comments: $e';
         _setError(_commentLoadErrors[artworkId]!);
       }
     } finally {
-      _endLoading(operation, loadingGeneration);
+      if (epoch == _accountEpoch) {
+        _endLoading(operation, loadingGeneration);
+      }
     }
   }
 
@@ -1417,6 +1432,12 @@ class ArtworkProvider extends ChangeNotifier {
   String? commentSubmitError(String artworkId) =>
       _commentSubmitErrors[artworkId];
 
+  int _advanceCommentOperationGeneration(String artworkId) {
+    final generation = (_commentOperationGenerations[artworkId] ?? 0) + 1;
+    _commentOperationGenerations[artworkId] = generation;
+    return generation;
+  }
+
   /// Add a comment to an artwork.
   ///
   /// Mirrors Community comments semantics: POST, then refresh the thread.
@@ -1425,6 +1446,7 @@ class ArtworkProvider extends ChangeNotifier {
     required String content,
     String? parentCommentId,
   }) async {
+    final epoch = _accountEpoch;
     final loadingGeneration = _beginLoading('comment_$artworkId');
     _commentSubmitErrors[artworkId] = null;
     try {
@@ -1433,61 +1455,82 @@ class ArtworkProvider extends ChangeNotifier {
         content: content,
         parentCommentId: parentCommentId,
       );
-
+      if (epoch != _accountEpoch) return;
       await loadComments(artworkId, force: true);
     } catch (e) {
-      _commentSubmitErrors[artworkId] = 'Failed to add comment: $e';
-      _setError(_commentSubmitErrors[artworkId]!);
+      if (epoch == _accountEpoch) {
+        _commentSubmitErrors[artworkId] = 'Failed to add comment: $e';
+        _setError(_commentSubmitErrors[artworkId]!);
+      }
       rethrow;
     } finally {
-      _endLoading('comment_$artworkId', loadingGeneration);
+      if (epoch == _accountEpoch) {
+        _endLoading('comment_$artworkId', loadingGeneration);
+      }
     }
   }
 
-  /// Like/Unlike comment
+  /// Like/Unlike comment. As with an artwork, a second press is ignored until
+  /// the first has its answer, so answers can never arrive out of order.
   Future<void> toggleCommentLike(String artworkId, String commentId) async {
+    final epoch = _accountEpoch;
+    final roots = _comments[artworkId];
+    if (roots == null || roots.isEmpty) return;
+
+    final target = _findArtworkCommentById(roots, commentId);
+    if (target == null || !_commentLikesUnderWay.add(commentId)) return;
+    final originalLiked = target.isLikedByCurrentUser;
+    final likeDelta = originalLiked ? -1 : 1;
+    final optimistic = target.copyWith(
+      isLikedByCurrentUser: !originalLiked,
+      likesCount: target.likesCount + likeDelta,
+    );
+
+    _comments[artworkId] = _updateArtworkCommentById(
+      roots,
+      commentId,
+      (current) => optimistic.copyWith(replies: current.replies),
+    );
+    notifyListeners();
+
     try {
-      final roots = _comments[artworkId];
-      if (roots == null || roots.isEmpty) return;
+      final updatedCount = optimistic.isLikedByCurrentUser
+          ? await _backendApi.likeComment(commentId)
+          : await _backendApi.unlikeComment(commentId);
+      if (epoch != _accountEpoch) return;
 
-      final originalTree = List<ArtworkComment>.from(roots);
-      final target = _findArtworkCommentById(roots, commentId);
-      if (target == null) return;
-
-      final optimistic = target.copyWith(
-        isLikedByCurrentUser: !target.isLikedByCurrentUser,
-        likesCount: target.isLikedByCurrentUser
-            ? target.likesCount - 1
-            : target.likesCount + 1,
-      );
-
-      _comments[artworkId] = _updateArtworkCommentById(
-        roots,
+      _patchHeldComment(
+        artworkId,
         commentId,
-        (c) => optimistic.copyWith(replies: c.replies),
+        (comment) => comment.copyWith(
+          isLikedByCurrentUser: optimistic.isLikedByCurrentUser,
+          likesCount: updatedCount ?? comment.likesCount,
+        ),
       );
       notifyListeners();
 
-      try {
-        final updatedCount = optimistic.isLikedByCurrentUser
-            ? await _backendApi.likeComment(commentId)
-            : await _backendApi.unlikeComment(commentId);
-        if (updatedCount != null) {
-          final afterCount = _comments[artworkId] ?? const <ArtworkComment>[];
-          _comments[artworkId] = _updateArtworkCommentById(
-            afterCount,
-            commentId,
-            (c) => c.copyWith(likesCount: updatedCount),
-          );
-          notifyListeners();
-        }
-      } catch (e) {
-        _comments[artworkId] = originalTree;
-        notifyListeners();
-        rethrow;
+      if (isLoading('load_comments_$artworkId')) {
+        unawaited(loadComments(artworkId, force: true));
       }
     } catch (e) {
-      _setError('Failed to toggle comment like: $e');
+      if (epoch == _accountEpoch) {
+        _patchHeldComment(
+          artworkId,
+          commentId,
+          (comment) =>
+              comment.isLikedByCurrentUser == optimistic.isLikedByCurrentUser
+                  ? comment.copyWith(
+                      isLikedByCurrentUser: originalLiked,
+                      likesCount: comment.likesCount - likeDelta,
+                    )
+                  : comment,
+        );
+        notifyListeners();
+        _setError('Failed to toggle comment like: $e');
+      }
+      rethrow;
+    } finally {
+      if (epoch == _accountEpoch) _commentLikesUnderWay.remove(commentId);
     }
   }
 
@@ -1501,7 +1544,10 @@ class ArtworkProvider extends ChangeNotifier {
     required String content,
   }) async {
     final operation = 'edit_comment_${artworkId}_$commentId';
-    if (isLoading(operation)) return;
+    if (isLoading(operation)) {
+      throw const ArtworkCommentEditAlreadyInFlightException();
+    }
+    final epoch = _accountEpoch;
     _commentSubmitErrors[artworkId] = null;
     final loadingGeneration = _beginLoading(operation);
     try {
@@ -1509,42 +1555,51 @@ class ArtworkProvider extends ChangeNotifier {
         commentId: commentId,
         content: content,
       );
+      if (epoch != _accountEpoch) return;
       await loadComments(artworkId, force: true);
     } catch (e) {
-      _commentSubmitErrors[artworkId] = 'Failed to edit comment: $e';
-      _setError(_commentSubmitErrors[artworkId]!);
+      if (epoch == _accountEpoch) {
+        _commentSubmitErrors[artworkId] = 'Failed to edit comment: $e';
+        _setError(_commentSubmitErrors[artworkId]!);
+      }
       rethrow;
     } finally {
-      _endLoading(operation, loadingGeneration);
+      if (epoch == _accountEpoch) _endLoading(operation, loadingGeneration);
     }
   }
 
   /// Delete an artwork comment (and its replies, server-side).
   ///
   /// Updates the artwork commentsCount when the backend returns the new value.
-  Future<void> deleteArtworkComment({
+  Future<bool> deleteArtworkComment({
     required String artworkId,
     required String commentId,
   }) async {
     final operation = 'delete_comment_${artworkId}_$commentId';
-    if (isLoading(operation)) return;
+    if (isLoading(operation)) return false;
+    final epoch = _accountEpoch;
     _commentSubmitErrors[artworkId] = null;
     final loadingGeneration = _beginLoading(operation);
     try {
       final updatedCount = await _backendApi.deleteArtworkComment(commentId);
+      if (epoch != _accountEpoch) return true;
       if (updatedCount != null) {
         final artwork = getArtworkById(artworkId);
         if (artwork != null && artwork.reportedCommentsCount != updatedCount) {
           addOrUpdateArtwork(artwork.copyWith(commentsCount: updatedCount));
         }
       }
+      if (epoch != _accountEpoch) return true;
       await loadComments(artworkId, force: true);
+      return true;
     } catch (e) {
-      _commentSubmitErrors[artworkId] = 'Failed to delete comment: $e';
-      _setError(_commentSubmitErrors[artworkId]!);
+      if (epoch == _accountEpoch) {
+        _commentSubmitErrors[artworkId] = 'Failed to delete comment: $e';
+        _setError(_commentSubmitErrors[artworkId]!);
+      }
       rethrow;
     } finally {
-      _endLoading(operation, loadingGeneration);
+      if (epoch == _accountEpoch) _endLoading(operation, loadingGeneration);
     }
   }
 
@@ -1644,9 +1699,15 @@ class ArtworkProvider extends ChangeNotifier {
       // number: someone wrote or removed a comment, so the page reads again.
       _comments.removeWhere((artworkId, _) {
         final artwork = _artworkById[artworkId];
-        if (artwork == null) return true;
+        if (artwork == null) {
+          _advanceCommentOperationGeneration(artworkId);
+          return true;
+        }
         final counted = artwork.reportedCommentsCount;
-        return counted != null && counted != heldComments[artworkId];
+        final countChanged =
+            counted != null && counted != heldComments[artworkId];
+        if (countChanged) _advanceCommentOperationGeneration(artworkId);
+        return countChanged;
       });
       _lastArtworksLoadAt = DateTime.now();
 
@@ -1657,6 +1718,24 @@ class ArtworkProvider extends ChangeNotifier {
     } finally {
       _endLoading('load_artworks', loadingGeneration);
     }
+  }
+
+  /// One person's works to the last page: a full page may hide more behind it.
+  /// A page that brings nothing new ends the reading, and so does the bound.
+  Future<List<Artwork>> _everyArtworkPage(
+    int limit,
+    Future<List<Artwork>> Function(int page) read,
+  ) async {
+    final byId = <String, Artwork>{};
+    for (var page = 1; page <= 20; page++) {
+      final items = await read(page);
+      final before = byId.length;
+      for (final item in items) {
+        byId.putIfAbsent(item.id, () => item);
+      }
+      if (items.length < limit || byId.length == before) break;
+    }
+    return byId.values.toList(growable: false);
   }
 
   Future<void> loadArtworksForWallet(
@@ -1678,10 +1757,14 @@ class ArtworkProvider extends ChangeNotifier {
     final loadingGeneration = _beginLoading(operationKey);
     final epoch = _accountEpoch;
     try {
-      final walletArtworks = await _backendApi.getArtworks(
-        walletAddress: walletAddress,
-        includePrivateForWallet: includePrivateForWallet,
-        limit: 100,
+      final walletArtworks = await _everyArtworkPage(
+        100,
+        (page) => _backendApi.getArtworks(
+          walletAddress: walletAddress,
+          includePrivateForWallet: includePrivateForWallet,
+          page: page,
+          limit: 100,
+        ),
       );
       if (epoch != _accountEpoch) return;
       bool updated = false;
@@ -1754,10 +1837,14 @@ class ArtworkProvider extends ChangeNotifier {
       Object? authorshipFailure;
       await Future.wait<void>([
         if (accountId != null && accountId.isNotEmpty)
-          _backendApi.getArtworks(mine: true, limit: 100).then<void>(
-                (items) => accountArtworks = items,
-                onError: (Object error, StackTrace _) => accountFailure = error,
-              ),
+          _everyArtworkPage(
+            100,
+            (page) =>
+                _backendApi.getArtworks(mine: true, page: page, limit: 100),
+          ).then<void>(
+            (items) => accountArtworks = items,
+            onError: (Object error, StackTrace _) => accountFailure = error,
+          ),
         if (profileId != null && profileId.isNotEmpty)
           _backendApi
               .getArtworks(authorProfileId: profileId, limit: 200)
@@ -2039,6 +2126,18 @@ class ArtworkProvider extends ChangeNotifier {
       if (hit != null) return hit;
     }
     return null;
+  }
+
+  /// Changes one comment in the thread that is held. A thread dropped
+  /// meanwhile stays unread, so its next opening reads it again.
+  void _patchHeldComment(
+    String artworkId,
+    String commentId,
+    ArtworkComment Function(ArtworkComment current) updater,
+  ) {
+    final held = _comments[artworkId];
+    if (held == null) return;
+    _comments[artworkId] = _updateArtworkCommentById(held, commentId, updater);
   }
 
   List<ArtworkComment> _updateArtworkCommentById(

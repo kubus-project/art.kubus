@@ -188,6 +188,7 @@ void main() {
             jsonEncode(<String, dynamic>{
               'success': true,
               'data': <String, dynamic>{
+                'requiresEmailVerification': true,
                 'emailVerificationSent': true,
                 'user': <String, dynamic>{
                   'email': 'wallet@example.com',
@@ -315,6 +316,80 @@ void main() {
       expect(
           find.text('Could not resend verification email. Please try again.'),
           findsOneWidget);
+    });
+  }
+
+  for (final requiresVerification in [false, true]) {
+    testWidgets(
+        'email registration treats requiresEmailVerification=$requiresVerification by fields',
+        (tester) async {
+      final api = BackendApiService()..setAuthTokenForTesting('cached-token');
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/auth/account-security-status') {
+          return jsonAnswer(200, {
+            'success': true,
+            'data': {
+              'hasEmail': false,
+              'hasPassword': false,
+              'emailVerified': false,
+              'emailAuthEnabled': true,
+            },
+          });
+        }
+        if (request.url.path == '/api/auth/register/email') {
+          expect(request.headers['Authorization'], 'Bearer cached-token');
+          return jsonAnswer(200, {
+            'success': true,
+            'message': requiresVerification
+                ? 'Password added; verification required.'
+                : 'No verification is needed.',
+            'data': {
+              'emailVerificationSent': false,
+              'requiresEmailVerification': requiresVerification,
+              'securityStatus': {
+                'hasEmail': true,
+                'hasPassword': true,
+                'email': 'person@example.invalid',
+                'emailVerified': !requiresVerification,
+                'emailAuthEnabled': true,
+              },
+            },
+          });
+        }
+        return http.Response('Not Found', 404);
+      }));
+
+      await tester.pumpWidget(_buildHarness(
+        walletProvider: WalletProvider(deferInit: true),
+        profileProvider: ProfileProvider(),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Email'), 'person@example.invalid');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Password'), 'Password123');
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Confirm password'), 'Password123');
+      final submit = find.text('Secure account');
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      if (requiresVerification) {
+        expect(find.text('The mail was not sent. Try again.'), findsOneWidget);
+        expect(find.text('Password added to your account.'), findsNothing);
+      } else {
+        expect(find.text('The mail was not sent. Try again.'), findsNothing);
+        expect(find.text('Password added to your account.'), findsOneWidget);
+        expect(
+            find.text(
+                'Your email and password are ready for recovery sign-in.'),
+            findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+      }
     });
   }
 
@@ -791,7 +866,10 @@ void main() {
             ? reauthRequired()
             : jsonAnswer(200, {
                 'success': true,
-                'data': {'emailVerificationSent': true},
+                'data': {
+                  'requiresEmailVerification': true,
+                  'emailVerificationSent': true,
+                },
               });
       }
       if (path == '/api/auth/challenge') {

@@ -97,7 +97,7 @@ void main() {
       expect(
           find.text(language == 'sl'
               ? 'Podatki so prirejeni za prikaz dogodka.'
-              : 'Adapted to event facts.'),
+              : 'Data adapted to show the event.'),
           findsOneWidget);
     });
   }

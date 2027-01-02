@@ -1893,10 +1893,12 @@ void main() {
         initialPrivacy: 'private',
       );
       final store = await startNextAccountSignIn(tester);
-      await tester.tap(
-        find.byKey(const ValueKey('desktop_settings_sidebar_item_4')),
-      );
       await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('desktop_settings_sidebar_item_4')),
+        findsNothing,
+        reason: 'the settings of the account that has ended are off the screen',
+      );
 
       final prefs = await SharedPreferences.getInstance();
       final settled = _settledAccounts(prefs);
@@ -1946,11 +1948,8 @@ void main() {
         List<bool> usable() => [
               for (final title in titles)
                 tester
-                        .widget<SettingsCheck>(
-                          settingsCheck(title),
-                        )
-                        .onChanged !=
-                    null,
+                    .widgetList<SettingsCheck>(settingsCheck(title))
+                    .any((check) => check.onChanged != null),
             ];
         final before = usable();
 

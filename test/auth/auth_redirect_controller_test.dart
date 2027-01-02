@@ -224,7 +224,8 @@ void main() {
     );
 
     expect(result.state, PostAuthRouteState.onboardingRequired);
-    expect(result.onboardingStepId, 'walletConnect');
+    expect(result.onboardingStepId,
+        AppConfig.web3Enabled ? 'walletSetup' : 'account');
   });
 
   test('wallet origin is never routed into wallet setup', () async {

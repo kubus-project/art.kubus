@@ -24,6 +24,7 @@ import '../kubus_button.dart';
 import '../glass_components.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_whole_words.dart';
+import '../common/kubus_tap_area.dart';
 
 /// Flutter web splat viewer.
 ///
@@ -478,7 +479,7 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
             child: Text(l10n.commonContinue),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
@@ -695,7 +696,7 @@ class _ActivateOverlay extends StatelessWidget {
       onTap: onActivate,
       excludeSemantics: true,
       // The whole picture answers, not only the button that says so.
-      child: GestureDetector(
+      child: KubusTapArea(
         behavior: HitTestBehavior.opaque,
         onTap: onActivate,
         child: Align(

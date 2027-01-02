@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../../../utils/kubus_color_roles.dart';
 import '../../glass_components.dart';
 import '../../kubus_snackbar.dart';
+import '../../navigation/kubus_inner_steps.dart';
 
 /// Asks before typed input or a chosen file is lost (R56.4).
 ///
@@ -123,7 +123,6 @@ class CreatorUnsavedGuard extends StatefulWidget {
     ValueChanged<ModalRoute<Object?>?>? onShown,
   }) async {
     final l10n = AppLocalizations.of(context)!;
-    final destructive = KubusColorRoles.of(context).destructive;
     final leave = await showKubusDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -136,8 +135,8 @@ class CreatorUnsavedGuard extends StatefulWidget {
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(l10n.creatorKeepEditing),
             ),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: destructive),
+            FilledButton(
+              style: kubusDestructiveStyle(dialogContext),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(l10n.creatorLeave),
             ),
@@ -266,7 +265,9 @@ class _CreatorUnsavedGuardState extends State<CreatorUnsavedGuard> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final onLeft = widget.onLeft;
-      final left = !keepsRoute && await Navigator.of(context).maybePop();
+      final navigator = Navigator.of(context);
+      final left =
+          !keepsRoute && await KubusInnerSteps.leaving(navigator.maybePop);
       if (left) {
         onLeft?.call();
         after?.call();

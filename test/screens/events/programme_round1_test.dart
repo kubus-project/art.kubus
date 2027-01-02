@@ -23,6 +23,8 @@ import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_host_line.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandMetrics;
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -220,6 +222,7 @@ Future<AppLocalizations> _pump(
   UserProfile? profile,
   Locale locale = const Locale('en'),
   VoidCallback? before,
+  double letters = 1,
 }) async {
   tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
   addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
@@ -237,7 +240,11 @@ Future<AppLocalizations> _pump(
         ChangeNotifierProvider<ExhibitionsProvider>.value(value: exhibitions),
     ],
     child: MediaQuery(
-      data: MediaQueryData(size: size, alwaysUse24HourFormat: true),
+      data: MediaQueryData(
+        size: size,
+        alwaysUse24HourFormat: true,
+        textScaler: TextScaler.linear(letters),
+      ),
       child: page,
     ),
   );
@@ -265,7 +272,8 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
         {_Exhibitions? exhibitions,
         Size size = const Size(390, 2400),
         UserProfile? profile,
-        VoidCallback? before}) =>
+        VoidCallback? before,
+        double letters = 1}) =>
     _pump(
       tester,
       ExhibitionDetailScreen(
@@ -274,11 +282,15 @@ Future<AppLocalizations> _pumpExhibition(WidgetTester tester, Exhibition record,
       size: size,
       profile: profile,
       before: before,
+      letters: letters,
     );
 
 Finder _key(String value) => find.byKey(ValueKey<String>(value));
 
 Rect _rect(WidgetTester tester, Finder finder) => tester.getRect(finder.first);
+
+/// The year is written only when it is not the running one.
+final _nextYear = DateTime.now().year + 1;
 
 void main() {
   setUp(() {
@@ -296,12 +308,12 @@ void main() {
     await _pumpEvent(
         tester,
         _event({
-          'startsAt': '2027-03-10T19:00:00+01:00',
-          'endsAt': '2027-03-11T01:00:00+01:00',
+          'startsAt': '$_nextYear-03-10T19:00:00+01:00',
+          'endsAt': '$_nextYear-03-11T01:00:00+01:00',
         }));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(find.text('19:00\u201301:00'), findsOneWidget);
-    expect(find.text('ends Mar 11, 2027'), findsOneWidget);
+    expect(find.text('ends 11 Mar $_nextYear'), findsOneWidget);
     expect(_key('programme-schedule-end'), findsNothing);
     expect(find.textContaining(_zone), findsOneWidget);
   });
@@ -309,17 +321,17 @@ void main() {
   for (final (name, start, end, startTime, ending) in [
     (
       'over three days',
-      '2027-03-10T10:00:00+01:00',
-      '2027-03-12T18:00:00+01:00',
+      '$_nextYear-03-10T10:00:00+01:00',
+      '$_nextYear-03-12T18:00:00+01:00',
       '10:00',
-      'ends Mar 12, 2027, 18:00'
+      'ends 12 Mar $_nextYear, 18:00'
     ),
     (
       'overnight for 14 hours',
-      '2027-03-10T19:00:00+01:00',
-      '2027-03-11T09:00:00+01:00',
+      '$_nextYear-03-10T19:00:00+01:00',
+      '$_nextYear-03-11T09:00:00+01:00',
       '19:00',
-      'ends Mar 11, 2027, 09:00'
+      'ends 11 Mar $_nextYear, 09:00'
     ),
   ]) {
     testWidgets('1b an event $name shows two endpoints', (tester) async {
@@ -341,20 +353,20 @@ void main() {
 
   testWidgets('2 a date without a time shows only the large date',
       (tester) async {
-    await _pumpEvent(tester, _event({'startsAt': '2027-03-10'}));
+    await _pumpEvent(tester, _event({'startsAt': '$_nextYear-03-10'}));
     expect(_key('public-event-day-number'), findsOneWidget);
     // R77: next year is not written, and the date is not written again.
-    expect(find.textContaining('2027'), findsNothing);
+    expect(find.textContaining('$_nextYear'), findsNothing);
   });
 
   testWidgets('2 several days without times show two endpoints',
       (tester) async {
-    await _pumpEvent(
-        tester, _event({'startsAt': '2027-03-10', 'endsAt': '2027-03-12'}));
+    await _pumpEvent(tester,
+        _event({'startsAt': '$_nextYear-03-10', 'endsAt': '$_nextYear-03-12'}));
     expect(_key('public-event-day-number'), findsOneWidget);
     expect(_key('programme-schedule-start'), findsNothing);
     expect(_key('programme-schedule-end'), findsNothing);
-    expect(find.text('ends Mar 12, 2027'), findsOneWidget);
+    expect(find.text('ends 12 Mar $_nextYear'), findsOneWidget);
   });
 
   testWidgets('3 a lone start of an exhibition is the word alone',
@@ -424,6 +436,19 @@ void main() {
     await _pumpExhibition(tester, _exhibition(atVenue));
     expect(_key('public-venue-map-exhibition'), findsNothing);
     expect(_key('exhibition-open-map'), findsOneWidget);
+  });
+
+  testWidgets('4 larger letters put the way to the map under the place',
+      (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue),
+        size: const Size(1180, 2400), letters: 2);
+    expect(_rect(tester, find.text('Open on map')).top,
+        greaterThanOrEqualTo(_rect(tester, find.text('Bildraum 07')).bottom));
+  });
+
+  testWidgets('4 a phone says the way to the map once', (tester) async {
+    await _pumpExhibition(tester, _exhibition(atVenue));
+    expect(find.text('Open on map'), findsOneWidget);
   });
 
   testWidgets('5 event host stays under its title and before the actions',
@@ -515,16 +540,24 @@ void main() {
     expect(sources.top - host.bottom, 89);
   });
 
+  // The panel is there and reads the team; with nobody on it a reader is told
+  // nothing.
+  void expectQuietPanel(WidgetTester tester) {
+    final panel = find.byType(CollaborationPanel, skipOffstage: false);
+    expect(panel, findsOneWidget);
+    expect(tester.getSize(panel).height, 0);
+  }
+
   testWidgets('7 a signed-in reader gets the panel on both pages',
       (tester) async {
     await _pumpEvent(tester, _event(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('7 a signed-in reader gets the exhibition panel', (tester) async {
     await _pumpExhibition(tester, _exhibition(), profile: _visitorAccount());
-    expect(find.byType(CollaborationPanel), findsOneWidget);
+    expectQuietPanel(tester);
     await tester.pump(const Duration(seconds: 10));
   });
 
@@ -533,6 +566,25 @@ void main() {
     expect(find.byType(CollaborationPanel), findsNothing);
   });
 
+  for (final manages in [false, true]) {
+    final role = {if (manages) 'myRole': 'owner'};
+    testWidgets('More offers a report to readers only (manages: $manages)',
+        (tester) async {
+      final offered = manages ? findsNothing : findsOneWidget;
+      final l10n = await _pumpEvent(tester, _event(role));
+      await tester.tap(find.byTooltip(l10n.commonMore));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonRefresh), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+
+      await _pumpExhibition(tester, _exhibition(role));
+      await tester.tap(_key('exhibition-more'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonShare), findsOneWidget);
+      expect(find.text(l10n.reportContentTitle), offered);
+    });
+  }
+
   testWidgets('11 a venue id without a name is an Institution link',
       (tester) async {
     await _pumpExhibition(
@@ -540,8 +592,8 @@ void main() {
         _exhibition({
           'venueInstitution': {'id': _venueId},
         }));
-    // R77: beside the square and, as a link, under the name.
-    expect(find.text('Institution'), findsNWidgets(2));
+    // Without a photograph the place stands once, as a link under the name.
+    expect(find.text('Institution'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
     expect(_key('exhibition-open-venue'), findsOneWidget);
   });
@@ -567,7 +619,7 @@ void main() {
         }));
     // The square says its day; the words beside it say the hours and the zone.
     final node = tester.getSemantics(_key('programme-schedule-head'));
-    expect(node.label, 'Mar 10, 2027');
+    expect(node.label, '10 Mar 2027');
     expect(node.childrenCount, 0);
     final spoken = <String>[];
     void read(SemanticsNode part) {
@@ -581,7 +633,7 @@ void main() {
     read(tester.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode ??
         tester.getSemantics(find.byType(EventDetailScreen)));
     final page = spoken.join('\n');
-    for (final said in ['Mar 10, 2027', '19:00', '21:00', _zone]) {
+    for (final said in ['10 Mar 2027', '19:00', '21:00', _zone]) {
       expect(said.allMatches(page).length, 1, reason: '$said in\n$page');
     }
     semantics.dispose();
@@ -610,7 +662,7 @@ void main() {
     final record = _exhibition();
     await _pumpExhibition(tester, record,
         exhibitions: _Exhibitions(record, failProgram: true, failPoap: true));
-    expect(find.text('The program could not be loaded.'), findsOneWidget);
+    expect(find.text('The programme could not be loaded.'), findsOneWidget);
     expect(find.textContaining('badge'), findsNothing);
   });
 
@@ -686,6 +738,57 @@ void main() {
     await tester.tap(find.byKey(const Key('page_back')));
     await _settle(tester);
     expect(find.byType(ExhibitionDetailScreen), findsNothing);
+  });
+
+  testWidgets('what is over is shared, nobody is invited to it',
+      (tester) async {
+    for (final exhibition in [false, true]) {
+      for (final (at, over) in [
+        (
+          {
+            'startsAt': '2020-03-10T19:00:00+01:00',
+            'endsAt': '2020-03-10T21:00:00+01:00'
+          },
+          true
+        ),
+        (
+          {
+            'startsAt': '2099-03-10T19:00:00+01:00',
+            'endsAt': '2099-03-12T21:00:00+01:00'
+          },
+          false
+        ),
+        if (!exhibition)
+          (
+            {
+              'startsAt': '2099-03-10T19:00:00+01:00',
+              'scheduleStatus': 'cancelled'
+            },
+            true
+          ),
+      ]) {
+        if (exhibition) {
+          await _pumpExhibition(tester, _exhibition(at),
+              size: const Size(390, 2400));
+        } else {
+          await _pumpEvent(tester, _event(at), size: const Size(390, 2400));
+        }
+        final action = _key(
+            exhibition ? 'exhibition-invite-action' : 'event-invite-action');
+        Finder on(String text) =>
+            find.descendant(of: action, matching: find.text(text));
+        expect(on('Share'), over ? findsOneWidget : findsNothing);
+        expect(on('Invite'), over ? findsNothing : findsOneWidget);
+        // The window that opens carries the word of the button.
+        await tester.tap(action);
+        await _settle(tester);
+        final head = find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text(over ? 'Share' : 'Invite'));
+        expect(head, findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 
   for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
@@ -964,6 +1067,7 @@ void main() {
           debugNetworkImageHttpClientProvider =
               () => pictures.createHttpClient(null);
           final extra = {
+            ...atVenue,
             if (picture != 'none')
               'coverUrl': 'https://pictures.example.test/$picture',
           };
@@ -1012,7 +1116,18 @@ void main() {
             expect(
                 tester.getSize(control).shortestSide, greaterThanOrEqualTo(44));
           }
-          expect(tester.getTopLeft(back), const Offset(21, 21));
+          expect(tester.getTopLeft(back), const Offset(21, 34));
+          expect(tester.getTopLeft(more).dy, 34);
+          // A photograph that failed is like none: the place and the way to the
+          // map are there once.
+          if (exhibition) {
+            expect(find.text('Open on map'), findsOneWidget);
+            expect(find.text('Bildraum 07'),
+                photo ? findsNWidgets(2) : findsOneWidget);
+            final title = _rect(tester, find.text('Quiet currents'));
+            final map = _rect(tester, find.text('Open on map'));
+            expect(map.top > title.bottom, !photo);
+          }
           // Painting variables are checked before tear-downs run.
           debugNetworkImageHttpClientProvider = previousImageClient;
         });
@@ -1166,6 +1281,11 @@ void main() {
           final colors =
               KubusFamilyColors.of(tester.element(find.text('Reader')));
           expect(name.style!.color, id.isEmpty ? colors.ink : colors.active);
+          expect(
+              name.style!.decoration,
+              id.isEmpty
+                  ? isNot(TextDecoration.underline)
+                  : TextDecoration.underline);
           expect(_key('programme-host-link'),
               id.isEmpty ? findsNothing : findsOneWidget);
           await tester.pumpWidget(const SizedBox());
@@ -1181,14 +1301,14 @@ void main() {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-03-10T21:00:00+01:00',
           },
-          'Mar 10, 2027 \u00b7 Published'
+          '10 Mar 2027 \u00b7 Published'
         ),
         (
           {
             'startsAt': '2027-03-10T19:00:00+01:00',
             'endsAt': '2027-05-30T18:00:00+02:00',
           },
-          'Mar 10, 2027 \u2013 May 30, 2027 \u00b7 Published'
+          '10 Mar 2027 \u2013 30 May 2027 \u00b7 Published'
         ),
       ]) {
         final record = _event({'myRole': 'owner'});
@@ -1223,9 +1343,10 @@ void main() {
               'relationType': 'opening',
             }),
           ]));
-      expect(find.textContaining('Program \u00b7'), findsNothing);
-      expect(find.textContaining('Opening \u00b7'), findsOneWidget);
-      expect(find.textContaining('Mar 2027 \u00b7 19:00'), findsNWidgets(2));
+      expect(find.textContaining('Program\u00a0\u00b7'), findsNothing);
+      expect(find.textContaining('Opening\u00a0\u00b7'), findsOneWidget);
+      expect(
+          find.textContaining('Mar 2027\u00a0\u00b7 19:00'), findsNWidgets(2));
     });
 
     for (final size in const [Size(390, 2400), Size(1440, 1600)]) {
@@ -1349,4 +1470,159 @@ void main() {
     expect(last.right, lessThanOrEqualTo(square.right));
     expect(first.center.dy, closeTo(last.center.dy, .01));
   });
+
+  testWidgets(
+      '4 the way to the map stands beside a place it fits beside, else under it',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const long = 'Oberes Belvedere, Prinz-Eugen-Straße 27, Österreichische '
+        'Galerie, Landstraße, Wien';
+    for (final width in [360.0, 834.0, 1100.0, 1440.0]) {
+      for (final name in ['Bildraum 07', long]) {
+        await _pumpExhibition(
+            tester,
+            _exhibition({
+              ...atVenue,
+              'venueInstitution': {'id': _venueId, 'name': name},
+            }),
+            size: Size(width, 1600));
+        final reason = '$width $name';
+        expect(find.text('Open on map'), findsOneWidget, reason: reason);
+        final title = _rect(tester, find.text('Quiet currents'));
+        final place = _rect(tester, find.text(name));
+        final map = _rect(tester, find.text('Open on map'));
+        expect(place.top, greaterThanOrEqualTo(title.bottom), reason: reason);
+        if (name == long) {
+          expect(map.left, closeTo(place.left, .5), reason: reason);
+          expect(map.top, greaterThanOrEqualTo(place.bottom), reason: reason);
+        } else {
+          expect(map.left - place.right, closeTo(21, 1), reason: reason);
+          expect(map.center.dy, closeTo(place.center.dy, 3), reason: reason);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('in the facts a short place has its link on the line of "Where"',
+      (tester) async {
+    await tester.runAsync(QaFontLoader.ensureLoaded);
+    const long = 'Muzej sodobne umetnosti Metelkova, Ljubljana';
+    double baseline(Finder text) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: text, matching: find.byType(RichText)));
+      return paragraph.localToGlobal(Offset.zero).dy +
+          paragraph.getDryBaseline(
+              paragraph.constraints, TextBaseline.alphabetic)!;
+    }
+
+    for (final width in [800.0, 1440.0]) {
+      for (final name in ['Test Museum', long]) {
+        final record = _event({
+          'startsAt': '2026-12-11T10:00:00.000Z',
+          'locationName': name,
+          'venue': {'id': _venueId, 'name': name},
+          'locationProvenance': {
+            'kind': 'verified_venue',
+            'institutionId': _venueId,
+            'dataSources': <Object?>[],
+          },
+          'lat': 46.05,
+          'lng': 14.5,
+        });
+        await _pumpEvent(tester, record, size: Size(width, 1600));
+        final reason = '$width $name';
+        final place = _rect(tester, find.text(name));
+        final map = _rect(tester, find.text('Open on map'));
+        expect(baseline(find.text(name)),
+            closeTo(baseline(find.text('Where')), .5),
+            reason: reason);
+        if (name == long) {
+          expect(map.left, closeTo(place.left, .5), reason: reason);
+          expect(map.top, greaterThanOrEqualTo(place.bottom), reason: reason);
+        } else {
+          expect(map.left - place.right, closeTo(21, 1), reason: reason);
+          expect(baseline(find.text('Open on map')),
+              closeTo(baseline(find.text(name)), .5),
+              reason: reason);
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  for (final locale in const ['en', 'sl']) {
+    for (final (exhibition, size) in const [
+      (false, Size(390, 844)),
+      (true, Size(390, 844)),
+      (false, Size(360, 740)),
+      (true, Size(360, 740)),
+    ]) {
+      testWidgets(
+          'without a photograph the actions stand whole above the island '
+          '(${exhibition ? 'exhibition' : 'event'}, $locale, $size)',
+          (tester) async {
+        // Last in this file: from here on its words have their real widths.
+        await tester.runAsync(QaFontLoader.ensureLoaded);
+        // As the public programme has them: an exhibition with its two days, an
+        // event with its beginning.
+        if (exhibition) {
+          final record = _exhibition(const {
+            'startsOn': '2026-11-19',
+            'endsOn': '2027-01-10',
+            'startPrecision': 'date',
+            'endPrecision': 'date',
+            'title':
+                'DAMIR FABIJANIĆ Trilogía - Brijuoni / Haludizam / T - Galeb',
+            'locationName': 'Galerija umjetnina',
+            'lat': 43.51,
+            'lng': 16.44,
+          });
+          await _pump(
+            tester,
+            ExhibitionDetailScreen(
+                exhibitionId: record.id, initialExhibition: record),
+            exhibitions: _Exhibitions(record),
+            size: size,
+            locale: Locale(locale),
+          );
+        } else {
+          final record = _event(const {
+            'title': 'Podelitev nagrad za kuratorske prakse 2026',
+            'startsAt': '2026-12-11T10:00:00.000Z',
+            'locationName': 'Moderna galerija',
+            'city': 'Ljubljana',
+            'venue': {'id': _venueId, 'name': 'Moderna galerija'},
+            'locationProvenance': {
+              'kind': 'verified_venue',
+              'institutionId': _venueId,
+              'dataSources': <Object?>[],
+            },
+            'lat': 46.05,
+            'lng': 14.5,
+          });
+          await _pump(
+            tester,
+            EventDetailScreen(eventId: record.id, initialEvent: record),
+            events: _Events(record),
+            size: size,
+            locale: Locale(locale),
+          );
+        }
+        final actions = _key('programme-actions');
+        final map = find.text(
+            AppLocalizations.of(tester.element(actions))!.commonOpenOnMap);
+        expect(map, findsOneWidget);
+        expect(_rect(tester, map).bottom,
+            lessThanOrEqualTo(_rect(tester, actions).top));
+        expect(
+          _rect(tester, actions).bottom,
+          lessThanOrEqualTo(
+              size.height - KubusIslandMetrics.slot(tester.element(actions))),
+        );
+        expect(_rect(tester, _key('record-opening-square')).width,
+            greaterThanOrEqualTo(200));
+      });
+    }
+  }
 }

@@ -369,16 +369,28 @@ class SpatialWebDelivery {
   /// Extracts the viewer transform from a published manifest document.
   ///
   /// Accepts the Node's `{matrix: [16 numbers, column-major]}` and the
-  /// `{position, rotation, scale}` form. Anything malformed yields null, which
-  /// makes the viewer open the piece untransformed instead of failing. A
-  /// matrix that is not a plain placement (non-affine, sheared, mirrored,
-  /// out of bounds) is refused whole, as are out-of-bounds position and scale.
+  /// `{position, rotation, scale}` form, plus an optional `floorOrigin` or
+  /// `centerOrigin` vector for scan placement. An invalid matrix is refused
+  /// whole. Other fields are retained only when their shape and bounds pass;
+  /// invalid optional fields are ignored.
   static Map<String, dynamic>? transformFromManifest(Object? manifest) {
     if (manifest is! Map) return null;
     final raw = manifest['transform'];
     if (raw is! Map) return null;
     bool finite(Object? v) => v is num && v.isFinite;
     final result = <String, dynamic>{};
+    List<double>? acceptedFloorOrigin(Object? value) {
+      if (value is! List ||
+          value.length != 3 ||
+          !value.every((item) => finite(item) && (item as num).abs() <= 1)) {
+        return null;
+      }
+      return value.map((item) => (item as num).toDouble()).toList();
+    }
+
+    final floorOrigin = acceptedFloorOrigin(raw['floorOrigin']) ??
+        acceptedFloorOrigin(raw['centerOrigin']);
+    if (floorOrigin != null) result['floorOrigin'] = floorOrigin;
     final matrix = raw['matrix'];
     final order = raw['matrixOrder'];
     if (matrix is List && (order == null || order == 'column-major')) {

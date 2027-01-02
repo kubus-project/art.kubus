@@ -55,12 +55,13 @@ void main() {
 
     // The community once, at the end of the feed; under Follow the sentence
     // and Sign in. A guest's You has no tabs (review 2, finding 9): its
-    // sentence, then the feed.
+    // sentence, then the feed under its own name.
     final follow = find.ancestor(
         of: find.textContaining('Follow people and venues'),
         matching: find.byType(HomeMessage));
     expect(tester.widget<HomeMessage>(follow).action?.label, 'Sign in');
-    expect(find.text('Feed'), findsNothing);
+    expect(find.byType(HomeTabs), findsNothing);
+    expect(find.widgetWithText(HomeHeading, 'Feed'), findsOneWidget);
     expect(find.text('Explore the community', skipOffstage: false),
         findsOneWidget);
     expect(find.text('Use my location'), findsOneWidget);
@@ -71,6 +72,20 @@ void main() {
             of: find.byType(HomeProgramme), matching: find.text('On the map')),
         findsOneWidget);
     expect(find.text('On the map'), findsOneWidget);
+
+    // Pressed where the device gives no location, the button says so.
+    const refused =
+        'Unable to determine your location. Turn on location or search for a '
+        'place.';
+    expect(find.text(refused), findsNothing);
+    await tester.tap(find.text('Use my location'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.text(refused), findsOneWidget);
+    expect(find.text('Use my location'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 30));
   });

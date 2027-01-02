@@ -43,7 +43,7 @@ void main() {
     // A guest has no plus: "Sign in" is the way, through the same gate (the
     // lead's step 2 correction, point 4).
     expect(find.byKey(const Key('inbox_new')), findsNothing);
-    await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(find.text('Start a chat'), findsOneWidget);

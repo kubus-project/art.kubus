@@ -245,11 +245,23 @@ void main() {
       await tester.pump();
       await tester.tap(find.text(question));
       await settle(tester);
+      final l10n = AppLocalizations.of(
+          tester.element(find.byType(SupportCenterScreen)))!;
       expect(find.textContaining('support@kubus.site'), findsOneWidget);
       expect(find.textContaining('needs no legal action'), findsOneWidget);
       final link = tester.widget<LegalDocumentLinkAction>(
           find.byType(LegalDocumentLinkAction));
       expect(link.document, LegalDocument.takedownNotice);
+      final answer = find.textContaining('needs no legal action');
+      final action = find.ancestor(
+        of: find.text(l10n.settingsLegalOpenTakedown),
+        matching: find.byType(TextButton),
+      );
+      expect(
+        tester.getRect(action).left,
+        closeTo(tester.getRect(answer).left, 1),
+      );
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(44));
       expect(fake.requests, isEmpty);
     });
   });
@@ -697,7 +709,7 @@ void main() {
       await tester.tap(find.text('Map does not load'));
       await settle(tester);
 
-      expect(find.text('Support team · Oct 8, 2026'), findsOneWidget);
+      expect(find.text('Support team · 8 Oct 2026'), findsOneWidget);
       expect(find.text('Could you try a hard refresh?'), findsOneWidget);
       expect(find.textContaining('Waiting for your reply'), findsOneWidget);
 

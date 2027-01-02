@@ -7,6 +7,7 @@ import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
+import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -19,6 +20,8 @@ import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
+import 'package:art_kubus/widgets/navigation/kubus_island.dart'
+    show KubusIslandMetrics;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -370,6 +373,41 @@ void main() {
       }
     });
 
+    testWidgets('a coverless phone keeps actions above its island', (
+      tester,
+    ) async {
+      for (final size in const <Size>[Size(390, 664), Size(360, 640)]) {
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.mobilePublic,
+          size: size,
+          user: ProfileFixtures.user(),
+        );
+
+        final actions =
+            find.byKey(const ValueKey<String>('profile-opening-actions'));
+        final islandTop =
+            size.height - KubusIslandMetrics.slot(tester.element(actions));
+        expect(
+          tester.getRect(actions).bottom,
+          lessThan(islandTop),
+          reason: '${size.width.toInt()} x ${size.height.toInt()}',
+        );
+      }
+
+      const size = Size(390, 844);
+      await pumpProfileSurface(
+        tester,
+        surface: ProfileSurface.mobilePublic,
+        size: size,
+        user: ProfileFixtures.user(),
+      );
+      final portrait = find.byKey(
+        const ValueKey<String>('profile-opening-large-portrait'),
+      );
+      expect(tester.getRect(portrait).width, closeTo(348, 0.5));
+    });
+
     testWidgets('mobile owner and visitor actions follow the identity group', (
       tester,
     ) async {
@@ -448,7 +486,22 @@ void main() {
             final gutter = KubusGrid.forWidth(width).gutter;
             final avatar = tester.getRect(_publicAvatar);
             final name = tester.getRect(_publicName);
-            expect(avatar.width, width - 42, reason: '$surface width=$width');
+            // Over the whole column where the actions then stand above the
+            // island, else smaller, and never under two of its four.
+            final actions = tester.getRect(find.byKey(_messageKey));
+            final sight = 1200 -
+                KubusIslandMetrics.slot(
+                    tester.element(find.byKey(_messageKey)));
+            if (actions.bottom + (width - 42 - avatar.width) <= sight) {
+              expect(avatar.width, width - 42, reason: '$surface width=$width');
+            } else {
+              expect(
+                avatar.width,
+                inInclusiveRange(FirstViewColumn.twoColumns(width - 42),
+                    FirstViewColumn.threeColumns(width - 42)),
+                reason: '$surface width=$width',
+              );
+            }
             expect(avatar.left, closeTo(gutter, 0.5));
             expect(name.left, closeTo(gutter, 0.5),
                 reason: '$surface width=$width at 200%');

@@ -459,6 +459,60 @@ void main() {
     }
   });
 
+  test('a trailing slash keeps the exact browser route identity', () {
+    const path = '/en/artworks/artwork-1';
+    const browserRoute = '$path/?source=share#details';
+    final seeded = PublicEntityTakeoverTarget(
+      type: 'artwork',
+      id: 'artwork-1',
+      path: path,
+      browserRoute: browserRoute,
+    );
+    const requested = ShareDeepLinkTarget(
+      type: ShareEntityType.artwork,
+      id: 'artwork-1',
+      localeCode: 'en',
+    );
+
+    expect(
+      matchesLocalizedCanonicalPublicEntryAddress(
+        seededTarget: seeded,
+        requestedTarget: requested,
+        browserUri: Uri.parse(browserRoute),
+      ),
+      isTrue,
+    );
+    expect(
+      canonicalPublicEntryRouteName(
+        isWeb: true,
+        seededTarget: seeded,
+        requestedTarget: requested,
+        browserUri: Uri.parse(browserRoute),
+      ),
+      browserRoute,
+      reason:
+          'the named route preserves the original slash, query and fragment',
+    );
+    expect(
+      matchesLocalizedCanonicalPublicEntryAddress(
+        seededTarget: seeded,
+        requestedTarget: requested,
+        browserUri: Uri.parse('$path//?source=share#details'),
+      ),
+      isFalse,
+      reason: 'two extra slashes do not identify the canonical entry',
+    );
+    expect(
+      matchesLocalizedCanonicalPublicEntryAddress(
+        seededTarget: seeded,
+        requestedTarget: requested,
+        browserUri: Uri.parse('$path/?source=share#other'),
+      ),
+      isFalse,
+      reason: 'the entry fragment remains part of its identity',
+    );
+  });
+
   testWidgets('public entry keeps the ordinary desktop sub-screen head',
       (tester) async {
     await tester.pumpWidget(

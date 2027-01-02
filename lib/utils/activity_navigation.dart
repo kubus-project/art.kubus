@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 
 import '../config/config.dart';
+import '../core/mobile_shell_registry.dart';
+import '../core/place_navigation.dart';
 import '../core/shell_entry_screen.dart';
 import '../screens/art/artwork_detail_route.dart';
 import '../screens/collab/invites_inbox_screen.dart';
@@ -15,10 +17,12 @@ import '../screens/events/exhibition_detail_screen.dart';
 import '../screens/events/exhibition_list_screen.dart';
 import '../screens/web3/dao/governance_hub.dart';
 import '../screens/web3/wallet/connectwallet_screen.dart';
+import '../screens/web3/wallet/wallet_backup_protection_screen.dart';
 import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
 import '../screens/node/kubus_node_screen.dart';
 import '../providers/profile_provider.dart';
+import '../providers/map_deep_link_provider.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
 import '../screens/web3/wallet/wallet_home.dart';
@@ -85,7 +89,7 @@ class ActivityNavigation {
     }
     final desktopRoute = switch (kind) {
       AppDestination.node => '/kubus-node',
-      AppDestination.wallet => '/wallet',
+      AppDestination.wallet || AppDestination.web3 => '/wallet',
       AppDestination.marketplace => '/marketplace',
       AppDestination.governance => '/governance',
       _ => null,
@@ -115,7 +119,10 @@ class ActivityNavigation {
       // These draw their own head: a second one over it is one too many.
       if (screen is MessagesScreen ||
           screen is SupportCenterScreen ||
-          screen is AchievementsPage) {
+          screen is AchievementsPage ||
+          screen is ConnectWallet ||
+          screen is DesktopConnectWalletScreen ||
+          screen is WalletBackupProtectionScreen) {
         shell.pushScreen(screen);
         return true;
       }
@@ -126,7 +133,7 @@ class ActivityNavigation {
         AppDestination.importWallet =>
           l.connectWalletChooseTitle,
         AppDestination.collectible => l.web3FeatureMarketplaceTitle,
-        AppDestination.web3 => l.web3FeatureWeb3Title,
+        AppDestination.web3 => l.walletHomeTitle,
         _ => l.commonDetails,
       };
       shell.pushScreen(DesktopSubScreen(title: title, child: screen));
@@ -142,25 +149,33 @@ class ActivityNavigation {
       BuildContext context, ResolvedDestination destination) {
     final id = destination.id;
     final kind = destination.kind;
+    final walletStep = kind == AppDestination.importWallet
+        ? 1
+        : destination.uri.queryParameters['step'] == 'external'
+            ? 3
+            : 0;
+    // Each wallet page stands behind a switch the compiler knows: the store
+    // version is built without them.
     return switch (kind) {
       AppDestination.ordinary => null,
       AppDestination.node => const KubusNodeScreen(),
       AppDestination.connectWallet ||
       AppDestination.importWallet =>
-        DesktopBreakpoints.isDesktop(context)
-            ? DesktopConnectWalletScreen(
-                initialStep: kind == AppDestination.importWallet ? 1 : 0)
-            : ConnectWallet(
-                initialStep: kind == AppDestination.importWallet ? 1 : 0),
-      AppDestination.wallet => const WalletHome(),
+        !AppConfig.web3Enabled
+            ? null
+            : DesktopBreakpoints.isDesktop(context)
+                ? DesktopConnectWalletScreen(initialStep: walletStep)
+                : ConnectWallet(initialStep: walletStep),
+      AppDestination.wallet =>
+        AppConfig.web3Enabled ? const WalletHome() : null,
+      AppDestination.walletBackup =>
+        AppConfig.web3Enabled ? const WalletBackupProtectionScreen() : null,
       AppDestination.marketplace ||
       AppDestination.collectible =>
-        const Marketplace(),
-      AppDestination.governance => const GovernanceHub(),
-      AppDestination.web3 => Scaffold(
-          body: Center(
-              child:
-                  Text(AppLocalizations.of(context)!.web3DashboardComingSoon))),
+        AppConfig.web3Enabled ? const Marketplace() : null,
+      AppDestination.governance =>
+        AppConfig.web3Enabled ? const GovernanceHub() : null,
+      AppDestination.web3 => AppConfig.web3Enabled ? const WalletHome() : null,
       AppDestination.messages => MessagesScreen(initialConversationId: id),
       AppDestination.invites => const InvitesInboxScreen(),
       AppDestination.saved ||
@@ -198,6 +213,20 @@ class ActivityNavigation {
     BuildContext context,
     String markerId,
   ) async {
+    final phone = MobileShellRegistry.instance.context;
+    if (phone != null &&
+        phone.mounted &&
+        Navigator.of(phone) == Navigator.of(context)) {
+      final mapIntents = context.read<MapDeepLinkProvider?>();
+      if (mapIntents != null) {
+        await openShellTab(
+          context,
+          0,
+          onActivated: () => mapIntents.openMarker(markerId: markerId),
+        );
+        return;
+      }
+    }
     await ShareDeepLinkNavigation.open(
       context,
       ShareDeepLinkTarget(type: ShareEntityType.marker, id: markerId),

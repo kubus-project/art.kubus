@@ -26,8 +26,16 @@ import 'telemetry_uuid.dart';
 typedef _ObservedGrant = ({Uri? url, String? revision, String accountKey});
 
 class TelemetryService {
-  static final TelemetryService _instance = TelemetryService._internal();
-  factory TelemetryService() => _instance;
+  static TelemetryService? _instance;
+  factory TelemetryService() => _instance ??= TelemetryService._internal();
+
+  /// A test runs in its own zone; work queued by the test before it would
+  /// never finish there.
+  @visibleForTesting
+  static void resetForTesting() {
+    _instance?.dispose();
+    _instance = null;
+  }
 
   TelemetryService._internal()
       : _queue = SharedPreferencesTelemetryEventQueue(),

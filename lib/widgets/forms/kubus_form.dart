@@ -2,14 +2,16 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../common/kubus_date_picker.dart';
 import '../common/kubus_check_square.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_focus_ring.dart';
+import '../../utils/kubus_date_format.dart';
 import '../common/kubus_password_visibility_toggle.dart';
 import '../glass_components.dart';
-import '../common/kubus_icon.dart';
+import '../common/kubus_dropdown.dart';
 import '../common/kubus_stock_icon.dart';
 
 /// PRODUCT v5 form language.
@@ -103,9 +105,17 @@ InputDecoration kubusFieldDecoration(
 /// ink edge, no fill, no radius).
 const double kubusFlatFieldEdgeWidth = 2;
 
-/// How far InputDecorator indents the line under an outlined field: the
-/// content padding and the border's gap.
+/// How far InputDecorator indents the words of an outlined field and the line
+/// under it: the content padding and the border's gap.
 const double _flatFieldInset = 13 + 4;
+
+/// The padding inside the edge of a field that is pressed instead of typed in,
+/// so that its words begin where those of the typed fields beside it begin.
+const double kubusPressedFieldPadding =
+    _flatFieldInset - kubusFlatFieldEdgeWidth;
+
+/// The minimum height shared by one-line fields in the creator forms.
+const double kubusCreatorFieldHeight = 48;
 
 /// Puts a line under the flat field on the field's own edge: the left one for
 /// words, the right one ([end]) for a count.
@@ -115,6 +125,25 @@ Widget _onFieldEdge(BuildContext context, Widget child, {bool end = false}) {
   return Transform.translate(
     offset: Offset(outwards * _flatFieldInset, 0),
     child: child,
+  );
+}
+
+/// Counter aligned with the outside edge of the shared field family.
+Widget kubusFieldCharacterCounter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+}) {
+  final maximum = maxLength ?? 0;
+  return _onFieldEdge(
+    context,
+    Text(
+      '$currentLength/$maximum',
+      semanticsLabel: MaterialLocalizations.of(context)
+          .remainingTextFieldCharacterCount(maximum - currentLength),
+      style: _flatFieldNoteStyle(context),
+    ),
+    end: true,
   );
 }
 
@@ -258,12 +287,10 @@ class KubusFieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
-    final style = flat
-        ? KubusFamilyType.of(context).rowTitle
-        : KubusTextStyles.detailLabel.copyWith(
-            color: enabled ? roles.foreground : roles.foregroundMuted,
-            fontWeight: FontWeight.w600,
-          );
+    // The name of a field looks the same in every form (N316).
+    final style = KubusFamilyType.of(context)
+        .smallStrong
+        .copyWith(color: KubusFamilyColors.of(context).secondary);
     final requiredWord = required
         ? (AppLocalizations.of(context)?.commonRequired ?? 'Required')
         : null;
@@ -455,16 +482,10 @@ class _KubusFormTextFieldState extends State<KubusFormTextField> {
                   {required currentLength,
                   required isFocused,
                   required maxLength}) =>
-              _onFieldEdge(
+              kubusFieldCharacterCounter(
                 context,
-                Text(
-                  '$currentLength/$maxLength',
-                  semanticsLabel: MaterialLocalizations.of(context)
-                      .remainingTextFieldCharacterCount(
-                          (maxLength ?? 0) - currentLength),
-                  style: _flatFieldNoteStyle(context),
-                ),
-                end: true,
+                currentLength: currentLength,
+                maxLength: maxLength,
               )
           : null,
       errorBuilder: widget.flat
@@ -553,7 +574,7 @@ class KubusFormSelect<T> extends StatelessWidget {
       label: label,
       required: required,
       enabled: enabled,
-      child: DropdownButtonFormField<T>(
+      child: KubusDropdownField<T>(
         // Re-key on the external value so the field reflects it after the
         // parent changes it (initialValue is read once per field state).
         key: fieldKey ?? ValueKey<Object?>(value),
@@ -561,12 +582,7 @@ class KubusFormSelect<T> extends StatelessWidget {
         items: items,
         onChanged: enabled ? onChanged : null,
         validator: validator,
-        isExpanded: true,
-        icon: const KubusIcon(KubusGlyph.chevron),
         style: kubusFieldTextStyle(context, enabled: enabled),
-        dropdownColor: roles.surfaceRaised,
-        borderRadius: BorderRadius.circular(KubusRadius.surface),
-        focusColor: Colors.transparent,
         hint: hintText == null
             ? null
             : Text(
@@ -727,20 +743,17 @@ class KubusFormCheckboxRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
     final enabled = onChanged != null;
     return _KubusChoiceRow(
       title: title,
       description: description,
       enabled: enabled,
       onTap: enabled ? () => onChanged!(!value) : null,
-      control: Checkbox(
+      control: Semantics(
         key: checkboxKey,
-        value: value,
-        onChanged: enabled ? (next) => onChanged!(next ?? false) : null,
-        activeColor: roles.active,
-        checkColor: roles.onActive,
-        side: BorderSide(color: roles.ruleStrong, width: 1.5),
+        checked: value,
+        enabled: enabled,
+        child: KubusCheckSquare(value: value, enabled: enabled),
       ),
     );
   }
@@ -830,7 +843,7 @@ class KubusFormRadioGroup<T> extends StatelessWidget {
 /// Which picker a [KubusFormDateField] opens.
 enum KubusDateFieldMode { date, time }
 
-/// Read-only field that opens the platform date or time picker. The value is
+/// Read-only field that opens the family's date or time window. The value is
 /// formatted with the active locale's [MaterialLocalizations].
 class KubusFormDateField extends StatelessWidget {
   const KubusFormDateField({
@@ -860,17 +873,17 @@ class KubusFormDateField extends StatelessWidget {
 
   String _format(BuildContext context, DateTime? date) {
     if (date == null) return '';
-    final material = MaterialLocalizations.of(context);
     return mode == KubusDateFieldMode.date
-        ? material.formatMediumDate(date)
-        : material.formatTimeOfDay(TimeOfDay.fromDateTime(date));
+        ? MaterialLocalizations.of(context).formatMediumDate(date)
+        : KubusDateFormat.wallClock(context, date);
   }
 
   Future<void> _pick(BuildContext context) async {
     final now = DateTime.now();
     if (mode == KubusDateFieldMode.date) {
-      final picked = await showDatePicker(
+      final picked = await showKubusDatePicker(
         context: context,
+        title: label,
         initialDate: value ?? now,
         firstDate: firstDate ?? DateTime(now.year - 100),
         lastDate: lastDate ?? DateTime(now.year + 10),
@@ -879,8 +892,9 @@ class KubusFormDateField extends StatelessWidget {
       return;
     }
     final base = value ?? now;
-    final picked = await showTimePicker(
+    final picked = await showKubusTimePicker(
       context: context,
+      title: label,
       initialTime: TimeOfDay.fromDateTime(base),
     );
     if (picked != null) {

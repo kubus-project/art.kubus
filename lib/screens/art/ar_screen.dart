@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:art_kubus/models/event.dart';
+import '../../models/art_marker.dart';
+import '../../utils/keep_awake.dart';
+import '../../utils/kubus_date_format.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../config/config.dart';
 import '../../widgets/inline_loading.dart';
 import 'ar_loading_overlay.dart';
@@ -28,6 +30,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/map_marker_subject.dart';
 import '../../models/kubus_node_models.dart';
+import '../../models/artwork.dart';
 import '../../models/spatial_capture_target.dart';
 import '../../features/spatial/spatial_capture_target_picker.dart';
 import '../../core/app_route_observer.dart';
@@ -47,6 +50,9 @@ import '../../services/ar_camera_orchestrator.dart';
 import '../../services/ar_mode_session_controller.dart';
 import '../../services/ar_placement_controller.dart';
 import '../../services/ar_placement_preview.dart';
+import '../../services/ar_splat_placement.dart';
+import '../../services/ar_splat_cache.dart';
+import '../../services/spatial_web_delivery.dart';
 import '../../services/ar_error_messages.dart';
 import 'ar_chrome.dart';
 import '../../services/camera_ownership_coordinator.dart';
@@ -84,6 +90,7 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'ar_blocked_page.dart';
+import 'artwork_detail_route.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 
 /// AR Screen with seamless Android and iOS support
@@ -96,6 +103,7 @@ class ARScreen extends StatefulWidget
     @visibleForTesting this.platformOverride,
     @visibleForTesting this.supportsArOverride,
     @visibleForTesting this.permissionCoordinator,
+    @visibleForTesting this.trackingAdapterForTesting,
   });
 
   @visibleForTesting
@@ -106,6 +114,9 @@ class ARScreen extends StatefulWidget
 
   @visibleForTesting
   final CameraPermissionCoordinator? permissionCoordinator;
+
+  @visibleForTesting
+  final SpatialTrackingAdapter? trackingAdapterForTesting;
 
   @override
   bool get ownsDesktopBack => true;
@@ -418,8 +429,7 @@ class _ARScreenState extends State<ARScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver, RouteAware {
   late AnimationController _animationController;
 
-  final SpatialTrackingAdapter _spatialTracking =
-      PlatformSpatialTrackingAdapter();
+  late final SpatialTrackingAdapter _spatialTracking;
   final ARIntegrationService _arIntegrationService = ARIntegrationService();
 
   /// Place Artwork workflow: selection, surface search, preview, adjust,
@@ -453,6 +463,7 @@ class _ARScreenState extends State<ARScreen>
       // one. Reusing a widget whose native session has been torn down would
       // show a dead surface.
       _arCameraView = null;
+      _forgetPlacedNodes();
       await _spatialTracking.disposeSession();
     },
   );
@@ -538,32 +549,87 @@ class _ARScreenState extends State<ARScreen>
 
   String? _selectedSpatialId;
   final List<SpatialContentProxy> _arAssetProxies = [];
+  ArSplatCacheLoader? _arSplatCacheLoader;
+  bool _isSplatLoading = false;
+  bool _isConfirmingPlacement = false;
+  int _splatSelectionGeneration = 0;
+  bool _isPlacementPreviewLoading = false;
+  int? _placementPreviewGeneration;
+  String? _placementPreviewArtworkId;
 
-  List<Map<String, dynamic>> get _availableArtworks => context
-      .read<ArtworkProvider>()
-      .artworks
-      .where(
-        (artwork) =>
-            artwork.arEnabled &&
-            ((artwork.model3DCID ?? '').isNotEmpty ||
-                (artwork.model3DURL ?? '').isNotEmpty),
-      )
-      .map(
-        (artwork) => <String, dynamic>{
-          'id': artwork.id,
-          'artworkId': artwork.id,
-          'title': artwork.title,
-          'artist': artwork.artist,
-          'description': artwork.description,
-          'coverUrl': ArtworkMediaResolver.resolveCover(artwork: artwork),
-          'walletAddress': artwork.walletAddress,
-          'modelURL': (artwork.model3DCID ?? '').isNotEmpty
+  /// What can stand in the room from [artworks]: the works with a model first,
+  /// then the scans this device can place.
+  List<Map<String, dynamic>> _placeableWorks(List<Artwork> artworks) =>
+      <Map<String, dynamic>>[
+        for (final artwork in artworks)
+          if (artwork.arEnabled && _hasModelAsset(artwork))
+            _artworkChoiceData(artwork),
+        if (_canPlaceSplat)
+          for (final artwork in artworks)
+            if (!_hasModelAsset(artwork) && artwork.spatialCaptureCount > 0)
+              _artworkChoiceData(artwork),
+      ];
+
+  bool _hasModelAsset(Artwork artwork) =>
+      (artwork.model3DCID ?? '').trim().isNotEmpty ||
+      (artwork.model3DURL ?? '').trim().isNotEmpty;
+
+  bool get _canPlaceSplat =>
+      !kIsWeb && !_isWebPlatform && _platform == PlatformType.android;
+
+  bool _hasModelData(Map<String, dynamic> artwork) => <Object?>[
+        artwork['modelURL'],
+        artwork['modelUrl'],
+        artwork['model'],
+        artwork['model3DURL'],
+        artwork['model3DCID'],
+      ].any((value) => value?.toString().trim().isNotEmpty == true);
+
+  Map<String, dynamic> _artworkChoiceData(Artwork artwork) => <String, dynamic>{
+        'id': artwork.id,
+        'artworkId': artwork.id,
+        'title': artwork.title,
+        'artist': artwork.artist,
+        'description': artwork.description,
+        'coverUrl': ArtworkMediaResolver.resolveCover(artwork: artwork),
+        'walletAddress': artwork.walletAddress,
+        if (_hasModelAsset(artwork))
+          'modelURL': (artwork.model3DCID ?? '').trim().isNotEmpty
               ? 'ipfs://${artwork.model3DCID}'
               : artwork.model3DURL,
-          'scale': artwork.arScale ?? 1.0,
-        },
-      )
-      .toList(growable: false);
+        'scale': artwork.arScale ?? 1.0,
+      };
+
+  Future<Map<String, dynamic>?> _loadCurrentSplatChoice(
+    Artwork artwork,
+  ) async {
+    if (!_canPlaceSplat || _hasModelAsset(artwork)) return null;
+    final provider = context.read<ArtworkProvider>();
+    final history = await provider.loadSpatialHistory(
+      artwork.id,
+      refresh: true,
+    );
+    final current =
+        history.history.where((capture) => capture.isCurrent).firstOrNull;
+    final variant = ArSplatPlacementRules.preferredVariant(
+      history,
+      isAndroid: _platform == PlatformType.android,
+      isWeb: kIsWeb || _isWebPlatform,
+      hasModel: _hasModelAsset(artwork),
+    );
+    if (current == null || current.content.unpublished) return null;
+    if (variant == null) {
+      return <String, dynamic>{
+        ..._artworkChoiceData(artwork),
+        'splatUnavailable': true,
+      };
+    }
+    return <String, dynamic>{
+      ..._artworkChoiceData(artwork),
+      'splatVariant': variant,
+      'splatContent': current.content,
+    };
+  }
 
   final List<Map<String, dynamic>> _arModes = [
     {'id': 'scan', 'icon': Icons.qr_code_scanner},
@@ -633,6 +699,8 @@ class _ARScreenState extends State<ARScreen>
   @override
   void initState() {
     super.initState();
+    _spatialTracking =
+        widget.trackingAdapterForTesting ?? PlatformSpatialTrackingAdapter();
     _cameraPermission =
         widget.permissionCoordinator ?? CameraPermissionCoordinator();
     _animationController = AnimationController(
@@ -645,6 +713,7 @@ class _ARScreenState extends State<ARScreen>
     _spatialTracking.onSurfaceDetected =
         () => _placement.setSurfaceAvailable(true);
     _spatialTracking.onSessionError = _onArSessionError;
+    _spatialTracking.onNodeRemoved = _onNativeNodeRemoved;
     _spatialTracking.isTracking.addListener(_onTrackingChanged);
     _spatialTracking.trackingFailureReason.addListener(_onPlacementChanged);
     _placement.addListener(_onPlacementChanged);
@@ -654,6 +723,9 @@ class _ARScreenState extends State<ARScreen>
     _placementPreview = ArPlacementPreview(
       tracking: _spatialTracking,
       resolveModel: _resolveArAsset,
+      resolveSplat: _resolveArSplatAsset,
+      cancelSplat: () => _arSplatCacheLoader?.cancelPending(),
+      onPreviewLoading: _onPreviewLoading,
       onError: _onPreviewError,
     );
     WidgetsBinding.instance.addObserver(this);
@@ -665,7 +737,7 @@ class _ARScreenState extends State<ARScreen>
     // the whole time this screen is mounted. Released in dispose() —
     // ARScreen is unmounted whenever the user leaves this tab, so this never
     // outlives AR/Spatial use.
-    unawaited(WakelockPlus.enable());
+    KeepAwake.start();
   }
 
   void _onCameraChanged() {
@@ -681,13 +753,87 @@ class _ARScreenState extends State<ARScreen>
     setState(() {});
   }
 
-  void _onPreviewError(Object error) {
+  void _onPreviewError(String artworkId, Object error) {
     if (!mounted) return;
+    if (ArArtworkIdentity.idFor(
+          _selectedArtwork ?? const <String, dynamic>{},
+        ) !=
+        artworkId) {
+      return;
+    }
+    if (_selectedArtwork?['splatVariant'] is SpatialVariant) {
+      _showSplatViewerFallback(artworkId: artworkId);
+      return;
+    }
+    // Nothing stands there, so there is nothing to turn or to confirm. The
+    // work stays chosen: the next tap on the floor tries again.
+    _placement.cancelPlacement();
     ScaffoldMessenger.of(context).showKubusSnackBar(
       SnackBar(
         content: Text(AppLocalizations.of(context)!.arPlacementPreviewFailed),
       ),
       tone: KubusSnackBarTone.warning,
+    );
+  }
+
+  void _setSplatLoading(bool loading, int generation) {
+    if (!mounted || generation != _splatSelectionGeneration) return;
+    if (_isSplatLoading == loading) return;
+    setState(() => _isSplatLoading = loading);
+  }
+
+  void _onPreviewLoading(int generation, String artworkId, bool loading) {
+    if (!mounted) return;
+    if (loading) {
+      setState(() {
+        _isPlacementPreviewLoading = true;
+        _placementPreviewGeneration = generation;
+        _placementPreviewArtworkId = artworkId;
+      });
+      return;
+    }
+    if (_placementPreviewGeneration != generation ||
+        _placementPreviewArtworkId != artworkId) {
+      return;
+    }
+    setState(() {
+      _isPlacementPreviewLoading = false;
+      _placementPreviewGeneration = null;
+      _placementPreviewArtworkId = null;
+    });
+  }
+
+  Future<String> _resolveArSplatAsset(SpatialVariant variant) async {
+    if (!mounted) throw const ArSplatLoadCancelled();
+    final loader = _arSplatCacheLoader ??= ArSplatCacheLoader();
+    return loader.download(variant);
+  }
+
+  void _showSplatViewerFallback({String? artworkId}) {
+    if (!mounted) return;
+    final targetArtworkId = artworkId ??
+        ArArtworkIdentity.idFor(
+          _selectedArtwork ?? const <String, dynamic>{},
+        );
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context)!.commonDidNotLoad),
+        action: SnackBarAction(
+          label: AppLocalizations.of(context)!.spatialViewIn3d,
+          onPressed: () {
+            if (targetArtworkId == null) return;
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (routeContext) => buildArtworkDetailRoute(
+                  routeContext,
+                  artworkId: targetArtworkId,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      tone: KubusSnackBarTone.neutral,
     );
   }
 
@@ -804,7 +950,11 @@ class _ARScreenState extends State<ARScreen>
     // not controls.
     unawaited(
       (_placementPreview?.sync(_placement) ?? Future<void>.value()).catchError(
-        _onPreviewError,
+        (Object error) {
+          if (kDebugMode) {
+            debugPrint('ARScreen: placement preview sync failed: $error');
+          }
+        },
       ),
     );
   }
@@ -817,10 +967,105 @@ class _ARScreenState extends State<ARScreen>
     if (_currentMode != 'place') return;
     final artwork = _selectedArtwork;
     if (artwork == null) return;
+    final generation = _splatSelectionGeneration;
+    if (_canPlaceSplat &&
+        (artwork['splatVariant'] is SpatialVariant ||
+            !_hasModelData(artwork))) {
+      unawaited(_armSelectedSplat(artwork, generation));
+      return;
+    }
     _placement.selectArtwork(
       artworkId: artwork['id'].toString(),
       modelPath: (artwork['modelURL'] ?? artwork['model'] ?? '').toString(),
     );
+  }
+
+  Future<void> _armSelectedSplat(
+    Map<String, dynamic> selected,
+    int generation,
+  ) async {
+    _setSplatLoading(true, generation);
+    try {
+      final artworkId = ArArtworkIdentity.idFor(selected);
+      if (artworkId == null) throw StateError('The artwork ID is missing.');
+      final artwork = context
+          .read<ArtworkProvider>()
+          .artworks
+          .where((item) => item.id == artworkId)
+          .firstOrNull;
+      if (artwork == null || _hasModelAsset(artwork)) {
+        throw StateError('This artwork no longer has an eligible scan.');
+      }
+      // Re-read the public history here so a withdrawn or replaced scan cannot
+      // remain available from the picker cache.
+      final choice = await _loadCurrentSplatChoice(artwork);
+      final variant = choice?['splatVariant'];
+      final content = choice?['splatContent'];
+      if (choice?['splatUnavailable'] == true ||
+          variant is! SpatialVariant ||
+          content is! SpatialContent) {
+        throw StateError('This scan is no longer published.');
+      }
+      final plan = SpatialWebDelivery.plan(content, variant);
+      final rawTransform = await SpatialWebDelivery.resolveTransform(
+        content,
+        plan,
+      );
+      if (!mounted || generation != _splatSelectionGeneration) return;
+      final metadata =
+          ArSplatPlacementMetadata.fromViewerTransform(rawTransform);
+      setState(() => _selectedArtwork = choice);
+      _placement.selectSplat(
+        artworkId: artworkId,
+        variant: variant,
+        metadata: metadata,
+      );
+    } catch (_) {
+      if (mounted && generation == _splatSelectionGeneration) {
+        _showSplatViewerFallback(
+          artworkId: ArArtworkIdentity.idFor(selected),
+        );
+      }
+    } finally {
+      _setSplatLoading(false, generation);
+    }
+  }
+
+  /// The single work-choice path for the picker, marker View action and QR.
+  /// A pending choice lookup may call this only while its generation is current.
+  void _chooseArtwork(
+    Map<String, dynamic> artwork, {
+    String? mode,
+    bool armPlacement = true,
+    int? expectedGeneration,
+  }) {
+    if (!mounted ||
+        (expectedGeneration != null &&
+            expectedGeneration != _splatSelectionGeneration)) {
+      return;
+    }
+    _splatSelectionGeneration++;
+    // Invalidate any in-flight preview before the new artwork's history or
+    // model lookup starts. ArPlacementPreview snapshots this empty placement
+    // synchronously, so a late old result cannot add its node.
+    _placement.reset();
+    setState(() {
+      _selectedArtwork = artwork;
+      // The former lookup loses ownership as soon as a new choice is made.
+      _isSplatLoading = false;
+      _isPlacementPreviewLoading = false;
+      _placementPreviewGeneration = null;
+      _placementPreviewArtworkId = null;
+    });
+    if (mode == 'place' && armPlacement) {
+      if (_cameraOrchestrator.requestedMode != 'place') {
+        _changeMode('place');
+      } else if (_currentMode == 'place') {
+        _armPlacementForSelection();
+      }
+    } else if (mode != null && mode != _cameraOrchestrator.requestedMode) {
+      _changeMode(mode);
+    }
   }
 
   void _onAdjustStart(ScaleStartDetails details) {
@@ -1063,26 +1308,7 @@ class _ARScreenState extends State<ARScreen>
       if (!mounted) return;
 
       // Set up callbacks for AR events
-      _arIntegrationService.onMarkerActivated = (marker) {
-        if (!mounted) return;
-        final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: KubusFamilyBrandText(
-              l10n.arMarkerNearbyToast(marker.name),
-            ),
-            action: SnackBarAction(
-              label: l10n.commonView,
-              onPressed: () {
-                final targetArtworkId = marker.artworkId;
-                if (targetArtworkId != null) {
-                  _launchARForMarker(targetArtworkId);
-                }
-              },
-            ),
-          ),
-        );
-      };
+      _arIntegrationService.onMarkerActivated = _showNearbyMarkerNotice;
 
       _arIntegrationService.onArtworkDiscovered = (artwork) {
         if (kDebugMode) {
@@ -1136,20 +1362,90 @@ class _ARScreenState extends State<ARScreen>
     await _cameraPermission.openSettings();
   }
 
-  void _launchARForMarker(String? artworkId) {
-    if (artworkId == null) return;
-    // Find artwork and launch AR
-    final artworks = _availableArtworks;
-    final artwork = artworks.where((a) => a['id'] == artworkId).firstOrNull;
-    if (artwork == null) return;
-
-    setState(() => _selectedArtwork = artwork);
-    _changeMode('view');
+  void _launchARForMarker(Map<String, dynamic> artwork) {
+    _chooseArtwork(
+      artwork,
+      mode: !_hasModelData(artwork) && _canPlaceSplat ? 'place' : 'view',
+    );
 
     if (kDebugMode) {
       debugPrint('ARScreen: Launching AR for artwork: ${artwork['title']}');
     }
   }
+
+  void _showNearbyMarkerNotice(ArtMarker marker) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final target = _placeableWorks(context.read<ArtworkProvider>().artworks)
+        .where((artwork) => artwork['id'] == marker.artworkId)
+        .firstOrNull;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: KubusFamilyBrandText(
+          l10n.arMarkerNearbyToast(marker.name),
+        ),
+        action: target == null
+            ? null
+            : SnackBarAction(
+                label: l10n.commonView,
+                onPressed: () => _launchARForMarker(target),
+              ),
+      ),
+    );
+  }
+
+  @visibleForTesting
+  void showNearbyMarkerForTesting(ArtMarker marker) =>
+      _showNearbyMarkerNotice(marker);
+
+  @visibleForTesting
+  String? get selectedArtworkIdForTesting =>
+      _selectedArtwork?['id']?.toString();
+
+  @visibleForTesting
+  String get requestedModeForTesting => _cameraOrchestrator.requestedMode;
+
+  @visibleForTesting
+  int get placementSelectionGenerationForTesting => _splatSelectionGeneration;
+
+  @visibleForTesting
+  bool get placementPreviewLoadingForTesting => _isPlacementPreviewLoading;
+
+  @visibleForTesting
+  void chooseArtworkForTesting(
+    Map<String, dynamic> artwork, {
+    String? mode,
+    int? expectedGeneration,
+  }) =>
+      _chooseArtwork(
+        artwork,
+        mode: mode,
+        expectedGeneration: expectedGeneration,
+      );
+
+  @visibleForTesting
+  Future<void> handleScannedArtworkForTesting(
+    Map<String, dynamic> artwork,
+  ) =>
+      _handleScannedArtwork(artwork, AppLocalizations.of(context)!);
+
+  @visibleForTesting
+  Future<void> openArtworkChoiceSheetForTesting() => _openArtworkChoiceSheet();
+
+  @visibleForTesting
+  void showPlacedWorksForTesting(List<Map<String, dynamic>> works) {
+    _placedObjects
+      ..clear()
+      ..addAll(works);
+    _viewArtworkDetails();
+  }
+
+  @visibleForTesting
+  void showSettingsForTesting() => _showARSettings();
+
+  @visibleForTesting
+  List<Map<String, dynamic>> get placedWorksForTesting =>
+      List<Map<String, dynamic>>.unmodifiable(_placedObjects);
 
   Future<void> _openScannedDeepLink(ShareDeepLinkTarget target) async {
     if (!mounted) return;
@@ -1218,7 +1514,7 @@ class _ARScreenState extends State<ARScreen>
   @override
   void dispose() {
     _recoveryRetry?.cancel();
-    unawaited(WakelockPlus.disable());
+    KeepAwake.stop();
     if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
     _captureSession?.dispose();
     _covering?.removeStatusListener(_onCovered);
@@ -1230,6 +1526,7 @@ class _ARScreenState extends State<ARScreen>
     _spatialTracking.onSurfaceTap = null;
     _spatialTracking.onSurfaceDetected = null;
     _spatialTracking.onSessionError = null;
+    _spatialTracking.onNodeRemoved = null;
     WidgetsBinding.instance.removeObserver(this);
     _placement.removeListener(_onPlacementChanged);
     _placement.dispose();
@@ -1242,6 +1539,7 @@ class _ARScreenState extends State<ARScreen>
     for (final proxy in _arAssetProxies) {
       unawaited(proxy.close());
     }
+    unawaited(_arSplatCacheLoader?.dispose());
     _spatialTracking.dispose();
     _placementRevision.dispose();
     _arIntegrationService.dispose();
@@ -1313,7 +1611,8 @@ class _ARScreenState extends State<ARScreen>
         cameraSurface: _isARReady ? _buildCameraSurface(l10n) : _emptyCanvas(),
         cameraLabel: l10n.arCameraViewLabel,
         overlay: _isLoading ? _buildLoadingOverlay() : null,
-        guidance: _isARReady && !_isLoading ? _buildGuidance(l10n) : null,
+        guidance: _isARReady && !_isLoading ? () => _buildGuidance(l10n) : null,
+        guidanceChanges: _placementRevision,
         controls: _isARReady && !_isLoading && _showControls
             ? ValueListenableBuilder<int>(
                 valueListenable: _placementRevision,
@@ -1417,6 +1716,81 @@ class _ARScreenState extends State<ARScreen>
     unawaited(openShellTab(context, KubusPlace.map.index));
   }
 
+  Future<void> _handleScannedArtwork(
+    Map<String, dynamic> artworkData,
+    AppLocalizations l10n,
+  ) async {
+    if (!mounted) return;
+    if (!_canPlaceSplat) {
+      setState(() {
+        _placedObjects.add({
+          ...ArArtworkIdentity.scanned(artworkData),
+          'id': artworkData['id'] ?? DateTime.now().toString(),
+          'title': artworkData['title'] ?? l10n.commonUnknown,
+          'artist': artworkData['artist'] ?? l10n.commonUnknown,
+          'modelUrl': artworkData['modelUrl'],
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+        });
+      });
+      return;
+    }
+    final artworkId = ArArtworkIdentity.idFor(artworkData);
+    if (artworkId == null) return;
+    final artwork = context
+        .read<ArtworkProvider>()
+        .artworks
+        .where((item) => item.id == artworkId)
+        .firstOrNull;
+    if (artwork == null) {
+      _chooseArtwork(<String, dynamic>{
+        'id': artworkId,
+        'artworkId': artworkId,
+        'title': artworkData['title'] ?? l10n.commonUnknown,
+        'artist': artworkData['artist'] ?? l10n.commonUnknown,
+      }, mode: 'place');
+      return;
+    }
+    if (_hasModelAsset(artwork)) {
+      _chooseArtwork(_artworkChoiceData(artwork), mode: 'place');
+      return;
+    }
+
+    final generation = ++_splatSelectionGeneration;
+    _setSplatLoading(true, generation);
+    Map<String, dynamic>? choice;
+    var historyLoadFailed = false;
+    try {
+      choice = await _loadCurrentSplatChoice(artwork);
+    } catch (_) {
+      historyLoadFailed = true;
+    } finally {
+      _setSplatLoading(false, generation);
+    }
+    if (!mounted || generation != _splatSelectionGeneration) return;
+    if (choice == null && historyLoadFailed) {
+      _chooseArtwork(
+        <String, dynamic>{
+          ..._artworkChoiceData(artwork),
+          'splatUnavailable': true,
+        },
+        expectedGeneration: generation,
+      );
+      _showSplatViewerFallback(artworkId: artwork.id);
+      return;
+    }
+    if (choice == null) return;
+    if (choice['splatUnavailable'] == true) {
+      _chooseArtwork(choice, expectedGeneration: generation);
+      _showSplatViewerFallback(artworkId: artwork.id);
+      return;
+    }
+    _chooseArtwork(
+      choice,
+      mode: 'place',
+      expectedGeneration: generation,
+    );
+  }
+
   /// The camera surface for whoever actually holds the camera.
   ///
   /// Driven by [ArCameraOrchestrator.surface], not by the selected mode.
@@ -1433,24 +1807,21 @@ class _ARScreenState extends State<ARScreen>
             : _emptyCanvas();
       case ArCameraSurface.scanner:
         return ARMarkerScanner(
-          key: const ValueKey('ar-scanner-surface'),
+          // A new handoff is a new camera: coming back to the same mode must
+          // not keep the view whose camera was let go.
+          key: ValueKey('ar-scanner-surface-${_cameraOrchestrator.generation}'),
           onDeepLinkFound: (target) {
             if (!mounted) return;
             unawaited(_openScannedDeepLink(target));
           },
-          onArtworkFound: (artworkData) async {
-            if (!mounted) return;
-            setState(() {
-              _placedObjects.add({
-                ...ArArtworkIdentity.scanned(artworkData),
-                'id': artworkData['id'] ?? DateTime.now().toString(),
-                'title': artworkData['title'] ?? l10n.commonUnknown,
-                'artist': artworkData['artist'] ?? l10n.commonUnknown,
-                'modelUrl': artworkData['modelUrl'],
-                'timestamp': DateTime.now().millisecondsSinceEpoch,
-              });
-            });
-          },
+          onArtworkFound: (artworkData) =>
+              _handleScannedArtwork(artworkData, l10n),
+          onCameraFailed: () => _onArSessionError(
+            const SpatialTrackingSessionError(
+              code: 'camera_unavailable',
+              message: 'scanner',
+            ),
+          ),
           onControllerReady: (controller) {
             if (!mounted) return;
             setState(() => _scannerController = controller);
@@ -1476,6 +1847,8 @@ class _ARScreenState extends State<ARScreen>
           fit: StackFit.expand,
           children: [
             _buildArCameraSurface(),
+            if (_isSplatLoading || _isPlacementPreviewLoading)
+              _buildScanLoadingNote(),
             if (_currentMode == 'view')
               ColoredBox(
                 color: Theme.of(context).colorScheme.surface,
@@ -1508,13 +1881,46 @@ class _ARScreenState extends State<ARScreen>
     // Direct manipulation of the previewed artwork. Pinch scales it, a
     // horizontal drag rotates it — both applied to the live preview node, so
     // the controls are not merely domain methods with no visible effect.
+    // Always the same widget at the same place: anything put around it only
+    // for a while would end the camera session and start another.
     return GestureDetector(
-      key: const ValueKey('ar-camera-surface'),
+      key: ValueKey('ar-camera-surface-${_cameraOrchestrator.generation}'),
       behavior: HitTestBehavior.translucent,
       onScaleStart: _placement.canAdjust ? _onAdjustStart : null,
       onScaleUpdate: _placement.canAdjust ? _onAdjustUpdate : null,
       onScaleEnd: _placement.canAdjust ? _onAdjustEnd : null,
       child: view,
+    );
+  }
+
+  /// "Loading" over the running camera while a scan is looked up or fetched.
+  Widget _buildScanLoadingNote() {
+    return Positioned(
+      top: 72,
+      left: KubusSpace.s21,
+      right: KubusSpace.s21,
+      child: IgnorePointer(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ColoredBox(
+            color: KubusFamilyColors.of(context).ground,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KubusSpace.s13,
+                vertical: KubusSpace.s8,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const InlineLoading.square(size: 18),
+                  const SizedBox(width: KubusSpace.s8),
+                  Text(AppLocalizations.of(context)!.commonLoading),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1527,14 +1933,14 @@ class _ARScreenState extends State<ARScreen>
     if (raw.trim().isEmpty) {
       throw StateError('This artwork has no tracked 3D asset.');
     }
+    if (!mounted) throw StateError('AR placement owner has left.');
     final service = context.read<KubusNodeProvider>().service;
-    final candidates = await service.resolveContentCandidates(raw);
-    if (candidates.isEmpty) {
-      throw StateError('No content route is available for this artwork.');
-    }
-    final proxy = await SpatialContentProxy.start(candidates);
-    _arAssetProxies.add(proxy);
-    return proxy.uri.toString();
+    return resolveArPlacementAsset(
+      resolveCandidates: () => service.resolveContentCandidates(raw),
+      startProxy: SpatialContentProxy.start,
+      isAlive: () => mounted,
+      retainProxy: (proxy) => _arAssetProxies.add(proxy),
+    );
   }
 
   Widget _buildSpatialArchive() {
@@ -1569,8 +1975,10 @@ class _ARScreenState extends State<ARScreen>
             histories.first;
     final manifest = SpatialContent.fromJson(
       Map<String, dynamic>.from(selected.output!['manifest'] as Map),
+      unpublished: true,
     );
     return SpatialViewer(
+      key: ValueKey<String>('spatial-job-${selected.id}'),
       content: manifest,
       nodeService: node.service,
     );
@@ -1620,7 +2028,7 @@ class _ARScreenState extends State<ARScreen>
     );
     return capturedAt == null
         ? l10n.spatialArchiveRecord
-        : '${capturedAt.month}/${capturedAt.year}';
+        : KubusDateFormat.dMMMy(l10n.localeName).format(capturedAt.toLocal());
   }
 
   /// Commits the previewed placement into the scene.
@@ -1629,18 +2037,28 @@ class _ARScreenState extends State<ARScreen>
   /// and scale, so confirming promotes it rather than adding a second node —
   /// which is what left the scene with an orphan preview underneath the placed
   /// artwork.
-  Future<void> _placeSelectedArtwork() async {
-    if (_selectedArtwork == null) return;
+  Future<String?> _placeSelectedArtwork() async {
+    final selected = _selectedArtwork;
+    if (selected == null) return null;
+    final selectionGeneration = _splatSelectionGeneration;
 
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final scheme = Theme.of(context).colorScheme;
+    String? failingArtworkId;
+    SpatialVariant? failingSplatVariant;
 
     try {
       // Anchor at the pose the user actually chose. A placement with no
       // hit-tested transform is not renderable, so there is nothing to add.
       final transform = _placement.transform;
-      if (transform == null) return;
+      if (transform == null) return null;
+      final selectedId = _placement.artworkId ?? selected['id']?.toString();
+      if (selectedId == null || selectedId.isEmpty) return null;
+      final splatVariant = _placement.splatVariant;
+      final metadata = _placement.splatMetadata;
+      failingArtworkId = selectedId;
+      failingSplatVariant = splatVariant;
 
       final previewName = await _placementPreview?.commit();
       if (previewName != null) {
@@ -1648,38 +2066,87 @@ class _ARScreenState extends State<ARScreen>
         if (kDebugMode) {
           debugPrint('ARScreen: committed placement preview $previewName');
         }
-        return;
+        return previewName;
+      }
+      if (!mounted ||
+          selectionGeneration != _splatSelectionGeneration ||
+          selectedId != _placement.artworkId) {
+        return null;
+      }
+
+      if (splatVariant != null) {
+        if (metadata == null) return null;
+        final splatPath = await _resolveArSplatAsset(splatVariant);
+        if (!mounted ||
+            selectionGeneration != _splatSelectionGeneration ||
+            selectedId != _placement.artworkId) {
+          return null;
+        }
+        await _spatialTracking.addAnchoredSplat(
+          splatPath: splatPath,
+          format: ArSplatPlacementRules.formatOf(splatVariant)!,
+          metadata: metadata,
+          anchor: transform.anchor,
+          localYawRadians: transform.localYawRadians,
+          localScale: transform.localScale,
+          name: selectedId,
+        );
+        if (!mounted ||
+            selectionGeneration != _splatSelectionGeneration ||
+            selectedId != _placement.artworkId) {
+          await _spatialTracking.removeNode(selectedId);
+          return null;
+        }
+        return selectedId;
       }
 
       // No preview survived (the session was recreated, for instance): build
       // the node from the confirmed transform, rotation included.
+      final modelPath = await _resolveArAsset(
+        (selected['modelURL'] ?? '').toString(),
+      );
+      if (!mounted ||
+          selectionGeneration != _splatSelectionGeneration ||
+          selectedId != _placement.artworkId) {
+        return null;
+      }
       await _spatialTracking.addAnchoredModel(
-        modelPath: await _resolveArAsset(
-          (_selectedArtwork!['modelURL'] ?? '').toString(),
-        ),
+        modelPath: modelPath,
         anchor: transform.anchor,
         localYawRadians: transform.localYawRadians,
         localScale: transform.localScale,
-        name: _selectedArtwork!['id'].toString(),
+        name: selectedId,
       );
+      if (!mounted ||
+          selectionGeneration != _splatSelectionGeneration ||
+          selectedId != _placement.artworkId) {
+        await _spatialTracking.removeNode(selectedId);
+        return null;
+      }
 
       if (kDebugMode) {
         debugPrint(
-          'ARScreen: Placed AR artwork: ${_selectedArtwork!['title']}',
+          'ARScreen: Placed AR artwork: ${selected['title']}',
         );
       }
+      return selectedId;
     } catch (e) {
-      if (mounted) {
+      if (mounted && selectionGeneration == _splatSelectionGeneration) {
         if (kDebugMode) {
           debugPrint('ARScreen: Error placing artwork: $e');
         }
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.arPlaceArtworkFailedToast),
-            backgroundColor: scheme.error,
-          ),
-        );
+        if (failingSplatVariant != null) {
+          _showSplatViewerFallback(artworkId: failingArtworkId);
+        } else {
+          messenger.showKubusSnackBar(
+            SnackBar(
+              content: Text(l10n.arPlaceArtworkFailedToast),
+              backgroundColor: scheme.error,
+            ),
+          );
+        }
       }
+      return null;
     }
   }
 
@@ -1719,16 +2186,19 @@ class _ARScreenState extends State<ARScreen>
           label: l10n.arPlacementRotate,
           icon: Icons.rotate_right,
           onPressed: canAdjust ? () => _placement.rotateBy(math.pi / 8) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleUp,
           icon: Icons.zoom_in,
           onPressed: canAdjust ? () => _placement.scaleBy(1.1) : null,
+          hideWhenUnavailable: true,
         ),
         ArSecondaryAction(
           label: l10n.arPlacementScaleDown,
           icon: Icons.zoom_out,
           onPressed: canAdjust ? () => _placement.scaleBy(1 / 1.1) : null,
+          hideWhenUnavailable: true,
         ),
       ];
     }
@@ -1786,7 +2256,7 @@ class _ARScreenState extends State<ARScreen>
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonNotNow),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(picturesKept
                 ? l10n.spatialCaptureSaveAsNew
@@ -1932,7 +2402,11 @@ class _ARScreenState extends State<ARScreen>
         }
         switch (_placement.state) {
           case ArPlacementState.none:
-            return l10n.arPlacementSelectArtwork;
+            // A chosen scan is still being looked up: the choice is made, and
+            // the floor can be found meanwhile.
+            return _isSplatLoading
+                ? l10n.arPlacementFindingSurface
+                : l10n.arPlacementSelectArtwork;
           case ArPlacementState.selected:
           case ArPlacementState.searchingSurface:
             return l10n.arPlacementFindingSurface;
@@ -2010,19 +2484,25 @@ class _ARScreenState extends State<ARScreen>
 
     switch (_currentMode) {
       case 'place':
-        final canConfirm = _placement.canConfirm;
+        final previewLoading = _isSplatLoading || _isPlacementPreviewLoading;
+        final canConfirm =
+            _placement.canConfirm && !previewLoading && !_isConfirmingPlacement;
         return ArPrimaryAction(
-          label: canConfirm
+          label: canConfirm || _isConfirmingPlacement
               ? l10n.arPlacementConfirm
               : _selectedArtwork == null
                   ? l10n.arChooseWorkAction
                   : l10n.arActionPlace,
-          icon: canConfirm
+          icon: canConfirm || _isConfirmingPlacement
               ? Icons.check
               : _selectedArtwork == null
                   ? Icons.qr_code_scanner
                   : Icons.add_location,
-          onPressed: _cameraOrchestrator.isTransitioning ? null : _handleAction,
+          onPressed: _cameraOrchestrator.isTransitioning ||
+                  previewLoading ||
+                  _isConfirmingPlacement
+              ? null
+              : _handleAction,
         );
       case 'view':
         // The viewer itself is the action. A second large View button only
@@ -2896,7 +3376,7 @@ class _ARScreenState extends State<ARScreen>
     final record = await node.service.getSpatial(spatialId);
     final manifest = record['manifest'];
     if (!mounted || manifest is! Map<String, dynamic>) return;
-    final content = SpatialContent.fromJson(manifest);
+    final content = SpatialContent.fromJson(manifest, unpublished: true);
     final l10n = AppLocalizations.of(context)!;
     final action = await showKubusDialog<_SpatialResultAction>(
       context: context,
@@ -2962,7 +3442,17 @@ class _ARScreenState extends State<ARScreen>
   }
 
   void _startScanning() {
+    unawaited(_openArtworkChoiceSheet());
+  }
+
+  Future<void> _openArtworkChoiceSheet() async {
     final l10n = AppLocalizations.of(context)!;
+    // Let the picker stay usable while a prior QR/history request is pending.
+    // A scan is rechecked through the publication gate when it is chosen.
+    _splatSelectionGeneration++;
+    if (_isSplatLoading) {
+      setState(() => _isSplatLoading = false);
+    }
     showAccountKubusSheet<void>(
       context: context,
       title: l10n.arWorksTitle,
@@ -2971,7 +3461,7 @@ class _ARScreenState extends State<ARScreen>
         final artworkProvider = sheetContext.watch<ArtworkProvider>();
         return ArArtworkChoiceSheet(
           works: [
-            for (final artwork in _availableArtworks)
+            for (final artwork in _placeableWorks(artworkProvider.artworks))
               ArArtworkChoice(
                 id: artwork['artworkId']?.toString() ??
                     artwork['id'].toString(),
@@ -2979,14 +3469,16 @@ class _ARScreenState extends State<ARScreen>
                 artist: artwork['artist']?.toString() ?? l10n.commonUnknown,
                 coverUrl: artwork['coverUrl']?.toString(),
                 onPressed: () {
-                  final alreadyInPlaceMode = _currentMode == 'place';
-                  setState(() => _selectedArtwork = artwork);
-                  closeKubusRoute(sheetContext);
-                  if (alreadyInPlaceMode) {
-                    _armPlacementForSelection();
-                  } else {
-                    _changeMode('place');
+                  if (artwork['splatUnavailable'] == true) {
+                    _chooseArtwork(artwork);
+                    closeKubusRoute(sheetContext);
+                    _showSplatViewerFallback(
+                      artworkId: ArArtworkIdentity.idFor(artwork),
+                    );
+                    return;
                   }
+                  _chooseArtwork(artwork, mode: 'place');
+                  closeKubusRoute(sheetContext);
                 },
               ),
           ],
@@ -3012,6 +3504,12 @@ class _ARScreenState extends State<ARScreen>
     }
 
     final selected = _selectedArtwork!;
+    if (_canPlaceSplat &&
+        (selected['splatVariant'] is SpatialVariant ||
+            !_hasModelData(selected))) {
+      _armPlacementForSelection();
+      return;
+    }
     // Selecting is not placing. The artwork is armed here; it is anchored only
     // when the user taps a surface the ARCore hit test accepts, which
     // _onPlaneTap turns into a real pose.
@@ -3026,42 +3524,67 @@ class _ARScreenState extends State<ARScreen>
     final transform = _placement.transform;
     final artworkId = _placement.artworkId;
     if (transform == null || artworkId == null) return;
-    if (!_placement.canConfirm) return;
+    if (!_placement.canConfirm ||
+        _isSplatLoading ||
+        _isPlacementPreviewLoading ||
+        _isConfirmingPlacement) {
+      return;
+    }
+    setState(() => _isConfirmingPlacement = true);
+    try {
+      final generation = _splatSelectionGeneration;
+      final selected = _selectedArtwork;
+      final splatVariant = _placement.splatVariant;
 
-    // Render the model at the pose the user chose before recording it.
-    await _placeSelectedArtwork();
-    if (!mounted) return;
+      // Render the model at the pose the user chose before recording it.
+      final nativeNodeName = await _placeSelectedArtwork();
+      if (nativeNodeName == null || !mounted) return;
+      if (generation != _splatSelectionGeneration ||
+          artworkId != _placement.artworkId) {
+        try {
+          await _spatialTracking.removeNode(nativeNodeName);
+        } catch (error) {
+          if (kDebugMode) {
+            debugPrint('ARScreen: stale placement cleanup failed: $error');
+          }
+        }
+        return;
+      }
+      final placedObject = <String, Object?>{
+        'id': 'placed_${DateTime.now().millisecondsSinceEpoch}',
+        'artworkId': artworkId,
+        'nativeNodeName': nativeNodeName,
+        'title': selected?['title'],
+        'artist': selected?['artist'],
+        'coverUrl': selected?['coverUrl'],
+        'model': selected?['model'] ?? selected?['modelURL'],
+        'modelURL': selected?['modelURL'],
+        if (splatVariant != null) ...<String, Object?>{
+          'splatCid': splatVariant.cid,
+          'splatFormat': ArSplatPlacementRules.formatOf(splatVariant),
+        },
+        'scale':
+            ((selected?['scale'] as double?) ?? 1.0) * transform.localScale,
+        'position': <String, double>{
+          'x': transform.anchor.position.x,
+          'y': transform.anchor.position.y,
+          'z': transform.anchor.position.z,
+        },
+        'rotation': <String, double>{
+          'x': transform.anchor.rotation.x,
+          'y': transform.localYawRadians,
+          'z': transform.anchor.rotation.z,
+          'w': transform.anchor.rotation.w,
+        },
+        'timestamp': DateTime.now().toIso8601String(),
+      };
 
-    final selected = _selectedArtwork;
-    final placedObject = {
-      'id': 'placed_${DateTime.now().millisecondsSinceEpoch}',
-      'artworkId': artworkId,
-      'title': selected?['title'],
-      'artist': selected?['artist'],
-      'coverUrl': selected?['coverUrl'],
-      'model': selected?['model'] ?? selected?['modelURL'],
-      'modelURL': selected?['modelURL'],
-      'scale': ((selected?['scale'] as double?) ?? 1.0) * transform.localScale,
-      'position': {
-        'x': transform.anchor.position.x,
-        'y': transform.anchor.position.y,
-        'z': transform.anchor.position.z,
-      },
-      'rotation': {
-        'x': transform.anchor.rotation.x,
-        'y': transform.localYawRadians,
-        'z': transform.anchor.rotation.z,
-        'w': transform.anchor.rotation.w,
-      },
-      'timestamp': DateTime.now().toIso8601String(),
-    };
-
-    _placement.confirm();
-    setState(() {
-      _placedObjects.add(placedObject);
-    });
-
-    _onObjectPlaced(placedObject['id'] as String);
+      _placement.confirm();
+      setState(() => _placedObjects.add(placedObject));
+      _onObjectPlaced(placedObject['id'] as String);
+    } finally {
+      if (mounted) setState(() => _isConfirmingPlacement = false);
+    }
   }
 
   /// Applies a hit test from a tap on a tracked surface.
@@ -3070,6 +3593,73 @@ class _ARScreenState extends State<ARScreen>
     // The adapter delivers accepted hits nearest first.
     final placed = _placement.applyHitTest(hits.first);
     if (placed && mounted) setState(() {});
+  }
+
+  void _onNativeNodeRemoved(String nodeName) {
+    if (!mounted ||
+        !_placedObjects.any((object) => object['nativeNodeName'] == nodeName)) {
+      return;
+    }
+    setState(() {
+      _placedObjects.removeWhere(
+        (object) => object['nativeNodeName'] == nodeName,
+      );
+    });
+  }
+
+  static bool _standsInScene(Map<String, dynamic> object) =>
+      (object['nativeNodeName']?.toString() ?? '').isNotEmpty;
+
+  /// Works standing in the room go with the camera session that held them. A
+  /// row that never stood there (a scanned code) stays.
+  void _forgetPlacedNodes() {
+    if (!_placedObjects.any(_standsInScene)) return;
+    _placedObjects.removeWhere(_standsInScene);
+    if (mounted) setState(() {});
+  }
+
+  /// Takes a placed work out of the room. True when nothing of it is left.
+  Future<bool> _removeFromScene(Map<String, dynamic> object) async {
+    if (!_standsInScene(object)) return true;
+    // It may have gone meanwhile, together with its session.
+    if (!_placedObjects.any((item) => item['id'] == object['id'])) return true;
+    final nativeNodeName = object['nativeNodeName'].toString();
+    try {
+      await _spatialTracking.removeNode(nativeNodeName);
+      return true;
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint(
+          'ARScreen: could not remove placed node $nativeNodeName: $error',
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _clearPlacedArtworks(AppLocalizations l10n) async {
+    var allGone = true;
+    for (final object in List<Map<String, dynamic>>.of(_placedObjects)) {
+      final gone = await _removeFromScene(object);
+      if (!mounted) return;
+      if (!gone) {
+        allGone = false;
+        continue;
+      }
+      setState(() {
+        _placedObjects.removeWhere((item) => item['id'] == object['id']);
+      });
+    }
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(
+        content: Text(
+          allGone
+              ? l10n.arAllArtworksClearedToast
+              : l10n.commonActionFailedToast,
+        ),
+      ),
+      tone: allGone ? null : KubusSnackBarTone.warning,
+    );
   }
 
   void _viewArtworkDetails() {
@@ -3109,24 +3699,38 @@ class _ARScreenState extends State<ARScreen>
                   }
                 });
               },
-              onRemove: () {
-                setState(() {
-                  _placedObjects.removeWhere(
-                    (item) => item['id'] == object['id'],
-                  );
-                });
-                closeKubusRoute(sheetContext);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.arArtworkRemovedToast)),
-                );
-              },
+              onRemove: () => unawaited(
+                _removePlacedArtwork(object, sheetContext, l10n),
+              ),
               removeLabel: l10n.commonDelete,
             ),
             const SizedBox(height: KubusSpace.s8),
           ],
         ],
       ),
+    );
+  }
+
+  Future<void> _removePlacedArtwork(
+    Map<String, dynamic> object,
+    BuildContext sheetContext,
+    AppLocalizations l10n,
+  ) async {
+    final gone = await _removeFromScene(object);
+    if (!mounted) return;
+    if (!gone) {
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(content: Text(l10n.commonActionFailedToast)),
+        tone: KubusSnackBarTone.warning,
+      );
+      return;
+    }
+    setState(() {
+      _placedObjects.removeWhere((item) => item['id'] == object['id']);
+    });
+    if (sheetContext.mounted) closeKubusRoute(sheetContext);
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(content: Text(l10n.arArtworkRemovedToast)),
     );
   }
 
@@ -3237,28 +3841,24 @@ class _ARScreenState extends State<ARScreen>
         onCreated: (marker, selectedArtwork, selectedSubject) {
           if (!mounted) return;
           final resolvedUrl = marker.getContentURL() ?? marker.modelURL;
-          setState(() {
-            final artistName =
-                selectedSubject.metadata?['artist']?.toString() ??
-                    selectedSubject.title;
-            final newArtwork = {
-              'id': marker.id,
-              'artworkId': marker.artworkId ?? selectedSubject.id,
-              'title': marker.name,
-              'artist': artistName,
-              'description': marker.description,
-              'coverUrl': ArtworkMediaResolver.resolveCover(
-                artwork: selectedArtwork,
-              ),
-              'model': resolvedUrl ?? 'uploaded_model',
-              'modelURL': resolvedUrl,
-              'scale': marker.scale,
-              'timestamp': DateTime.now().toIso8601String(),
-            };
-            _selectedArtwork = newArtwork;
-            _placedObjects.add(newArtwork);
-          });
-          _changeMode('place');
+          final artistName = selectedSubject.metadata?['artist']?.toString() ??
+              selectedSubject.title;
+          final newArtwork = {
+            'id': marker.id,
+            'artworkId': marker.artworkId ?? selectedSubject.id,
+            'title': marker.name,
+            'artist': artistName,
+            'description': marker.description,
+            'coverUrl': ArtworkMediaResolver.resolveCover(
+              artwork: selectedArtwork,
+            ),
+            'model': resolvedUrl ?? 'uploaded_model',
+            'modelURL': resolvedUrl,
+            'scale': marker.scale,
+            'timestamp': DateTime.now().toIso8601String(),
+          };
+          setState(() => _placedObjects.add(newArtwork));
+          _chooseArtwork(newArtwork, mode: 'place');
 
           messenger.showKubusSnackBar(
             SnackBar(
@@ -3353,13 +3953,7 @@ class _ARScreenState extends State<ARScreen>
 
   String _formatTimestamp(AppLocalizations l10n, Object? timestamp) {
     final dateTime = _parseArtworkTimestamp(timestamp);
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-
-    if (diff.inMinutes < 1) return l10n.commonJustNow;
-    if (diff.inMinutes < 60) return l10n.commonMinutesAgo(diff.inMinutes);
-    if (diff.inHours < 24) return l10n.commonHoursAgo(diff.inHours);
-    return l10n.commonDaysAgo(diff.inDays);
+    return KubusDateFormat.relative(l10n, dateTime);
   }
 
   // Social interaction handlers
@@ -3555,11 +4149,8 @@ class _ARScreenState extends State<ARScreen>
             : null,
         clearAllLabel: l10n.arClearAllArtworksTitle,
         onClearAll: () {
-          setState(_placedObjects.clear);
           closeKubusRoute(sheetContext);
-          ScaffoldMessenger.of(context).showKubusSnackBar(
-            SnackBar(content: Text(l10n.arAllArtworksClearedToast)),
-          );
+          unawaited(_clearPlacedArtworks(l10n));
         },
         resetLabel: l10n.arResetSessionTitle,
         onReset: () {

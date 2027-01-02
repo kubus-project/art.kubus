@@ -58,6 +58,7 @@ Widget buildSpatialViewer({
                         await nodeService.resolveContentCandidates(
                       'ipfs://${variant.cid}',
                       localPath: variant.localPath,
+                      allowPublic: !content.unpublished,
                     );
                     if (candidates.isNotEmpty) {
                       await launchUrl(candidates.first.uri,

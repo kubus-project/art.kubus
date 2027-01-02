@@ -12,6 +12,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/services/auth_redirect_controller.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/post_auth_coordinator.dart';
 import 'package:art_kubus/services/introduction_journey.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
@@ -52,6 +53,14 @@ class _HeldWalletIdentityProvider extends WalletProvider {
   }
 }
 
+/// This device has its PIN already.
+class _PinnedWalletProvider extends WalletProvider {
+  _PinnedWalletProvider() : super(deferInit: true);
+
+  @override
+  Future<bool> hasPin() async => true;
+}
+
 /// Captures exactly what [PostAuthCoordinator] asked to resolve, standing in
 /// for the real redirect logic so this test does not depend on a hydrated
 /// profile/wallet session.
@@ -67,6 +76,7 @@ class _SpyAuthRedirectController extends AuthRedirectController {
     required Map<String, dynamic> payload,
     required bool hasHydratedProfile,
     required bool hasUsableProfile,
+    bool accountUnknown = false,
     required bool requiresWalletBackup,
     String? walletAddress,
     String? userId,
@@ -98,9 +108,24 @@ class _SpyAuthRedirectController extends AuthRedirectController {
   }
 }
 
+class _CountingGate extends SecurityGateProvider {
+  int completions = 0;
+
+  bool? byWallet;
+  VoidCallback? whileLocked;
+
+  @override
+  Future<void> completeSignInFromLock({bool byWallet = false}) async {
+    completions += 1;
+    this.byWallet = byWallet;
+    whileLocked?.call();
+  }
+}
+
 Widget _harness({
   required PendingActionProvider pendingActionProvider,
   WalletProvider? walletProvider,
+  SecurityGateProvider? securityGate,
   required Widget child,
 }) {
   final effectiveWalletProvider =
@@ -115,7 +140,7 @@ Widget _harness({
         create: (_) => SavedItemsProvider(),
       ),
       ChangeNotifierProvider<SecurityGateProvider>(
-        create: (_) => SecurityGateProvider(),
+        create: (_) => securityGate ?? SecurityGateProvider(),
       ),
       ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
       ChangeNotifierProvider<PendingActionProvider>.value(
@@ -193,6 +218,239 @@ void main() {
       expect(capturedArguments, <String, String>{'eventId': 'event-42'});
     },
   );
+
+  for (final modalReauth in [false, true]) {
+    testWidgets(
+        modalReauth
+            ? 'confirming an action opens no lock'
+            : 'a full sign-in opens its lock and ends the wait for the mail',
+        (tester) async {
+      AccountSessionFixture.start(
+          accountId: 'user-1', email: 'person@example.test');
+      addTearDown(AccountSessionFixture.end);
+      await OnboardingStateService.rememberRegistrationAddress(
+          'person@example.test');
+      final gate = _CountingGate();
+      final pendingActionProvider = PendingActionProvider();
+      late BuildContext capturedContext;
+      await tester.pumpWidget(_harness(
+        pendingActionProvider: pendingActionProvider,
+        securityGate: gate,
+        child: Builder(builder: (context) {
+          capturedContext = context;
+          return const SizedBox.shrink();
+        }),
+      ));
+
+      await tester.runAsync(() => PostAuthCoordinator(
+            redirectController: _SpyAuthRedirectController(
+                ({String? redirectRoute, Object? redirectArguments}) {}),
+          ).complete(
+            context: capturedContext,
+            origin: AuthOrigin.emailPassword,
+            payload: const <String, dynamic>{
+              'data': <String, dynamic>{
+                'user': <String, dynamic>{'id': 'user-1'},
+              },
+            },
+            modalReauth: modalReauth,
+            onStageChanged: (_) {},
+          ));
+
+      expect(gate.completions, modalReauth ? 0 : 1);
+      expect(gate.byWallet, modalReauth ? isNull : isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        OnboardingStateService.pendingVerificationEmailSync(prefs,
+            accountKey: 'user-1', signedInEmail: 'person@example.test'),
+        isNull,
+      );
+    });
+  }
+
+  testWidgets('a failed address-hint cleanup does not fail password sign-in',
+      (tester) async {
+    AccountSessionFixture.start(
+        accountId: 'user-cleanup', email: 'person@example.test');
+    addTearDown(AccountSessionFixture.end);
+    await OnboardingStateService.rememberRegistrationAddress(
+        'person@example.test');
+    BackendApiService().setHttpClient(
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    final pendingActionProvider = PendingActionProvider();
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: pendingActionProvider,
+      child: Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    var cleanupAttempted = false;
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      result = await PostAuthCoordinator(
+        redirectController: _SpyAuthRedirectController(
+            ({String? redirectRoute, Object? redirectArguments}) {}),
+        forgetRegistrationAddress: (_) async {
+          cleanupAttempted = true;
+          throw StateError('synthetic preference removal failure');
+        },
+      ).complete(
+        context: context,
+        origin: AuthOrigin.emailPassword,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-cleanup'},
+          },
+        },
+        onStageChanged: (_) {},
+      );
+    });
+
+    expect(cleanupAttempted, isTrue);
+    expect(result?.completed, isTrue);
+    expect(result?.superseded, isFalse);
+  });
+
+  for (final readable in [true, false]) {
+    testWidgets(
+        readable
+            ? 'an account without a name owes it to an action that shows one'
+            : 'an account that could not be read is not asked for its name',
+        (tester) async {
+      AccountSessionFixture.start(accountId: 'user-1');
+      addTearDown(AccountSessionFixture.end);
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (readable && request.url.path.endsWith('/api/profiles/me')) {
+          return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': true,
+                'data': <String, dynamic>{
+                  'id': 'row-1',
+                  'userId': 'user-1',
+                  'username': '',
+                  'displayName': '',
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response('{}', 500);
+      }));
+      late BuildContext context;
+      await tester.pumpWidget(_harness(
+        pendingActionProvider: PendingActionProvider(),
+        child: Builder(builder: (value) {
+          context = value;
+          return const SizedBox.shrink();
+        }),
+      ));
+
+      PostAuthResult? result;
+      await tester.runAsync(() async {
+        result = await const PostAuthCoordinator().complete(
+          context: context,
+          origin: AuthOrigin.emailPassword,
+          payload: const <String, dynamic>{
+            'data': <String, dynamic>{
+              'user': <String, dynamic>{'id': 'user-1'},
+            },
+          },
+          redirectRoute: '/community',
+          requirements: ProtectedActionRequirements.participant,
+          onStageChanged: (_) {},
+        );
+      });
+
+      expect(context.read<ProfileProvider>().isAccountUnread, !readable);
+      expect(result?.completed, isTrue);
+      expect(result?.onboardingStepId, readable ? 'profile' : isNull);
+      expect(result?.routeName == '/community', !readable);
+    });
+  }
+
+  testWidgets('a wallet profile that is slow to arrive owes nothing yet',
+      (tester) async {
+    const wallet = '4Nd1mYw4pZ8n5kR2vT7xQ3sL6bC9fG1hJ8dK5mP2aBcD';
+    AccountSessionFixture.start(accountId: 'user-1', wallet: wallet);
+    addTearDown(AccountSessionFixture.end);
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: PendingActionProvider(),
+      walletProvider: _PinnedWalletProvider(),
+      child: Builder(builder: (value) {
+        context = value;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      // Longer than the wait of the sign-in, shorter than a read gives up.
+      BackendApiService().setHttpClient(MockClient((request) async {
+        if (request.url.path.contains('/api/profiles')) {
+          await Future<void>.delayed(const Duration(seconds: 7));
+        }
+        return http.Response('{}', 500);
+      }));
+      result = await const PostAuthCoordinator().complete(
+        context: context,
+        origin: AuthOrigin.wallet,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-1'},
+          },
+        },
+        walletAddress: wallet,
+        userId: 'user-1',
+        redirectRoute: '/community',
+        requirements: ProtectedActionRequirements.participant,
+        onStageChanged: (_) {},
+      );
+      expect(context.read<ProfileProvider>().hasHydratedProfile, isFalse);
+    });
+
+    expect(result?.completed, isTrue);
+    expect(result?.onboardingStepId, isNull);
+  });
+
+  testWidgets('a wallet sign-in that ends at the lock goes no further',
+      (tester) async {
+    AccountSessionFixture.start(accountId: 'user-1');
+    addTearDown(AccountSessionFixture.end);
+    final gate = _CountingGate()..whileLocked = AccountSessionFixture.end;
+    final stages = <PostAuthStage>[];
+    late BuildContext context;
+    await tester.pumpWidget(_harness(
+      pendingActionProvider: PendingActionProvider(),
+      securityGate: gate,
+      child: Builder(builder: (c) {
+        context = c;
+        return const SizedBox.shrink();
+      }),
+    ));
+
+    PostAuthResult? result;
+    await tester.runAsync(() async {
+      result = await const PostAuthCoordinator().complete(
+        context: context,
+        origin: AuthOrigin.wallet,
+        payload: const <String, dynamic>{
+          'data': <String, dynamic>{
+            'user': <String, dynamic>{'id': 'user-1'},
+          },
+        },
+        onStageChanged: stages.add,
+      );
+    });
+
+    expect(gate.byWallet, isTrue);
+    expect(result?.superseded, isTrue);
+    expect(stages, isEmpty);
+  });
 
   // Review of 23 December, 1: a wallet flow that closed without an answer
   // signs in with the profile row, where `id` is not the account.

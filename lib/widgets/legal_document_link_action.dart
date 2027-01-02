@@ -56,6 +56,12 @@ class LegalDocumentLinkAction extends StatelessWidget {
     };
     return TextButton.icon(
       onPressed: () => openLegalDocument(context, document),
+      style: TextButton.styleFrom(
+        alignment: AlignmentDirectional.centerStart,
+        minimumSize: const Size(44, 44),
+        padding: EdgeInsets.zero,
+        shape: const RoundedRectangleBorder(),
+      ),
       icon: const KubusStockIcon(Icons.open_in_new, size: 18),
       label: Text(label),
     );

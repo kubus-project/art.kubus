@@ -18,7 +18,6 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
-import 'exhibition_workspace_heading.dart';
 import '../../widgets/common/subject_options_sheet.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/inline_loading.dart';
@@ -26,11 +25,15 @@ import '../../widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'exhibition_workspace_role.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../widgets/navigation/kubus_page.dart';
+import '../../widgets/navigation/kubus_place.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
-class ExhibitionListScreen extends StatefulWidget with DesktopPageHead {
-  /// If true, shows as embedded content (no Scaffold/AppBar).
+class ExhibitionListScreen extends StatefulWidget
+    with DesktopPageHead
+    implements KubusIslandAware {
+  /// The desktop shell owns its rail and Back when this page is hosted there.
   final bool embedded;
 
   /// If true, permits opening the exhibition creator.
@@ -40,11 +43,6 @@ class ExhibitionListScreen extends StatefulWidget with DesktopPageHead {
   /// offers the way to make a new exhibition (Studio). It then draws no head
   /// and no plus, and the host scrolls it and offers the pull to read again.
   final bool hosted;
-
-  /// Header shared with the host's other tabs, when opened inside a dashboard.
-  ///
-  /// The header and Shows share one vertical scroll coordinator.
-  final Widget? leadingHeader;
 
   /// Optional override to open exhibition details (desktop shell, etc.).
   final ValueChanged<Exhibition>? onOpenExhibition;
@@ -57,10 +55,12 @@ class ExhibitionListScreen extends StatefulWidget with DesktopPageHead {
     this.embedded = false,
     this.hosted = false,
     this.canCreate = true,
-    this.leadingHeader,
     this.onOpenExhibition,
     this.onCreateExhibition,
   });
+
+  @override
+  KubusPlace? get desktopPlace => KubusPlace.institution;
 
   @override
   State<ExhibitionListScreen> createState() => _ExhibitionListScreenState();
@@ -70,8 +70,8 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
   final Set<String> _deleteDialogOpenExhibitionIds = <String>{};
   final Set<String> _deleteInFlightExhibitionIds = <String>{};
 
-  /// The chosen list of a hosted section: 0 is mine, 1 is with others.
-  int _hostedChoice = 0;
+  /// The chosen list: 0 is mine, 1 is with others.
+  int _choice = 0;
 
   @override
   void initState() {
@@ -218,20 +218,21 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
             initialExhibition: exhibition,
           ),
         ),
-      SubjectOptionsAction(
-        id: 'share',
-        label: l10n.commonShare,
-        onSelected: () {
-          ShareService().showShareSheet(
-            context,
-            target: ShareTarget.exhibition(
-              exhibitionId: exhibition.id,
-              title: exhibition.title,
-            ),
-            sourceScreen: 'exhibition_list',
-          );
-        },
-      ),
+      if (!exhibition.isDraft)
+        SubjectOptionsAction(
+          id: 'share',
+          label: l10n.commonShare,
+          onSelected: () {
+            ShareService().showShareSheet(
+              context,
+              target: ShareTarget.exhibition(
+                exhibitionId: exhibition.id,
+                title: exhibition.title,
+              ),
+              sourceScreen: 'exhibition_list',
+            );
+          },
+        ),
       if (canPublish)
         SubjectOptionsAction(
           id: exhibition.isPublished ? 'unpublish' : 'publish',
@@ -296,25 +297,32 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
       l10n.exhibitionListMyExhibitionsTab,
       l10n.exhibitionListCollaboratingTab,
     ];
-    _ShowsList list(bool isMine) => _ShowsList(
-          key: PageStorageKey(isMine),
-          hosted: widget.hosted,
-          actionsFor: _actionsFor,
-          shows: isMine ? mine : others,
-          loading: provider.isMyExhibitionsLoading,
-          failed: provider.error != null,
-          emptyTitle: isMine
-              ? l10n.exhibitionListEmptyMineTitle
-              : l10n.exhibitionListEmptyCollaboratingTitle,
-          emptyBody: isMine
-              ? widget.canCreate
-                  ? l10n.exhibitionListEmptyMineDescriptionCanCreate
-                  : l10n.exhibitionListEmptyMineDescriptionReadonly
-              : l10n.exhibitionListEmptyCollaboratingDescription,
-          onRefresh: _refresh,
-          onOpen: _openExhibition,
-          onOptions: _showExhibitionOptions,
-        );
+    final isMine = _choice == 0;
+    final list = _ShowsList(
+      key: PageStorageKey(isMine),
+      hosted: widget.hosted,
+      actionsFor: _actionsFor,
+      shows: isMine ? mine : others,
+      loading: provider.isMyExhibitionsLoading,
+      failed: provider.error != null,
+      emptyTitle: isMine
+          ? l10n.exhibitionListEmptyMineTitle
+          : l10n.exhibitionListEmptyCollaboratingTitle,
+      emptyBody: isMine
+          ? widget.canCreate
+              ? l10n.exhibitionListEmptyMineDescriptionCanCreate
+              : l10n.exhibitionListEmptyMineDescriptionReadonly
+          : l10n.exhibitionListEmptyCollaboratingDescription,
+      onRefresh: _refresh,
+      onOpen: _openExhibition,
+      onOptions: _showExhibitionOptions,
+    );
+    final choices = HomeChoices(
+      labels,
+      _choice,
+      (choice) => setState(() => _choice = choice),
+      choiceKeyPrefix: 'shows-list',
+    );
 
     if (widget.hosted) {
       return Column(
@@ -325,56 +333,31 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
             runSpacing: KubusSpace.s8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              HomeChoices(
-                labels,
-                _hostedChoice,
-                (choice) => setState(() => _hostedChoice = choice),
-                choiceKeyPrefix: 'shows-list',
-              ),
+              choices,
               if (counts != null) _Counts(counts),
             ],
           ),
-          list(_hostedChoice == 0),
+          list,
         ],
       );
     }
 
-    final surface = KubusFamilyColors.of(context).ground;
-    final leadingHeader = widget.leadingHeader;
-    final content = DefaultTabController(
-      length: 2,
-      child: Builder(builder: (context) {
-        final tabs = DefaultTabController.of(context);
-        return NestedScrollView(
-          headerSliverBuilder: (context, innerBoxIsScrolled) => [
-            if (leadingHeader != null) SliverToBoxAdapter(child: leadingHeader),
-            SliverToBoxAdapter(
-              child: Material(
-                color: surface,
-                child: _ShowsHeading(
-                  counts: counts,
-                  onCreate: widget.canCreate ? _createExhibition : null,
-                  choices: AnimatedBuilder(
-                    animation: tabs,
-                    builder: (context, _) => HomeChoices(
-                      labels,
-                      tabs.index,
-                      tabs.animateTo,
-                      choiceKeyPrefix: 'shows-list',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          body: Material(
-            color: surface,
-            child: TabBarView(children: [list(true), list(false)]),
-          ),
-        );
-      }),
+    return KubusPage(
+      title: l10n.exhibitionListTitle,
+      place: KubusPlace.institution,
+      embedded: widget.embedded,
+      shellMenu: widget.embedded,
+      onRefresh: _refresh,
+      actions: widget.canCreate
+          ? HomeSquare(
+              KubusGlyph.add,
+              l10n.exhibitionListCreateTitle,
+              _createExhibition,
+            )
+          : null,
+      underHighEnd: counts == null ? null : _Counts(counts),
+      slivers: [SliverToBoxAdapter(child: choices), list],
     );
-    return widget.embedded ? content : Scaffold(body: SafeArea(child: content));
   }
 }
 
@@ -395,49 +378,7 @@ class _Counts extends StatelessWidget {
       );
 }
 
-/// The head of the list opened as its own page.
-class _ShowsHeading extends StatelessWidget {
-  const _ShowsHeading(
-      {required this.counts, required this.onCreate, required this.choices});
-
-  final String? counts;
-  final VoidCallback? onCreate;
-  final Widget choices;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final ink = KubusFamilyColors.of(context).ink;
-    final canGoBack = !KubusIslandScope.railHasBackOf(context) &&
-        ((DesktopShellScope.of(context)?.canPop ?? false) ||
-            Navigator.canPop(context));
-    final controls = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        if (canGoBack && DesktopPagePresentation.maybeOf(context) == null)
-          IconButton(
-            tooltip: l10n.commonBack,
-            icon: KubusIcon(KubusGlyph.back, color: ink),
-            onPressed: () => popDesktopShellAware(context),
-          )
-        else
-          const SizedBox.shrink(),
-        if (onCreate != null)
-          IconButton(
-              tooltip: l10n.exhibitionListCreateTitle,
-              icon: KubusIcon(KubusGlyph.add, color: ink),
-              onPressed: onCreate),
-      ],
-    );
-    return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: KubusSpace.s21),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ExhibitionWorkspaceHeading(caption: counts, controls: controls),
-          choices,
-        ]));
-  }
-}
-
+/// The rows of one list: a sliver of the page, or a box in its host.
 class _ShowsList extends StatelessWidget {
   const _ShowsList(
       {super.key,
@@ -466,111 +407,107 @@ class _ShowsList extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final side = hosted ? 0.0 : KubusSpace.s21;
     final desktop = KubusGrid.forWidth(View.of(context).physicalSize.width /
             View.of(context).devicePixelRatio)
         .isDesktop;
-    final list = CustomScrollView(
-      shrinkWrap: hosted,
-      physics: hosted
-          ? const NeverScrollableScrollPhysics()
-          : const AlwaysScrollableScrollPhysics(),
-      semanticChildCount: shows.length,
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-              side, hosted ? KubusSpace.s21 : KubusSpace.s34, side, 0),
-          sliver: SliverMainAxisGroup(slivers: [
-            if (failed)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                      bottom: shows.isEmpty ? 0 : KubusSpace.s21),
-                  child: KubusProblemLine(
-                    l10n.commonDidNotLoad,
-                    retryLabel: l10n.commonRetry,
-                    onRetry: onRefresh,
-                  ),
+    final slivers = <Widget>[
+      SliverPadding(
+        padding: EdgeInsets.only(top: hosted ? KubusSpace.s21 : KubusSpace.s34),
+        sliver: SliverMainAxisGroup(slivers: [
+          if (failed)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding:
+                    EdgeInsets.only(bottom: shows.isEmpty ? 0 : KubusSpace.s21),
+                child: KubusProblemLine(
+                  l10n.commonDidNotLoad,
+                  retryLabel: l10n.commonRetry,
+                  onRetry: onRefresh,
                 ),
               ),
-            if (shows.isEmpty && !failed)
-              SliverToBoxAdapter(
-                child: loading
-                    ? const Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: InlineLoading(width: 40, height: 40))
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(emptyTitle, style: type.rowTitle),
-                          Text(emptyBody, style: type.body),
-                        ],
-                      ),
-              )
-            else if (shows.isNotEmpty)
-              SliverLayoutBuilder(builder: (context, constraints) {
-                Widget cell(int index) {
-                  final show = shows[index];
-                  return IndexedSemantics(
-                    index: index,
-                    child: _ShowRow(
-                      exhibition: show,
-                      actions: actionsFor(show),
-                      onOpen: () => onOpen(show),
-                      onOptions: () => onOptions(show),
-                    ),
-                  );
-                }
-
-                final width = constraints.crossAxisExtent;
-                final useColumns = width >= 858 &&
-                    MediaQuery.textScalerOf(context).scale(17) <= 21;
-                final columns = useColumns ? (width >= 1278 ? 3 : 2) : 1;
-                return SliverList.separated(
-                  // Each exhibition keeps its own index, even in a shared row.
-                  addSemanticIndexes: false,
-                  itemCount: (shows.length + columns - 1) ~/ columns,
-                  itemBuilder: (context, rowIndex) {
-                    final first = rowIndex * columns;
-                    if (columns == 1) return cell(first);
-                    return Row(children: [
-                      for (var index = first;
-                          index < first + columns;
-                          index++) ...[
-                        if (index != first)
-                          const SizedBox(width: KubusSpace.s34),
-                        Expanded(
-                          child: index < shows.length
-                              ? cell(index)
-                              : const SizedBox.shrink(),
-                        ),
+            ),
+          if (shows.isEmpty && !failed)
+            SliverToBoxAdapter(
+              child: loading
+                  ? const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: InlineLoading(width: 40, height: 40))
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(emptyTitle, style: type.rowTitle),
+                        Text(emptyBody, style: type.body),
                       ],
-                    ]);
-                  },
-                  separatorBuilder: (context, index) =>
-                      const SizedBox(height: KubusSpace.s21),
+                    ),
+            )
+          else if (shows.isNotEmpty)
+            SliverLayoutBuilder(builder: (context, constraints) {
+              Widget cell(int index) {
+                final show = shows[index];
+                return IndexedSemantics(
+                  index: index,
+                  child: _ShowRow(
+                    exhibition: show,
+                    actions: actionsFor(show),
+                    onOpen: () => onOpen(show),
+                    onOptions: () => onOptions(show),
+                  ),
                 );
-              }),
-          ]),
+              }
+
+              final width = constraints.crossAxisExtent;
+              final useColumns = width >= 858 &&
+                  MediaQuery.textScalerOf(context).scale(17) <= 21;
+              final columns = useColumns ? 2 : 1;
+              return SliverList.separated(
+                // Each exhibition keeps its own index, even in a shared row.
+                addSemanticIndexes: false,
+                itemCount: (shows.length + columns - 1) ~/ columns,
+                itemBuilder: (context, rowIndex) {
+                  final first = rowIndex * columns;
+                  if (columns == 1) return cell(first);
+                  return Row(children: [
+                    for (var index = first;
+                        index < first + columns;
+                        index++) ...[
+                      if (index != first) const SizedBox(width: KubusSpace.s34),
+                      Expanded(
+                        child: index < shows.length
+                            ? cell(index)
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ]);
+                },
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: KubusSpace.s21),
+              );
+            }),
+        ]),
+      ),
+      // A phone pulls to read again; a desktop has one quiet link.
+      SliverPadding(
+        padding: const EdgeInsets.only(top: KubusSpace.s21),
+        sliver: SliverToBoxAdapter(
+          child: desktop && !loading && !failed
+              ? Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: HomeLink(l10n.commonRefresh, onRefresh,
+                      key: const ValueKey<String>('shows-refresh'),
+                      start: true),
+                )
+              : const SizedBox.shrink(),
         ),
-        // A phone pulls to read again; a desktop has one quiet link.
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-              side, KubusSpace.s21, side, hosted ? 0 : KubusSpace.s34),
-          sliver: SliverToBoxAdapter(
-            child: desktop && !loading && !failed
-                ? Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: HomeLink(l10n.commonRefresh, onRefresh,
-                        key: const ValueKey<String>('shows-refresh'),
-                        start: true),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ),
-      ],
-    );
-    return hosted ? list : RefreshIndicator(onRefresh: onRefresh, child: list);
+      ),
+    ];
+    return hosted
+        ? CustomScrollView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            semanticChildCount: shows.length,
+            slivers: slivers,
+          )
+        : SliverMainAxisGroup(slivers: slivers);
   }
 }
 

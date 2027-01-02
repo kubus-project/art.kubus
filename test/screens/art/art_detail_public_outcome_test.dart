@@ -1,6 +1,7 @@
 import 'package:art_kubus/core/public_entry_navigation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
+import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,9 +40,9 @@ void main() {
 
     expect(takeover.isResolvedNotFound, isTrue);
     expect(takeover.isFailed, isFalse);
-    expect(find.text(l10n.workUnavailable), findsWidgets);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
     expect(find.byKey(const Key('work-share')), findsNothing);
-    expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
+    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
   });
 
   testWidgets(
@@ -58,7 +59,7 @@ void main() {
 
     expect(takeover.isFailed, isTrue);
     expect(takeover.isResolvedNotFound, isFalse);
-    expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
   });
 
@@ -75,9 +76,9 @@ void main() {
 
     expect(takeover.isFailed, isTrue);
     expect(takeover.isResolvedNotFound, isFalse);
-    expect(find.text(l10n.artDetailLoadFailedMessage), findsOneWidget);
+    expect(find.text(l10n.stateReadFailedTitle), findsOneWidget);
     expect(find.text(l10n.commonRetry), findsOneWidget);
-    expect(find.text(l10n.workUnavailable), findsNothing);
+    expect(find.byType(PublicEntityNotFoundWords), findsNothing);
   });
 
   testWidgets('a 404 when refreshing a cached artwork is a not-found takeover',
@@ -94,8 +95,8 @@ void main() {
 
     expect(takeover.isResolvedNotFound, isTrue);
     expect(takeover.isFailed, isFalse);
-    expect(find.text(l10n.workUnavailable), findsWidgets);
-    expect(find.text(l10n.artDetailLoadFailedMessage), findsNothing);
+    expect(find.byType(PublicEntityNotFoundWords), findsOneWidget);
+    expect(find.text(l10n.stateReadFailedTitle), findsNothing);
   });
 
   testWidgets('a failure to refresh a cached artwork keeps the failed takeover',

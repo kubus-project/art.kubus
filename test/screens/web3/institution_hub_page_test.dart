@@ -9,6 +9,7 @@ import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/verification/institution_verification_panel.dart';
 import 'package:flutter/material.dart';
@@ -81,7 +82,8 @@ void main() {
     }
     expect(find.text(l10n.hubMarkers), _markers);
     expect(find.text('6'), _markers);
-    expect(find.text(l10n.commonNotifications), findsOneWidget);
+    expect(find.text(l10n.homeBoardUpdates), findsOneWidget,
+        reason: 'N22 the institution bell names the Updates page');
     expect(find.text(l10n.hubPromote('Cukrarna')),
         AppConfig.web3Enabled ? findsOneWidget : findsNothing);
     for (final key in ['hub-help', 'hub-invites', 'hub-settings']) {
@@ -126,7 +128,8 @@ void main() {
         expect(_key(key), findsOneWidget, reason: key);
       }
       expect(find.text(l10n.hubMarkers), _markers);
-      expect(find.text(l10n.commonNotifications), findsOneWidget);
+      expect(find.text(l10n.homeBoardUpdates), findsOneWidget,
+          reason: 'N22 the institution bell names the Updates page');
       // The desktop boards: three cubes and a link from 1024; below it the
       // fourth cube. The manager stands beside the page where there is room.
       final desktop = width >= 1024;
@@ -459,6 +462,44 @@ void main() {
       final cubes = tester.getRect(find.byType(KubusCube).last);
       final top = tester.getRect(find.text(shown).first).top;
       expect(top > cubes.bottom, under);
+    });
+  }
+
+  testWidgets('without a logo the institution has its default portrait',
+      (tester) async {
+    await pumpHub(tester, verification: await memberOf([cukrarna]));
+    final portrait = tester.widget<DefaultPortrait>(find.descendant(
+      of: find.byType(MergeSemantics),
+      matching: find.byType(DefaultPortrait),
+    ));
+    expect(portrait.isInstitution, isTrue);
+    expect(portrait.subjectId, cukrarna);
+  });
+
+  for (final programme in [true, false]) {
+    testWidgets(
+        'on a desktop both columns begin on one line'
+        '${programme ? '' : ' without a programme'}', (tester) async {
+      await pumpHub(
+        tester,
+        size: const Size(1440, 1000),
+        server: HubServer(
+          exhibitions: [
+            if (programme) openExhibition('x-1', 'Stone and light')
+          ],
+        ),
+        verification: await memberOf([cukrarna]),
+      );
+      final l10n = _l10n(tester);
+      final manager = find.byType(EventManager);
+      final theirs = tester.getCenter(find.descendant(
+        of: manager,
+        matching: _key('event-manager-search-toggle'),
+      ));
+      // The heading; an exhibition below it says "On now" of itself too.
+      final ours =
+          find.text(programme ? l10n.homeBoardNow : l10n.hubMarkers).first;
+      expect(tester.getCenter(ours).dy, closeTo(theirs.dy, 1));
     });
   }
 

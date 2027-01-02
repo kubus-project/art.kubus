@@ -7,6 +7,7 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth/two_factor_required.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
+import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -137,6 +138,132 @@ void main() {
     expect(owner.hasProof, isFalse);
     await expectLater(owner.retry(() => api.fetchAccountDataExport()),
         throwsA(isA<ConfirmationExpiredException>()));
+  });
+
+  for (final (name, method, path) in <(String, String, String)>[
+    ('backup creation', 'PUT', '/api/wallet-backup'),
+    ('backup deletion', 'DELETE', '/api/wallet-backup'),
+    (
+      'recovery passkey deletion',
+      'DELETE',
+      '/api/wallet-backup/passkey-recovery/credentials/credential-a',
+    ),
+  ]) {
+    test('$name carries the confirmed bearer on one matching retry', () async {
+      AccountSessionFixture.start(accountId: 'A');
+      final original = api.getAuthToken()!;
+      final proof = AccountSessionFixture.jwt(accountId: 'A');
+      final definition = EncryptedWalletBackupDefinition(
+        walletAddress: 'wallet-a',
+        version: 1,
+        kdfName: 'argon2id',
+        kdfParams: const <String, dynamic>{},
+        salt: 'made-up-salt',
+        wrappedDekNonce: 'made-up-dek-nonce',
+        wrappedDekCiphertext: 'made-up-dek-ciphertext',
+        mnemonicNonce: 'made-up-mnemonic-nonce',
+        mnemonicCiphertext: 'made-up-mnemonic-ciphertext',
+      );
+      var mutationRequests = 0;
+      final mutationAuthorization = <String?>[];
+      final readAuthorization = <String?>[];
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/auth/login/email') {
+          return jsonAnswer(200, {
+            'data': {'token': proof},
+          });
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/api/wallet-backup') {
+          readAuthorization.add(request.headers['Authorization']);
+          return http.Response('', 404);
+        }
+        if (request.method == method && request.url.path == path) {
+          mutationRequests += 1;
+          mutationAuthorization.add(request.headers['Authorization']);
+          if (mutationRequests == 1) return reauthRequired();
+          return method == 'PUT'
+              ? jsonAnswer(200, {'data': definition.toApiPayload()})
+              : http.Response('', 204);
+        }
+        return http.Response('unexpected request', 404);
+      }));
+
+      Future<void> action() async {
+        if (method == 'PUT') {
+          await api.getEncryptedWalletBackup(walletAddress: 'wallet-a');
+          await api.putEncryptedWalletBackup(definition);
+        } else if (path == '/api/wallet-backup') {
+          await api.deleteEncryptedWalletBackup(walletAddress: 'wallet-a');
+        } else {
+          await api.revokeWalletRecoveryPasskey(
+            id: 'credential-a',
+            walletAddress: 'wallet-a',
+          );
+        }
+      }
+
+      final attempt = AuthAttempt();
+      await expectLater(
+        attempt.run(action),
+        throwsA(predicate<Object>(isRecentSignInRequired)),
+      );
+      await attempt.confirm(() => api.loginWithEmail(
+            email: 'person@example.test',
+            password: 'made-up-password',
+          ));
+      await attempt.retry(action);
+      await expectLater(
+        attempt.retry(action),
+        throwsA(isA<ConfirmationExpiredException>()),
+      );
+      await action();
+
+      expect(mutationAuthorization, <String?>[
+        'Bearer $original',
+        'Bearer $proof',
+        'Bearer $original',
+      ]);
+      if (method == 'PUT') {
+        expect(
+            readAuthorization,
+            <String?>[
+              'Bearer $original',
+              'Bearer $original',
+              'Bearer $original',
+            ],
+            reason: 'the backup read does not receive the write proof');
+      }
+    });
+  }
+
+  test('a recovery credential path with an extra segment gets no proof',
+      () async {
+    AccountSessionFixture.start(accountId: 'A');
+    final original = api.getAuthToken()!;
+    final proof = AccountSessionFixture.jwt(accountId: 'A');
+    final authorizations = <String?>[];
+    api.setHttpClient(MockClient((request) async {
+      if (request.url.path == '/api/auth/login/email') {
+        return jsonAnswer(200, {
+          'data': {'token': proof},
+        });
+      }
+      authorizations.add(request.headers['Authorization']);
+      return http.Response('', 204);
+    }));
+
+    final attempt = AuthAttempt();
+    await attempt.confirm(() => api.loginWithEmail(
+          email: 'person@example.test',
+          password: 'made-up-password',
+        ));
+    await attempt.retry(() => api.revokeWalletRecoveryPasskey(
+          id: 'credential-a/extra',
+          walletAddress: 'wallet-a',
+        ));
+
+    expect(authorizations, <String?>['Bearer $original']);
   });
 
   for (final account in ['A', 'B']) {

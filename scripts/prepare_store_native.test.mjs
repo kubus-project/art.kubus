@@ -156,6 +156,16 @@ test('store native inputs remove unused plugin permissions and optionalize featu
       assert.match(manifest, /android:glEsVersion="0x00030000" android:required="false" tools:replace="android:required"/, label);
       assert.match(manifest, /com\.google\.ar\.core" android:value="optional"/, label);
     }
+    assert.match(real, /android:pathPrefix="\/n\/"/);
+    assert.match(real, /android:pathPrefix="\/en\/collectibles\/"/);
+    assert.match(real, /android:pathPrefix="\/sl\/zbirateljski-predmeti\/"/);
+    assert.doesNotMatch(
+      store,
+      /android:pathPrefix="\/(?:n|en\/collectibles|sl\/zbirateljski-predmeti)\/"/,
+    );
+    for (const keptPath of ['/artwork/', '/en/artworks/', '/sl/umetnine/', '/en/collections/']) {
+      assert.match(store, new RegExp(`android:pathPrefix="${keptPath.replaceAll('/', '\\/')}"`));
+    }
     assert.doesNotMatch(real, /android\.permission\.(?:RECORD_AUDIO|WRITE_EXTERNAL_STORAGE)" tools:node="remove"/);
     for (const permission of ['RECORD_AUDIO', 'WRITE_EXTERNAL_STORAGE']) {
       assert.match(
@@ -163,10 +173,11 @@ test('store native inputs remove unused plugin permissions and optionalize featu
         new RegExp(`android\\.permission\\.${permission}" tools:node="remove"`),
       );
     }
-    // The app manifest overrides both requirements from bundled plugins.
-    const plugin = readFileSync(new URL('../third_party/arcore_flutter_plugin/android/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
-    assert.match(plugin, /android\.hardware\.camera\.ar" android:required="false"/);
-    assert.match(plugin, /android:glEsVersion="0x00030000" android:required="true"/);
+    // Neither the AR camera nor ARCore may be a condition for installing the app.
+    const plugin = readFileSync(new URL('../third_party/kubus_ar_android/android/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+    assert.match(plugin, /android\.hardware\.camera\.ar"\s+android:required="false"/);
+    assert.match(plugin, /com\.google\.ar\.core"\s+android:value="optional"/);
+    assert.doesNotMatch(plugin, /android:required="true"/);
     // Wallet apps are asked about only where a wallet can be used.
     assert.match(real, /<package android:name="io\.metamask" \/>/);
     assert.doesNotMatch(store, /<package |metamask|phantom|solflare/i);

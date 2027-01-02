@@ -6,6 +6,7 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,10 +112,12 @@ Future<void> _pumpEvent(
   Map<String, Object?> event, {
   Locale locale = const Locale('en'),
   UserProfile? signedInProfile,
+  Size size = const Size(390, 844),
 }) async {
   _installEvent(event);
   final errors = await pumpProductSurface(
     tester,
+    size: size,
     locale: locale,
     signedInProfile: signedInProfile,
     child: const EventDetailScreen(eventId: 'event-1'),
@@ -215,6 +218,16 @@ void main() {
     expect((facts.children[2] as Text).data, l10n.eventDetailCapacity(1));
   });
 
+  testWidgets('a wide window names price and places too', (tester) async {
+    await _pumpEvent(
+      tester,
+      _event(priceAmount: 12, priceCurrency: 'EUR', capacity: 20),
+      size: const Size(1440, 900),
+    );
+    expect(find.text('Up to 20 people'), findsOneWidget);
+    expect(find.textContaining('€12'), findsOneWidget);
+  });
+
   testWidgets('a zero price reads Free entry', (tester) async {
     await _pumpEvent(
       tester,
@@ -299,6 +312,25 @@ void main() {
       launcher.launches,
       [(registration, PreferredLaunchMode.externalApplication)],
     );
+  });
+
+  testWidgets('Save is outlined beside a registration address only',
+      (tester) async {
+    await _pumpEvent(
+      tester,
+      _event(registrationUrl: 'https://registration.example/tickets'),
+    );
+    final save = tester.widget<KubusButton>(
+      find.byKey(const ValueKey<String>('event-save-action')),
+    );
+    expect(save.variant, KubusButtonVariant.secondary);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpEvent(tester, _event());
+    final saveWithoutRegistration = tester.widget<KubusButton>(
+      find.byKey(const ValueKey<String>('event-save-action')),
+    );
+    expect(saveWithoutRegistration.variant, KubusButtonVariant.primary);
   });
 
   testWidgets('shows an action failure when registration cannot open',

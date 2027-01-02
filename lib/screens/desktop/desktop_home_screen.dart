@@ -55,6 +55,33 @@ int resolveArtworksDiscoveredCount({
 }
 
 @visibleForTesting
+List<HomeNumber> desktopHomePlatformNumbers({
+  required Map<String, int> counts,
+  required AppLocalizations l10n,
+  required void Function(String metric) onOpen,
+}) {
+  const metrics = <String>['artworks', 'arEnabledArtworks', 'posts', 'groups'];
+  final labels = <String>[
+    l10n.homeBoardArtworks,
+    l10n.homeBoardReady,
+    l10n.homeBoardPosts,
+    l10n.homeBoardGroups,
+  ];
+  final format = NumberFormat.decimalPattern(l10n.localeName);
+  final numbers = <HomeNumber>[];
+  for (final (index, metric) in metrics.indexed) {
+    final count = counts[metric];
+    if (count == 0) continue;
+    numbers.add(HomeNumber(
+      count == null ? l10n.commonNotAvailableShort : format.format(count),
+      labels[index],
+      press: () => onOpen(metric),
+    ));
+  }
+  return numbers;
+}
+
+@visibleForTesting
 double desktopArtworkTrendingScore(Artwork artwork, {required DateTime now}) {
   final engagement = (artwork.reportedLikesCount ?? 0) * 2 +
       (artwork.reportedViewsCount ?? 0) +
@@ -93,6 +120,13 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
   bool _topArtistsFetchFailed = false;
   int _initialPanelReadsPending = 3;
   bool _initialPanelReadsComplete = false;
+
+  /// The first reads that can bring the opening its work are over.
+  bool _leadReadsOver = false;
+
+  /// How long the feed waits for the device to say where it is.
+  static const Duration _placeLimit = Duration(seconds: 5);
+  Timer? _placeWait;
   bool _artFeedLoadQueued = false;
   bool _platformStatsPrefetchQueued = false;
   @override
@@ -188,7 +222,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
 
       if (communityProvider.artFeedPosts.isEmpty &&
           !communityProvider.artFeedLoading) {
-        final center = await _resolveArtFeedLocation();
+        final center = await _artFeedPlace();
         if (!mounted) return;
         await communityProvider.loadArtFeed(
           latitude: center.lat ?? 46.05,
@@ -200,8 +234,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         );
       }
     } finally {
+      if (mounted) setState(() => _leadReadsOver = true);
       _finishInitialPanelRead();
     }
+  }
+
+  @override
+  void dispose() {
+    _placeWait?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadTopArtists() async {
@@ -264,6 +305,24 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     ));
   }
 
+  /// The place the first feed is read for. A device that never answers must
+  /// not keep Home loading, so the wait has an end.
+  Future<CommunityLocation> _artFeedPlace() {
+    final place = Completer<CommunityLocation>();
+    void answer(CommunityLocation found) {
+      _placeWait?.cancel();
+      if (!place.isCompleted) place.complete(found);
+    }
+
+    _placeWait?.cancel();
+    _placeWait = Timer(
+      _placeLimit,
+      () => answer(CommunityLocation(lat: 46.05, lng: 14.50)),
+    );
+    unawaited(_resolveArtFeedLocation().then(answer));
+    return place.future;
+  }
+
   Future<CommunityLocation> _resolveArtFeedLocation() async {
     if (_isResolvingLocation) return CommunityLocation(lat: 46.05, lng: 14.50);
     _isResolvingLocation = true;
@@ -323,7 +382,8 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         onRail: _openHomeRailItem,
         onSearch: _onSearch,
         leadCandidates: leadCandidates,
-        leadLoading: artworkProvider.isLoading('load_artworks') ||
+        leadLoading: !_leadReadsOver ||
+            artworkProvider.isLoading('load_artworks') ||
             communityProvider.artFeedLoading,
         leadFailed: artworkProvider.artworksReadFailed ||
             communityProvider.artFeedError != null,
@@ -389,6 +449,21 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       screenKey,
       source: HomeQuickActionSurface.desktopHome,
     ));
+  }
+
+  /// A number leads to what it counts.
+  void _openCounted(String metric) {
+    switch (metric) {
+      case 'artworks':
+        _handleQuickAction('map');
+      case 'arEnabledArtworks':
+        DesktopShellScope.of(context)?.navigateToRoute('/ar');
+      case 'groups':
+        context.read<CommunityHubProvider>().requestGroupsTab();
+        _handleQuickAction('community');
+      default:
+        _handleQuickAction('community');
+    }
   }
 
   void _pushDesktopSubScreen(String title, Widget screen) {
@@ -588,7 +663,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
 
   Widget _panelNotice(String title, HomeMessage message) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [HomeHeading(title), message]);
+      children: [HomePanelHead(title), message]);
 
   HomeEntry _artist(Map<String, dynamic> row, AppLocalizations l) {
     final identity = desktopArtistIdentity(row,
@@ -654,24 +729,15 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
       }
       return null;
     }
-    final format = NumberFormat.decimalPattern(l10n.localeName);
-    final labels = [
-      l10n.homeBoardArtworks,
-      l10n.homeBoardReady,
-      l10n.homeBoardPosts,
-      l10n.savedItemsGroupLabel
-    ];
+    final numbers = desktopHomePlatformNumbers(
+      counts: counts,
+      l10n: l10n,
+      onOpen: _openCounted,
+    );
+    if (numbers.isEmpty && statsError == null) return null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      HomeHeading(l10n.homeBoardPlatform),
-      HomeNumbers([
-        for (final (i, k) in metrics.indexed)
-          HomeNumber(
-              counts[k] == null
-                  ? l10n.commonNotAvailableShort
-                  : format.format(counts[k]),
-              labels[i],
-              press: () => _handleQuickAction('community'))
-      ], platform: true)
+      HomePanelHead(l10n.homeBoardPlatform),
+      if (numbers.isNotEmpty) HomeNumbers(numbers, platform: true),
     ]);
   }
 

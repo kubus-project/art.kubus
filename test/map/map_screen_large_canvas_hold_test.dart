@@ -230,13 +230,16 @@ void main() {
       final map = tester.widget<ArtMapView>(view);
       map.onMapCreated(camera);
       map.onStyleLoaded!();
-      // The marker icons are drawn by the engine: that takes real time.
-      for (var i = 0; i < 20; i++) {
+      return camera;
+    }
+
+    // The marker icons are drawn by the engine: that takes real time.
+    Future<void> untilSentTo(_Camera camera, String latitude) async {
+      for (var i = 0; i < 200 && !camera.moves.join().contains(latitude); i++) {
         await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 50)));
         await settle(tester);
       }
-      return camera;
     }
 
     final first = await open();
@@ -250,9 +253,7 @@ void main() {
             preferredPosition: ll.LatLng(46.5, 15.5),
           )),
         );
-    for (var i = 0; i < 20; i++) {
-      await settle(tester);
-    }
+    await untilSentTo(first, '46.5');
     // The request reaches a map that is there, so the one below can be judged.
     expect(first.moves.join(), contains('46.5'),
         reason: 'calls: ${first.seen}');
@@ -273,6 +274,7 @@ void main() {
     release();
     await settle(tester);
     final camera = await open();
+    await untilSentTo(camera, '45.5481');
     expect(camera.moves.join(), contains('45.5481'));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));

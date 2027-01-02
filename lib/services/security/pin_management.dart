@@ -9,6 +9,8 @@
 ///  * Replacing or removing an existing PIN first requires the current local
 ///    authentication (the PIN or an enabled biometric) through the security
 ///    gate. A cancelled or failed verification changes nothing.
+///  * Before enabling app lock, an owed sign-out cleanup is retried. If its
+///    phrase is still retained, the switches stay off and no old PIN is asked.
 ///  * Storage is read back after every write. If the PIN could not be written or
 ///    deleted the outcome is [PinManagementOutcome.storageFailed] and the
 ///    persisted `requirePin` setting is left as it was, so the UI never reports
@@ -57,6 +59,9 @@ enum PinManagementOutcome {
 
   /// The secure store did not accept the change; nothing is reported changed.
   storageFailed,
+
+  /// Owed local security cleanup has not completed, so the app PIN stays off.
+  localSecurityCleanupPending,
 }
 
 class PinManagementResult {
@@ -92,6 +97,12 @@ abstract interface class PinStoragePort {
   Future<bool> matchesPin(String pin);
 }
 
+/// Optional storage capability that retries a sign-out cleanup before the
+/// settings flow asks for the old local PIN.
+abstract interface class LocalSecurityCleanupPort {
+  Future<bool> retryOwedLocalSecurityCleanup();
+}
+
 /// What [PinManagement] needs from the security gate.
 abstract interface class PinGatePort {
   /// True when the user passed current local authentication (or none is set up).
@@ -99,7 +110,7 @@ abstract interface class PinGatePort {
   Future<void> reloadSettings();
 }
 
-class _WalletPinStorage implements PinStoragePort {
+class _WalletPinStorage implements PinStoragePort, LocalSecurityCleanupPort {
   _WalletPinStorage(this._wallet);
   final WalletProvider _wallet;
 
@@ -111,6 +122,9 @@ class _WalletPinStorage implements PinStoragePort {
   Future<void> clearPin() => _wallet.clearPin();
   @override
   Future<bool> matchesPin(String pin) => _wallet.matchesStoredPin(pin);
+  @override
+  Future<bool> retryOwedLocalSecurityCleanup() =>
+      _wallet.retryOwedLocalSecurityCleanup();
 }
 
 class _GateAdapter implements PinGatePort {
@@ -155,6 +169,10 @@ class PinManagement {
   /// shared by all instances (screens create their own), so a first-PIN
   /// rollback can never interleave with a change made from another screen.
   static Future<void> _queue = Future<void>.value();
+
+  /// A finished future keeps the clock of the test that made it.
+  @visibleForTesting
+  static void resetQueueForTesting() => _queue = Future<void>.value();
 
   static Future<PinManagementResult> _serialized(
       Future<PinManagementResult> Function() operation) {
@@ -212,6 +230,21 @@ class PinManagement {
     final issue = PinPolicy.validate(pin, confirm);
     if (issue != null) {
       return PinManagementResult(PinManagementOutcome.invalid, issue: issue);
+    }
+
+    if (_storage is LocalSecurityCleanupPort) {
+      try {
+        if (!await (_storage as LocalSecurityCleanupPort)
+            .retryOwedLocalSecurityCleanup()) {
+          return const PinManagementResult(
+            PinManagementOutcome.localSecurityCleanupPending,
+          );
+        }
+      } catch (_) {
+        return const PinManagementResult(
+          PinManagementOutcome.localSecurityCleanupPending,
+        );
+      }
     }
 
     final bool replacing;
@@ -278,6 +311,21 @@ class PinManagement {
   }
 
   Future<PinManagementResult> _remove() async {
+    if (_storage is LocalSecurityCleanupPort) {
+      try {
+        if (!await (_storage as LocalSecurityCleanupPort)
+            .retryOwedLocalSecurityCleanup()) {
+          return const PinManagementResult(
+            PinManagementOutcome.localSecurityCleanupPending,
+          );
+        }
+      } catch (_) {
+        return const PinManagementResult(
+          PinManagementOutcome.localSecurityCleanupPending,
+        );
+      }
+    }
+
     final bool present;
     try {
       present = await _storage.hasPin();
@@ -290,8 +338,7 @@ class PinManagement {
       try {
         await _storage.clearPin();
       } catch (_) {
-        // The hash is deleted first, so a later key may have failed while the
-        // PIN itself is already gone; the read-back below decides.
+        return _storageFailed;
       }
       try {
         if (await _storage.hasPin()) return _storageFailed;

@@ -17,10 +17,13 @@ import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/web3/achievements/achievements_page.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
+import 'package:art_kubus/services/auth_credential_store.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -161,9 +164,13 @@ Future<void> _pumpStoreSurface(
 void _expectNoWeb3Copy(WidgetTester tester, String surface, Locale locale) {
   final rendered = _renderedCopy(tester);
   for (final term in _forbiddenVisibleStrings) {
+    // "ključ" is a key; "zaključila", "vključi" and "izključi" are plain verbs.
+    final found = term == 'ključ'
+        ? RegExp('(?<![a-zčšž])$term').hasMatch(rendered)
+        : rendered.contains(term);
     expect(
-      rendered,
-      isNot(contains(term)),
+      found,
+      isFalse,
       reason: '$surface (${locale.languageCode}) displayed "$term".',
     );
   }
@@ -172,7 +179,13 @@ void _expectNoWeb3Copy(WidgetTester tester, String surface, Locale locale) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    BackendApiService().resetCredentialStoreForTesting(
+      store: AuthCredentialStore(web: true),
+    );
+  });
 
   storeProfileWidgetTest(
       'English and Slovenian store surfaces contain no web3 copy',

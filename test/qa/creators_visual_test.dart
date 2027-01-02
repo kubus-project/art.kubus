@@ -232,7 +232,7 @@ void main() {
   });
   frame('390-leave-light', phone, full: false, act: (t, d, i) async {
     await fill(t, d, i);
-    await press(t, 'creator_close');
+    await press(t, 'page_back');
   });
   frame('390-offline-failed-light', phone, full: false, act: (t, d, i) async {
     BackendApiService().setHttpClient(
@@ -471,7 +471,7 @@ void main() {
       if (leave) {
         await tester.enterText(find.byType(TextFormField).first, 'Night walk');
         await tester.pump();
-        await press(tester, 'creator_close');
+        await press(tester, 'page_back');
       }
       if (!failed && !leave && refuse == null) {
         final scroll = find.byType(CustomScrollView);

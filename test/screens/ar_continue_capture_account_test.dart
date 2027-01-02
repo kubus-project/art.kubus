@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_capture_target.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
+import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
@@ -110,6 +111,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -206,6 +208,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -287,6 +290,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -427,6 +431,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ArtworkProvider()),
           ChangeNotifierProvider(create: (_) => ProfileProvider()),
           ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => CollabProvider()),
           ChangeNotifierProvider(
               create: (_) => WalletProvider(deferInit: true)),
           ChangeNotifierProvider(
@@ -534,6 +539,7 @@ void main() {
             ChangeNotifierProvider(create: (_) => ArtworkProvider()),
             ChangeNotifierProvider(create: (_) => ProfileProvider()),
             ChangeNotifierProvider(create: (_) => NotificationProvider()),
+            ChangeNotifierProvider(create: (_) => CollabProvider()),
             ChangeNotifierProvider(
                 create: (_) => WalletProvider(deferInit: true)),
             ChangeNotifierProvider(
@@ -635,6 +641,7 @@ void main() {
             ChangeNotifierProvider(create: (_) => ArtworkProvider()),
             ChangeNotifierProvider(create: (_) => ProfileProvider()),
             ChangeNotifierProvider(create: (_) => NotificationProvider()),
+            ChangeNotifierProvider(create: (_) => CollabProvider()),
             ChangeNotifierProvider(
                 create: (_) => WalletProvider(deferInit: true)),
             ChangeNotifierProvider(

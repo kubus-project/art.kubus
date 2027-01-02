@@ -205,6 +205,24 @@ void main() {
       expect(event.singleWhere((a) => a.id == 'marker_like').label, '31');
     });
 
+    testWidgets('what nobody else can open is not shared from the card',
+        (tester) async {
+      final event = await _actions(
+        tester,
+        marker: _marker(type: ArtMarkerType.event),
+        event: const KubusEvent(id: 'e', title: 'City Walk', status: 'draft'),
+      );
+      expect(_ids(event), contains('marker_event_save'));
+      expect(_ids(event), isNot(contains('marker_event_share')));
+      final work = await _actions(
+        tester,
+        marker: _marker(),
+        artwork: _artwork().copyWith(isPublic: false),
+      );
+      expect(_ids(work), contains('marker_save'));
+      expect(_ids(work), isNot(contains('marker_share')));
+    });
+
     testWidgets('no directions without a usable coordinate', (tester) async {
       final actions = await _actions(
         tester,

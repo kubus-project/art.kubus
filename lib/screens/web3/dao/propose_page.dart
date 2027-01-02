@@ -136,6 +136,14 @@ class _ProposePageState extends State<ProposePage> {
     if (!mounted || !canProceed) {
       return;
     }
+    if (!await WalletActionGuard.ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: '/governance',
+    )) {
+      return;
+    }
+    if (!mounted) return;
 
     final wallet =
         (walletProvider.currentWalletAddress ?? web3Provider.walletAddress)

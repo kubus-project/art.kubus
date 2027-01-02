@@ -14,6 +14,7 @@ import '../web3/web3_entry_gate.dart';
 import '../../screens/settings_screen.dart';
 import '../../screens/desktop/desktop_settings_screen.dart';
 import '../../screens/desktop/desktop_shell_scope.dart';
+import '../../screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../core/shell_routes.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -23,6 +24,7 @@ import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/states/kubus_product_states.dart';
 import 'analytics_blocked_copy.dart';
 import 'analytics_capability_resolver.dart';
 import 'analytics_entity_registry.dart';
@@ -162,6 +164,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
           actions: actions,
           onRefresh: onRefresh,
           side: side,
+          sideReads: true,
           slivers: slivers,
         ),
       );
@@ -271,6 +274,23 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     if (!capabilities.canView) {
       final blocked =
           capabilities.blockedReason ?? AnalyticsBlockedReason.privateOnly;
+      // Whose figures these are is not known yet.
+      if (profileProvider.isAccountArriving &&
+          blocked != AnalyticsBlockedReason.analyticsDisabledByPreference) {
+        return _frame(
+          place: _placeFor(_activePresetKind),
+          slivers: const <Widget>[
+            SliverToBoxAdapter(
+              child: KubusSectionLoading(rows: 4, rowHeight: 89),
+            ),
+          ],
+        );
+      }
+      if (profileProvider.isAccountUnread &&
+          blocked != AnalyticsBlockedReason.analyticsDisabledByPreference) {
+        return _emptyPage(l10n.commonDidNotLoad, l10n.commonRetry,
+            profileProvider.readAccountAgain);
+      }
       // The store version has no wallet to connect and never names one.
       final reason = blocked == AnalyticsBlockedReason.walletRequired &&
               !Web3EntryGate.canOpenRoute('/connect-wallet')
@@ -287,7 +307,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
         AnalyticsBlockedReason.walletRequired => _emptyPage(
             AnalyticsBlockedCopy.description(l10n, reason),
             l10n.authConnectWalletButton,
-            () => Navigator.of(context).pushNamed('/connect-wallet'),
+            () => openConnectWallet(context),
           ),
         _ => _emptyPage(
             AnalyticsBlockedCopy.description(l10n, reason),
@@ -765,12 +785,16 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     final active = summary.values.where((value) => value > 0).length;
     final total = summary.values.length;
     final label = metric.localizedLabel(l10n);
-    final peakAt = summary.values.indexOf(summary.peak);
-    final peakDate = analyticsColumnName(
-      analyticsColumnDates(window)[peakAt],
-      window.bucket,
-      l10n.localeName,
-    );
+    final dates = analyticsColumnDates(window);
+    final peaks = [
+      for (var i = 0; i < summary.values.length; i++)
+        if (summary.values[i] == summary.peak)
+          analyticsColumnName(dates[i], window.bucket, l10n.localeName),
+    ];
+    // The latest ones, when many share the highest number.
+    final peakDate = peaks.length > 3
+        ? '… ${peaks.sublist(peaks.length - 3).join(', ')}'
+        : peaks.join(', ');
     final peak = metric.formatValue(summary.peak, locale: l10n.localeName);
     return <AnalyticsInsightData>[
       AnalyticsInsightData(

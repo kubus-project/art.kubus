@@ -5,26 +5,32 @@ import 'package:latlong2/latlong.dart';
 import '../../features/map/filters/map_filter_state.dart';
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
+import '../../features/map/navigation/walking_navigation_models.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/walking_location_service.dart';
 
 /// One fix per Home visit, independent of turn-by-turn navigation. Never
 /// persist a location or request permission as a side effect of opening Home.
 class HomeNearbyLocation {
-  HomeNearbyLocation({Future<LatLng?> Function(bool)? read})
-      : _read = read ?? _devicePosition;
+  HomeNearbyLocation({Future<LatLng?> Function(bool)? read}) {
+    _read = read ?? _devicePosition;
+  }
 
-  final Future<LatLng?> Function(bool) _read;
+  late final Future<LatLng?> Function(bool) _read;
   LatLng? position;
+
+  /// Why the device gave no position the last time it was asked.
+  WalkingLocationAccessStatus? refusal;
   bool loading = false;
   bool attempted = false;
   int _epoch = 0;
 
-  static Future<LatLng?> _devicePosition(bool prompt) async {
+  Future<LatLng?> _devicePosition(bool prompt) async {
     final service = GeolocatorWalkingLocationService.shared;
     final result = await (prompt
         ? service.acquireLiveFix(requestPermission: true)
         : service.nearbyPosition());
+    refusal = result.isAvailable ? null : result.status;
     return result.isAvailable ? result.fix!.position : null;
   }
 

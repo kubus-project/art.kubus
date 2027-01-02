@@ -101,8 +101,9 @@ Future<void> _pump(
   WidgetTester tester,
   ContentReportService service, {
   Locale locale = const Locale('en'),
+  Size size = const Size(900, 1800),
 }) async {
-  tester.view.physicalSize = const Size(900, 1800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -171,6 +172,34 @@ void main() {
     expect(find.text('Nov'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
     expect(find.text('Sent'), findsOneWidget);
+  });
+
+  testWidgets('a day taller than its words keeps the next entry away',
+      (tester) async {
+    // On wide windows the day hangs beside the words, and one word is shorter.
+    for (final width in [900.0, 1440.0]) {
+      await _pump(
+        tester,
+        _FakeService(reports: [
+          _report(
+              id: 'short',
+              status: 'pending',
+              outcome: null,
+              reason: null,
+              createdAt: DateTime(2026, 12, 29)),
+          _report(id: 'next', createdAt: DateTime(2026, 12, 10)),
+        ]),
+        size: Size(width, 900),
+      );
+      final short = find.byKey(const ValueKey('my-report-short'));
+      final next = find.byKey(const ValueKey('my-report-next'));
+      final day = find.descendant(of: short, matching: find.text('29'));
+      expect(
+        tester.getTopLeft(next).dy - tester.getBottomLeft(day).dy,
+        greaterThanOrEqualTo(55),
+        reason: 'width $width',
+      );
+    }
   });
 
   testWidgets('a typed note is not lost by a press outside: it asks',

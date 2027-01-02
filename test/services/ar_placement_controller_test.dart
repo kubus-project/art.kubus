@@ -204,11 +204,32 @@ void main() {
   group('confirm and cancel', () {
     test('confirm commits the placement', () {
       reachPlaced();
+      final before = controller.transform!;
 
       controller.confirm();
 
       expect(controller.state, ArPlacementState.confirmed);
       expect(controller.hasPlacement, isTrue);
+      expect(controller.canAdjust, isFalse);
+      controller.rotateBy(0.7);
+      controller.scaleBy(1.5);
+      expect(controller.transform!.localYawRadians, before.localYawRadians);
+      expect(controller.transform!.localScale, before.localScale);
+    });
+
+    test('a new selection becomes adjustable only after its surface tap', () {
+      reachPlaced();
+      controller.confirm();
+      expect(controller.canAdjust, isFalse);
+
+      controller.selectArtwork(artworkId: 'art-2', modelPath: 'second.glb');
+      expect(controller.state, ArPlacementState.previewing);
+      expect(controller.canAdjust, isFalse);
+
+      controller.applyHitTest(pose(Vector3(2, 0, -3)));
+      expect(controller.canAdjust, isTrue);
+      controller.rotateBy(0.25);
+      expect(controller.transform!.localYawRadians, closeTo(0.25, 1e-6));
     });
 
     test('confirm is refused before anything is placed', () {

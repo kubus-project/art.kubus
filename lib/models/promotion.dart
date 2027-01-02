@@ -1,3 +1,6 @@
+import '../utils/plain_credit.dart';
+import 'event.dart';
+
 enum PromotionEntityType {
   artwork,
   profile,
@@ -282,11 +285,13 @@ class HomeRailsResponse {
   final String locale;
   final DateTime? generatedAt;
   final List<HomeRail> rails;
+  final HomeOpeningRecord? opening;
 
   const HomeRailsResponse({
     required this.locale,
     required this.rails,
     this.generatedAt,
+    this.opening,
   });
 
   factory HomeRailsResponse.fromJson(Map<String, dynamic> json) {
@@ -305,9 +310,248 @@ class HomeRailsResponse {
                   HomeRail.fromJson(Map<String, dynamic>.from(entry)))
               .toList(growable: false)
           : const <HomeRail>[],
+      opening: HomeOpeningRecord.tryParse(payload['opening']),
     );
   }
 }
+
+/// A public record the admin chose to open Home with.
+///
+/// It stays separate from [HomeRailItem]: a Home opening can be any public
+/// page, while promotion rails keep their narrower kinds and ordering.
+enum HomeOpeningEntityType {
+  artwork,
+  profile,
+  institution,
+  event,
+  exhibition,
+  collection,
+  post,
+}
+
+extension HomeOpeningEntityTypeApi on HomeOpeningEntityType {
+  String get apiValue => name;
+
+  static HomeOpeningEntityType? tryParse(dynamic value) {
+    switch (value?.toString().trim().toLowerCase()) {
+      case 'artwork':
+        return HomeOpeningEntityType.artwork;
+      case 'profile':
+        return HomeOpeningEntityType.profile;
+      case 'institution':
+        return HomeOpeningEntityType.institution;
+      case 'event':
+        return HomeOpeningEntityType.event;
+      case 'exhibition':
+        return HomeOpeningEntityType.exhibition;
+      case 'collection':
+        return HomeOpeningEntityType.collection;
+      case 'post':
+        return HomeOpeningEntityType.post;
+      default:
+        return null;
+    }
+  }
+}
+
+class HomeOpeningRecord {
+  const HomeOpeningRecord({
+    required this.entityType,
+    required this.id,
+    required this.title,
+    required this.imageUrl,
+    this.subtitle,
+    this.description,
+    this.href,
+    this.locale,
+    this.category,
+    this.artistName,
+    this.authorName,
+    this.authorId,
+    this.authorWallet,
+    this.username,
+    this.town,
+    this.country,
+    this.venue,
+    this.streetAddress,
+    this.collectorName,
+    this.startsAt,
+    this.startsAtHasTime = false,
+    this.endsAt,
+    this.createdAt,
+    this.year,
+    this.imageAuthor,
+    this.imageLicense,
+    this.imageKind,
+    this.imageWidth,
+    this.imageHeight,
+  });
+
+  final HomeOpeningEntityType entityType;
+  final String id;
+  final String title;
+  final String imageUrl;
+  final String? subtitle;
+  final String? description;
+  final String? href;
+  final String? locale;
+  final String? category;
+  final String? artistName;
+  final String? authorName;
+  final String? authorId;
+  final String? authorWallet;
+  final String? username;
+  final String? town;
+  final String? country;
+  final String? venue;
+  final String? streetAddress;
+  final String? collectorName;
+
+  /// The start and end as every programme page shows them: the clock is in
+  /// the fields, see [EventScheduleTime.wall].
+  final DateTime? startsAt;
+  final bool startsAtHasTime;
+  final DateTime? endsAt;
+  final DateTime? createdAt;
+  final String? year;
+  final String? imageAuthor;
+  final String? imageLicense;
+
+  /// `cover`, `media`, `portrait` or `logo`.
+  final String? imageKind;
+  final int? imageWidth;
+  final int? imageHeight;
+
+  /// A face or a sign is made for a small place and is never blown up.
+  bool get hasSmallPicture =>
+      imageKind == 'portrait' ||
+      imageKind == 'logo' ||
+      (imageKind == null && entityType == HomeOpeningEntityType.profile);
+
+  /// Malformed or incomplete editorial data simply leaves today's Home in
+  /// place. A post may have no caption; the visible title is then derived from
+  /// its public author or localized kind by the Home presentation.
+  static HomeOpeningRecord? tryParse(dynamic value) {
+    if (value is! Map) return null;
+    try {
+      final json = Map<String, dynamic>.from(value);
+      final type = HomeOpeningEntityTypeApi.tryParse(
+        json['entityType'] ?? json['entity_type'],
+      );
+      final id = _homeOpeningText(
+        json['id'] ?? json['entityId'] ?? json['entity_id'],
+      );
+      final imageUrl = _homeOpeningText(json['imageUrl'] ?? json['image_url']);
+      final rawTitle = _homeOpeningText(json['title']);
+      final username = _homeOpeningText(json['username']);
+      final authorName =
+          _homeOpeningText(json['authorName'] ?? json['author_name']);
+      if (type == null || id == null || imageUrl == null) return null;
+      if (type != HomeOpeningEntityType.post && rawTitle == null) return null;
+      if (rawTitle != null && _looksLikeHomeWallet(rawTitle)) return null;
+
+      Map? place;
+      final rawPlace = json['place'];
+      if (rawPlace is Map) place = rawPlace;
+      final title = rawTitle ??
+          (type == HomeOpeningEntityType.post ? authorName ?? '' : '');
+      final timeZone = _homeOpeningText(json['timeZone'] ?? json['time_zone']);
+      final startsAt = json['startsAt'] ?? json['starts_at'];
+      final start = EventScheduleTime.wall(startsAt, timeZone: timeZone);
+      return HomeOpeningRecord(
+        entityType: type,
+        id: id,
+        title: title,
+        imageUrl: imageUrl,
+        subtitle: _homeOpeningText(json['subtitle']),
+        description: _homeOpeningText(json['description']),
+        href: _homeOpeningText(json['href']),
+        locale: _homeOpeningText(json['locale'])?.toLowerCase(),
+        category: _homeOpeningText(json['category']),
+        artistName: _homeOpeningText(json['artistName'] ?? json['artist_name']),
+        authorName: authorName,
+        authorId: _homeOpeningText(
+          json['authorId'] ??
+              json['author_id'] ??
+              json['authorAccountId'] ??
+              json['authorUserId'] ??
+              json['author_user_id'] ??
+              json['userId'],
+        ),
+        authorWallet: _homeOpeningText(
+          json['authorWallet'] ??
+              json['author_wallet'] ??
+              json['authorWalletAddress'] ??
+              json['walletAddress'] ??
+              json['wallet_address'],
+        ),
+        username: username,
+        town: _homeOpeningText(place?['town'] ?? place?['city']),
+        country: _homeOpeningText(place?['country']),
+        venue: _homeOpeningText(json['venue'] ?? json['locationName']),
+        streetAddress: _homeOpeningText(
+          json['streetAddress'] ?? json['street_address'] ?? json['address'],
+        ),
+        collectorName: _homeOpeningText(
+          json['collectorName'] ??
+              json['collector_name'] ??
+              json['curatorName'],
+        ),
+        startsAt: start,
+        // As on the event's own page: midnight is an hour like any other.
+        startsAtHasTime: start != null &&
+            (EventScheduleTime.parse(startsAt)?.hasTime ?? false),
+        endsAt: EventScheduleTime.wall(
+          json['endsAt'] ?? json['ends_at'],
+          timeZone: timeZone,
+        ),
+        createdAt: _homeOpeningDate(
+          json['createdAt'] ?? json['created_at'] ?? json['publishedAt'],
+        ),
+        year: _homeOpeningYearText(
+          json['year'] ?? json['recordedYear'] ?? json['recorded_year'],
+        ),
+        imageAuthor: plainCredit(_homeOpeningText(
+          json['imageAuthor'] ?? json['image_author'],
+        )),
+        imageLicense: _homeOpeningText(
+          json['imageLicense'] ?? json['image_license'],
+        ),
+        imageKind: _homeOpeningText(json['imageKind'] ?? json['image_kind']),
+        imageWidth: _homeOpeningPositiveInt(
+          json['imageWidth'] ?? json['image_width'],
+        ),
+        imageHeight: _homeOpeningPositiveInt(
+          json['imageHeight'] ?? json['image_height'],
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+String? _homeOpeningText(dynamic value) {
+  if (value is! String) return null;
+  final text = value.trim();
+  return text.isEmpty ? null : text;
+}
+
+String? _homeOpeningYearText(dynamic value) =>
+    value is num ? value.toString() : _homeOpeningText(value);
+
+DateTime? _homeOpeningDate(dynamic value) {
+  if (value is DateTime) return value;
+  return value == null ? null : DateTime.tryParse(value.toString());
+}
+
+int? _homeOpeningPositiveInt(dynamic value) {
+  final parsed = value is num ? value.toInt() : int.tryParse('$value');
+  return parsed != null && parsed > 0 ? parsed : null;
+}
+
+bool _looksLikeHomeWallet(String value) =>
+    RegExp(r'^[1-9A-HJ-NP-Za-km-z]{32,44}$').hasMatch(value.trim());
 
 enum PromotionPlacementMode {
   reservedTop,

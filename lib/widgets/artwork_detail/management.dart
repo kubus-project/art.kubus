@@ -18,6 +18,26 @@ extension _Management on _ArtworkDetailState {
     unawaited(Navigator.of(context).push(route));
   }
 
+  /// What somebody who does not manage the work can do besides the page's own
+  /// actions.
+  void _showVisitorOptions(Artwork artwork, String title) =>
+      unawaited(showSubjectOptionsSheet(
+        context: context,
+        title: title,
+        onRouteOpened: _ownedSurfaces.trackRoute,
+        actions: [
+          SubjectOptionsAction(
+            id: 'report',
+            label: AppLocalizations.of(context)!.reportContentTitle,
+            onSelected: () {
+              if (!mounted) return;
+              unawaited(reportRecord(context,
+                  type: ShareEntityType.artwork, id: artwork.id, title: title));
+            },
+          ),
+        ],
+      ));
+
   Future<void> _showArtworkOptions(Artwork artwork) async {
     final session = _capturePageSession();
     if (!mounted || !_pageSessionStillHolds(session) || !_owns(artwork)) return;
@@ -120,7 +140,7 @@ extension _Management on _ArtworkDetailState {
                 onPressed: () => Navigator.pop(dialog, false),
                 child: Text(l10n.commonCancel),
               ),
-              TextButton(
+              FilledButton(
                 onPressed: () => Navigator.pop(dialog, true),
                 child: Text(verb),
               ),
@@ -327,6 +347,7 @@ extension _Management on _ArtworkDetailState {
   }
 
   Future<void> _showMintNFTDialog(Artwork artwork) async {
+    if (!AppConfig.web3Enabled) return;
     final provider = context.read<ArtworkProvider>();
     final reservation = provider.takeArtworkReservation(
       artwork.id,
@@ -593,7 +614,7 @@ extension _Management on _ArtworkDetailState {
               Text(
                 l10n.archiveObjectCreationPleaseWait,
                 style: KubusTypography.inter(
-                  fontSize: 14,
+                  fontSize: 15,
                   color: Theme.of(
                     context,
                   ).colorScheme.onSurface.withValues(alpha: 0.7),

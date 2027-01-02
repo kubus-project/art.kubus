@@ -8,7 +8,6 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_panel.dart';
-import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -241,6 +240,30 @@ void main() {
     expect(find.text(l10n.walletSecuritySignedOutMethod), findsOneWidget);
   });
 
+  testWidgets('an address too long for its line breaks only after its @',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const address = 'artist.with.a.very.long.name@example.com';
+    final expected = 'Email (${address.replaceFirst('@', '@\u200B')})';
+    await tester.pumpWidget(
+      _wrap(
+        WalletCustodyStatusPanel(
+          authority: _snapshot(
+            state: WalletAuthorityState.localSignerReady,
+            signerSource: WalletSignerSource.local,
+            hasLocalSigner: true,
+          ),
+        ),
+        profile: _signedIn(method: AuthSignInMethod.email, email: address),
+      ),
+    );
+
+    expect(find.text(expected), findsOneWidget);
+    expect(expected, 'Email (artist.with.a.very.long.name@\u200Bexample.com)');
+  });
+
   testWidgets(
       'a stored wallet with no session shows signed out, not an account',
       (tester) async {
@@ -280,21 +303,22 @@ void main() {
     final bodySize = KubusFamilyType.of(context).body.fontSize;
 
     expect(find.byType(KubusFlatPanel), findsNothing);
-    expect(find.byType(KubusIcon), findsOneWidget);
     for (final label in <String>[
       l10n.walletSecurityStatusTitle,
       l10n.walletSecuritySignInMethodLabel,
       l10n.walletSecurityWalletAddressLabel,
       l10n.walletSecuritySignerStatusLabel,
-      l10n.walletSecurityLocalSignerLabel,
       l10n.walletSecurityExternalWalletLabel,
       l10n.walletSecurityEncryptedBackupLabel,
       l10n.walletSecurityPasskeyLabel,
-      // Stands beside the warning glyph, in the place of the last fact.
-      '${l10n.walletSessionStateRecoveryNeeded}.',
+      // Said once, as the first fact.
+      l10n.walletSessionStateRecoveryNeeded,
     ]) {
       final text = tester.widget<Text>(find.text(label));
       expect(text.style?.fontSize, bodySize, reason: label);
     }
+    // Missing here is said once: the row for this device would repeat it.
+    expect(find.text(l10n.walletSecuritySignerMissingValue), findsOneWidget);
+    expect(find.text(l10n.walletSecurityLocalSignerLabel), findsNothing);
   });
 }

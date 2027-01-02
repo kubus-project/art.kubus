@@ -15,6 +15,7 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/settings_dev_controls.dart';
@@ -44,7 +45,11 @@ class _BoardProfile extends ProfileProvider {
 
 /// The platform's fingerprint check never answers in a widget test.
 class _BoardWallet extends WalletProvider {
-  _BoardWallet() : super(deferInit: true);
+  _BoardWallet(this._sent) : super(deferInit: true);
+  final List<WalletTransaction> _sent;
+  @override
+  List<WalletTransaction> getRecentTransactions({int limit = 10}) =>
+      _sent.take(limit).toList();
   @override
   Future<bool> canUseBiometrics() async => false;
 }
@@ -89,7 +94,8 @@ Future<void> settingsFixture(WidgetTester t, Size size,
     bool sparseStats = false,
     bool rail = true,
     bool promotionsOpen = true,
-    bool endedSession = false}) async {
+    bool endedSession = false,
+    List<WalletTransaction> transactions = const []}) async {
   installEmptySecureStorage();
   SettingsDevControls.debugOverride = false;
   addTearDown(() => SettingsDevControls.debugOverride = null);
@@ -154,7 +160,7 @@ Future<void> settingsFixture(WidgetTester t, Size size,
                   value: accountPasskeyProvider),
             ChangeNotifierProvider<TaskProvider>(create: (_) => _BoardTasks()),
             ChangeNotifierProvider<WalletProvider>(
-                create: (_) => _BoardWallet()),
+                create: (_) => _BoardWallet(transactions)),
             ChangeNotifierProvider(create: (_) => NotificationProvider()),
             if (securityGateProvider == null)
               ChangeNotifierProvider<SecurityGateProvider>(create: (_) => gate)

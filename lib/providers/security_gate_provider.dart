@@ -16,6 +16,7 @@ import '../services/onboarding_state_service.dart';
 import '../services/pin_hashing.dart';
 import '../services/settings_service.dart';
 import '../services/stored_wallet_address.dart';
+import '../utils/wallet_utils.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
 import '../providers/saved_items_provider.dart';
@@ -76,6 +77,94 @@ class SecurityGateProvider extends ChangeNotifier
 
   bool _busy = false;
 
+  /// The PIN or biometrics were right and only a new sign-in is missing.
+  bool _requiresSignIn = false;
+
+  /// The session behind this lock when the sign-in page was opened from it.
+  /// Null while that page was not opened.
+  int? _sessionBehindLock;
+  Route<dynamic>? _signInRoute;
+  Completer<void>? _signInPageClosed;
+  bool _signInPageSeen = false;
+  bool _signInPageObserverAttached = false;
+  bool _automaticBiometricPromptAttempted = false;
+  bool _loggingOut = false;
+
+  /// The wallet on this device at that moment.
+  String? _walletBehindLock;
+
+  /// The session this lock was raised under.
+  int? _sessionAtLock;
+
+  /// Somebody signed in, or the session was renewed, while the app was locked.
+  bool get _sessionRenewedSinceLock =>
+      BackendApiService().authSessionEpoch != _sessionAtLock &&
+      _tokenHasFutureExpiry(BackendApiService().getAuthToken() ?? '');
+
+  bool get requiresSignIn => _requiresSignIn;
+  bool get isSigningInFromLock => _sessionBehindLock != null;
+  bool get isLoggingOut => _loggingOut;
+
+  bool beginAutomaticBiometricPrompt() {
+    if (!_locked || _automaticBiometricPromptAttempted) return false;
+    _automaticBiometricPromptAttempted = true;
+    return true;
+  }
+
+  void setSignInPageObserverAttached(bool attached) {
+    _signInPageObserverAttached = attached;
+  }
+
+  void onSignInPageStackChanged(bool hasSignInPage) {
+    if (_sessionBehindLock == null) return;
+    if (hasSignInPage) {
+      _signInPageSeen = true;
+      return;
+    }
+    if (!_signInPageSeen) return;
+    _forgetSignInFromLock();
+    notifyListeners();
+  }
+
+  void _forgetSignInFromLock() {
+    _requiresSignIn = false;
+    _sessionBehindLock = null;
+    _walletBehindLock = null;
+    _signInRoute = null;
+    _signInPageSeen = false;
+    final closed = _signInPageClosed;
+    _signInPageClosed = null;
+    if (closed != null && !closed.isCompleted) closed.complete();
+  }
+
+  /// Returns to the exact sign-in route opened above the lock. Recovery pages
+  /// above it are removed while the page underneath the lock stays in place.
+  bool returnToSignInFromLock(
+    NavigatorState navigator, {
+    Object? arguments,
+  }) {
+    if (!isSigningInFromLock || !navigator.mounted) return false;
+    final signInRoute = _signInRoute;
+    if (signInRoute != null && signInRoute.isActive) {
+      navigator.popUntil((route) => identical(route, signInRoute));
+      return true;
+    }
+    navigator.pushNamed<void>('/sign-in', arguments: arguments);
+    return true;
+  }
+
+  /// When the PIN or biometrics last opened the app. An expired session found
+  /// right after that leads to sign-in without asking for them again.
+  static const Duration _localUnlockHolds = Duration(minutes: 1);
+  DateTime? _locallyUnlockedAt;
+
+  bool get _unlockedLocallyJustNow {
+    final at = _locallyUnlockedAt;
+    if (at == null) return false;
+    final since = DateTime.now().difference(at);
+    return !since.isNegative && since < _localUnlockHolds;
+  }
+
   // Bumped on every identity change. An unlock, renewal or re-auth that started
   // under one identity may apply nothing once the identity has moved on.
   int _identityEpoch = 0;
@@ -114,7 +203,7 @@ class SecurityGateProvider extends ChangeNotifier
   bool get isLocked => _locked;
   SecurityLockReason? get lockReason => _lockReason;
   AuthFailureContext? get authFailureContext => _authFailureContext;
-  bool get isBusy => _busy;
+  bool get isBusy => _busy || _loggingOut;
   bool get hasLocalAccount => _hasLocalAccount;
 
   SettingsState get settings => _settings ?? SettingsState.defaults();
@@ -364,9 +453,12 @@ class SecurityGateProvider extends ChangeNotifier
   void _engageLockDirectly(SecurityLockReason reason) {
     if (_locked) return;
     _locked = true;
+    _automaticBiometricPromptAttempted = false;
     _lockReason = reason;
     _authFailureContext = null;
+    _forgetSignInFromLock();
     _heldAccountKey = AccountIdentity.accountKey;
+    _sessionAtLock = BackendApiService().authSessionEpoch;
     _inFlight ??= Completer<AuthReauthResult>();
     notifyListeners();
   }
@@ -464,13 +556,27 @@ class SecurityGateProvider extends ChangeNotifier
     final deadline = _lastInteractionAt.add(Duration(seconds: autoLockSeconds));
     final remaining = deadline.difference(DateTime.now());
     if (remaining.isNegative || remaining == Duration.zero) {
-      unawaited(lock(SecurityLockReason.autoLock));
+      unawaited(_lockAfterInactivity());
       return;
     }
 
     _inactivityTimer = Timer(remaining, () {
-      unawaited(lock(SecurityLockReason.autoLock));
+      unawaited(_lockAfterInactivity());
     });
+  }
+
+  /// Signing out clears the lock settings without telling the gate, so they are
+  /// read again before the app is locked. Settings that cannot be read lock.
+  Future<void> _lockAfterInactivity() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasAccount = AuthGatingService.hasLocalAccountSync(prefs: prefs);
+      final stored = SettingsState.fromPrefs(prefs);
+      _hasLocalAccount = hasAccount;
+      _settings = stored;
+      if (!_shouldAutoLock()) return;
+    } catch (_) {}
+    await lock(SecurityLockReason.autoLock);
   }
 
   Future<void> lock(SecurityLockReason reason, {AuthFailureContext? context}) =>
@@ -524,9 +630,11 @@ class SecurityGateProvider extends ChangeNotifier
         // is refused and must be retried after unlocking.
         final sensitive = _inFlight;
         _heldAccountKey = AccountIdentity.accountKey;
+        _sessionAtLock = BackendApiService().authSessionEpoch;
         _inFlight = Completer<AuthReauthResult>();
         _lockReason = reason;
         _authFailureContext = context;
+        _forgetSignInFromLock();
         if (sensitive != null && !sensitive.isCompleted) {
           sensitive
               .complete(const AuthReauthResult(AuthReauthOutcome.cancelled));
@@ -536,14 +644,20 @@ class SecurityGateProvider extends ChangeNotifier
       }
       _lockReason ??= reason;
       _authFailureContext ??= context;
+      // Away long enough to lock again: an earlier PIN no longer counts.
+      if (reason == SecurityLockReason.autoLock) _requiresSignIn = false;
       notifyListeners();
       return;
     }
 
     _locked = true;
+    _automaticBiometricPromptAttempted = false;
     _lockReason = reason;
     _authFailureContext = context;
+    _lastResolutionWasLocal = false;
+    _forgetSignInFromLock();
     _heldAccountKey = AccountIdentity.accountKey;
+    _sessionAtLock = BackendApiService().authSessionEpoch;
     _inFlight ??= Completer<AuthReauthResult>();
     notifyListeners();
   }
@@ -561,7 +675,9 @@ class SecurityGateProvider extends ChangeNotifier
   /// local wallet is untouched (the backend ended the session, not the user).
   Future<void> logout({bool preserveWallet = false}) async {
     final wallet = _walletProvider;
-    if (wallet == null) return;
+    if (wallet == null || _loggingOut) return;
+    _loggingOut = true;
+    notifyListeners();
 
     try {
       await SettingsService.logout(
@@ -577,6 +693,7 @@ class SecurityGateProvider extends ChangeNotifier
         debugPrint('SecurityGateProvider.logout failed: $e');
       }
     } finally {
+      _loggingOut = false;
       _hasLocalAccount = false;
       _completeAndReset(const AuthReauthResult(AuthReauthOutcome.cancelled));
       final navigator = appNavigatorKey.currentState;
@@ -586,8 +703,10 @@ class SecurityGateProvider extends ChangeNotifier
     }
   }
 
+  /// Nothing waits for a lock that somebody is signing in from: the sign-in
+  /// asks the server itself and would wait for its own end.
   @override
-  bool get isResolving => _inFlight != null;
+  bool get isResolving => _inFlight != null && !isSigningInFromLock;
 
   @override
   Future<AuthReauthResult?> waitForResolution() async {
@@ -610,6 +729,7 @@ class SecurityGateProvider extends ChangeNotifier
     _locked = false;
     _lockReason = null;
     _authFailureContext = null;
+    _forgetSignInFromLock();
     _inactivityTimer?.cancel();
 
     final inflight = _inFlight;
@@ -659,6 +779,9 @@ class SecurityGateProvider extends ChangeNotifier
 
     final existing = _inFlight;
     if (existing != null) {
+      if (isSigningInFromLock) {
+        return const AuthReauthResult(AuthReauthOutcome.cooldown);
+      }
       if (_lockReason != SecurityLockReason.sensitiveAction) {
         return existing.future;
       }
@@ -704,7 +827,8 @@ class SecurityGateProvider extends ChangeNotifier
       prefs = await SharedPreferences.getInstance();
       if (!_isCurrent(epoch)) return _staleReauth;
       _hasLocalAccount = AuthGatingService.hasLocalAccountSync(prefs: prefs);
-      _settings ??= SettingsState.fromPrefs(prefs);
+      // Read each time: signing out may have cleared the lock settings.
+      _settings = SettingsState.fromPrefs(prefs);
     } catch (_) {}
 
     // While a registration/account-link transaction is in flight the
@@ -796,6 +920,17 @@ class SecurityGateProvider extends ChangeNotifier
           message: 'App lock not configured; sign-in required');
     }
 
+    if (_unlockedLocallyJustNow) {
+      _cooldownUntil = DateTime.now().add(_promptCooldown);
+      final renewed = await renewBackendSessionForUnlock(
+          BackendApiService().authSessionEpoch);
+      if (!_isCurrent(epoch)) return _staleReauth;
+      if (renewed) return const AuthReauthResult(AuthReauthOutcome.success);
+      _forceSignInRedirect();
+      return const AuthReauthResult(AuthReauthOutcome.notEnabled,
+          message: 'Unlocked a moment ago; sign-in required');
+    }
+
     await _lock(
       SecurityLockReason.tokenExpired,
       context: context,
@@ -855,7 +990,11 @@ class SecurityGateProvider extends ChangeNotifier
 // Part of signing out: it stays while the account leaves.
           closesWithAccount: false,
           title: Text(l10n.authAccountSuspendedTitle),
-          content: Text(l10n.authAccountSuspendedMessage),
+          content: Text(
+            AppConfig.web3Enabled
+                ? l10n.authAccountSuspendedMessage
+                : l10n.authAccountSuspendedMessageStore,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
@@ -920,54 +1059,134 @@ class SecurityGateProvider extends ChangeNotifier
   /// Whether an operation started at [epoch] still belongs to the session.
   bool _isCurrent(int epoch) => epoch == _identityEpoch;
 
+  /// Opens the sign-in page above the lock. The lock stays until
+  /// [completeSignInFromLock], so leaving the page, or whatever is shown over
+  /// it, leads back to the lock. True when the app is open afterwards.
   Future<bool> unlockWithSignIn() async {
     if (!_locked) return true;
     if (_busy) return false;
+    final navigator = appNavigatorKey.currentState;
+    if (navigator == null || !navigator.mounted) return false;
 
+    Future<void>? closed;
     final epoch = _beginOperation();
+    final pageClosed = Completer<void>();
+    var observerAttached = false;
+    int? sessionBehind;
     try {
-      final navigator = appNavigatorKey.currentState;
-      if (navigator == null || !navigator.mounted) return false;
-
       if (SchedulerBinding.instance.schedulerPhase != SchedulerPhase.idle) {
         await SchedulerBinding.instance.endOfFrame;
       }
-      if (!navigator.mounted) return false;
+      if (!navigator.mounted || !_isCurrent(epoch) || !_locked) return false;
 
-      final result = await navigator.push<bool>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          settings: const RouteSettings(name: '/sign-in'),
-          builder: (_) => const SignInScreen(onAuthSuccess: _noOpAuthCallback),
-        ),
+      sessionBehind = BackendApiService().sessionStartEpoch;
+      _sessionBehindLock = sessionBehind;
+      _walletBehindLock = _walletProvider?.currentWalletAddress;
+      _signInPageClosed = pageClosed;
+      _signInPageSeen = false;
+      observerAttached = _signInPageObserverAttached;
+      _automaticBiometricPromptAttempted = true;
+      notifyListeners();
+      // Without a transition: what lies below must not show for a moment.
+      final signInRoute = PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        settings: const RouteSettings(name: '/sign-in'),
+        pageBuilder: (_, __, ___) => const SignInScreen(),
       );
-      if (!_isCurrent(epoch)) return false;
-
-      if (result == true) {
-        try {
-          await BackendApiService().loadAuthToken();
-        } catch (_) {}
-        if (!_isCurrent(epoch)) return false;
-        _lastResolutionWasLocal = false;
-        _completeAndReset(const AuthReauthResult(AuthReauthOutcome.success));
-        return true;
+      _signInRoute = signInRoute;
+      closed = navigator.push<void>(signInRoute);
+    } catch (_) {
+      if (sessionBehind != null && _sessionBehindLock == sessionBehind) {
+        _forgetSignInFromLock();
+        notifyListeners();
       }
-
-      _cooldownUntil = DateTime.now().add(_promptCooldown);
-      return false;
-    } catch (e) {
-      if (!_isCurrent(epoch)) return false;
-      _cooldownUntil = DateTime.now().add(_promptCooldown);
-      if (kDebugMode) {
-        debugPrint('SecurityGateProvider.unlockWithSignIn failed: $e');
-      }
-      return false;
+      rethrow;
     } finally {
+      // The lock can be used again as soon as the page no longer covers it.
       _endOperation(epoch);
     }
+    await closed;
+    if (_sessionBehindLock == sessionBehind) {
+      if (observerAttached) {
+        await pageClosed.future;
+      } else {
+        // Without route observation, the original page's future is the last
+        // sign-in page boundary.
+        _forgetSignInFromLock();
+        notifyListeners();
+      }
+    }
+    return !_locked;
   }
 
-  static FutureOr<void> _noOpAuthCallback(Map<String, dynamic> _) {}
+  /// Somebody has fully signed in or registered, [byWallet] with a wallet's
+  /// signature. When that happened on the sign-in page opened from the lock, it
+  /// releases the lock. Two sign-ins say nothing about who holds the device:
+  /// one that found the locked session still there, and one signed by the
+  /// wallet that was on the device. They lead back to the lock, which the PIN
+  /// or biometrics then open, and this waits until that is decided.
+  Future<void> completeSignInFromLock({bool byWallet = false}) async {
+    final sessionBehind = _sessionBehindLock;
+    if (!_locked || sessionBehind == null) return;
+    final api = BackendApiService();
+    final wallet = _walletProvider;
+    final valid = api.hasAuthSession &&
+        AuthGatingService.isAccessTokenValid(api.getAuthToken() ?? '');
+    final walletOfDevice = byWallet &&
+        !_requiresSignIn &&
+        wallet != null &&
+        wallet.hasLocalSigner &&
+        WalletUtils.equals(wallet.currentWalletAddress, _walletBehindLock);
+    final proven =
+        valid && api.sessionStartEpoch != sessionBehind && !walletOfDevice;
+    if (!proven && (!valid || await _canCheckLocally())) {
+      if (!_locked || _sessionBehindLock != sessionBehind) return;
+      _forgetSignInFromLock();
+      if (valid) {
+        _refuseWaitingOfAnotherAccount();
+        _lockReason = SecurityLockReason.autoLock;
+      }
+      notifyListeners();
+      await _inFlight?.future;
+      return;
+    }
+    if (!_locked || _sessionBehindLock != sessionBehind) return;
+    _refuseWaitingOfAnotherAccount();
+    _lastResolutionWasLocal = false;
+    _completeAndReset(const AuthReauthResult(AuthReauthOutcome.success));
+  }
+
+  /// Whether the device has a PIN or biometrics to ask for. A store that
+  /// cannot be read counts as one that holds a PIN.
+  Future<bool> _canCheckLocally() async {
+    final wallet = _walletProvider;
+    try {
+      if (await wallet?.hasPinOrThrow() ?? false) return true;
+    } catch (_) {
+      return true;
+    }
+    return biometricsEnabled && (await wallet?.canUseBiometrics() ?? false);
+  }
+
+  /// A request that waited behind the lock is repeated only for the account it
+  /// was made for. After a cold start that account may be unknown.
+  void _refuseWaitingOfAnotherAccount() {
+    if (_heldAccountKey.isNotEmpty &&
+        _heldAccountKey == AccountIdentity.accountKey) {
+      return;
+    }
+    _heldAccountKey = AccountIdentity.accountKey;
+    _refuseWaiting();
+  }
+
+  void _refuseWaiting() {
+    final waiting = _inFlight;
+    _inFlight = _locked ? Completer<AuthReauthResult>() : null;
+    if (waiting != null && !waiting.isCompleted) {
+      waiting.complete(const AuthReauthResult(AuthReauthOutcome.cancelled));
+    }
+  }
 
   Future<BiometricAuthOutcome> unlockWithBiometrics(
       {String? localizedReason}) async {
@@ -1067,13 +1286,15 @@ class SecurityGateProvider extends ChangeNotifier
   ) async {
     final reason = _lockReason;
     if (reason == SecurityLockReason.tokenExpired) {
+      if (_sessionRenewedSinceLock) _refuseWaitingOfAnotherAccount();
       final ok = await renewBackendSessionForUnlock(authEpoch);
       if (!_isCurrent(epoch)) return false;
       if (!ok) {
-        // Keep locked so the user can choose "Sign in" or "Logout".
+        // The PIN or biometrics were right; only the session needs a sign-in.
+        _requiresSignIn = true;
         _cooldownUntil = DateTime.now().add(_promptCooldown);
         notifyListeners();
-        return false;
+        return true;
       }
     } else if (reason == SecurityLockReason.autoLock) {
       await _attemptManagedWalletReconnect(
@@ -1084,6 +1305,7 @@ class SecurityGateProvider extends ChangeNotifier
     }
 
     _lastResolutionWasLocal = true;
+    _locallyUnlockedAt = DateTime.now();
     _completeAndReset(const AuthReauthResult(AuthReauthOutcome.success));
     return true;
   }
@@ -1119,6 +1341,7 @@ class SecurityGateProvider extends ChangeNotifier
       _renewBackendSession(authEpoch);
 
   Future<bool> _renewBackendSession(int authEpoch) async {
+    if (_sessionRenewedSinceLock) return true;
     try {
       final walletAddress = await _resolveWalletAddress();
       if (walletAddress == null || walletAddress.trim().isEmpty) return false;
@@ -1132,18 +1355,23 @@ class SecurityGateProvider extends ChangeNotifier
             refreshBackendSession: true,
             expectedAuthEpoch: authEpoch,
           );
-        } else if (await wallet.ensureBackendSessionForActiveSigner(
-          walletAddress: walletAddress.trim(),
-          expectedAuthEpoch: authEpoch,
-        )) {
-          return true;
         } else {
-          await BackendApiService().restoreExistingSession(allowRefresh: false);
+          final renewed = await wallet.ensureBackendSessionForActiveSigner(
+            walletAddress: walletAddress.trim(),
+            expectedAuthEpoch: authEpoch,
+          );
+          if (!renewed) {
+            await BackendApiService()
+                .restoreExistingSession(allowRefresh: false);
+          }
         }
       } else {
         await BackendApiService().restoreExistingSession(allowRefresh: false);
       }
-      return (BackendApiService().getAuthToken() ?? '').trim().isNotEmpty;
+      return BackendApiService().hasAuthSession &&
+          AuthGatingService.isAccessTokenValid(
+            BackendApiService().getAuthToken() ?? '',
+          );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('SecurityGateProvider: backend session renewal failed: $e');
@@ -1196,21 +1424,19 @@ class SecurityGateProvider extends ChangeNotifier
     if (key.isNotEmpty && key == _heldAccountKey) return;
     _heldAccountKey = key;
     _identityEpoch += 1;
+    _locallyUnlockedAt = null;
     // The unlock that held the busy flag belonged to the previous identity.
     _busy = false;
     _cooldownUntil = null;
     _authFailureContext = null;
-    final stale = _inFlight;
-    _inFlight = _locked ? Completer<AuthReauthResult>() : null;
-    if (stale != null && !stale.isCompleted) {
-      stale.complete(const AuthReauthResult(AuthReauthOutcome.cancelled));
-    }
+    _refuseWaiting();
     notifyListeners();
   }
 
   @override
   void dispose() {
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
+    _inactivityTimer?.cancel();
     super.dispose();
   }
 
@@ -1220,6 +1446,7 @@ class SecurityGateProvider extends ChangeNotifier
     _locked = false;
     _lockReason = null;
     _authFailureContext = null;
+    _forgetSignInFromLock();
     _busy = false;
     _resetInactivityTimer();
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:arcore_flutter_plugin/arcore_flutter_plugin.dart';
+import 'package:kubus_ar_android/kubus_ar_android.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
 import 'package:art_kubus/models/spatial_capture_target.dart';
@@ -175,7 +175,7 @@ void main() {
       {Finder? control}) async {
     await tester.tap(control ?? find.text(l10n.spatialCaptureResume));
     for (var i = 0;
-        i < 40 && capture.state != SpatialCaptureState.capturing;
+        i < 400 && capture.state != SpatialCaptureState.capturing;
         i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 15)));

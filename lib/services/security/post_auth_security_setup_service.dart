@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../config/config.dart';
 import '../../providers/security_gate_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../screens/auth/security_setup_screen.dart';
@@ -10,7 +11,8 @@ class PostAuthSecuritySetupService {
 
   bool shouldEnforceOnThisDevice() {
     if (kIsWeb) return false;
-    return defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
   }
 
   Future<bool> ensurePostAuthSecuritySetup({
@@ -18,6 +20,7 @@ class PostAuthSecuritySetupService {
     required WalletProvider walletProvider,
     required SecurityGateProvider securityGateProvider,
   }) async {
+    if (!AppConfig.web3Enabled) return true;
     if (!shouldEnforceOnThisDevice()) return true;
     try {
       await securityGateProvider

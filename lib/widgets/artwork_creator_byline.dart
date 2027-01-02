@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 
+import '../config/config.dart';
 import '../models/artwork.dart';
 import '../models/user.dart';
 import '../services/event_bus.dart';
@@ -12,6 +13,38 @@ import '../utils/profile_handle.dart';
 import '../utils/user_identity_display.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
+
+/// The names [ArtworkCreatorByline] writes for [artwork], for a surface that
+/// has to know their width before it is built.
+String artworkCreatorNames(Artwork artwork) {
+  var waiting = false;
+  final names = _extractCreators(artwork).map((creator) {
+    if (creator.hasRecordedLabel) return creator.label;
+    final id = creator.userId ?? '';
+    final account = _identityOf(UserService.getCachedUser(id) ??
+        UserService.getCachedUser(WalletUtils.canonical(id)));
+    waiting = waiting || (account == null && id.isNotEmpty);
+    return account?.name ?? creator.label;
+  }).join(', ');
+  // The account's own name is still being read: the name on the record is
+  // nearer to it than a shortened address.
+  final recorded = artwork.artist.trim();
+  return waiting &&
+          _isRecordedArtist(recorded) &&
+          recorded.length > names.length
+      ? recorded
+      : names;
+}
+
+UserIdentityDisplay? _identityOf(User? user) {
+  final name = (user?.name ?? '').trim();
+  final username = (user?.username ?? '').trim();
+  if (name.isEmpty && username.isEmpty) return null;
+  return UserIdentityDisplay(
+    name: name.isNotEmpty ? name : username,
+    username: username.isNotEmpty ? username : null,
+  );
+}
 
 class ArtworkCreatorByline extends StatefulWidget {
   final Artwork artwork;
@@ -117,14 +150,8 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
           forceRefresh: forceRefresh,
           includeAchievements: false,
         );
-        final name = (user?.name ?? '').trim();
-        final username = (user?.username ?? '').trim();
-        if (name.isNotEmpty || username.isNotEmpty) {
-          _resolvedIdentityByUserId[id] = UserIdentityDisplay(
-            name: name.isNotEmpty ? name : username,
-            username: username.isNotEmpty ? username : null,
-          );
-        }
+        final identity = _identityOf(user);
+        if (identity != null) _resolvedIdentityByUserId[id] = identity;
       } catch (_) {}
     });
 
@@ -203,8 +230,8 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
           ? ProfileHandle.secondary(resolved?.username ?? creator.username,
               label: primaryLabel)
           : null;
-      final combinedLabel = widget.detail && primaryLabel == 'Unknown artist'
-          ? l10n!.workArtistUnknown
+      final combinedLabel = l10n != null && primaryLabel == 'Unknown artist'
+          ? (widget.detail ? l10n.workArtistUnknown : l10n.commonUnknownArtist)
           : handle == null
               ? primaryLabel
               : '$primaryLabel $handle';
@@ -465,6 +492,7 @@ List<String> _extractCreatorBylineLabels(Map<String, dynamic>? meta) {
 }
 
 String? _compactWallet(String? wallet) {
+  if (!AppConfig.web3Enabled) return null;
   final normalized = (wallet ?? '').trim();
   if (normalized.isEmpty) return null;
   if (!WalletUtils.looksLikeWallet(normalized)) return null;

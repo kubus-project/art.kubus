@@ -51,6 +51,9 @@ class _KubusActivationPromptCardState extends State<KubusActivationPromptCard> {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
+    final sideInset = MediaQuery.sizeOf(context).width < KubusGrid.tabletFrom
+        ? KubusSpace.s21
+        : KubusSpacing.md;
 
     return Semantics(
       container: true,
@@ -60,7 +63,7 @@ class _KubusActivationPromptCardState extends State<KubusActivationPromptCard> {
           // A square block on the ground with the family's offset, like the
           // map panels; the prompt is no sheet over the map.
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: KubusSpacing.md),
+            padding: EdgeInsets.symmetric(horizontal: sideInset),
             child: KubusOffsetBlock(
               child: Material(
                 color: colors.ground,
@@ -130,6 +133,7 @@ class _KubusActivationPromptCardState extends State<KubusActivationPromptCard> {
                               arguments: <String, Object?>{
                                 'initialStepId': 'account',
                                 'completionRoute': '/map',
+                                'makesAccount': true,
                                 'requirements': ProtectedActionRequirements
                                     .accountOnly.storageValue,
                                 'completionNavigation':

@@ -11,10 +11,10 @@ const expected = Object.freeze({
   flutter: '3.44.2',
   dart: '3.12.2',
   javaMajor: '21',
-  androidSdk: '36',
+  androidSdk: '37.0',
   androidBuildTools: '36.0.0',
-  gradle: '8.14.3',
-  gradleSha256: 'ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c',
+  gradle: '9.6.0',
+  gradleSha256: '87a2216cc1f9122192d4e0fe905ffdf1b4c72cff797e9f733b174e157cadd396',
   gradleWrapperJarSha256: '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172',
 });
 

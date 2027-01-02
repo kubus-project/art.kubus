@@ -44,6 +44,18 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   }
 
   Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
+    // The group page's question: a guest is asked for an account first.
+    if (!group.isMember && !group.isOwner) {
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        requirements: ProtectedActionRequirements.accountOnly,
+        actionLabel: AppLocalizations.of(context)!.commonJoin,
+        returnRoute: '/community',
+        sourceScreen: 'community_groups',
+      );
+      if (!mounted || !authenticated) return;
+    }
     final hub = Provider.of<CommunityHubProvider>(context, listen: false);
     final fence = CommunitySessionFence(hub);
     final actionKey = '${fence.session}:${group.id}';
@@ -126,14 +138,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
   Future<void> _ensureArtFeedLoaded({
     bool force = false,
     bool promptForLocation = false,
-  }) async {
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    if (!force && (discovery.loaded || discovery.loading)) return;
-    await discovery.refresh(
-      buildLiveArtDiscoverySources(context),
-      promptForLocation: promptForLocation,
-    );
-  }
+  }) =>
+      refreshArtDiscovery(
+        context,
+        force: force,
+        promptForLocation: promptForLocation,
+      );
 
   void _showSnack(String message) {
     if (!mounted) return;
@@ -404,7 +414,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       CommunityFeedSection(label: l10n.communityGroupsTab, index: _tabGroups),
       CommunityFeedSection(label: l10n.communityArtTab, index: _tabArt),
     ];
-    return Padding(
+    final head = Padding(
       padding: EdgeInsets.fromLTRB(
         _feedHorizontalInset,
         KubusSpacing.sm,
@@ -435,6 +445,8 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   radius: 17,
                   allowFabricatedFallback: true,
                   fetchMissingAvatar: false,
+                  // The whole line is one action, the portrait too.
+                  enableProfileNavigation: false,
                   showStatusIndicator: false,
                   cornerRadiusFactor: 0,
                 ),
@@ -452,7 +464,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               onPressed: _toggleCommunitySearch,
             ),
             CommunityFeedActionButton(
-              tooltip: l10n.commonNotifications,
+              tooltip: l10n.homeBoardUpdates,
               unreadCount: _bellUnreadCount,
               icon: KubusIcon(
                 KubusGlyph.bell,
@@ -468,7 +480,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                   tooltip: l10n.messagesTitle,
                   unreadCount: totalUnread,
                   icon: KubusIcon(
-                    KubusGlyph.comment,
+                    KubusGlyph.mail,
                     // Ink, as the bell: the mark alone says unread, in the
                     // active role (contract 4.1).
                     color: iconColor,
@@ -486,6 +498,28 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           ],
         ),
       ),
+    );
+    // A feed opened from a #tag is a pushed page with nothing under it to lead
+    // back. Over a falling word Back has its own line.
+    if (widget.initialSearchQuery == null) return head;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: _feedHorizontalInset - KubusSpace.s13),
+          child: IconButton(
+            key: const Key('page_back'),
+            tooltip: l10n.commonBack,
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: KubusIcon(
+              KubusGlyph.back,
+              color: KubusFamilyColors.of(context).ink,
+            ),
+          ),
+        ),
+        head,
+      ],
     );
   }
 
@@ -727,11 +761,26 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                       end: _feedHorizontalInset,
                     ),
                     child: hasQuery
-                        ? EmptyStateCard(
-                            flat: true,
-                            icon: emptyIcon,
-                            title: l10n.commonNoResultsFound,
-                            description: l10n.communitySearchEmptyNoResults,
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.communitySearchEmptyNoResults,
+                                style: KubusTypography.content(
+                                  fontSize: 21,
+                                  height: 1.25,
+                                  color: KubusColorRoles.of(context).foreground,
+                                ),
+                              ),
+                              const SizedBox(height: KubusSpace.s8),
+                              KubusFlatLink(
+                                key:
+                                    const ValueKey<String>('empty_feed_action'),
+                                label: l10n.commonClear,
+                                onPressed: () => _communitySearchController
+                                    .clearQueryWithContext(context),
+                              ),
+                            ],
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,28 +974,12 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
   }
 
-  Widget _buildTimelineFailure(Future<void> Function() retry) {
-    final l10n = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.commonDidNotLoad,
-          style: KubusTypography.content(
-            fontSize: 21,
-            height: 1.25,
-            color: KubusColorRoles.of(context).foreground,
-          ),
-        ),
-        KubusFlatLink(
-          label: l10n.commonRetry,
-          onPressed: () => unawaited(retry()),
-        ),
-      ],
-    );
-  }
+  Widget _buildTimelineFailure(Future<void> Function() retry) => HomeMessage(
+        AppLocalizations.of(context)!.commonDidNotLoad,
+        retry: () => unawaited(retry()),
+      );
 
-  Widget _buildOfflineNote() => Text(
+  Widget _buildOfflineNote() => KubusFamilyBrandText(
         AppLocalizations.of(context)!.commonOffline,
         style: KubusTypography.content(
           fontSize: 15,
@@ -1010,15 +1043,36 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
                 !hub.groupsLoading)
               Padding(
                 padding: const EdgeInsets.only(top: KubusSpacing.xl),
-                child: EmptyStateCard(
-                  flat: true,
-                  icon: Icons.groups_outlined,
-                  title: l10n.communityGroupsEmptyTitle,
-                  description: hub.currentGroupSearchQuery.isEmpty
-                      ? l10n.communityGroupsEmptyDescription
-                      : l10n.communityGroupsEmptySearchDescription(
-                          hub.currentGroupSearchQuery,
-                        ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hub.currentGroupSearchQuery.isEmpty
+                          ? l10n.communityGroupsEmptyDescription
+                          : l10n.communityGroupsEmptySearchDescription(
+                              hub.currentGroupSearchQuery,
+                            ),
+                      style: KubusTypography.content(
+                        fontSize: 21,
+                        height: 1.25,
+                        color: KubusColorRoles.of(context).foreground,
+                      ),
+                    ),
+                    const SizedBox(height: KubusSpace.s8),
+                    KubusFlatLink(
+                      key: const ValueKey<String>(
+                          'community_groups_empty_action'),
+                      label: hub.currentGroupSearchQuery.isEmpty
+                          ? l10n.communityFabCreateGroup
+                          : l10n.commonClear,
+                      onPressed: hub.currentGroupSearchQuery.isEmpty
+                          ? () => unawaited(_handleCreateGroupPressed())
+                          : () {
+                              _groupSearchController.clear();
+                              _onGroupSearchChanged('');
+                            },
+                    ),
+                  ],
                 ),
               ),
             if (hasGroups)

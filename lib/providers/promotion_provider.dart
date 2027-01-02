@@ -86,6 +86,15 @@ class PromotionProvider extends ChangeNotifier {
   Future<void>? _requestsLoadFuture;
   bool _requestsLoaded = false;
   List<HomeRail> _homeRails = <HomeRail>[];
+  HomeOpeningRecord? _homeOpening;
+  String _homeOpeningLocale = '';
+  bool _homeRailsReadComplete = false;
+  String? _homeError;
+  int _homeRailsGeneration = 0;
+  int _homeRailsRevision = 0;
+  Future<void>? _homeRailsLoad;
+  String _homeRailsLoadLocale = '';
+  String _homeRailsAnsweredLocale = '';
 
   bool _rateCardsLoading = false;
   bool _requestsLoading = false;
@@ -93,7 +102,7 @@ class PromotionProvider extends ChangeNotifier {
   bool _submitting = false;
   bool _cancelling = false;
   String? _error;
-  String _lastFeaturedLocale = 'en';
+  String _lastFeaturedLocale = '';
 
   PriceQuote? _currentQuote;
   SlotAvailability? _currentSlotAvailability;
@@ -138,6 +147,15 @@ class PromotionProvider extends ChangeNotifier {
   bool get requestsLoading => _requestsLoading;
   bool get requestsLoaded => _requestsLoaded;
   bool get featuredLoading => _featuredLoading;
+  bool get homeRailsReadComplete => _homeRailsReadComplete;
+  String? get homeError => _homeError;
+  int get homeRailsRevision => _homeRailsRevision;
+
+  /// Whether the read for [locale] is over, with or without a result. Home
+  /// waits for this, a short while, before it settles what opens the page.
+  bool homeRailsAnsweredFor(String locale) =>
+      _homeRailsAnsweredLocale == locale.trim().toLowerCase();
+  HomeOpeningRecord? get homeOpening => _homeOpening;
   bool get submitting => _submitting;
   bool get cancelling => _cancelling;
   String? get error => _error;
@@ -745,32 +763,65 @@ class PromotionProvider extends ChangeNotifier {
   void dispose() {
     AccountIdentity.removeListener(_handleRequestAccountChanged);
     _requestsGeneration++;
+    _homeRailsGeneration++;
     super.dispose();
   }
 
   Future<void> loadHomeRails({
     String locale = 'en',
     bool force = false,
-  }) async {
-    if (_featuredLoading) return;
-    if (!force && _homeRails.isNotEmpty && _lastFeaturedLocale == locale) {
-      return;
+  }) {
+    final requestedLocale = locale.trim().toLowerCase();
+    if (!force && _featuredLoading && _homeRailsLoadLocale == requestedLocale) {
+      return _homeRailsLoad ?? Future<void>.value();
     }
-
+    if (!force &&
+        _homeRailsReadComplete &&
+        _homeOpeningLocale == requestedLocale) {
+      return Future<void>.value();
+    }
+    final generation = ++_homeRailsGeneration;
+    if (_homeOpeningLocale != requestedLocale) {
+      _homeOpening = null;
+    }
+    _homeOpeningLocale = requestedLocale;
+    _homeRailsReadComplete = false;
     _featuredLoading = true;
-    _error = null;
+    _homeRailsLoadLocale = requestedLocale;
+    _homeError = null;
     notifyListeners();
+    final future = _readHomeRails(
+      locale: requestedLocale,
+      generation: generation,
+    );
+    _homeRailsLoad = future;
+    return future;
+  }
 
+  Future<void> _readHomeRails({
+    required String locale,
+    required int generation,
+  }) async {
     try {
       final response = await _api.getPublicHomeRails(locale: locale);
+      if (generation != _homeRailsGeneration) return;
       _homeRails = response.rails;
+      _homeOpening = response.opening;
       _lastFeaturedLocale = locale;
-      _error = null;
+      _homeOpeningLocale = locale;
+      _homeRailsReadComplete = true;
+      _homeRailsRevision++;
+      _homeError = null;
     } catch (e) {
-      _error = e.toString();
+      if (generation == _homeRailsGeneration) _homeError = e.toString();
     } finally {
-      _featuredLoading = false;
-      notifyListeners();
+      if (generation == _homeRailsGeneration) {
+        _featuredLoading = false;
+        _homeRailsAnsweredLocale = locale;
+        _homeRailsLoad = null;
+        _homeRailsLoadLocale = '';
+        notifyListeners();
+      }
     }
   }
 }

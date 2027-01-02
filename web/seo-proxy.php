@@ -139,7 +139,7 @@ function isPublicSeoPath(string $path): bool
     }
 
     return preg_match(
-        '#^/(?:a|u|e|x|p|c|n|m|artwork|artworks|profile|profiles|user|users|post|posts|event|events|exhibition|exhibitions|collection|collections|nft|nfts|collectible|collectibles|marker|markers|art-marker|art-markers)/[^/]+/?$#',
+        '#^/(?:a|u|e|x|p|c|n|m|i|artwork|artworks|profile|profiles|user|users|post|posts|event|events|exhibition|exhibitions|collection|collections|nft|nfts|collectible|collectibles|marker|markers|art-marker|art-markers)/[^/]+/?$#',
         $path,
     ) === 1;
 }
@@ -466,7 +466,22 @@ if ($failed) {
     sendGatewayError(503);
 }
 
-$takeoverTarget = $method === 'GET' && $status === 200 && is_string($body)
+// A non-HTML 404 for the short institution address becomes the same not-found document served for unknown paths.
+if ($status === 404 && strpos($parts['path'], '/i/') === 0
+    && stripos($upstreamHeaders['content-type'] ?? '', 'text/html') !== 0) {
+    $body = @file_get_contents(__DIR__ . '/404.html');
+    if (!is_string($body)) {
+        sendGatewayError(404);
+    }
+    $upstreamHeaders = [
+        'content-type' => 'text/html; charset=utf-8',
+        'content-security-policy' => KUBUS_TAKEOVER_CSP,
+    ];
+}
+
+// The origin opt-out leaves its existing page unchanged.
+$takeoverOff = strtolower($upstreamHeaders['x-kubus-takeover'] ?? '') === 'off';
+$takeoverTarget = !$takeoverOff && $method === 'GET' && $status === 200 && is_string($body)
     ? takeoverTargetForPath($parts['path'])
     : null;
 if ($takeoverTarget !== null) {

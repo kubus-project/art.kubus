@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import '../../features/map/shared/map_marker_read.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
@@ -18,7 +19,12 @@ import 'dialogs/kubus_map_attribution_dialog.dart';
 
 class MapSquare extends StatelessWidget {
   const MapSquare(this.label, this.glyph, this.press,
-      {super.key, this.color, this.selected, this.child, this.size = 24});
+      {super.key,
+      this.color,
+      this.selected,
+      this.child,
+      this.size = 24,
+      this.alignInkToEnd = false});
   final String label;
   final KubusGlyph? glyph;
   final VoidCallback? press;
@@ -26,6 +32,7 @@ class MapSquare extends StatelessWidget {
   final bool? selected;
   final Widget? child;
   final double size;
+  final bool alignInkToEnd;
   @override
   Widget build(BuildContext context) => KubusPressable(
       label: label,
@@ -35,7 +42,10 @@ class MapSquare extends StatelessWidget {
       focusGap: -2,
       child: SizedBox.square(
           dimension: 48,
-          child: Center(
+          child: Align(
+              alignment: alignInkToEnd
+                  ? AlignmentDirectional.centerEnd
+                  : Alignment.center,
               child: child ?? KubusIcon(glyph!, color: color, size: size))));
 }
 
@@ -135,8 +145,17 @@ class _MapSearchRowState extends State<MapSearchRow> {
                             listenable: controller,
                             builder: (context, _) {
                               final clear = controller.state.query.isNotEmpty;
-                              return SizedBox(
+                              return Container(
                                   height: MapSearchRow.height(context),
+                                  // The one edge every search field has while
+                                  // it is written in. The box is always there:
+                                  // one that came with the focus would give
+                                  // the field a new place and drop its words.
+                                  foregroundDecoration: BoxDecoration(
+                                      border: widget.focus.hasFocus
+                                          ? Border.all(
+                                              color: colors.active, width: 2)
+                                          : null),
                                   child: Row(children: [
                                     const SizedBox(width: inset),
                                     if (!clear || !tight) ...[
@@ -265,7 +284,8 @@ class MapNearbyPeek extends StatelessWidget {
       this.loading,
       this.read = MapMarkerRead.done,
       this.retry,
-      this.titleKey});
+      this.titleKey,
+      this.focusNode});
   final int count;
   final bool? countKnown;
   final bool? loading;
@@ -273,6 +293,18 @@ class MapNearbyPeek extends StatelessWidget {
   final VoidCallback? retry;
   final VoidCallback expand;
   final Key? titleKey;
+  final FocusNode? focusNode;
+
+  /// What this row and the map's credits leave free at the right. On a phone
+  /// held sideways the tools reach down past the row: it ends before them.
+  static double endInset(BuildContext context) =>
+      besideTools(context) ? 21 + 48 + 13 : 21;
+
+  static bool besideTools(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return window.width > window.height && window.height < 440;
+  }
+
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
@@ -293,11 +325,10 @@ class MapNearbyPeek extends StatelessWidget {
     // With no number to stand at its right end, the control ends at its word.
     final noLocation = read == MapMarkerRead.noLocation;
     final hugs = unsaid && (read == MapMarkerRead.overview || noLocation);
-    final credits = l.mapCredits;
     final compact = MediaQuery.textScalerOf(context).scale(145) >
         (MediaQuery.sizeOf(context).width - 55) * 2 / 3;
     return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 21),
+        padding: EdgeInsets.only(left: 21, right: endInset(context)),
         child: LayoutBuilder(builder: (context, box) {
           // The smallest phones: the words need the room of the glyph.
           final narrow = box.maxWidth < 300;
@@ -323,12 +354,14 @@ class MapNearbyPeek extends StatelessWidget {
                                                 ? '$near: ${l.mapNearbyLooking}'
                                                 : near,
                             onPressed: failed ? retry : expand,
+                            focusNode: focusNode,
                             child: ConstrainedBox(
                                 constraints:
                                     const BoxConstraints(minHeight: 55),
                                 child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 13),
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 13,
+                                        vertical: failed ? 8 : 0),
                                     child: Row(spacing: 13, children: [
                                       if (!compact)
                                         const KubusIcon(KubusGlyph.list),
@@ -367,38 +400,73 @@ class MapNearbyPeek extends StatelessWidget {
                                             child: InlineLoading.square()),
                                     ]))))))),
             Expanded(
-                flex: failed ? 2 : 1,
-                child: KubusPressable(
-                    label: credits,
-                    onPressed: () =>
-                        unawaited(showKubusMapAttributionDialog(context)),
-                    child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 55),
-                        // Paper under the words, as on the desktop map:
-                        // they read over any marker.
-                        child: Align(
-                            alignment: Alignment.centerRight,
-                            heightFactor: 1,
-                            child: ColoredBox(
-                                color: c.ground,
-                                child: Padding(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: narrow ? 5 : 8,
-                                        vertical: 3),
-                                    child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        spacing: 5,
-                                        children: [
-                                          if (!narrow)
-                                            KubusIcon(KubusGlyph.info,
-                                                size: 16, color: c.secondary),
-                                          Flexible(
-                                              child: Text(credits,
-                                                  style: type.small,
-                                                  textAlign: TextAlign.end)),
-                                        ]))))))),
+                flex: failed ? 2 : 1, child: MapRowCredits(narrow: narrow)),
           ]);
         }));
+  }
+}
+
+/// The names of the map's sources, at the right end of the Nearby row. They
+/// stand in the same place without the row while a card has put Nearby away: a
+/// map is never without them.
+class MapRowCredits extends StatelessWidget {
+  const MapRowCredits({super.key, required this.narrow});
+
+  /// The smallest phones: the words need the room of the glyph.
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final c = KubusFamilyColors.of(context);
+    final credits = AppLocalizations.of(context)!.mapCredits;
+    final line = MediaQuery.textScalerOf(context).scale(type.small.fontSize!) *
+        (type.small.height ?? 1);
+    // Only the paper takes the press; the map beside it stays the map.
+    return Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: KubusPressable(
+            label: credits,
+            onPressed: () => unawaited(showKubusMapAttributionDialog(context)),
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 55),
+                // Paper under the words, as on the desktop map: they read over
+                // any marker.
+                child: Align(
+                    alignment: Alignment.centerRight,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: ColoredBox(
+                        color: c.ground,
+                        child: Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: narrow ? 5 : 8, vertical: 3),
+                            child: LayoutBuilder(builder: (context, room) {
+                              // No word is cut: with large text on a small
+                              // phone, or in the low strip above the island,
+                              // the sign stands alone, and the name is still
+                              // read out.
+                              final words = line <= room.maxHeight &&
+                                  kubusWidestWord(
+                                              context, credits, type.small) +
+                                          (narrow ? 0 : 16 + 5) <=
+                                      room.maxWidth;
+                              return Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 5,
+                                  children: [
+                                    if (!narrow || !words)
+                                      KubusIcon(KubusGlyph.info,
+                                          size: 16, color: c.secondary),
+                                    if (words)
+                                      Flexible(
+                                          child: Text(credits,
+                                              style: type.small,
+                                              textAlign: TextAlign.end)),
+                                  ]);
+                            })))))));
   }
 }
 

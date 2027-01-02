@@ -6,13 +6,18 @@ import 'package:flutter/rendering.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../common/gap_above_if_any.dart';
 import '../common/kubus_cached_image.dart';
 import '../common/kubus_offset_block.dart';
+import '../navigation/kubus_island.dart';
+import '../navigation/kubus_rail_ground.dart';
 import '../common/kubus_reading_order.dart';
+import '../common/kubus_whole_words.dart';
 import '../common/programme_detail_head.dart';
 import '../common/programme_load_failure.dart';
-import '../common/programme_place_row.dart';
 import '../profile/profile_opening_geometry.dart';
+import 'first_view_column.dart';
+import 'place_with_map_link.dart';
 import 'record_columns.dart';
 
 part 'record_opening_artwork.dart';
@@ -26,6 +31,7 @@ class RecordOpeningPicture {
     this.headers = const <String, String>{},
     this.onPressed,
     this.builder,
+    this.fillsStage = true,
   });
 
   final String url;
@@ -38,6 +44,10 @@ class RecordOpeningPicture {
   /// the opening the file's size, and when it did not load.
   final Widget Function(BuildContext context, ValueChanged<Size> onSize,
       VoidCallback onFailed)? builder;
+
+  /// False when [builder] shows its pictures whole, with ground beside them.
+  /// Each of them then says itself where it lies ([KubusRailPicture]).
+  final bool fillsStage;
 }
 
 /// Marks the square that stands alone on the page, with no picture behind it:
@@ -75,9 +85,9 @@ class RecordOpeningActionPair extends StatelessWidget {
   double _requiredWidth(BuildContext context, String label, bool hasGlyph) {
     final style = Theme.of(context).textTheme.labelLarge?.copyWith(
               fontSize: 17,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
             ) ??
-        const TextStyle(fontSize: 17, fontWeight: FontWeight.bold);
+        const TextStyle(fontSize: 17, fontWeight: FontWeight.w800);
     final painter = TextPainter(
       text: TextSpan(text: label, style: style),
       textDirection: Directionality.of(context),
@@ -149,7 +159,10 @@ class RecordFactTable extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final labelStyle = type.small.copyWith(color: colors.secondary);
     var labelWidth = 0.0;
+    var widestWord = 0.0;
     for (final fact in facts) {
+      widestWord = math.max(
+          widestWord, kubusWidestWord(context, fact.label, labelStyle));
       final painter = TextPainter(
         text: TextSpan(text: fact.label, style: labelStyle),
         textDirection: Directionality.of(context),
@@ -159,10 +172,12 @@ class RecordFactTable extends StatelessWidget {
       labelWidth = math.max(labelWidth, painter.width).toDouble();
       painter.dispose();
     }
-    // With large text on a narrow window the labels wrap, not the row.
+    // With large text on a narrow window the labels wrap, not the row; a
+    // single word stays whole.
     final window = MediaQuery.sizeOf(context).width;
     if (window > 0) {
-      labelWidth = math.min(labelWidth, window * .4).toDouble();
+      labelWidth = math.min(labelWidth,
+          math.max(window * .4, math.min(widestWord + 1, window * .6)));
     }
     final line = TextPainter(
       text: TextSpan(text: ' ', style: type.body),
@@ -309,51 +324,70 @@ class _RenderFactRows extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// A compact place and its existing map action beside the date square.
-class RecordOpeningPhonePlace extends StatelessWidget {
-  const RecordOpeningPhonePlace({
+/// A record's place and the way to the map, written the same on every page:
+/// beside each other where both fit on one line, else under each other.
+class RecordPlace extends StatelessWidget {
+  const RecordPlace({
     super.key,
     required this.label,
     this.onOpenPlace,
     this.onOpenPlaceKey,
-    this.mapAction,
+    this.mapLink,
+    this.asFact = false,
   });
+
+  /// In the table of facts the place is written like the other facts; beside
+  /// the square it is the quieter line under the time.
+  final bool asFact;
 
   final String label;
   final VoidCallback? onOpenPlace;
   final Key? onOpenPlaceKey;
-  final Widget? mapAction;
+  final Widget Function(bool beside)? mapLink;
 
   @override
   Widget build(BuildContext context) {
     final value = label.trim();
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
+    final link = mapLink;
+    final place = value.isEmpty
+        ? null
+        : onOpenPlace == null
+            ? Text(
+                value,
+                style: asFact
+                    ? type.body.copyWith(color: colors.ink)
+                    : type.small.copyWith(color: colors.secondary),
+              )
+            : TextButton(
+                key: onOpenPlaceKey,
+                onPressed: onOpenPlace,
+                style: TextButton.styleFrom(
+                  alignment: AlignmentDirectional.centerStart,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(44, 44),
+                  textStyle: (asFact ? type.body : type.small).copyWith(
+                    decoration: TextDecoration.underline,
+                  ),
+                  foregroundColor: colors.active,
+                ),
+                child: Text(value),
+              );
+    if (place != null && link != null) {
+      return PlaceWithMapLink(
+        words: value,
+        small: !asFact,
+        place: place,
+        link: link,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (value.isNotEmpty)
-          onOpenPlace == null
-              ? Text(
-                  value,
-                  style: type.small.copyWith(color: colors.secondary),
-                )
-              : TextButton(
-                  key: onOpenPlaceKey,
-                  onPressed: onOpenPlace,
-                  style: TextButton.styleFrom(
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(44, 44),
-                    textStyle: type.small.copyWith(
-                      decoration: TextDecoration.underline,
-                    ),
-                    foregroundColor: colors.active,
-                  ),
-                  child: Text(value),
-                ),
-        if (mapAction != null) mapAction!,
+        if (place != null) place,
+        if (link != null) link(false),
       ],
     );
   }
@@ -387,8 +421,11 @@ class RecordOpeningGeometry {
     final ratio = _safeRatio(aspectRatio);
     final scale = base.coverWidth / ProfileOpeningGeometry.masterWidth;
     // A narrower picture keeps the right edge of the wide one: an upright one
-    // starts beside the square, a nearly square one above it.
-    final pictureLeft = !artwork || ratio >= 1.2
+    // starts beside the square, a nearly square one above it. On a tablet
+    // those columns would leave a work smaller than on a phone, so there every
+    // work starts at the window's edge.
+    final tablet = width < KubusGrid.desktopFrom;
+    final pictureLeft = !artwork || tablet || ratio >= 1.2
         ? 0.0
         : ratio < .9
             ? base.contentLeft
@@ -397,14 +434,14 @@ class RecordOpeningGeometry {
     final pictureHeight = artwork
         ? math
             .min(pictureWidth / ratio,
-                ratio < .9 ? 720 * scale : double.infinity)
+                ratio < .9 ? pictureWidth * 3 / 2 : double.infinity)
             .toDouble()
         : base.coverHeight;
     final floor = math.max(506 * scale, pictureHeight).toDouble();
     final squareSize = base.plate;
     final squareTop = !artwork
         ? pictureHeight - squareSize / 2
-        : ratio < .9
+        : ratio < .9 && !tablet
             ? pictureHeight - squareSize
             : pictureHeight;
     return RecordOpeningGeometry._(
@@ -433,8 +470,11 @@ class RecordOpeningGeometry {
     );
     // R77: a record keeps its file's shape, held between 4:3 and 16:9; the
     // taller window of a profile is not used.
+    // A tall work is shown whole, 520 px high at most; it fills the width
+    // instead where that would leave less than the page's margin beside it.
+    final besideTall = (width - 520 * ratio) / 2;
     final pictureHeight = artwork
-        ? math.min(width / ratio, 520).toDouble()
+        ? (besideTall < KubusSpace.s21 ? width / ratio : 520.0)
         : width /
             ratio.clamp(ProfileOpeningGeometry.narrowestRatio,
                 ProfileOpeningGeometry.widestRatio);
@@ -497,6 +537,7 @@ class RecordOpening extends StatefulWidget {
     this.nameTextKey,
     this.nameSemanticsKey,
     this.lineUnderName,
+    this.lineUnderNameForPhoto,
     this.actions = const <Widget>[],
     this.description,
     this.facts = const <Widget>[],
@@ -509,6 +550,7 @@ class RecordOpening extends StatefulWidget {
     this.desktopFloorInset = 0,
     this.phoneHeadTools,
     this.phoneTextBesideSquare,
+    this.phoneBareText,
     this.pictureCaption,
     this.captionCreditsRecord = false,
     this.below,
@@ -547,6 +589,7 @@ class RecordOpening extends StatefulWidget {
   final Key? nameTextKey;
   final Key? nameSemanticsKey;
   final Widget? lineUnderName;
+  final Widget? Function(bool phonePlaceIsShown)? lineUnderNameForPhoto;
   final List<Widget> actions;
   final Widget? description;
   final List<Widget> facts;
@@ -563,6 +606,10 @@ class RecordOpening extends StatefulWidget {
   final double desktopFloorInset;
   final List<Widget>? phoneHeadTools;
   final Widget? phoneTextBesideSquare;
+
+  /// On a phone without a photograph, or with one that failed: what stands
+  /// under the square in place of [phoneTextBesideSquare].
+  final Widget? phoneBareText;
   final Widget? pictureCaption;
 
   /// The caption names the source of the whole record, not of the picture
@@ -574,7 +621,7 @@ class RecordOpening extends StatefulWidget {
   State<RecordOpening> createState() => _RecordOpeningState();
 }
 
-class _RecordOpeningState extends State<RecordOpening> {
+class _RecordOpeningState extends State<RecordOpening> with FirstHeightAtWidth {
   double _ratio = 16 / 9;
   bool _failed = false;
   int _attempt = 0;
@@ -604,8 +651,8 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   void _reportSize(Size size) {
-    if (widget.keepsShape) return;
     if (!mounted || _failed || size.width <= 0 || size.height <= 0) return;
+    if (widget.keepsShape) return;
     final ratio = size.width / size.height;
     if (!ratio.isFinite || (_ratio - ratio).abs() < .001) return;
     setState(() => _ratio = ratio);
@@ -673,13 +720,14 @@ class _RecordOpeningState extends State<RecordOpening> {
     final attempt = _attempt;
     final colors = KubusFamilyColors.of(context);
     if (picture.builder case final builder?) {
-      return KeyedSubtree(
-        key: const ValueKey<String>('record-opening-picture'),
-        child: KeyedSubtree(
-          key: ValueKey<int>(attempt),
-          child: builder(context, _reportSize, () => _reportFailure(attempt)),
-        ),
+      const key = ValueKey<String>('record-opening-picture');
+      final child = KeyedSubtree(
+        key: ValueKey<int>(attempt),
+        child: builder(context, _reportSize, () => _reportFailure(attempt)),
       );
+      return picture.fillsStage
+          ? KubusRailPicture(key: key, child: child)
+          : KeyedSubtree(key: key, child: child);
     }
     Widget image = KubusCachedImage(
       key: ValueKey<int>(attempt),
@@ -704,7 +752,7 @@ class _RecordOpeningState extends State<RecordOpening> {
         child: GestureDetector(onTap: picture.onPressed, child: image),
       );
     }
-    return KeyedSubtree(
+    return KubusRailPicture(
       key: const ValueKey<String>('record-opening-picture'),
       child: image,
     );
@@ -712,8 +760,9 @@ class _RecordOpeningState extends State<RecordOpening> {
 
   Widget _openingPicture(BuildContext context, RecordOpeningGeometry geometry) {
     if (_hasPicture) return _picture(context, geometry);
-    return KeyedSubtree(
+    return KubusRailPicture(
       key: const ValueKey<String>('record-opening-picture'),
+      photograph: false,
       child: Semantics(
         image: true,
         label: widget.picture?.semanticLabel ?? widget.name,
@@ -761,6 +810,10 @@ class _RecordOpeningState extends State<RecordOpening> {
   }
 
   Widget _topHeader(BuildContext context, {required bool desktop}) {
+    final onPhone = widget.lineUnderNameForPhoto;
+    final lineUnderName = desktop || onPhone == null
+        ? widget.lineUnderName
+        : onPhone(_hasOpeningArt);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -774,9 +827,9 @@ class _RecordOpeningState extends State<RecordOpening> {
           semanticsKey: widget.nameSemanticsKey,
           size: desktop ? 44 : 34,
         ),
-        if (widget.lineUnderName != null) ...[
+        if (lineUnderName != null) ...[
           const SizedBox(height: KubusSpace.s8),
-          widget.lineUnderName!,
+          lineUnderName,
         ],
         if (widget.actions.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s21),
@@ -831,12 +884,12 @@ class _RecordOpeningState extends State<RecordOpening> {
     );
   }
 
-  Widget _phoneHeader(BuildContext context) {
+  Widget _phoneHeader(BuildContext context, {bool withTop = true}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _topHeader(context, desktop: false),
+        if (withTop) _topHeader(context, desktop: false),
         if (widget.description != null ||
             _phoneFacts.isNotEmpty ||
             _failed) ...[
@@ -875,7 +928,11 @@ class _RecordOpeningState extends State<RecordOpening> {
                 floor: floor,
                 top: math.max(
                   91 * scale,
-                  head == null ? 0 : 34 * scale + 48 + KubusSpace.s8,
+                  head == null
+                      ? 0
+                      : KubusStatusGround.clear(context, 34 * scale) +
+                          48 +
+                          KubusSpace.s8,
                 ),
                 balance: widget.balanceDesktopColumn,
                 children: [
@@ -923,7 +980,7 @@ class _RecordOpeningState extends State<RecordOpening> {
               ),
             if (head != null)
               Positioned(
-                top: 34 * scale,
+                top: KubusStatusGround.clear(context, 34 * scale),
                 right: 40 * scale,
                 child: head,
               ),
@@ -956,29 +1013,23 @@ class _RecordOpeningState extends State<RecordOpening> {
     );
   }
 
+  /// The smallest square that stands alone in the large place.
+  static const double _leastBareSide = 200;
+
+  /// The large drawing of an artwork without a photograph: as wide as the page,
+  /// but in a low window no larger than leaves the kind and the name above the
+  /// island.
+  double _bareSide(double width, double gutter, {required double under}) {
+    final full = math.max(0.0, width - 2 * gutter);
+    return math.min(
+        full, math.max(_leastBareSide, firstHeightAt(width) - under));
+  }
+
   Widget _phone(
       BuildContext context, double width, RecordOpeningGeometry geometry) {
     final hasPicture = _hasOpeningArt;
     final gutter = math.min(21.0, width / 2).toDouble();
-    final largeSide = math.max(0, width - 2 * gutter).toDouble();
-    final largeTop = 103.0;
-    final hasPhoneText = widget.phoneTextBesideSquare != null &&
-        (hasPicture || widget.phoneBareFacts == null);
-    final mainSquareBottom = hasPicture
-        ? math
-            .max(geometry.pictureBottom,
-                geometry.squareTop + geometry.squareSize)
-            .toDouble()
-        : largeTop + largeSide;
-    final sideWidth = hasPicture
-        ? geometry.squareLeft + geometry.squareSize
-        : hasPhoneText
-            ? 0.0
-            : width;
-    final phoneTextTop = hasPicture
-        ? geometry.pictureBottom + KubusSpace.s13
-        : mainSquareBottom + KubusSpace.s13;
-    final headerGap = hasPicture ? KubusSpace.s34 : KubusSpace.s21;
+    final toolsTop = KubusStatusGround.clear(context, KubusSpace.s34);
     final head = _headTools(
       context,
       onPicture: hasPicture,
@@ -992,81 +1043,31 @@ class _RecordOpeningState extends State<RecordOpening> {
         Stack(
           clipBehavior: Clip.none,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: sideWidth, height: mainSquareBottom),
-                if (hasPhoneText)
-                  Expanded(
-                    child: Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        // With nothing to its left it stands on the page edge.
-                        start: sideWidth == 0 ? gutter : KubusSpace.s13,
-                        end: gutter,
-                        top: phoneTextTop,
-                      ),
-                      child: widget.phoneTextBesideSquare!,
-                    ),
-                  )
-                else
-                  const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
             if (hasPicture)
-              Positioned(
-                left: 0,
-                top: 0,
-                width: geometry.pictureWidth,
-                height: geometry.pictureHeight,
-                child: _openingPicture(context, geometry),
-              ),
-            if (hasPicture)
-              Positioned(
-                left: geometry.squareLeft,
-                top: geometry.squareTop,
-                child: _square(
-                  context,
-                  geometry.squareSize,
-                  key: const ValueKey<String>('record-opening-square'),
-                  overlapsPicture:
-                      widget.squarePosition == RecordSquarePosition.overPicture,
-                ),
-              ),
-            if (!hasPicture)
-              Positioned(
-                left: gutter,
-                top: largeTop,
-                child: RecordSquareBare(
-                  child: _square(
-                    context,
-                    largeSide,
-                    key: const ValueKey<String>('record-opening-square'),
-                  ),
-                ),
-              ),
+              ..._phonePicture(context, gutter, geometry)
+            else
+              _phoneBare(
+                  context, width, gutter, toolsTop + 48 + KubusSpace.s21),
             if (head != null)
-              // In one line with Back, which stands at the page gutter.
+              // In one line with Back.
               Positioned(
-                top: gutter,
+                top: toolsTop,
                 right: gutter,
                 child: head,
               ),
           ],
         ),
-        if (_showsCaption)
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: widget.pictureCaption,
-          ),
-        SizedBox(height: headerGap),
+        if (hasPicture) ...[
+          if (_showsCaption)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: gutter),
+              child: widget.pictureCaption,
+            ),
+          const SizedBox(height: KubusSpace.s34),
+        ],
         Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            gutter,
-            0,
-            gutter,
-            0,
-          ),
-          child: _phoneHeader(context),
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: _phoneHeader(context, withTop: hasPicture),
         ),
         if (widget.below != null)
           Padding(
@@ -1077,6 +1078,93 @@ class _RecordOpeningState extends State<RecordOpening> {
     );
   }
 
+  /// Without a photograph the square takes the large place: as wide as the
+  /// page, but no larger than leaves the name and the actions above the island.
+  Widget _phoneBare(
+      BuildContext context, double width, double gutter, double top) {
+    final column = math.max(0.0, width - 2 * gutter);
+    final least = math.min(_leastBareSide, column);
+    return FirstViewColumn(
+      top: top,
+      end: firstHeightAt(width) - KubusIslandMetrics.slot(context),
+      inset: gutter,
+      steps: [
+        (gaps: const [0, KubusSpace.s21], least: least, most: column),
+      ],
+      square: RecordSquareBare(
+        child: LayoutBuilder(
+          builder: (context, square) => _square(
+            context,
+            square.maxWidth,
+            key: const ValueKey<String>('record-opening-square'),
+          ),
+        ),
+      ),
+      parts: [
+        GapAboveIfAny(
+          gap: KubusSpace.s13,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.phoneBareText case final text?)
+                text
+              else if (widget.phoneTextBesideSquare case final text?
+                  when widget.phoneBareFacts == null)
+                text,
+              if (_showsCaption) widget.pictureCaption!,
+            ],
+          ),
+        ),
+        _topHeader(context, desktop: false),
+      ],
+    );
+  }
+
+  List<Widget> _phonePicture(BuildContext context, double gutter,
+          RecordOpeningGeometry geometry) =>
+      [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: geometry.squareLeft + geometry.squareSize,
+              height: math.max(geometry.pictureBottom,
+                  geometry.squareTop + geometry.squareSize),
+            ),
+            Expanded(
+              child: widget.phoneTextBesideSquare == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: KubusSpace.s13,
+                        end: gutter,
+                        top: geometry.pictureBottom + KubusSpace.s13,
+                      ),
+                      child: widget.phoneTextBesideSquare!,
+                    ),
+            ),
+          ],
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          width: geometry.pictureWidth,
+          height: geometry.pictureHeight,
+          child: _openingPicture(context, geometry),
+        ),
+        Positioned(
+          left: geometry.squareLeft,
+          top: geometry.squareTop,
+          child: _square(
+            context,
+            geometry.squareSize,
+            key: const ValueKey<String>('record-opening-square'),
+            overlapsPicture:
+                widget.squarePosition == RecordSquarePosition.overPicture,
+          ),
+        ),
+      ];
+
   Widget? _headTools(
     BuildContext context, {
     required bool onPicture,
@@ -1084,15 +1172,23 @@ class _RecordOpeningState extends State<RecordOpening> {
   }) {
     final children = tools ?? widget.headTools;
     if (children.isEmpty) return null;
+    // One size for every tool: a menu button is only 40 px in a desktop
+    // browser, and its plate would be smaller than the one beside it.
+    Widget tool(Widget child) => ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(widthFactor: 1, heightFactor: 1, child: child),
+        );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var index = 0; index < children.length; index++) ...[
-          if (index > 0) const SizedBox(width: KubusSpace.s8),
+          // Two plates with their blocks stand as far apart as on a profile.
+          if (index > 0)
+            SizedBox(width: onPicture ? KubusSpace.s21 : KubusSpace.s8),
           if (onPicture)
-            KubusOffsetBlock(child: children[index])
+            KubusOffsetBlock(child: tool(children[index]))
           else
-            children[index],
+            tool(children[index]),
         ],
       ],
     );

@@ -91,12 +91,28 @@ enum KubusPlace {
     wallet,
   ];
 
+  /// What the upright menu marks for a page of [place]: its own square, or
+  /// Profile's where it has none there.
+  static Set<KubusPlace> lit(KubusPlace? place) => {
+        if (place != null) ...{
+          place,
+          if (!main.contains(place) && !beside.contains(place)) profile,
+        },
+      };
+
   /// The place that is current while the desktop shell shows [route].
   static KubusPlace ofRoute(String route) => switch (route) {
         '/explore' => map,
         '/ar' => ar,
         '/community' || '/messages' => community,
-        '/artist-studio' => profile,
+        // What is one's own, or not among the five, belongs to Profile.
+        '/artist-studio' ||
+        '/institution' ||
+        '/kubus-node' ||
+        '/marketplace' ||
+        '/governance' ||
+        '/wallet' =>
+          profile,
         _ => home,
       };
 
@@ -111,7 +127,7 @@ enum KubusPlace {
         node => l10n.desktopShellNavNode,
         saved => l10n.islandSaved,
         invites => l10n.profileInvitesTooltip,
-        notifications => l10n.commonNotifications,
+        notifications => l10n.homeBoardUpdates,
         settings => l10n.navigationScreenSettings,
         wallet => l10n.navigationScreenWallet,
         editions => l10n.desktopShellNavTrade,

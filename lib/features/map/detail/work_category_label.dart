@@ -1,7 +1,9 @@
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
+import '../../../models/institution.dart';
 import '../../../services/map_marker_service.dart';
+import '../../../utils/institution_kind_label.dart';
 
 /// The short word for a kind where a line is narrow: the marker card's kind
 /// line and the facts of a detail panel.
@@ -13,6 +15,25 @@ String shortMapKind(AppLocalizations l10n, String label) {
 }
 
 typedef WorkCategory = ({String? label, bool verifiedImport, String? medium});
+
+final RegExp _code = RegExp(r'^[a-z0-9_-]+$');
+
+/// The category of a map record in the reader's words. A place carries the
+/// server's code of its kind ("arts_centre"), never a text for people; a code
+/// this version does not know is another venue. Words somebody wrote stay.
+String markerCategoryLabel(
+    AppLocalizations l10n, ArtMarker marker, String raw) {
+  if (marker.type == ArtMarkerType.institution) {
+    final label = raw.trim();
+    if (label.toLowerCase() == 'institution') return l10n.commonInstitution;
+    final kind = InstitutionKind.ofCode(label) ??
+        (label == marker.subjectCategory?.trim() && _code.hasMatch(label)
+            ? InstitutionKind.other
+            : null);
+    if (kind != null) return institutionKindLabel(l10n, kind);
+  }
+  return mapCategoryLabel(l10n, raw);
+}
 
 /// Localize known category keys only. Unrecognized labels are authored text.
 String mapCategoryLabel(AppLocalizations l10n, String raw) {
@@ -52,9 +73,22 @@ String? localizedArtworkWorkCategory({
 
 /// Generic importer tags used to determine the map symbol. Preserve source
 /// data and authored tags, but don't repeat obsolete categories under the work.
+///
+/// "public_art" and "Public Art" are one tag, shown once (R24a).
 List<String> artworkDetailTags(List<String> tags, WorkCategory category) {
-  if (!category.verifiedImport) return tags;
-  return tags
+  final seen = <String>{};
+  final each = [
+    for (final tag in tags)
+      if (tag
+              .trim()
+              .replaceFirst(RegExp(r'^#+'), '')
+              .replaceAll(RegExp(r'[\s_]+'), ' ')
+          case final words
+          when words.isNotEmpty && seen.add(words.toLowerCase()))
+        words,
+  ];
+  if (!category.verifiedImport) return each;
+  return each
       .where((tag) =>
           !ArtMarker.isGenericPublicArt(tag) &&
           tag.trim().toLowerCase() != 'street art' &&

@@ -21,7 +21,6 @@ import '../../../widgets/achievement/badge_detail.dart';
 import '../../../widgets/achievement/badge_drawing.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
-import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/kubus_button.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
@@ -38,7 +37,13 @@ class AchievementsPage extends StatefulWidget
 
   // The island's own square is this page's Back on a wide window.
   @override
+  KubusPlace get desktopPlace => KubusPlace.profile;
+
+  @override
   bool get ownsDesktopBack => true;
+
+  @override
+  bool get fillsWindow => false;
 
   /// The device record of the badges this account has already seen.
   static const String seenKey = 'badges_seen_v1';
@@ -81,6 +86,12 @@ class _AchievementsPageState extends State<AchievementsPage>
 
   Future<void> _refresh() =>
       context.read<TaskProvider>().refreshAchievementsForCurrentUser();
+
+  void _retry() {
+    final profile = context.read<ProfileProvider?>();
+    if (profile?.isAccountUnread ?? false) profile!.readAccountAgain();
+    unawaited(_refresh());
+  }
 
   Future<void> _loadSeen() async {
     final account = _account;
@@ -186,8 +197,10 @@ class _AchievementsPageState extends State<AchievementsPage>
 
     final status = tasks.achievementHydrationStatus;
     final known = tasks.hasBackendAchievementDefinitions;
-    final signedOut = !known && profile != null && !profile.isSignedIn;
-    final failed = !signedOut && status == AchievementHydrationStatus.failed;
+    final signedOut = !known && (profile?.isGuest ?? false);
+    final failed = !signedOut &&
+        (status == AchievementHydrationStatus.failed ||
+            !known && (profile?.isAccountUnread ?? false));
     final board = known
         ? BadgeBoard.from(
             tasks.achievementDefinitions,
@@ -282,6 +295,25 @@ class _AchievementsPageState extends State<AchievementsPage>
             ? math.max(0.0, 500 - grid.readingX)
             : 0.0;
 
+    final series = <Widget>[
+      if (signedOut) const _SignedOut(),
+      if (failed) ...[
+        KubusStateView(
+          kind: KubusFailureKind.network,
+          title: l10n.badgesLoadFailed,
+          onRetry: _retry,
+          compact: true,
+        ),
+        const SizedBox(height: KubusSpace.s21),
+      ],
+      if (board == null && !failed && !signedOut)
+        const KubusSectionLoading(rows: 4, rowHeight: 89),
+      if (board != null) _series(board),
+    ];
+    // A tablet has one column: the series stand on the head's two edges, not
+    // at the reading third of the page.
+    final tablet = !grid.isDesktop && !grid.isPhone;
+
     return KubusPage(
       title: l10n.badgesTitle,
       place: KubusPlace.profile,
@@ -294,31 +326,18 @@ class _AchievementsPageState extends State<AchievementsPage>
               drawing: (room) => large(room, 31),
             )
           : null,
-      side: side,
+      side: [...side, if (tablet) ...series],
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(left: drawnInset),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (signedOut) const _SignedOut(),
-                if (failed) ...[
-                  KubusStateView(
-                    kind: KubusFailureKind.network,
-                    title: l10n.badgesLoadFailed,
-                    onRetry: _refresh,
-                    compact: true,
-                  ),
-                  const SizedBox(height: KubusSpace.s21),
-                ],
-                if (board == null && !failed && !signedOut)
-                  const KubusSectionLoading(rows: 4, rowHeight: 89),
-                if (board != null) _series(board),
-              ],
+        if (!tablet)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(left: drawnInset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: series,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -329,6 +348,7 @@ class _AchievementsPageState extends State<AchievementsPage>
           final width = constraints.maxWidth;
           // Seven across on desktop keeps a little air between two long names.
           final gap = grid.isDesktop ? KubusSpace.s8 : KubusSpace.s13;
+          // A series of four stands in one row from the tablet up.
           final fit = badgeGridFit(
             context,
             badges: board.badges,
@@ -337,7 +357,7 @@ class _AchievementsPageState extends State<AchievementsPage>
                 ? 7
                 : grid.isPhone
                     ? 3
-                    : (width / 120).floor().clamp(3, 5),
+                    : 4,
             unit: grid.isDesktop ? 16 : 14.4,
             gap: gap,
           );
@@ -609,7 +629,8 @@ class _Newest extends StatelessWidget {
         badgeEarnedSentence(
                 l10n, newest.code, newest.needed, newest.definition.description)
             .replaceAll(RegExp(r'\.$'), ''),
-      if (date != null) date,
+      // A date never breaks between its day and its month.
+      if (date != null) date.replaceAll(' ', '\u00a0'),
     ].where((s) => s.isNotEmpty).join(', ');
     return MergeSemantics(
       child: Text.rich(
@@ -630,7 +651,6 @@ class _SignedOut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -646,8 +666,7 @@ class _SignedOut extends StatelessWidget {
         const SizedBox(height: KubusSpace.s21),
         KubusButton(
           label: l10n.commonSignIn,
-          backgroundColor: colors.ink,
-          foregroundColor: colors.ground,
+          form: true,
           onPressed: () => Navigator.of(context).pushNamed('/sign-in'),
         ),
       ],
@@ -672,8 +691,6 @@ class _BadgeDetailPageState extends State<BadgeDetailPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
-    final grid = KubusGrid.of(context);
     final tasks = context.watch<TaskProvider>();
     final board = BadgeBoard.from(
       tasks.hasBackendAchievementDefinitions
@@ -684,44 +701,35 @@ class _BadgeDetailPageState extends State<BadgeDetailPage> {
     // Another account's badge is not this one's.
     final badge =
         _account == AccountIdentity.accountKey ? board.byCode(_code) : null;
-    return Scaffold(
-      backgroundColor: colors.ground,
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              // Another badge of the series starts from its top.
-              key: ValueKey(_code),
-              padding: EdgeInsets.fromLTRB(
-                  grid.gutter, KubusSpace.s13, grid.gutter, KubusSpace.s55),
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: IconButton(
-                    key: const Key('page_back'),
-                    tooltip: l10n.commonBack,
-                    padding: EdgeInsets.zero,
-                    alignment: AlignmentDirectional.centerStart,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: KubusIcon(KubusGlyph.back, color: colors.ink),
-                  ),
-                ),
-                const SizedBox(height: KubusSpace.s21),
-                if (badge != null)
-                  BadgeDetail(
+    return KubusPage(
+      // Another badge of the series starts from its top.
+      key: ValueKey(_code),
+      // The drawing opens the page in the word's place.
+      title: badge == null ? l10n.badgesTitle : badgeName(l10n, badge),
+      showTitle: false,
+      place: KubusPlace.profile,
+      slivers: [
+        if (badge != null)
+          SliverPadding(
+            padding: const EdgeInsets.only(top: KubusSpace.s21),
+            sliver: SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: BadgeDetail(
                     key: ValueKey('badge_open_${badge.code}'),
                     badge: badge,
                     board: board,
                     centred: true,
                     onOpen: (code) => setState(() => _code = code),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }

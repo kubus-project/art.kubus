@@ -20,8 +20,6 @@ import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/user_action_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 class _FakeSavedItemsRepository extends SavedItemsRepository {
   _FakeSavedItemsRepository({
@@ -108,9 +106,6 @@ class _FakeSavedItemsRepository extends SavedItemsRepository {
             _statusMap['${item.type.storageKey}:${item.id}'] ?? false,
     };
   }
-
-  @override
-  Future<void> migrateLegacyItems(List<SavedItemRecord> items) async {}
 
   @override
   Future<void> replayPendingMutations() async {}
@@ -253,74 +248,6 @@ class _FailingInstitutionUnsaveRepository extends _FakeSavedItemsRepository {
   }
 }
 
-class _PendingLegacyPreferenceStore extends InMemorySharedPreferencesStore {
-  _PendingLegacyPreferenceStore() : super.empty();
-
-  final Completer<String> legacyWriteStarted = Completer<String>();
-  final Completer<void> releaseLegacyWrite = Completer<void>();
-
-  @override
-  Future<bool> setValue(String valueType, String key, Object value) async {
-    if (valueType == 'StringList' && !legacyWriteStarted.isCompleted) {
-      legacyWriteStarted.complete(key);
-      await releaseLegacyWrite.future;
-    }
-    return super.setValue(valueType, key, value);
-  }
-}
-
-Future<void> _expectLegacyMutationCancelled({
-  required bool isSave,
-  required bool resetIdentity,
-}) async {
-  if (resetIdentity) AccountIdentity.setAccountKey('account-A');
-  final store = _PendingLegacyPreferenceStore();
-  SharedPreferencesStorePlatform.instance = store;
-  final provider = SavedItemsProvider(
-    repository: _FakeSavedItemsRepository(),
-  );
-  var disposed = false;
-  addTearDown(() {
-    if (!disposed) provider.dispose();
-  });
-  await provider.initialize(syncBackend: false);
-
-  var notifications = 0;
-  provider.addListener(() => notifications++);
-  const savedId = 'legacy-write-pending-item';
-  final operation = isSave
-      ? provider.setArtworkSaved(savedId, true)
-      : provider.setArtworkSaved('legacy-write-pending-missing-item', false);
-
-  final legacyKey = await store.legacyWriteStarted.future;
-  expect(legacyKey, 'flutter.saved_artwork_ids');
-  if (resetIdentity) {
-    AccountIdentity.setAccountKey('account-B');
-    AccountIdentity.notifyListenersChanged();
-  } else {
-    provider.dispose();
-    disposed = true;
-  }
-  final notificationsAfterTransition = notifications;
-
-  store.releaseLegacyWrite.complete();
-  await expectLater(
-    operation,
-    throwsA(isA<SavedItemsOperationCancelled>()),
-  );
-  if (resetIdentity) await provider.identityCleanupForTesting;
-
-  expect(notifications, notificationsAfterTransition);
-  expect(
-    provider.isArtworkSaved(savedId),
-    !resetIdentity && isSave ? isTrue : isFalse,
-  );
-  if (!disposed) {
-    provider.dispose();
-    disposed = true;
-  }
-}
-
 class _NoopTelemetrySender implements TelemetrySender {
   @override
   Future<TelemetrySendResult> sendBatch(List<AppTelemetryEvent> events) async =>
@@ -447,11 +374,13 @@ void main() {
       intent: intent,
       artworkProvider: ArtworkProvider(),
       savedItemsProvider: provider,
+      isStillCurrent: () => true,
     );
     final second = await executor.execute(
       intent: intent,
       artworkProvider: ArtworkProvider(),
       savedItemsProvider: provider,
+      isStillCurrent: () => true,
     );
 
     expect(first.outcome, PendingActionOutcome.completed);
@@ -482,6 +411,7 @@ void main() {
         intent: intent,
         artworkProvider: ArtworkProvider(),
         savedItemsProvider: firstSession,
+        isStillCurrent: () => true,
       );
       firstSession.dispose();
 
@@ -1122,28 +1052,6 @@ void main() {
     expect(provider.isRefreshInFlight, loadingAtDispose);
     expect(notifications, notificationsAtDispose);
     expect(repository.backendPageCalls, 1);
-  });
-
-  test('dispose during a pending legacy save write cancels without notifying',
-      () async {
-    await _expectLegacyMutationCancelled(isSave: true, resetIdentity: false);
-  });
-
-  test('dispose during a pending legacy unsave write cancels without notifying',
-      () async {
-    await _expectLegacyMutationCancelled(isSave: false, resetIdentity: false);
-  });
-
-  test(
-      'identity reset during a pending legacy save write cancels without notifying',
-      () async {
-    await _expectLegacyMutationCancelled(isSave: true, resetIdentity: true);
-  });
-
-  test(
-      'identity reset during a pending legacy unsave write cancels without notifying',
-      () async {
-    await _expectLegacyMutationCancelled(isSave: false, resetIdentity: true);
   });
 
   test('same-account token refresh preserves saved cache', () async {

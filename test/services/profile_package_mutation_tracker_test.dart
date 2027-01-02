@@ -64,16 +64,12 @@ void main() {
     expect(critical.achievementDefinitions.single.title, 'Backend title');
   });
 
-  // Review thread (PR 394): a walletless account (official institution account)
-  // is cached only under its account id and `username:` alias, never by wallet.
   test(
-      'followStateChanged patches a walletless account by identity, including its alias, and still reconciles the actor',
+      'followStateChanged patches a walletless account by identity and reconciles the actor',
       () {
     const accountId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const actorWallet = 'tracker_actor';
     ProfilePackageService.setCachedPackageForTesting(_package(accountId));
-    ProfilePackageService.aliasCriticalPackageForTesting(
-        'username:citymuseum', accountId);
     ProfilePackageService.setCachedPackageForTesting(_package(actorWallet));
 
     ProfilePackageMutationTracker.followStateChanged(
@@ -85,12 +81,14 @@ void main() {
       followingCount: 7,
     );
 
-    for (final key in <String>[accountId, 'username:citymuseum']) {
-      final critical = ProfilePackageService.getCachedCriticalPackage(key)!;
-      expect(critical.user.isFollowing, isTrue, reason: key);
-      expect(critical.user.followersCount, 9, reason: key);
-      expect(critical.publicStats['followers'], 9, reason: key);
-    }
+    final critical = ProfilePackageService.getCachedCriticalPackage(accountId)!;
+    expect(critical.user.isFollowing, isTrue);
+    expect(critical.user.followersCount, 9);
+    expect(critical.publicStats['followers'], 9);
+    expect(
+      ProfilePackageService.getCachedCriticalPackage('username:citymuseum'),
+      isNull,
+    );
     expect(
       ProfilePackageService.getCachedCriticalPackage(actorWallet)!
           .user
@@ -115,9 +113,6 @@ void main() {
         isComplete: true,
       ),
     ));
-    ProfilePackageService.aliasCriticalPackageForTesting(
-        'username:citymuseum', profileId);
-
     ProfilePackageMutationTracker.followStateChanged(
       targetWallet: '',
       targetAccountId: accountId,
@@ -125,11 +120,13 @@ void main() {
       followersCount: 12,
     );
 
-    for (final key in <String>[profileId, 'username:citymuseum']) {
-      final critical = ProfilePackageService.getCachedCriticalPackage(key)!;
-      expect(critical.user.isFollowing, isTrue, reason: key);
-      expect(critical.user.followersCount, 12, reason: key);
-    }
+    final critical = ProfilePackageService.getCachedCriticalPackage(profileId)!;
+    expect(critical.user.isFollowing, isTrue);
+    expect(critical.user.followersCount, 12);
+    expect(
+      ProfilePackageService.getCachedCriticalPackage('username:citymuseum'),
+      isNull,
+    );
   });
 
   test('postCreated invalidates posts and patches achievement result', () {

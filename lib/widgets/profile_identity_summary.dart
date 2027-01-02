@@ -29,6 +29,7 @@ class ProfileIdentitySummary extends StatelessWidget {
     this.titleStyle,
     this.subtitleStyle,
     this.titleSuffix,
+    this.titleSuffixControl,
     this.wrapTitle = false,
     this.trailing,
     this.textAlign,
@@ -46,6 +47,9 @@ class ProfileIdentitySummary extends StatelessWidget {
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
   final Widget? titleSuffix;
+
+  /// A separately reachable control that follows [titleSuffix] on the name row.
+  final Widget? titleSuffixControl;
 
   /// Lets a long name take two lines, with [titleSuffix] under it where the
   /// two do not fit side by side.
@@ -110,8 +114,14 @@ class ProfileIdentitySummary extends StatelessWidget {
       });
     }
 
-    final flatTap =
-        minTapHeight > 0 && trailing == null && resolvedOnTap != null;
+    final flatTap = minTapHeight > 0 &&
+        trailing == null &&
+        titleSuffixControl == null &&
+        resolvedOnTap != null;
+    final controlTap = minTapHeight > 0 &&
+        trailing == null &&
+        titleSuffixControl != null &&
+        resolvedOnTap != null;
 
     final child = switch (layout) {
       ProfileIdentityLayout.row => Row(
@@ -152,6 +162,7 @@ class ProfileIdentitySummary extends StatelessWidget {
               const SizedBox(width: 12),
               trailing!,
             ],
+            if (titleSuffixControl != null) titleSuffixControl!,
           ],
         ),
       ProfileIdentityLayout.stacked => Column(
@@ -180,6 +191,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                     titleSuffix: titleSuffix,
                     centerTitleRow: true,
                   ),
+                  if (titleSuffixControl != null) titleSuffixControl!,
                 ],
               ),
             ),
@@ -213,11 +225,13 @@ class ProfileIdentitySummary extends StatelessWidget {
       onEnter: usesBuiltInNavigation ? (_) => prefetchHighIntent() : null,
       child: flatTap
           ? KubusFlatTap(onTap: open, child: body)
-          : GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: open,
-              child: body,
-            ),
+          : controlTap
+              ? KubusFlatTap.around(onTap: open, child: body)
+              : GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: open,
+                  child: body,
+                ),
     );
   }
 }

@@ -8,7 +8,6 @@ import '../services/backend_api_service.dart';
 import 'glass_components.dart';
 import 'inline_loading.dart';
 import 'support/support_parts.dart';
-import 'common/kubus_flat_link.dart';
 import 'security/recent_sign_in_sheet.dart';
 
 enum _ExportChoice { contactSupport }
@@ -176,22 +175,22 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
       ),
       actions: saved
           ? [
-              KubusFlatLink(
-                label: l10n.commonClose,
+              TextButton(
                 onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.commonClose),
               ),
             ]
           : [
-              KubusFlatLink(
-                label: tooLarge ? l10n.commonClose : l10n.commonCancel,
+              TextButton(
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                child: Text(tooLarge ? l10n.commonClose : l10n.commonCancel),
               ),
-              KubusFlatLink(
-                label: l10n.settingsExportButton,
+              TextButton(
                 onPressed: _busy
                     ? null
                     : () =>
                         Navigator.of(context).pop(_ExportChoice.contactSupport),
+                child: Text(l10n.settingsExportButton),
               ),
               if (!tooLarge)
                 ElevatedButton(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:art_kubus/widgets/common/kubus_date_picker.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
@@ -744,12 +745,10 @@ void main() {
     // R62.4 presents date and time as one field-shaped family button.
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     await tapText(tester, 'OK');
-    await tapFinder(tester, find.byIcon(Icons.keyboard_outlined));
-    final timeFields = find.descendant(
-        of: find.byType(TimePickerDialog), matching: find.byType(TextField));
-    await tester.enterText(timeFields.at(0), '1');
-    await tester.enterText(timeFields.at(1), '30');
-    await tapText(tester, 'PM');
+    Finder numberIn(String box) => find.descendant(
+        of: find.byKey(Key(box)), matching: find.byType(EditableText));
+    await tester.enterText(numberIn('time_hour'), '13');
+    await tester.enterText(numberIn('time_minute'), '30');
     await tapText(tester, 'OK');
 
     expect(find.textContaining('1:30 PM'), findsOneWidget);
@@ -782,7 +781,7 @@ void main() {
 
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
     final todayCell = find.descendant(
-        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
+        of: find.byType(KubusDateWindow), matching: find.text('${today.day}'));
     await tapFinder(tester, todayCell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'Cancel');
@@ -893,9 +892,9 @@ void main() {
   });
 
   // The screen is built while another account's sign-in is being stored: the
-  // commit target is that account, and the artist's credential is still the live
-  // one. Nothing may be read for the other account, and the review is read once
-  // the artist's sign-in is back. Before the fix the review was never read, and
+  // artist's session has ended and the commit target is the other account.
+  // Nothing may be read for the other account, and the review is read once the
+  // artist's session is stored again. Before the fix the review was never read, and
   // the screen stayed without its details.
   testWidgets(
       'a review built during another account\'s switch reads its details once the owner signs in again',
@@ -918,10 +917,10 @@ void main() {
         reason: "the other account's credential reaches the store");
     expect(api.pendingAuthAccountKey, other,
         reason: 'the precondition: the other account is the commit target');
-    expect(api.authAccountKey, 'review-owner',
-        reason: 'the precondition: the owner is still the live account');
+    expect(api.authAccountKey, isEmpty,
+        reason: "another account's sign-in ends the owner's session first");
 
-    await mount(tester, candidate());
+    await mount(tester, candidate(), accountKey: 'review-owner');
     expect(detailReads, 0, reason: 'no review is read for another account');
     expect(find.text('Mural'), findsNothing,
         reason: 'the review is not shown during the switch');
@@ -932,10 +931,8 @@ void main() {
             accountId: 'review-owner', email: 'owner@example.test'))
         .then((_) => restored = true, onError: (_) {}));
     await settle(tester);
-    expect(detailReads, 1,
-        reason: 'the owner signed in again: the review is read');
-    expect(find.text('Mural'), findsOneWidget,
-        reason: 'and its details are shown');
+    expect(detailReads, 0,
+        reason: 'nothing is read before a session is stored');
 
     store.release.complete();
     for (var i = 0; i < 500 && !restored; i++) {
@@ -945,6 +942,11 @@ void main() {
     }
     expect(restored, isTrue,
         reason: 'the owner is stored once the held save has returned');
+    await settle(tester);
+    expect(detailReads, 1,
+        reason: 'the owner signed in again: the review is read');
+    expect(find.text('Mural'), findsOneWidget,
+        reason: 'and its details are shown');
     await unmount(tester);
   });
 
@@ -1562,11 +1564,14 @@ void main() {
 
     // R62.2 replaces the marker dropdown with square choices.
     await tapText(tester, 'Ground');
-    final today = DateTime.now();
+    // The calendar opens on the month of the capture, which was yesterday.
+    final captured = DateTime.now().subtract(const Duration(days: 1));
+    final chosen =
+        DateTime(captured.year, captured.month, captured.day == 1 ? 2 : 1);
     await tapFinder(tester, find.byKey(const ValueKey('spatial-review-date')));
-    final todayCell = find.descendant(
-        of: find.byType(DatePickerDialog), matching: find.text('${today.day}'));
-    await tapFinder(tester, todayCell.last);
+    final cell = find.descendant(
+        of: find.byType(KubusDateWindow), matching: find.text('${chosen.day}'));
+    await tapFinder(tester, cell.last);
     await tapText(tester, 'OK');
     await tapText(tester, 'OK');
     final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
@@ -1581,7 +1586,7 @@ void main() {
     expect(
         find.textContaining(
             MaterialLocalizations.of(tester.element(find.byType(Scaffold)))
-                .formatMediumDate(today)),
+                .formatMediumDate(chosen)),
         findsOneWidget);
     final refreshedCredit =
         tester.widget<TextFormField>(fieldNamed(l10n.spatialReviewAttribution));

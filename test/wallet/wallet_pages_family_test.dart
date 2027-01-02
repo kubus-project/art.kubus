@@ -1,5 +1,6 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/main_app.dart';
 import 'package:art_kubus/models/collectible.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/collectibles_provider.dart';
@@ -13,18 +14,28 @@ import 'package:art_kubus/screens/web3/wallet/qr_scanner_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/receive_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/send_token_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/token_swap.dart';
+import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
+import 'package:art_kubus/widgets/common/wallet_holdings_empty.dart';
 import 'package:art_kubus/widgets/wallet/kubus_token_choice_row.dart';
 import 'package:art_kubus/widgets/navigation/kubus_page.dart';
 import 'package:art_kubus/widgets/wallet_transaction_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:kubus_web3_runtime/qr_flutter.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/map_shell_providers.dart';
+import '../support/product_surface_harness.dart';
 
 const _walletAddress = '11111111111111111111111111111111';
 const _homeKey = Key('wallet_page_test_home');
@@ -69,6 +80,61 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+      'a standalone wallet can return to the shell on phone and desktop',
+      (tester) async {
+    final api = BackendApiService();
+    api.setHttpClient(
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    addTearDown(() => api.setHttpClient(
+          MockClient((_) async => http.Response('{}', 404)),
+        ));
+
+    for (final width in <double>[390, 1440]) {
+      final wallet = _PageWalletProvider();
+      final collectibles = _PageCollectiblesProvider();
+      addTearDown(wallet.dispose);
+      addTearDown(collectibles.dispose);
+      final onError = FlutterError.onError;
+      final errors = await pumpProductSurface(
+        tester,
+        child: const WalletHome(),
+        size: Size(width, 960),
+        useLiveMediaQuery: true,
+        extraProviders: <SingleChildWidget>[
+          ChangeNotifierProvider<WalletProvider>.value(value: wallet),
+          ChangeNotifierProvider<CollectiblesProvider>.value(
+            value: collectibles,
+          ),
+          ...mapShellProviders(),
+        ],
+      );
+      FlutterError.onError = onError;
+      expect(errors, isEmpty);
+      final back = find.byTooltip(
+        AppLocalizations.of(tester.element(find.byType(WalletHome)))!
+            .commonBack,
+      );
+      expect(back, findsOneWidget, reason: 'standalone wallet at $width px');
+      await tester.tap(back);
+      for (var frame = 0; frame < 4; frame++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      if (width < 900) {
+        expect(find.byType(MainApp), findsOneWidget,
+            reason: 'phone wallet returns to the main shell');
+      } else {
+        expect(find.byType(DesktopShell), findsOneWidget,
+            reason: 'desktop wallet returns to the desktop shell');
+      }
+      expect(find.byType(WalletHome), findsNothing);
+      // The next width starts with an app of its own.
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  }, skip: !AppConfig.web3Enabled);
 
   testWidgets(
       'transaction amount stays whole at phone width with enlarged text',
@@ -173,7 +239,7 @@ void main() {
         tester.element(find.byType(page.runtimeType)),
       )!;
 
-      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+      expect(find.text(_didNotLoad(page, l10n)), findsOneWidget,
           reason: '${page.runtimeType}');
       expect(find.text(l10n.sendTokenNoTokensMessage), findsNothing);
       expect(find.text(l10n.receiveTokenNoTokensMessage), findsNothing);
@@ -205,7 +271,7 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(page.runtimeType)),
       )!;
-      expect(find.text(l10n.commonDidNotLoad), findsOneWidget,
+      expect(find.text(_didNotLoad(page, l10n)), findsOneWidget,
           reason: '${page.runtimeType}');
       expect(find.byType(KubusTokenChoiceRow), findsWidgets);
       expect(find.text(l10n.walletTokenMissing), findsNothing);
@@ -228,6 +294,26 @@ void main() {
       )!;
       expect(find.byTooltip(l10n.commonBack), findsOneWidget);
       expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Scan. success panel retains the exact payment amount',
+      (tester) async {
+    for (final amountText in <String>['0.000000001', '1.00004']) {
+      await _pumpPage(
+        tester,
+        width: 390,
+        buildPage: (_) => const QRScannerScreen(),
+      );
+      final scannerState =
+          tester.state(find.byType(QRScannerScreen)) as dynamic;
+      scannerState.handleRawValueForTesting(
+        'solana:$_walletAddress?amt=$amountText',
+      );
+      await tester.pump();
+      expect(find.text(amountText), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
     }
   });
 
@@ -327,12 +413,44 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'Swap. says holdings could not be read while retained rows stay usable',
+    (tester) async {
+      await _pumpPage(
+        tester,
+        width: 390,
+        configureWallet: (wallet) {
+          wallet
+            ..unread = true
+            ..keepsRows = true;
+        },
+        buildPage: (_) => const TokenSwap(),
+      );
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TokenSwap)),
+      )!;
+      expect(find.byType(WalletHoldingsProblem), findsOneWidget);
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      expect(find.text(l10n.walletSwapMaxAction), findsOneWidget);
+      expect(find.byKey(const Key('wallet_swap_submit')), findsOneWidget);
+    },
+    skip: !AppConfig.isFeatureEnabled('tokenSwap'),
+  );
 }
+
+/// Receive names the part that did not load, Send the whole.
+String _didNotLoad(Widget page, AppLocalizations l10n) =>
+    page is ReceiveTokenScreen
+        ? l10n.receiveTokenBalanceDidNotLoad
+        : l10n.commonDidNotLoad;
 
 Future<void> _pumpPage(
   WidgetTester tester, {
   required double width,
   required Widget Function(_PageWalletProvider wallet) buildPage,
+  void Function(_PageWalletProvider wallet)? configureWallet,
   bool dark = false,
   List<Collectible> ownedCollectibles = const <Collectible>[],
   List<CollectibleSeries> collectibleSeries = const <CollectibleSeries>[],
@@ -344,6 +462,7 @@ Future<void> _pumpPage(
   final profile = ProfileProvider();
   final notifications = NotificationProvider();
   final wallet = _PageWalletProvider();
+  configureWallet?.call(wallet);
   final collectibles = _PageCollectiblesProvider(
     owned: ownedCollectibles,
     series: collectibleSeries,
@@ -394,7 +513,7 @@ Future<void> _pumpPage(
     MaterialPageRoute<void>(builder: (_) => buildPage(wallet)),
   );
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 600));
 }
 
 class _PageWalletProvider extends WalletProvider {
@@ -410,6 +529,10 @@ class _PageWalletProvider extends WalletProvider {
 
   @override
   bool get holdingsReadFailed => unread;
+
+  /// It was the balance that did not come; the history has its own mark.
+  @override
+  bool get balanceReadFailed => unread;
 
   /// Rows read before the failure stay.
   bool keepsRows = false;

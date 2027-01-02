@@ -418,10 +418,10 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       type: FileType.image,
       withData: true,
     );
-    if (!mounted) return;
+    if (!mounted || picked == null) return;
 
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -430,9 +430,8 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     }
 
     final fallbackFileName = 'street-art-cover.png';
-    final fileName = (file?.name ?? '').trim().isNotEmpty
-        ? file!.name.trim()
-        : fallbackFileName;
+    final fileName =
+        file.name.trim().isNotEmpty ? file.name.trim() : fallbackFileName;
 
     setState(() {
       _coverImageBytes = bytes;
@@ -560,6 +559,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                             : l.mapMarkerDialogMiscHint,
                         style: KubusFamilyType.of(context).body),
                   if (_showOptionalArAsset(_selectedSubjectType)) ...[
+                    const SizedBox(height: KubusSpace.s13),
                     if (arFailed) ...[
                       HomeMessage(l.commonDidNotLoad,
                           retry: () => _scheduleRefresh(force: true)),

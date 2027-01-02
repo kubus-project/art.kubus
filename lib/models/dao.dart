@@ -340,13 +340,6 @@ class Delegate {
     required this.joinedAt,
   });
 
-  String get formattedPower {
-    if (votingPower >= 1000) {
-      return '${(votingPower / 1000).toStringAsFixed(1)}K';
-    }
-    return votingPower.toString();
-  }
-
   String get formattedDelegators {
     if (delegatorCount >= 1000) {
       return '${(delegatorCount / 1000).toStringAsFixed(1)}K';

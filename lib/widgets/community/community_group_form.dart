@@ -17,6 +17,9 @@ class CommunityGroupForm extends StatelessWidget {
     required this.onSubmit,
   });
 
+  /// The server refuses a shorter group name.
+  static const int _minNameLength = 3;
+
   final TextEditingController name;
   final TextEditingController description;
   final bool creating;
@@ -27,7 +30,6 @@ class CommunityGroupForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     Widget field(
         String key, TextEditingController controller, String label, String hint,
@@ -63,6 +65,20 @@ class CommunityGroupForm extends StatelessWidget {
       children: [
         field('community_group_name', name, l10n.communityCreateGroupNameLabel,
             l10n.communityCreateGroupNameHint),
+        ListenableBuilder(
+          listenable: name,
+          builder: (context, _) {
+            final length = name.text.trim().length;
+            if (length == 0 || length >= _minNameLength) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: KubusSpace.s8),
+              child: Text(l10n.communityCreateGroupNameMinLengthError,
+                  style: type.small),
+            );
+          },
+        ),
         const SizedBox(height: KubusSpace.s21),
         field(
             'community_group_description',
@@ -83,9 +99,10 @@ class CommunityGroupForm extends StatelessWidget {
         ListenableBuilder(
           listenable: name,
           builder: (context, _) => KubusButton(
-            backgroundColor: colors.ink,
-            foregroundColor: colors.ground,
-            onPressed: creating || name.text.trim().isEmpty ? null : onSubmit,
+            form: true,
+            onPressed: creating || name.text.trim().length < _minNameLength
+                ? null
+                : onSubmit,
             label: l10n.communityCreateGroupButton,
             isLoading: creating,
             isFullWidth: true,

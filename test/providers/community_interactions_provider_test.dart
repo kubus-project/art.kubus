@@ -758,6 +758,33 @@ void main() {
         reason: 'the stale completion must not notify B consumers');
   });
 
+  test('a second press on a comment like waits for the first answer', () async {
+    AccountIdentity.setAccountKey('account-A');
+    final api = _GatedCommunityMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final comment = Comment(
+      id: 'comment-A',
+      content: 'Comment',
+      timestamp: DateTime.utc(2026),
+      likeCount: 3,
+    );
+
+    final like = provider.toggleCommentLike(
+      postId: 'post-A',
+      comment: comment,
+    );
+    await api.commentLikeStarted.future;
+    await provider.toggleCommentLike(postId: 'post-A', comment: comment);
+    expect(comment.isLiked, isTrue);
+    expect(comment.likeCount, 4);
+
+    api.commentLikeResult.complete(4);
+    await like;
+    expect(comment.isLiked, isTrue);
+    expect(comment.likeCount, 4);
+  });
+
   test('late like-list reads report account cancellation', () async {
     for (final load in ['post', 'comment']) {
       AccountIdentity.setAccountKey('account-A');

@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:provider/provider.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -19,8 +18,13 @@ import '../../../utils/kubus_date_format.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
+import '../../common/kubus_pointer_shield.dart';
 import '../../common/kubus_pressable.dart';
+import '../../common/kubus_tap_area.dart';
+import '../../glass_components.dart';
 import '../../map/map_family_chrome.dart';
+import '../../navigation/kubus_inner_steps.dart';
+import '../../navigation/kubus_rail_ground.dart';
 import 'walk_around_mount.dart';
 import 'walk_viewport.dart';
 
@@ -438,10 +442,10 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
   Future<bool> _confirm(SpatialVariant variant) async {
     final l = AppLocalizations.of(context)!;
     setState(() => _asking = true);
-    final answer = await showDialog<bool>(
+    final answer = await showKubusDialog<bool>(
       context: context,
-      builder: (dialog) => PointerInterceptor(
-        child: AlertDialog(
+      builder: (dialog) => KubusPointerShield(
+        child: KubusAlertDialog(
           title: Text(l.walkFinestQuestionTitle),
           content: Text(variant.sizeBytes > 0
               ? l.walkFinestQuestionBody('${_size(variant.sizeBytes)} MB')
@@ -596,6 +600,8 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
     }
     final visible = math.min(window, _viewport ?? window);
     final low = window < _lowWindow;
+    // The picture the stage stands in runs under a phone's clock.
+    final controlsTop = KubusStatusGround.clear(context, 8);
     if (_open) {
       _fitWindow(low);
     } else {
@@ -700,8 +706,8 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                 // them again.
                 if (ready && !_interactive)
                   Positioned.fill(
-                    child: PointerInterceptor(
-                      child: GestureDetector(
+                    child: KubusPointerShield(
+                      child: KubusTapArea(
                         key: const Key('walk-resume'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
@@ -737,7 +743,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                   ),
                 if (widget.closable)
                   Positioned(
-                    top: 8,
+                    top: controlsTop,
                     right: 8 + _offset,
                     child: _Squares(children: <Widget>[
                       MapSquare(
@@ -752,7 +758,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
                   Positioned(
                     // Under Close, and above the arc strip of the viewer page
                     // and the hint.
-                    top: 8 + 48 + _offset,
+                    top: controlsTop + 48 + _offset,
                     left: 0,
                     right: 8 + _offset,
                     bottom: 64 + 8 + MediaQuery.textScalerOf(context).scale(40),
@@ -915,11 +921,9 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
       ],
     );
     // Back closes an open stage first, then leaves the page.
-    return PopScope(
-      canPop: !(_open && widget.closable),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) widget.onClose();
-      },
+    return KubusInnerSteps(
+      open: _open && widget.closable,
+      onBack: widget.onClose,
       child: column,
     );
   }
@@ -968,6 +972,8 @@ class _Line extends StatelessWidget {
           child: Text(
             text,
             style: body.copyWith(
+              // One of several scans is a choice; the rest are actions.
+              fontWeight: selected == null ? FontWeight.w800 : null,
               color: onPressed == null
                   ? colors.secondary
                   : selected == false
@@ -993,7 +999,7 @@ class _Squares extends StatelessWidget {
   final bool row;
 
   @override
-  Widget build(BuildContext context) => PointerInterceptor(
+  Widget build(BuildContext context) => KubusPointerShield(
         child: KubusOffsetBlock(
           depth: _offset,
           child: Flex(

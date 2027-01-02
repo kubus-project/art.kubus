@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Size;
 
+import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -188,10 +189,13 @@ void main() {
               : desktop_owner.ProfileScreen)),
         )!;
 
-        // R76: the phone head has no More menu; its entries stand under
-        // "Account" on the page itself.
-        expect(find.text(l10n.navigationScreenAnalytics), findsNothing);
-        expect(find.byTooltip(l10n.navigationScreenAnalytics), findsNothing);
+        // The own numbers are there; the way on to the full page is not.
+        await tester.tap(find.byTooltip(l10n.profileFiguresLabel));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(AdvancedAnalyticsScreen), findsNothing);
+        // Also with ANALYTICS_APP_ENABLED, which a plain test build lacks.
+        expect(find.text(l10n.profileFiguresAll), findsNothing);
       });
     }
   });
@@ -387,7 +391,8 @@ void main() {
 
         supportsAuthorFilter = true;
         failCollections = true;
-        final retry = find.text('Retry').last;
+        // The works stand first; badges and added places have their own.
+        final retry = find.text('Retry').first;
         await tester.ensureVisible(retry);
         await tester.pump();
         await tester.tap(retry);
@@ -406,7 +411,7 @@ void main() {
         expect(collectionFailures, greaterThan(0));
 
         failArtworks = true;
-        final artworkRetry = find.text('Retry').last;
+        final artworkRetry = find.text('Retry').first;
         await tester.ensureVisible(artworkRetry);
         await tester.pump();
         await tester.tap(artworkRetry);

@@ -108,6 +108,7 @@ ChatMessage threadMessage(
   int daysAgo = 0,
   int minute = 24,
   List<MessageReaction> reactions = const [],
+  List<Map<String, dynamic>> readers = const <Map<String, dynamic>>[],
   MessageReply? replyTo,
   Map<String, dynamic>? data,
 }) {
@@ -125,6 +126,7 @@ ChatMessage threadMessage(
     message: text,
     createdAt: DateTime(now.year, now.month, now.day - daysAgo, 0, minute),
     reactions: reactions,
+    readers: readers,
     replyTo: replyTo,
     data: data,
   );

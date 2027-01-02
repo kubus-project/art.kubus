@@ -464,7 +464,7 @@ void main() {
 
     expect(find.bySemanticsLabel('Zoom in'), findsAtLeastNWidgets(1));
     expect(find.bySemanticsLabel('Zoom out'), findsAtLeastNWidgets(1));
-    expect(find.bySemanticsLabel('Center on me'), findsAtLeastNWidgets(1));
+    expect(find.bySemanticsLabel('Centre on me'), findsAtLeastNWidgets(1));
     expect(
       find.bySemanticsLabel('Create marker here'),
       findsAtLeastNWidgets(1),

@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/auth/email_verification_success_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/onboarding_state_service.dart';
+import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -24,11 +25,31 @@ class _HeldProfileProvider extends ProfileProvider {
 
   final Completer<void> started;
   final Completer<void> release;
+  void Function()? onRead;
 
   @override
   Future<void> loadAuthenticatedProfile() async {
+    onRead?.call();
     if (!started.isCompleted) started.complete();
     await release.future;
+  }
+}
+
+/// The next account has no wallet of its own, or its server cannot say.
+class _LeftWalletProvider extends WalletProvider {
+  _LeftWalletProvider(SolanaWalletService service, this.accountWallet)
+      : super(solanaWalletService: service, deferInit: true);
+
+  final String? accountWallet;
+  final List<String> steps = <String>[];
+
+  @override
+  Future<void> initialize() async => steps.add('device');
+
+  @override
+  Future<String?> readAccountWallet() async {
+    steps.add('account');
+    return accountWallet;
   }
 }
 
@@ -208,6 +229,78 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.text(route), findsOneWidget);
+    });
+  }
+
+  for (final (name, accountWallet) in const [
+    ('an account without a wallet', ''),
+    ('an account whose wallet is not known', null),
+  ]) {
+    testWidgets('"Continue as" leaves the earlier wallet out of use: $name',
+        (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+      final api = BackendApiService()..resetCredentialStoreForTesting();
+      AccountSessionFixture.start(accountId: 'account-a');
+      addTearDown(AccountSessionFixture.end);
+      late _LeftWalletProvider walletProvider;
+      late Completer<void> open;
+      await tester.runAsync(() async {
+        open = Completer<void>()..complete();
+        final service = SolanaWalletService();
+        final derived =
+            await service.derivePreferredKeyPair(service.generateMnemonic());
+        service.setActiveKeyPair(derived.hdKeyPair);
+        walletProvider = _LeftWalletProvider(service, accountWallet)
+          ..setCurrentWalletAddressForTesting(derived.address);
+      });
+      final earlier = walletProvider.currentWalletAddress;
+      expect(walletProvider.canTransact, isTrue);
+      final usableAtProfileRead = <bool>[];
+      final profileProvider = _HeldProfileProvider(open, open)
+        ..onRead = () {
+          walletProvider.steps.add('profile');
+          usableAtProfileRead.add(walletProvider.canTransact);
+        };
+      addTearDown(profileProvider.dispose);
+      addTearDown(walletProvider.dispose);
+      await tester.pumpWidget(_buildApp(
+        navigatorKey: GlobalKey<NavigatorState>(),
+        profileProvider: profileProvider,
+        walletProvider: walletProvider,
+        home: EmailVerificationSuccessScreen(
+          email: 'b@example.test',
+          otherAccount: true,
+          verificationResponse: <String, dynamic>{
+            'data': <String, dynamic>{
+              'token': AccountSessionFixture.jwt(
+                  accountId: 'account-b', email: 'b@example.test'),
+              'user': <String, dynamic>{
+                'id': 'account-b',
+                'email': 'b@example.test',
+              },
+            },
+          },
+        ),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('Continue as b@example.test'));
+      for (var i = 0;
+          i < 40 && find.text('route:/main').evaluate().isEmpty;
+          i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text('route:/main'), findsOneWidget);
+      expect(api.authAccountKey, 'account-b');
+      expect(walletProvider.canTransact, isFalse);
+      expect(walletProvider.steps, ['profile', 'device', 'account']);
+      expect(usableAtProfileRead, [false]);
+      expect(walletProvider.currentWalletAddress,
+          accountWallet == null ? earlier : isNull);
     });
   }
 

@@ -1,5 +1,7 @@
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/community/community_repost_flow.dart';
 import 'package:art_kubus/widgets/community/community_likes_sheet.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +9,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _wallet = 'RepostWa11etAddressForTheSheetRow1111111AAAA';
 
+final _post = CommunityPost(
+  id: 'post',
+  authorId: 'author',
+  authorName: 'Maja',
+  content: 'Words',
+  timestamp: DateTime(2026, 12, 12),
+);
+
 void main() {
+  setUp(() => BackendApiService().setAuthTokenForTesting('signed-in'));
+  tearDown(() => BackendApiService().setAuthTokenForTesting(null));
+
   Future<AppLocalizations> open(
     WidgetTester tester,
     Future<List<Map<String, dynamic>>> Function() loader,
@@ -102,6 +115,26 @@ void main() {
     expect(find.textContaining('Wa11et'), findsNothing);
   });
 
+  testWidgets('the sheet is as tall as the people in it', (tester) async {
+    Map<String, dynamic> person(int i) => {
+          'user': {
+            'walletAddress': _wallet,
+            'displayName': 'Person $i',
+            'username': 'person$i',
+          },
+          'createdAt': '2026-12-20T10:00:00.000Z',
+        };
+    await open(tester, () async => [person(1)]);
+    expect(tester.getSize(find.byType(ListView)).height, lessThan(120));
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, () async => [for (var i = 0; i < 40; i++) person(i)]);
+    expect(tester.getSize(find.byType(ListView)).height, closeTo(360, 1));
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await settle(tester);
+    expect(find.text('Person 39'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('no reposts yet says so', (tester) async {
     final l10n = await open(tester, () async => const []);
     expect(find.text(l10n.communityNoRepostsTitle), findsOneWidget);
@@ -146,6 +179,7 @@ void main() {
               onPressed: () async {
                 choice = await showCommunityRepostFlow(
                   context,
+                  post: _post,
                   onQuickRepost: () {
                     quickCalls++;
                   },
@@ -175,6 +209,42 @@ void main() {
     expect(writeCalls, 1);
   });
 
+  testWidgets('a guest who reposts is asked for an account first',
+      (tester) async {
+    BackendApiService().setAuthTokenForTesting(null);
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showCommunityRepostFlow(
+                context,
+                post: _post,
+                onQuickRepost: () => calls++,
+                onWriteRepost: () => calls++,
+              ),
+              child: const Text('Open repost choices'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await tester.tap(find.text('Open repost choices'));
+    await settle(tester);
+    expect(find.text(l10n.communityQuickRepostAction), findsNothing);
+    expect(find.text(l10n.activationGateHaveAccount), findsOneWidget);
+    await tester.tap(find.text(l10n.activationGateNotNow));
+    await settle(tester);
+    expect(find.text(l10n.communityQuickRepostAction), findsNothing);
+    expect(calls, 0);
+  });
+
   testWidgets('an existing repost offers undo as its only action',
       (tester) async {
     CommunityRepostChoice? choice;
@@ -190,6 +260,7 @@ void main() {
               onPressed: () async {
                 choice = await showCommunityRepostFlow(
                   context,
+                  post: _post,
                   undoOnly: true,
                   onQuickRepost: () {},
                   onWriteRepost: () {},

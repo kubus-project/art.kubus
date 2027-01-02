@@ -15,14 +15,18 @@ String communityComposerFailureMessage(
   int? unuploadedMediaCount,
   String? fallback,
 }) {
+  if (communityPostEarlierVersionCommitted(error)) {
+    return l10n.communityComposerEarlierVersionPublished;
+  }
   if (communityPostAlreadyCommitted(error)) {
     return l10n.communityComposerAlreadyCommitted;
   }
   if (error is BackendApiRequestException && error.statusCode == 429) {
     final seconds = error.retryAfter?.inSeconds;
-    return seconds == null
-        ? l10n.communityComposerRateLimitedGeneric
-        : l10n.communityComposerRateLimitedSeconds(seconds < 1 ? 1 : seconds);
+    if (seconds == null) return l10n.communityComposerRateLimitedGeneric;
+    return seconds < _secondsDisplayCeiling
+        ? l10n.communityComposerRateLimitedSeconds(seconds < 1 ? 1 : seconds)
+        : l10n.communityComposerRateLimitedMinutes((seconds / 60).ceil());
   }
   if (error is UploadRateLimitedException) {
     return communityUploadRateLimitMessage(l10n, error.retryAfter);
@@ -146,6 +150,25 @@ bool communityPostAlreadyCommitted(Object error) {
     final payload = jsonDecode(error.body ?? '');
     return payload is Map &&
         payload['errorCode'] == 'COMMUNITY_POST_ALREADY_COMMITTED';
+  } on FormatException {
+    return false;
+  }
+}
+
+/// A different draft already used this submission key and was published.
+/// Only this conflict tells the composer to create a fresh submission key.
+bool communityPostEarlierVersionCommitted(Object error) {
+  if (error is! BackendApiRequestException || error.statusCode != 409) {
+    return false;
+  }
+  try {
+    final payload = jsonDecode(error.body ?? '');
+    if (payload is! Map) return false;
+    if (payload.containsKey('errorCode')) {
+      return payload['errorCode'] == 'COMMUNITY_POST_EARLIER_VERSION_COMMITTED';
+    }
+    return payload['error'] ==
+        'Submission key was already used for a different post';
   } on FormatException {
     return false;
   }

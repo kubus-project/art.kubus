@@ -7,6 +7,7 @@ import '../../models/institution.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_square_button.dart';
+import '../detail/place_square.dart' show placeLinkStyle;
 
 /// Room between two parts of the head.
 const double _partGap = KubusSpace.s21;
@@ -126,8 +127,7 @@ class VenueAccountBand extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(48, 48),
                 alignment: AlignmentDirectional.centerStart,
-                textStyle: venueCreditStyle(context)
-                    .copyWith(decoration: TextDecoration.underline),
+                textStyle: placeLinkStyle(context),
                 foregroundColor: KubusFamilyColors.of(context).active,
               ),
               icon: const KubusIcon(KubusGlyph.external, size: 18),

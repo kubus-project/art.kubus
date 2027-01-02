@@ -20,7 +20,7 @@ import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
+import '../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/wallet_utils.dart';
@@ -226,9 +226,10 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
       type: FileType.image,
       withData: true,
     );
-    if (!mounted) return;
-    final file = picked?.files.single;
-    final bytes = file?.bytes;
+    // Closing the picker is a change of mind, not a failure.
+    if (picked == null || !mounted) return;
+    final file = picked.files.single;
+    final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -238,7 +239,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
     setState(() {
       _pickedCoverBytes = bytes;
-      _pickedCoverFileName = (file?.name ?? '').trim();
+      _pickedCoverFileName = file.name.trim();
     });
   }
 
@@ -261,6 +262,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
     setState(() => _saving = true);
     final provider = context.read<CollectionsProvider>();
+    final mutationEpoch = provider.accountEpoch;
 
     try {
       String? thumbnailUrl;
@@ -273,6 +275,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               : _pickedCoverFileName!.trim(),
         );
         if (!mounted) return;
+        if (mutationEpoch != provider.accountEpoch) return;
         if (thumbnailUrl == null || thumbnailUrl.trim().isEmpty) {
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.commonActionFailedToast)),
@@ -281,14 +284,18 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         }
       }
 
-      await provider.updateCollection(
+      final updated = await provider.updateCollection(
         id: collection.id,
         name: _nameController.text.trim(),
         description: _descriptionController.text.trim(),
         isPublic: _isPublic,
         thumbnailUrl: thumbnailUrl,
       );
-      if (!mounted) return;
+      if (!mounted ||
+          mutationEpoch != provider.accountEpoch ||
+          updated == null) {
+        return;
+      }
 
       messenger.showKubusSnackBar(
         SnackBar(
@@ -304,7 +311,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
       });
       await _close();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.collectionSettingsSaveFailedToast)),
       );
@@ -340,10 +347,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.commonCancel),
           ),
-          TextButton(
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-                foregroundColor: KubusColorRoles.of(context).destructive),
             child: Text(l10n.commonDelete),
           ),
         ],
@@ -422,6 +428,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final provider = context.read<CollectionsProvider>();
+    final mutationEpoch = provider.accountEpoch;
     setState(() {
       _asked[artworkId] = add;
       _busyIds.add(artworkId);
@@ -438,8 +445,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
           artworkId: artworkId,
         );
       }
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || mutationEpoch != provider.accountEpoch) return;
       setState(() => _asked.remove(artworkId));
       messenger.showKubusSnackBar(
         SnackBar(
@@ -451,7 +459,14 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _busyIds.remove(artworkId));
+      if (mounted) {
+        setState(() {
+          _busyIds.remove(artworkId);
+          if (mutationEpoch != provider.accountEpoch) {
+            _asked.remove(artworkId);
+          }
+        });
+      }
     }
   }
 
@@ -605,7 +620,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
             unavailableAction: l10n.exploreOnlyConnectWalletAction,
             onUnavailableAction:
                 needsWallet && Web3EntryGate.canOpenRoute('/connect-wallet')
-                    ? () => Navigator.of(context).pushNamed('/connect-wallet')
+                    ? () => openConnectWallet(context)
                     : null,
             note: canEdit ? l10n.collectionWorksAtOnce : null,
             onToggle: canEdit
@@ -622,30 +637,32 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     )
                 : null,
           ),
-          foot: [
-            CollectionActions(
-              action: canEdit
-                  ? CreatorButton(
-                      key: const Key('collection_save'),
-                      label: l10n.collectionSaveChanges,
-                      busy: _saving,
-                      minWidth: 204,
-                      onPressed: () => unawaited(_save(collection)),
-                    )
-                  : null,
-              links: [
-                CreatorLink(
-                  key: const Key('collection_open'),
-                  label: l10n.collectionCreatorQuickActionOpen,
-                  onPressed: () => _open(collection),
-                ),
+          action: CollectionActions(
+            action: canEdit
+                ? CreatorButton(
+                    key: const Key('collection_save'),
+                    label: l10n.collectionSaveChanges,
+                    busy: _saving,
+                    minWidth: 204,
+                    onPressed: () => unawaited(_save(collection)),
+                  )
+                : null,
+            links: [
+              CreatorLink(
+                key: const Key('collection_open'),
+                label: l10n.collectionCreatorQuickActionOpen,
+                onPressed: () => _open(collection),
+              ),
+              // As it is saved: nobody else can open a private collection.
+              if (_savedPublic)
                 CreatorLink(
                   key: const Key('collection_share'),
                   label: l10n.commonShare,
                   onPressed: () => _share(collection),
                 ),
-              ],
-            ),
+            ],
+          ),
+          foot: [
             if (collab) ...[
               const SizedBox(height: KubusSpace.s55),
               Text(
@@ -655,6 +672,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               CollaborationPanel(
                 entityType: 'collection',
                 entityId: collection.id,
+                myRole: 'owner',
                 embedded: true,
               ),
             ],
@@ -662,23 +680,12 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               const SizedBox(height: KubusSpace.s55),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
+                child: CreatorLink(
                   key: const Key('collection_delete'),
                   onPressed: () => unawaited(_delete(collection)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: KubusColorRoles.of(context).destructive,
-                    minimumSize: const Size(44, 44),
-                    padding: EdgeInsets.zero,
-                    textStyle: KubusFamilyType.of(context).link.copyWith(
-                          decoration: TextDecoration.underline,
-                        ),
-                  ),
-                  icon: KubusIcon(
-                    KubusGlyph.trash,
-                    size: 20,
-                    color: KubusColorRoles.of(context).destructive,
-                  ),
-                  label: Text(l10n.collectionSettingsDeleteButton),
+                  icon: KubusGlyph.trash,
+                  isDestructive: true,
+                  label: l10n.collectionSettingsDeleteButton,
                 ),
               ),
             ],

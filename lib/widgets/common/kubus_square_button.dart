@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../inline_loading.dart';
@@ -16,6 +17,7 @@ class KubusSquareButton extends StatelessWidget {
     this.isLoading = false,
     this.icon,
     this.minHeight = 48,
+    this.focusNode,
   });
 
   final String label;
@@ -30,6 +32,9 @@ class KubusSquareButton extends StatelessWidget {
 
   /// The minimum visible face height. Family actions default to 48.
   final double minHeight;
+
+  /// Lets a shared presenter place keyboard focus on this action when it opens.
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -92,9 +97,26 @@ class KubusSquareButton extends StatelessWidget {
       ],
     );
     final action = isLoading ? null : onPressed;
-    return outlined
-        ? OutlinedButton(onPressed: action, style: style, child: child)
-        : FilledButton(onPressed: action, style: style, child: child);
+    final button = outlined
+        ? OutlinedButton(
+            onPressed: action,
+            focusNode: focusNode,
+            style: style,
+            child: ExcludeSemantics(child: child),
+          )
+        : FilledButton(
+            onPressed: action,
+            focusNode: focusNode,
+            style: style,
+            child: ExcludeSemantics(child: child),
+          );
+    return MergeSemantics(
+      child: Semantics(
+        label: label,
+        value: isLoading ? AppLocalizations.of(context)!.commonLoading : null,
+        child: button,
+      ),
+    );
   }
 
   Widget _labelled(Color foreground) {

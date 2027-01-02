@@ -17,6 +17,7 @@ import '../../utils/keyboard_activation_tracker.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
 import '../artwork_creator_byline.dart';
+import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../map/map_record_drawing.dart';
 import '../map/overlays/kubus_marker_overlay_card_wrapper.dart';
@@ -25,9 +26,9 @@ import 'kubus_cached_image.dart';
 import '../avatar_widget.dart';
 import '../../utils/kubus_family_tokens.dart';
 import 'kubus_icon.dart';
+import 'kubus_kind_square.dart';
 import 'kubus_pressable.dart';
 import 'marker_attribution_section.dart';
-import 'kubus_whole_words.dart';
 import 'kubus_stock_icon.dart';
 
 part 'kubus_marker_overlay_card_focus.dart';
@@ -188,7 +189,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     double? cardWidth,
   }) {
     return MarkerOverlayCardMetrics.resolveComposition(
-      spec: contentSpec(isCompactWidth: isCompactWidth),
+      spec: contentSpec(
+          isCompactWidth: isCompactWidth,
+          cardWidth: cardWidth ?? maxWidth,
+          textScale: textScale),
       availableHeight: availableHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
@@ -197,18 +201,22 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   }
 
   /// The height-relevant content this card renders.
-  MarkerOverlayCardContentSpec contentSpec({bool isCompactWidth = false}) {
-    final rawDescriptionCandidate = (description ??
+  MarkerOverlayCardContentSpec contentSpec(
+      {bool isCompactWidth = false, double? cardWidth, double textScale = 1}) {
+    final rawDescription = (description ??
             (marker.description.isNotEmpty
                 ? marker.description
                 : (artwork?.description ?? '')))
         .trim();
-    final rawDescription = rawDescriptionCandidate.isNotEmpty
-        ? rawDescriptionCandidate
-        : (linkedSubjectSubtitle ?? '').trim();
     final linkedTitle = (linkedSubjectTitle ?? '').trim();
     final attributionValues =
         MarkerAttributionSection.rowValuesForMarkerAndArtwork(marker, artwork);
+    int partLines(String? text, {bool strong = false}) =>
+        MarkerOverlayCardMetrics.partLinesFor(text,
+            isCompactWidth: isCompactWidth,
+            strong: strong,
+            cardWidth: cardWidth,
+            textScale: textScale);
 
     return MarkerOverlayCardContentSpec(
       description: truncateMarkerOverlayDescription(
@@ -230,6 +238,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       titleLines: MarkerOverlayCardMetrics.titleLinesFor(
         displayTitle,
         isCompactWidth: isCompactWidth,
+        cardWidth: cardWidth,
+        textScale: textScale,
       ),
       hasKicker: (linkedSubjectTypeLabel ?? '').trim().isNotEmpty ||
           canPresentExhibition,
@@ -238,6 +248,11 @@ class KubusMarkerOverlayCard extends StatelessWidget {
       hasLinkedSubtitle: (linkedSubjectSubtitle ?? '').trim().isNotEmpty,
       hasByline: artwork != null || _makerName != null,
       hasPlace: (placeText ?? '').trim().isNotEmpty,
+      linkedTitleLines: partLines(linkedTitle, strong: true),
+      linkedSubtitleLines: partLines(linkedSubjectSubtitle),
+      bylineLines: partLines(
+          artwork == null ? _makerName : artworkCreatorNames(artwork!)),
+      placeLines: partLines(placeText),
       kindLines: (distanceText?.trim().isNotEmpty ?? false) ? 2 : 1,
       secondaryActionRows: actions.isEmpty ? 0 : 1,
       isInstitution: _isInstitutionCard,
@@ -295,8 +310,9 @@ class KubusMarkerOverlayCard extends StatelessWidget {
 
     Widget buildCardSurface(
       MarkerOverlayCardComposition composition, {
-      required String visibleDescription,
+      required MarkerOverlayCardContentSpec spec,
     }) {
+      final visibleDescription = spec.description;
       final imageHeight = composition.mediaHeight;
       final overhang = composition.coverOverhang;
       final cacheWidth =
@@ -377,6 +393,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         linkedSubjectTitle: linkedSubjectTitle,
         linkedSubjectSubtitle: linkedSubjectSubtitle,
         placeText: placeText,
+        // Beside the cover every line has the room it was measured at.
+        spec: spec,
         coverOverhang: overhang,
       );
       Widget footerPart(_FooterPart part) => _buildFooter(
@@ -591,7 +609,10 @@ class KubusMarkerOverlayCard extends StatelessWidget {
         );
         // One spec, one composition: the rendered content and the reserved
         // height are derived from the same model at the same width.
-        final spec = contentSpec(isCompactWidth: isCompactWidth);
+        final spec = contentSpec(
+            isCompactWidth: isCompactWidth,
+            cardWidth: resolvedMaxWidth,
+            textScale: textScale);
         final composition = MarkerOverlayCardMetrics.resolveComposition(
           spec: spec,
           availableHeight: resolvedMaxHeight ?? double.infinity,
@@ -602,7 +623,7 @@ class KubusMarkerOverlayCard extends StatelessWidget {
 
         final cardSurface = buildCardSurface(
           composition,
-          visibleDescription: spec.description,
+          spec: spec,
         );
 
         return ConstrainedBox(
