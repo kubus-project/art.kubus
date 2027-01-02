@@ -1562,6 +1562,14 @@ class BackendApiService
     if ((_authToken ?? '').isNotEmpty) return;
   }
 
+  /// [_ensureAuthWithStoredWallet] for a request that itself reports a missing
+  /// session.
+  Future<void> _tryAuthWithStoredWallet() async {
+    try {
+      await _ensureAuthWithStoredWallet();
+    } catch (_) {}
+  }
+
   Future<void> _ensureAuthBeforeRequest({String? walletAddress}) async {
     // Determine which wallet we should be authenticated as.
     //
@@ -2971,6 +2979,27 @@ class BackendApiService
       isIdempotent: isIdempotent,
       timeout: timeout,
     );
+  }
+
+  /// Deletes what stands at [path] and throws the server's refusal.
+  Future<void> _deleteAt(
+    String path, {
+    Object? body,
+    bool isIdempotent = false,
+    bool goneIsDeleted = false,
+  }) async {
+    final response = await _delete(
+      Uri.parse('$baseUrl$path'),
+      headers: _getHeaders(),
+      body: body,
+      isIdempotent: isIdempotent,
+    );
+    final status = response.statusCode;
+    if (_isSuccessStatus(status) ||
+        goneIsDeleted && (status == 404 || status == 410)) {
+      return;
+    }
+    throw BackendApiRequestException.of(response, path);
   }
 
   Future<http.Response> _sendMultipart(
@@ -4533,15 +4562,9 @@ class BackendApiService
         : item;
   }
 
-  Future<void> deleteSavedItem(SavedItemType type, String id) async {
-    final uri = Uri.parse(
-      '$baseUrl/api/saved/${Uri.encodeComponent(type.storageKey)}/${Uri.encodeComponent(id)}',
-    );
-    final response = await _delete(uri, headers: _getHeaders());
-    if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException.of(response, uri.path);
-    }
-  }
+  Future<void> deleteSavedItem(SavedItemType type, String id) => _deleteAt(
+        '/api/saved/${Uri.encodeComponent(type.storageKey)}/${Uri.encodeComponent(id)}',
+      );
 
   Future<Map<String, bool>> getSavedBatchStatus(
     Iterable<SavedItemRecord> items,
@@ -5380,11 +5403,7 @@ class BackendApiService
       // Public scope must remain a genuinely anonymous read. A stale local
       // account must not let an optional stats request invoke global re-auth.
       if (scope.trim().toLowerCase() != 'public') {
-        try {
-          await _ensureAuthWithStoredWallet();
-        } catch (_) {
-          // The request below reports the authorization result.
-        }
+        await _tryAuthWithStoredWallet();
       }
       final includeAuth =
           scope.trim().toLowerCase() != 'public' && hasAuthSession;
@@ -5440,11 +5459,7 @@ class BackendApiService
   }) async {
     try {
       if (scope.trim().toLowerCase() != 'public') {
-        try {
-          await _ensureAuthWithStoredWallet();
-        } catch (_) {
-          // The request below reports the authorization result.
-        }
+        await _tryAuthWithStoredWallet();
       }
       final includeAuth =
           scope.trim().toLowerCase() != 'public' && hasAuthSession;
@@ -5968,26 +5983,10 @@ class BackendApiService
   /// DELETE /api/art-markers/:id
   @override
   Future<bool> deleteArtMarkerRecord(String markerId) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/art-markers/$markerId');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        timeout: const Duration(seconds: 15),
-      );
-      // Treat deletes as idempotent: if the marker is already gone (404/410),
-      // we still want to evict it locally to avoid UI "resurrection".
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      if (response.statusCode == 404 || response.statusCode == 410) return true;
-
-      throw BackendApiRequestException.of(response, uri.path);
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.deleteArtMarkerRecord failed: $e',
-      );
-      rethrow;
-    }
+    await _ensureAuthBeforeWrite();
+    // A marker that is already gone is deleted here too, or it would come back.
+    await _deleteAt('/api/art-markers/$markerId', goneIsDeleted: true);
+    return true;
   }
 
   /// Submit a street-art ownership claim for a marker.
@@ -6099,7 +6098,7 @@ class BackendApiService
         uri,
         headers: _getHeaders(),
         body: jsonEncode(<String, dynamic>{
-          'action': action.apiValue,
+          'action': action.name,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
         }),
         timeout: const Duration(seconds: 20),
@@ -6770,24 +6769,9 @@ class BackendApiService
 
   /// Soft-delete (deactivate) an artwork
   /// DELETE /api/artworks/:id
-  Future<bool> deleteArtwork(String artworkId) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-      final uri = Uri.parse('$baseUrl/api/artworks/$artworkId');
-      final response = await _delete(uri, headers: _getHeaders());
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete artwork: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteArtwork failed: $e');
-      rethrow;
-    }
+  Future<void> deleteArtwork(String artworkId) async {
+    await _ensureAuthWithStoredWallet();
+    await _deleteAt('/api/artworks/$artworkId');
   }
 
   /// Approximate network fee estimate for UX surfaces.
@@ -6822,11 +6806,7 @@ class BackendApiService
     if (id.isEmpty) return null;
 
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final uri = Uri.parse('$baseUrl/api/ar/$id/content');
       final response = await _get(uri, headers: _getHeaders());
       return _okData(response);
@@ -7302,11 +7282,7 @@ class BackendApiService
     required String commentId,
     required String content,
   }) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-    } catch (_) {
-      // The request below reports the authorization result.
-    }
+    await _tryAuthWithStoredWallet();
     final uri = Uri.parse('$baseUrl/api/artworks/comments/$commentId');
     final response = await _patch(
       uri,
@@ -7333,11 +7309,7 @@ class BackendApiService
   /// Returns updated commentsCount when provided by backend.
   @override
   Future<int?> deleteArtworkComment(String commentId) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-    } catch (_) {
-      // The request below reports the authorization result.
-    }
+    await _tryAuthWithStoredWallet();
     final uri = Uri.parse('$baseUrl/api/artworks/comments/$commentId');
     final response = await _delete(uri, headers: _getHeaders());
     if (response.statusCode == 200) {
@@ -7792,11 +7764,7 @@ class BackendApiService
     String? artworkId,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
 
       final response = await _put(
         Uri.parse('$baseUrl/api/community/posts/$postId'),
@@ -7823,27 +7791,8 @@ class BackendApiService
   /// Delete a community post
   /// DELETE /api/community/posts/:id
   Future<void> deleteCommunityPost(String postId) async {
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
-
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/posts/$postId'),
-        headers: _getHeaders(),
-      );
-
-      // 200/202/204 all mean the server removed the post. Anything else is
-      // surfaced with its status so callers can tell 401/403/404/409/5xx apart.
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException.of(
-            response, '/api/community/posts/$postId');
-      }
-    } catch (_) {
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt('/api/community/posts/$postId');
   }
 
   /// Like a post
@@ -7910,11 +7859,7 @@ class BackendApiService
     String? content,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts/repost'),
         headers: _getHeaders(),
@@ -8185,11 +8130,7 @@ class BackendApiService
     final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final aggregatedMedia = <String>[];
       if (mediaUrls != null && mediaUrls.isNotEmpty) {
         aggregatedMedia.addAll(mediaUrls.where((url) => url.trim().isNotEmpty));
@@ -8294,11 +8235,7 @@ class BackendApiService
     String? message,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/messages/share'),
         headers: _getHeaders(),
@@ -8339,11 +8276,7 @@ class BackendApiService
     }
 
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/messages/share'),
         headers: _getHeaders(),
@@ -8398,27 +8331,11 @@ class BackendApiService
   /// Delete a repost (unrepost)
   /// DELETE /api/community/posts/:id/repost
   Future<void> deleteRepost(String repostId) async {
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/posts/$repostId/repost'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to delete repost: ${response.statusCode} - ${response.body}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteRepost failed: $e');
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt(
+      '/api/community/posts/$repostId/repost',
+      isIdempotent: true,
+    );
   }
 
   /// Track analytics event
@@ -8503,11 +8420,7 @@ class BackendApiService
   }) async {
     _throwIfIpfsFallbackUnavailable('Comments');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts/$postId/comments'),
         headers: _getHeaders(),
@@ -8540,11 +8453,7 @@ class BackendApiService
   }) async {
     _throwIfIpfsFallbackUnavailable('Comments');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final uri = Uri.parse('$baseUrl/api/community/comments/$commentId');
       final response = await _patch(
         uri,
@@ -8638,25 +8547,8 @@ class BackendApiService
   /// DELETE /api/community/comments/:id
   Future<void> deleteComment(String commentId) async {
     _throwIfIpfsFallbackUnavailable('Comments');
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/comments/$commentId'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException.of(
-            response, '/api/community/comments/$commentId');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt('/api/community/comments/$commentId', isIdempotent: true);
   }
 
   /// Like a comment
@@ -8664,11 +8556,7 @@ class BackendApiService
   @override
   Future<int?> likeComment(String commentId) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/comments/$commentId/like'),
         headers: _getHeaders(),
@@ -8691,11 +8579,7 @@ class BackendApiService
   @override
   Future<int?> unlikeComment(String commentId) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {
-        // The request below reports the authorization result.
-      }
+      await _tryAuthWithStoredWallet();
       final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId/like'),
         headers: _getHeaders(),
@@ -10380,28 +10264,9 @@ class BackendApiService
 
   /// Delete an event
   /// DELETE /api/events/:id
-  Future<bool> deleteEvent(String id) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/events/$id');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete event: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteEvent failed: $e');
-      rethrow;
-    }
+  Future<void> deleteEvent(String id) async {
+    await _ensureAuthBeforeWrite();
+    await _deleteAt('/api/events/$id', isIdempotent: true);
   }
 
   /// List exhibitions for an event
@@ -10789,28 +10654,9 @@ class BackendApiService
 
   /// Delete exhibition
   /// DELETE /api/exhibitions/:id
-  Future<bool> deleteExhibition(String id) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/exhibitions/$id');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete exhibition: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteExhibition failed: $e');
-      rethrow;
-    }
+  Future<void> deleteExhibition(String id) async {
+    await _ensureAuthBeforeWrite();
+    await _deleteAt('/api/exhibitions/$id', isIdempotent: true);
   }
 
   /// A write that may be sent again without doing its work twice. Gives the
@@ -11723,22 +11569,8 @@ class BackendApiService
 
   /// Delete collection
   /// DELETE /api/collections/:id
-  Future<void> deleteCollection(String collectionId) async {
-    try {
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/collections/$collectionId'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to delete collection: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteCollection failed: $e');
-      rethrow;
-    }
-  }
+  Future<void> deleteCollection(String collectionId) =>
+      _deleteAt('/api/collections/$collectionId', isIdempotent: true);
 
   /// Add artwork to collection
   /// POST /api/collections/:id/artworks
@@ -11772,26 +11604,11 @@ class BackendApiService
   Future<void> removeArtworkFromCollection({
     required String collectionId,
     required String artworkId,
-  }) async {
-    try {
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/collections/$collectionId/artworks/$artworkId'),
-        headers: _getHeaders(),
+  }) =>
+      _deleteAt(
+        '/api/collections/$collectionId/artworks/$artworkId',
         isIdempotent: true,
       );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to remove artwork from collection: ${response.statusCode}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.removeArtworkFromCollection failed: $e',
-      );
-      rethrow;
-    }
-  }
 
   // ==================== Notifications Endpoints ====================
 
@@ -12531,27 +12348,12 @@ class BackendApiService
     String conversationId,
     String messageId,
     String emoji,
-  ) async {
-    try {
-      final response = await _delete(
-        Uri.parse(
-          '$baseUrl/api/messages/$conversationId/messages/$messageId/reactions',
-        ),
-        headers: _getHeaders(),
+  ) =>
+      _deleteAt(
+        '/api/messages/$conversationId/messages/$messageId/reactions',
         body: jsonEncode({'emoji': emoji}),
         isIdempotent: true,
       );
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to remove reaction: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.removeMessageReaction failed: $e',
-      );
-      rethrow;
-    }
-  }
 }
 
 // Helper functions for model conversions

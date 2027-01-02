@@ -550,40 +550,18 @@ class CollectionsProvider extends ChangeNotifier {
         .where((e) => e.isNotEmpty)
         .toSet()
         .toList();
-    if (id.isEmpty || unique.isEmpty) return null;
-
-    final epoch = _accountEpoch;
-    final previous = _byId[id];
-    _setLoading(id, true);
-    _errorsById.remove(id);
-    try {
-      for (final artworkId in unique) {
-        if (epoch != _accountEpoch) return null;
-        await _api.addArtworkToCollection(
-          collectionId: id,
-          artworkId: artworkId,
-        );
-        if (epoch != _accountEpoch) return null;
-      }
-      CollectionRecord? record;
-      try {
-        if (epoch != _accountEpoch) return null;
-        final loaded = await _loadCollection(id);
-        if (epoch != _accountEpoch || loaded == null) return null;
-        record = loaded;
-      } catch (_) {
-        if (epoch != _accountEpoch) return null;
-        record = _bumpArtworkCount(previous, unique.length);
-      }
-      return _publishMembershipMutation(epoch, record);
-    } catch (e) {
-      if (epoch != _accountEpoch) return null;
-      _errorsById[id] = e;
-      notifyListeners();
-      rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setLoading(id, false);
-    }
+    if (unique.isEmpty) return null;
+    return _changeMembership(
+      id,
+      writes: [
+        for (final artworkId in unique)
+          () => _api.addArtworkToCollection(
+                collectionId: id,
+                artworkId: artworkId,
+              ),
+      ],
+      offline: (previous) => _bumpArtworkCount(previous, unique.length),
+    );
   }
 
   Future<CollectionRecord?> removeArtwork({
@@ -591,27 +569,43 @@ class CollectionsProvider extends ChangeNotifier {
     required String artworkId,
   }) async {
     final id = collectionId.trim();
-    if (id.isEmpty || artworkId.trim().isEmpty) return null;
+    if (artworkId.trim().isEmpty) return null;
+    return _changeMembership(
+      id,
+      writes: [
+        () => _api.removeArtworkFromCollection(
+              collectionId: id,
+              artworkId: artworkId,
+            ),
+      ],
+      offline: (previous) => _removeArtworkLocally(previous, artworkId),
+    );
+  }
 
+  /// Sends [writes] one after the other and reads the collection again;
+  /// [offline] answers when that read fails.
+  Future<CollectionRecord?> _changeMembership(
+    String id, {
+    required List<Future<void> Function()> writes,
+    required CollectionRecord Function(CollectionRecord? previous) offline,
+  }) async {
+    if (id.isEmpty) return null;
     final epoch = _accountEpoch;
     final previous = _byId[id];
     _setLoading(id, true);
     _errorsById.remove(id);
     try {
-      await _api.removeArtworkFromCollection(
-        collectionId: id,
-        artworkId: artworkId,
-      );
-      if (epoch != _accountEpoch) return null;
+      for (final write in writes) {
+        await write();
+        if (epoch != _accountEpoch) return null;
+      }
       CollectionRecord? record;
       try {
-        if (epoch != _accountEpoch) return null;
-        final loaded = await _loadCollection(id);
-        if (epoch != _accountEpoch || loaded == null) return null;
-        record = loaded;
+        record = await _loadCollection(id);
+        if (record == null) return null;
       } catch (_) {
         if (epoch != _accountEpoch) return null;
-        record = _removeArtworkLocally(previous, artworkId);
+        record = offline(previous);
       }
       return _publishMembershipMutation(epoch, record);
     } catch (e) {

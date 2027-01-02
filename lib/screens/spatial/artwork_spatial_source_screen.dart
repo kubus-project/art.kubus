@@ -30,6 +30,7 @@ import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
@@ -1055,17 +1056,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
             const SizedBox(height: KubusSpace.s13),
             Semantics(
               liveRegion: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 13,
-                    height: 13,
-                    color: KubusColorRoles.of(context).destructive,
-                  ),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(child: Text(error, style: type.body)),
-                ],
+              child: KubusSquareLine(
+                color: KubusColorRoles.of(context).destructive,
+                style: type.body,
+                gap: KubusSpace.s13,
+                child: Text(error, style: type.body),
               ),
             ),
           ],

@@ -37,6 +37,7 @@ import '../../utils/map_coordinate_rules.dart';
 import '../../utils/uuid.dart';
 import '../../utils/pick_image_file.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 class MarkerEditorView extends StatefulWidget {
   const MarkerEditorView({
@@ -1658,7 +1659,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_deleteFailed) ...[
-                        CreatorProblem(l10n.manageMarkersDeleteFailed),
+                        KubusProblemLine(l10n.manageMarkersDeleteFailed),
                         const SizedBox(height: KubusSpace.s13),
                       ],
                       CreatorButton(

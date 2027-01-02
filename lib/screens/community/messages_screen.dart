@@ -57,6 +57,7 @@ import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_inputs_while_busy.dart';
 import '../../utils/pick_image_file.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 Future<bool> uploadCreatedConversationAvatarWithRetry({
   required ChatProvider chatProvider,
@@ -2225,7 +2226,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       if (showSubmit) const SizedBox(height: KubusSpace.s34),
       if (_failure case final failure?) ...[
         if (!showSubmit) const SizedBox(height: KubusSpace.s21),
-        CreatorProblem(failure, key: _failureKey),
+        KubusProblemLine(failure, key: _failureKey),
         if (showSubmit) const SizedBox(height: KubusSpace.s13),
       ],
       if (showSubmit)

@@ -112,9 +112,9 @@ class _PortfolioApi implements BackendApiService {
   }
 
   @override
-  Future<bool> deleteArtwork(String artworkId) {
+  Future<void> deleteArtwork(String artworkId) {
     deleteArtworkStarted?.complete();
-    return deleteArtworkAnswer?.future ?? Future<bool>.value(true);
+    return deleteArtworkAnswer?.future ?? Future<void>.value();
   }
 
   @override

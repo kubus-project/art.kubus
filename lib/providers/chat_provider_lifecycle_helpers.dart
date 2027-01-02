@@ -453,22 +453,8 @@ Future<void> _chatProviderSetCurrentWallet(
     }
     if (abortIfStale()) return;
     try {
-      var ok = await provider._socket
+      final ok = await provider._socket
           .connectAndSubscribe(provider._api.baseUrl, provider._currentWallet!);
-      if (!ok && AppConfig.enableDebugIssueToken) {
-        try {
-          final issued = await provider._api
-              .issueDebugTokenForWallet(provider._currentWallet!);
-          if (issued) {
-            await provider._api.loadAuthToken();
-            if (abortIfStale()) return;
-            ok = await provider._socket.connectAndSubscribe(
-                provider._api.baseUrl, provider._currentWallet!);
-          }
-        } catch (_) {
-          // A debug-token retry is optional; the ordinary subscription follows.
-        }
-      }
       if (abortIfStale()) return;
       if (!ok) provider._socket.subscribeUser(provider._currentWallet!);
     } catch (e) {

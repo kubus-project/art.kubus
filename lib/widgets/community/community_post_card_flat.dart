@@ -38,10 +38,10 @@ class _FlatPostCard extends StatelessWidget {
     // An event post (a linked event that carries its start) is drawn as the
     // board's event: a big date numeral, the title, time and venue, the cover
     // and an "Open event" link.
-    final previews =
-        isRepost ? null : _resolvePostSubjectPreviews(context, post);
-    final event =
-        previews?.where((preview) => preview.isDatedEvent).firstOrNull;
+    final previews = isRepost
+        ? const <CommunitySubjectPreview>[]
+        : _resolvePostSubjectPreviews(context, post);
+    final event = previews.where((preview) => preview.isDatedEvent).firstOrNull;
     var mediaUrls = communityPostMediaUrls(post);
     if (event != null &&
         mediaUrls.isEmpty &&
@@ -228,23 +228,10 @@ class _FlatPostCard extends StatelessWidget {
         caption,
       ],
       if (!isRepost)
-        _PostMetadataSection(
-          post: post,
+        _PostMetadata(
+          card: card,
+          previews: previews,
           excludeSubjectKey: event?.ref.key,
-          resolvedPreviews: previews,
-          onTagTap: card.onTagTap ??
-              (tag) => CommunityPostNavigation.openTag(context, tag),
-          onMentionTap: card.onMentionTap ??
-              (mention) =>
-                  CommunityPostNavigation.openMention(context, mention),
-          onOpenLocation: card.onOpenLocation ??
-              (location) =>
-                  CommunityPostNavigation.openLocation(context, location),
-          onOpenGroup: card.onOpenGroup ??
-              (group) => CommunityPostNavigation.openGroup(context, group),
-          onOpenSubject: card.onOpenSubject ??
-              (preview) =>
-                  CommunityPostNavigation.openSubject(context, preview),
         ),
       if (!isRepost && !hasMedia && (desktop || event == null)) actions,
       if (card.inlineComments != null) ...[
@@ -349,7 +336,7 @@ class _ProfilePostRow extends StatelessWidget {
 
   final CommunityPostCard card;
   final CommunitySubjectPreview? event;
-  final List<CommunitySubjectPreview>? previews;
+  final List<CommunitySubjectPreview> previews;
   final String? categoryLabel;
   final List<String> mediaUrls;
   final TextStyle captionStyle;
@@ -433,24 +420,10 @@ class _ProfilePostRow extends StatelessWidget {
                   onOpenProfileIdentity: card.onOpenProfileIdentity,
                 ),
               if (!isRepost)
-                _PostMetadataSection(
-                  post: post,
+                _PostMetadata(
+                  card: card,
+                  previews: previews,
                   excludeSubjectKey: event?.ref.key,
-                  resolvedPreviews: previews,
-                  onTagTap: card.onTagTap ??
-                      (tag) => CommunityPostNavigation.openTag(context, tag),
-                  onMentionTap: card.onMentionTap ??
-                      (mention) =>
-                          CommunityPostNavigation.openMention(context, mention),
-                  onOpenLocation: card.onOpenLocation ??
-                      (location) => CommunityPostNavigation.openLocation(
-                          context, location),
-                  onOpenGroup: card.onOpenGroup ??
-                      (group) =>
-                          CommunityPostNavigation.openGroup(context, group),
-                  onOpenSubject: card.onOpenSubject ??
-                      (preview) =>
-                          CommunityPostNavigation.openSubject(context, preview),
                 ),
               if (post.likeCount > 0 ||
                   post.commentCount > 0 ||
@@ -1103,27 +1076,47 @@ class _FlatCount extends StatelessWidget {
 
 /// Tags, mentions, place, group and linked work as plain lines: the linked
 /// artwork reads as the board's blue line with its icon, never a bordered tile.
-class _FlatPostMetadata extends StatelessWidget {
-  const _FlatPostMetadata({
-    required this.post,
-    required this.subjectPreviews,
-    this.onTagTap,
-    this.onMentionTap,
-    this.onOpenLocation,
-    this.onOpenGroup,
-    this.onOpenSubject,
+class _PostMetadata extends StatelessWidget {
+  const _PostMetadata({
+    required this.card,
+    required this.previews,
+    required this.excludeSubjectKey,
   });
 
-  final CommunityPost post;
-  final List<CommunitySubjectPreview> subjectPreviews;
-  final ValueChanged<String>? onTagTap;
-  final ValueChanged<String>? onMentionTap;
-  final ValueChanged<CommunityLocation>? onOpenLocation;
-  final ValueChanged<CommunityGroupReference>? onOpenGroup;
-  final ValueChanged<CommunitySubjectPreview>? onOpenSubject;
+  final CommunityPostCard card;
+  final List<CommunitySubjectPreview> previews;
+
+  /// A linked subject the card already draws itself (the event of an event
+  /// post, with its "Open event" link).
+  final String? excludeSubjectKey;
 
   @override
   Widget build(BuildContext context) {
+    final post = card.post;
+    final subjectPreviews = previews
+        .where((preview) => preview.ref.key != excludeSubjectKey)
+        .toList();
+    if (post.tags.isEmpty &&
+        post.mentions.isEmpty &&
+        post.location == null &&
+        subjectPreviews.isEmpty &&
+        post.group == null) {
+      return const SizedBox.shrink();
+    }
+    final openTag = card.onTagTap ??
+        (String tag) => CommunityPostNavigation.openTag(context, tag);
+    final openMention = card.onMentionTap ??
+        (String mention) =>
+            CommunityPostNavigation.openMention(context, mention);
+    final openLocation = card.onOpenLocation ??
+        (CommunityLocation location) =>
+            CommunityPostNavigation.openLocation(context, location);
+    final openGroup = card.onOpenGroup ??
+        (CommunityGroupReference group) =>
+            CommunityPostNavigation.openGroup(context, group);
+    final openSubject = card.onOpenSubject ??
+        (CommunitySubjectPreview preview) =>
+            CommunityPostNavigation.openSubject(context, preview);
     final roles = KubusColorRoles.of(context);
     TextStyle line(Color color, {FontWeight weight = FontWeight.w600}) =>
         KubusTypography.content(
@@ -1197,14 +1190,12 @@ class _FlatPostMetadata extends StatelessWidget {
                   for (final tag in post.tags)
                     CommunityPostTokenChip(
                       label: '#$tag',
-                      onTap: onTagTap == null ? null : () => onTagTap!(tag),
+                      onTap: () => openTag(tag),
                     ),
                   for (final mention in post.mentions)
                     CommunityPostTokenChip(
                       label: '@$mention',
-                      onTap: onMentionTap == null
-                          ? null
-                          : () => onMentionTap!(mention),
+                      onTap: () => openMention(mention),
                     ),
                 ],
               ),
@@ -1221,7 +1212,7 @@ class _FlatPostMetadata extends StatelessWidget {
                 ? null
                 : preview.subtitle!.trim(),
             color: roles.active,
-            onTap: onOpenSubject == null ? null : () => onOpenSubject!(preview),
+            onTap: () => openSubject(preview),
           ),
         if (location != null && place != null)
           linkLine(
@@ -1233,18 +1224,16 @@ class _FlatPostMetadata extends StatelessWidget {
               post.distanceKm,
             ),
             color: roles.foregroundMuted,
-            onTap: onOpenLocation == null ||
-                    location.lat == null ||
-                    location.lng == null
+            onTap: location.lat == null || location.lng == null
                 ? null
-                : () => onOpenLocation!(location),
+                : () => openLocation(location),
           ),
         if (post.group != null)
           linkLine(
             icon: Icons.groups_2_outlined,
             text: post.group!.name,
             color: roles.foregroundMuted,
-            onTap: onOpenGroup == null ? null : () => onOpenGroup!(post.group!),
+            onTap: () => openGroup(post.group!),
           ),
       ],
     );

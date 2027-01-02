@@ -44,6 +44,7 @@ import '../../../widgets/common/settings_check.dart';
 import 'artwork_ar_manager_screen.dart';
 import '../../../utils/map_coordinate_rules.dart';
 import '../../../utils/pick_image_file.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
   final String draftId;
@@ -838,7 +839,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       ],
       if (_needsCover && draft.coverBytes == null) ...[
         const SizedBox(height: KubusSpace.s13),
-        CreatorProblem(l10n.artworkDraftCoverRequired),
+        KubusProblemLine(l10n.artworkDraftCoverRequired),
       ],
       for (var i = 0; i < draft.gallery.length; i++)
         _galleryRow(drafts, draft, i),
@@ -1744,7 +1745,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (problem != null) ...[
-          CreatorProblem(problem),
+          KubusProblemLine(problem),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(

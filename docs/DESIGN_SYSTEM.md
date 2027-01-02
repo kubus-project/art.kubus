@@ -313,8 +313,7 @@ on animation. Verify reduced motion first in a real browser.
 ### Exclusions and navigation
 
 `KubusEntityCard` uses its own one-shot lift/media response and no motion under
-reduced motion. `DesktopActionButton` keeps its button response. `DesktopCard`, rails, forms and list rows stay flat;
-the profile cover field and heroes are identity fields. Do not extend continuous floating
+reduced motion. Rails, forms and list rows stay flat; the profile cover field and heroes are identity fields. Do not extend continuous floating
 to these surfaces without a deliberate design decision.
 
 Screen transitions use current routing ownership and platform-appropriate behavior.

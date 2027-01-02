@@ -70,21 +70,22 @@ class _FakeMarkerApi implements MarkerBackendApi {
   Future<bool> deleteArtMarkerRecord(String markerId) async => true;
 }
 
-final _marker = ArtMarker(
-  id: 'fixture-marker-001',
-  name: 'Community mural',
-  description: 'Synthetic local dialog fixture.',
-  position: const LatLng(46.0569, 14.5058),
-  type: ArtMarkerType.streetArt,
-  createdAt: DateTime.utc(2026, 1, 1),
-  createdBy: 'synthetic-user',
-  ownerWalletAddress: 'synthetic-owner',
-);
+ArtMarker _marker({required bool owned}) => ArtMarker(
+      id: 'fixture-marker-001',
+      name: 'Community mural',
+      description: 'Synthetic local dialog fixture.',
+      position: const LatLng(46.0569, 14.5058),
+      type: ArtMarkerType.streetArt,
+      createdAt: DateTime.utc(2026, 1, 1),
+      createdBy: owned ? 'synthetic-user' : 'synthetic-owner',
+      ownerWalletAddress: owned ? 'synthetic-wallet' : 'synthetic-owner',
+    );
 
 StreetArtClaim _claim(
   String id, {
   String? name,
   String? reason,
+  StreetArtClaimStage stage = StreetArtClaimStage.ownerReview,
 }) =>
     StreetArtClaim(
       id: id,
@@ -93,8 +94,10 @@ StreetArtClaim _claim(
       reason: reason ??
           'I created this mural and can provide dated photographs and local confirmation.',
       evidenceUrl: 'https://example.invalid/evidence/fixture',
-      status: StreetArtClaimStatus.pendingOwnerReview,
-      reviewStage: StreetArtClaimStage.ownerReview,
+      status: stage == StreetArtClaimStage.ownerReview
+          ? StreetArtClaimStatus.pendingOwnerReview
+          : StreetArtClaimStatus.pendingDaoReview,
+      reviewStage: stage,
     );
 
 Future<void> _checkDialog(
@@ -166,8 +169,7 @@ Future<void> _checkDialog(
                 onPressed: () => unawaited(
                   StreetArtClaimsDialog.show(
                     context: context,
-                    marker: _marker,
-                    isMarkerOwner: owner,
+                    marker: _marker(owned: owner),
                   ),
                 ),
                 child: const Text('Open ownership requests'),
@@ -250,6 +252,13 @@ Future<void> _checkDialog(
     final name = claims.first.claimantProfileName;
     if (name != null) expect(find.text(name), findsOneWidget);
     expect(find.text(l10n.mapMarkerClaimActionApprove), findsWidgets);
+    expect(find.text(l10n.mapMarkerClaimActionReject), findsOneWidget);
+    expect(
+      find.text(l10n.mapMarkerClaimActionEscalate),
+      claims.first.reviewStage == StreetArtClaimStage.ownerReview
+          ? findsOneWidget
+          : findsNothing,
+    );
   }
   if (keyboard && nestedReview) {
     expect(find.text(l10n.commonCancel), findsOneWidget);
@@ -338,6 +347,15 @@ void main() {
               'I created this public mural near the river in 2022 and have signed dated photographs, witnesses, and local archive references to establish authorship.',
         ),
       ],
+    );
+    // Passed on to the community, the claim can still be answered here.
+    await _checkDialog(
+      tester,
+      name: '390-dark-owner-passed-on',
+      size: const Size(390, 844),
+      brightness: Brightness.dark,
+      owner: true,
+      claims: [_claim('fixture-3', stage: StreetArtClaimStage.daoReview)],
     );
     await _checkDialog(
       tester,

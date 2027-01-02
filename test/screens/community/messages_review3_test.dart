@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/conversation.dart';
 import 'package:art_kubus/models/message.dart';
@@ -7,7 +8,6 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/screens/community/conversation_screen.dart';
 import 'package:art_kubus/screens/community/messages_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -472,7 +472,7 @@ void main() {
     expect(
         tester
             .getTopLeft(find.widgetWithText(
-                CreatorProblem, l10n.messagesMemberActionUnavailable))
+                KubusProblemLine, l10n.messagesMemberActionUnavailable))
             .dx,
         tester.getTopLeft(find.text(l10n.messagesConversationMembersTitle)).dx);
 

@@ -127,7 +127,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
         builder: (context, setDialogState) => SettingsChoice<String>(
           problem: failure == null
               ? null
-              : CreatorProblem(failure!, key: failureKey),
+              : KubusProblemLine(failure!, key: failureKey),
           title: l10n.settingsAutoLockTimerDialogTitle,
           selected: _autoLockTime,
           options: [
@@ -514,7 +514,8 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                   ),
                 ),
                 if (failure != null) const SizedBox(height: KubusSpace.s13),
-                if (failure != null) CreatorProblem(failure!, key: failureKey),
+                if (failure != null)
+                  KubusProblemLine(failure!, key: failureKey),
               ],
             ),
             actions: [

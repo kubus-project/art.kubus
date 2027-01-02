@@ -658,15 +658,7 @@ mixin MapScreenTargets<T extends MapScreenWidget>
       return;
     }
 
-    await StreetArtClaimsDialog.show(
-      context: context,
-      marker: marker,
-      isMarkerOwner: KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
-        marker: marker,
-        profile: context.read<ProfileProvider>(),
-      ),
-      canUseDaoReviewActions: false,
-    );
+    await StreetArtClaimsDialog.show(context: context, marker: marker);
   }
 
   Future<void> handleMarkerPrimaryAction(

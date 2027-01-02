@@ -80,33 +80,4 @@ void main() {
       expect(find.text('Change'), findsOneWidget);
     });
   });
-
-  group('CreatorDropdown', () {
-    testWidgets('long labels stay constrained without horizontal overflow',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          CreatorDropdown<String>(
-            label: 'Type',
-            value: 'a',
-            items: [
-              DropdownMenuItem(
-                value: 'a',
-                child: Text(
-                  'An exceptionally long dropdown option label that would '
-                  'overflow a narrow layout if not constrained properly',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-            onChanged: (_) {},
-          ),
-          width: 280,
-        ),
-      );
-      await tester.pump();
-
-      expect(tester.takeException(), isNull);
-    });
-  });
 }

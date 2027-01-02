@@ -14,30 +14,8 @@ enum StreetArtClaimStage {
   unknown,
 }
 
-enum StreetArtClaimReviewAction {
-  approve,
-  reject,
-  escalate,
-  approveDao,
-  rejectDao,
-}
-
-extension StreetArtClaimReviewActionApi on StreetArtClaimReviewAction {
-  String get apiValue {
-    switch (this) {
-      case StreetArtClaimReviewAction.approve:
-        return 'approve';
-      case StreetArtClaimReviewAction.reject:
-        return 'reject';
-      case StreetArtClaimReviewAction.escalate:
-        return 'escalate';
-      case StreetArtClaimReviewAction.approveDao:
-        return 'approve_dao';
-      case StreetArtClaimReviewAction.rejectDao:
-        return 'reject_dao';
-    }
-  }
-}
+/// What the owner of a marker answers; the names are the server's own words.
+enum StreetArtClaimReviewAction { approve, reject, escalate }
 
 class StreetArtClaim {
   const StreetArtClaim({
@@ -60,8 +38,7 @@ class StreetArtClaim {
   final StreetArtClaimStage reviewStage;
   final String? ownerUserId;
 
-  bool get isResolved => reviewStage == StreetArtClaimStage.resolved;
-  bool get isOpen => !isResolved;
+  bool get isOpen => reviewStage != StreetArtClaimStage.resolved;
 
   factory StreetArtClaim.fromJson(Map<String, dynamic> json) {
     String readString(List<String> keys) {

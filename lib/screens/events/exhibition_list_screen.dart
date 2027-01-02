@@ -27,6 +27,7 @@ import 'exhibition_workspace_role.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
@@ -517,6 +518,8 @@ class _ShowRow extends StatelessWidget {
       kind: ProgrammeCoverKind.exhibition,
       recordId: exhibition.id,
     );
+    final captionStyle = KubusTypography.content(
+        fontSize: 15, height: 19 / 15, color: scheme.onSurfaceVariant);
     return Row(children: [
       Expanded(
           child: Tooltip(
@@ -537,20 +540,14 @@ class _ShowRow extends StatelessWidget {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        Row(children: [
-                          SizedBox.square(
-                              dimension: 13,
-                              child: ColoredBox(color: roles.exhibition)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: Text(caption,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: KubusTypography.content(
-                                      fontSize: 15,
-                                      height: 19 / 15,
-                                      color: scheme.onSurfaceVariant))),
-                        ]),
+                        KubusSquareLine(
+                          color: roles.exhibition,
+                          style: captionStyle,
+                          child: Text(caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: captionStyle),
+                        ),
                         KubusFamilyBrandText(exhibition.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

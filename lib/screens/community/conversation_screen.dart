@@ -54,7 +54,6 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/common/kubus_whole_words.dart';
-import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_tap_area.dart';
@@ -62,6 +61,7 @@ import '../../utils/external_link_opener.dart';
 import '../../widgets/common/kubus_copy.dart';
 import '../../utils/pick_image_file.dart';
 import '../../utils/media_mime.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
@@ -3787,7 +3787,7 @@ class _MembersDialogState extends State<MembersDialog> {
           if (_failure case final failure?)
             Padding(
               padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: CreatorProblem(failure),
+              child: KubusProblemLine(failure),
             ),
           Flexible(
               child: ListView.builder(

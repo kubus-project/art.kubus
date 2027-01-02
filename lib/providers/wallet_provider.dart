@@ -4533,14 +4533,6 @@ class WalletProvider extends ChangeNotifier {
           _walletLog('_syncBackendData: signer-backed session ensured');
         } else if (sessionEnded()) {
           return false;
-        } else if (AppConfig.enableDebugIssueToken) {
-          // Bound to the session current here: the call awaits the network.
-          final debugEpoch = _apiService.authSessionEpoch;
-          final issued = await _apiService.issueDebugTokenForWallet(address);
-          _walletLog('_syncBackendData: debug token issued=$issued');
-          if (issued && debugEpoch == _apiService.authSessionEpoch) {
-            await _apiService.loadAuthToken();
-          }
         }
       } catch (e) {
         _walletLog('_syncBackendData: session ensure failed: $e');

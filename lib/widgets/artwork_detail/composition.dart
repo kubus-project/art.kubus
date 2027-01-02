@@ -564,7 +564,7 @@ extension _Composition on _ArtworkDetailState {
         (
           gap,
           words(_action(context, 'claim', KubusGlyph.streetart, l.workClaim,
-              () => _openStreetArtClaimsForMarkerId(a.arMarkerId!.trim()),
+              () => _openStreetArtClaims(a.arMarkerId!.trim()),
               text: l.workClaim))
         ),
       if (closeBy != null) (gap, content(closeBy)),

@@ -843,12 +843,12 @@ class _InstitutionHubState extends State<InstitutionHub> {
       );
     }
     if (profile.isAccountUnread) {
-      return _Failed(onRetry: profile.readAccountAgain);
+      return HubReadFailed(onRetry: profile.readAccountAgain);
     }
     final guest = _isGuest(verification, profile);
     // A failed read denies nothing.
     if (!guest && verification.isUnavailable) {
-      return _Failed(onRetry: () => unawaited(verification.refresh()));
+      return HubReadFailed(onRetry: () => unawaited(verification.refresh()));
     }
     final open = guest
         ? const <({String id, String name, String? withdrawId})>[]
@@ -1250,9 +1250,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KubusSpace.s13,
       children: [
-        _Heading(l10n.homeBoardNow),
+        HomeHeading(l10n.homeBoardNow),
         ...rows,
-        if (failed) _Failed(onRetry: _reload),
+        if (failed) HubReadFailed(onRetry: _reload),
       ],
     );
   }
@@ -1345,7 +1345,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       );
       return error == null
           ? null
-          : _Failed(onRetry: () => _readStats(forceRefresh: true));
+          : HubReadFailed(onRetry: () => _readStats(forceRefresh: true));
     }
     final type = KubusFamilyType.of(context);
     final figures = <(String, String)>[
@@ -1433,21 +1433,9 @@ class _InkAction extends StatelessWidget {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        header: true,
-        child: Text(text, style: KubusFamilyType.of(context).subheading),
-      );
-}
-
-/// A read that failed, with its one Retry.
-class _Failed extends StatelessWidget {
-  const _Failed({required this.onRetry});
+/// A hub or reach read that failed, with its one Retry.
+class HubReadFailed extends StatelessWidget {
+  const HubReadFailed({super.key, required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -1526,18 +1514,10 @@ class _ProgrammeRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.only(
-                            top:
-                                KubusKindSquare.topBeside(context, type.small)),
-                        child: KubusKindSquare(kind: kind),
-                      ),
-                      const SizedBox(width: KubusSpace.s8),
-                      Expanded(child: Text(meta, style: type.small)),
-                    ],
+                  KubusSquareLine(
+                    kind: kind,
+                    style: type.small,
+                    child: Text(meta, style: type.small),
                   ),
                   Text(title, style: type.rowTitle),
                   if (large && until != null) Text(until!, style: type.small),

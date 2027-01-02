@@ -1257,10 +1257,6 @@ class ChatProvider extends ChangeNotifier {
     _chatProviderCacheMessages(this, conversationId, messages);
   }
 
-  void _touchMessageCache(String conversationId) {
-    _chatProviderTouchMessageCache(this, conversationId);
-  }
-
   void _cacheMembers(
     String conversationId,
     List<dynamic> list, {
@@ -1497,37 +1493,11 @@ class ChatProvider extends ChangeNotifier {
       if (_currentWallet != null && _currentWallet!.isNotEmpty) {
         // Attempt to connect and confirm subscription before loading messages; fallback to subscribeUser if not supported
         try {
-          var ok = await _socket.connectAndSubscribe(
+          final ok = await _socket.connectAndSubscribe(
             _api.baseUrl,
             _currentWallet!,
           );
           debugPrint('ChatProvider: socket connectAndSubscribe result: $ok');
-          if (superseded()) return;
-          if (!ok) {
-            debugPrint(
-              'ChatProvider: connectAndSubscribe failed, attempting token issuance and retry',
-            );
-            try {
-              if (AppConfig.enableDebugIssueToken) {
-                final issued = await _api.issueDebugTokenForWallet(
-                  _currentWallet!,
-                );
-                if (issued) {
-                  await _api.loadAuthToken();
-                  if (superseded()) return;
-                  ok = await _socket.connectAndSubscribe(
-                    _api.baseUrl,
-                    _currentWallet!,
-                  );
-                  debugPrint(
-                    'ChatProvider: socket connectAndSubscribe retry result: $ok',
-                  );
-                }
-              }
-            } catch (e2) {
-              debugPrint('ChatProvider: token issuance retry failed: $e2');
-            }
-          }
           if (superseded()) return;
           if (!ok) {
             // attempt subscribe as best effort
@@ -2789,62 +2759,8 @@ class ChatProvider extends ChangeNotifier {
     if (generation != _sessionGeneration) return _noConversation;
     // First-pass: fetch conversations from backend and try to find an existing 1:1 conversation
     try {
-      var convResp = await _api.fetchConversations();
+      final convResp = await _api.fetchConversations();
       if (generation != _sessionGeneration) return _noConversation;
-      // If unauthorized, try to issue a token for current wallet and retry once
-      try {
-        final status = convResp['status'] as int?;
-        if (status == 401) {
-          // Resolve wallet if unknown - prefer SharedPreferences (non-sensitive) before any auth calls
-          if (_currentWallet == null || _currentWallet!.isEmpty) {
-            try {
-              final prefs = await SharedPreferences.getInstance();
-              final w = storedWalletFromPrefs(prefs);
-              if (generation != _sessionGeneration) return _noConversation;
-              if (w.isNotEmpty) _currentWallet = w.toString();
-            } catch (e2) {
-              debugPrint(
-                'createConversation: SharedPreferences fallback for wallet failed: $e2',
-              );
-            }
-            // If we still don't have a wallet and there IS a token, try resolving via getMyProfile
-            if (_api.hasAuthSession &&
-                (_currentWallet == null || _currentWallet!.isEmpty)) {
-              try {
-                final meResp = await _api.getMyProfile();
-                if (generation != _sessionGeneration) return _noConversation;
-                if (meResp['success'] == true && meResp['data'] != null) {
-                  final me = meResp['data'] as Map<String, dynamic>;
-                  final wallet = walletFromProfilePayload(me);
-                  _currentWallet = wallet.isEmpty ? null : wallet;
-                }
-              } catch (e) {
-                debugPrint(
-                  'createConversation: getMyProfile failed while resolving wallet for conv list retry: $e',
-                );
-              }
-            }
-          }
-
-          if (AppConfig.enableDebugIssueToken &&
-              _currentWallet != null &&
-              _currentWallet!.isNotEmpty) {
-            final issued = await _api.issueDebugTokenForWallet(_currentWallet!);
-            if (generation != _sessionGeneration) return _noConversation;
-            if (issued) {
-              try {
-                await _api.loadAuthToken();
-              } catch (_) {
-                // Token reload is optional after the debug token request.
-              }
-              convResp = await _api.fetchConversations();
-              if (generation != _sessionGeneration) return _noConversation;
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('createConversation: conv fetch retry flow failed: $e');
-      }
       // convResp expected to be Map<String,dynamic> with 'data' or 'conversations' list
       List<dynamic> convList = [];
       try {
@@ -2929,7 +2845,7 @@ class ChatProvider extends ChangeNotifier {
       debugPrint('createConversation: backend pre-check failed: $e');
     }
 
-    var resp = await _api.createConversation(
+    final resp = await _api.createConversation(
       title: title,
       isGroup: isGroup,
       members: members,
@@ -2963,79 +2879,6 @@ class ChatProvider extends ChangeNotifier {
         if (generation != _sessionGeneration) return _noConversation;
       }
       return _created(conv);
-    }
-
-    // If unauthorized, attempt to obtain a token for the current wallet and retry once
-    try {
-      final status = resp['status'] as int?;
-      if (status == 401) {
-        // Prefer SharedPreferences to locate wallet before trying profile endpoint
-        if (_currentWallet == null || _currentWallet!.isEmpty) {
-          try {
-            final prefs = await SharedPreferences.getInstance();
-            final w = storedWalletFromPrefs(prefs);
-            if (generation != _sessionGeneration) return _noConversation;
-            if (w.isNotEmpty) {
-              _currentWallet = w.toString();
-            }
-          } catch (e) {
-            debugPrint(
-              'createConversation: SharedPreferences wallet lookup failed: $e',
-            );
-          }
-          // If we have a token and no wallet, try to call getMyProfile
-          if (_api.hasAuthSession &&
-              (_currentWallet == null || _currentWallet!.isEmpty)) {
-            try {
-              final meResp = await _api.getMyProfile();
-              if (generation != _sessionGeneration) return _noConversation;
-              if (meResp['success'] == true && meResp['data'] != null) {
-                final me = meResp['data'] as Map<String, dynamic>;
-                final wallet = walletFromProfilePayload(me);
-                _currentWallet = wallet.isEmpty ? null : wallet;
-              }
-            } catch (e) {
-              debugPrint(
-                'createConversation: getMyProfile failed while resolving wallet for 401 retry: $e',
-              );
-            }
-          }
-        }
-
-        if (AppConfig.enableDebugIssueToken &&
-            _currentWallet != null &&
-            _currentWallet!.isNotEmpty) {
-          final issued = await _api.issueDebugTokenForWallet(_currentWallet!);
-          if (generation != _sessionGeneration) return _noConversation;
-          if (issued) {
-            try {
-              await _api.loadAuthToken();
-            } catch (_) {
-              // Token reload is optional after the debug token request.
-            }
-            if (generation != _sessionGeneration) return _noConversation;
-            // Retry once
-            resp = await _api.createConversation(
-              title: title,
-              isGroup: isGroup,
-              members: members,
-            );
-            if (generation != _sessionGeneration) return _noConversation;
-            if (_isRecipientUnavailable(resp)) {
-              return const ConversationCreateOutcome(
-                  recipientUnavailable: true);
-            }
-            if (resp['success'] == true) {
-              final conv = Conversation.fromJson(resp['data']);
-              _conversations.insert(0, conv);
-              _safeNotifyListeners(force: true);
-              return _created(conv);
-            }
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('ChatProvider.createConversation retry flow failed: $e');
     }
 
     return _noConversation;

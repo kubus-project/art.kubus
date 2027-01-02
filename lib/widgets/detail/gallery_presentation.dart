@@ -26,7 +26,6 @@ import '../common/programme_load_failure.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../../widgets/common/kubus_account_watch.dart';
-import '../creator/flat/creator_fields.dart';
 import 'record_columns.dart';
 import '../common/kubus_stock_icon.dart';
 import '../common/kubus_dropdown.dart';
@@ -34,6 +33,7 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_pressable.dart';
 import '../../utils/uuid.dart';
+import '../common/kubus_problem_line.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -1192,7 +1192,7 @@ class _GalleryEditor extends StatelessWidget {
               ),
             ),
             if (controller.refreshFailed) ...[
-              CreatorProblem(l10n.galleryRefreshFailed),
+              KubusProblemLine(l10n.galleryRefreshFailed),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
@@ -1202,7 +1202,7 @@ class _GalleryEditor extends StatelessWidget {
               ),
             ],
             if (error != null) ...[
-              CreatorProblem(
+              KubusProblemLine(
                   error is GalleryRequestException && error.isRevisionConflict
                       ? l10n.galleryConflict
                       : l10n.galleryUnavailable),

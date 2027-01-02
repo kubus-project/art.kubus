@@ -21,7 +21,7 @@ final _poap = <String, dynamic>{
 class _Api extends Fake implements BackendApiService {
   final created = Completer<Exhibition?>();
   final updated = Completer<Exhibition?>();
-  final deleted = Completer<bool>();
+  final deleted = Completer<void>();
   final linked = Completer<Map<String, dynamic>>();
   final unlinked = Completer<Map<String, dynamic>>();
   final claimed = Completer<ExhibitionPoapStatus?>();
@@ -59,7 +59,7 @@ class _Api extends Fake implements BackendApiService {
       updated.future;
 
   @override
-  Future<bool> deleteExhibition(String id) => deleted.future;
+  Future<void> deleteExhibition(String id) => deleted.future;
 
   @override
   Future<Map<String, dynamic>> linkExhibitionArtworks(
@@ -146,7 +146,7 @@ void main() {
   test('a late delete removes nothing', () async {
     final write = provider.deleteExhibition('x');
     await _switch(provider);
-    api.deleted.complete(true);
+    api.deleted.complete();
     await write;
     expectUntouched();
   });

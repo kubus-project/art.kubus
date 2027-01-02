@@ -277,7 +277,6 @@ class AppConfig {
   ///
   /// NOTE: /api/profiles/issue-token is API-key/admin gated on the backend.
   /// Production clients should not rely on it.
-  static const bool enableDebugIssueToken = isDevelopment;
 
   // ===========================================
   // USER EXPERIENCE SETTINGS
@@ -502,8 +501,6 @@ class AppConfig {
         return enableSupportTickets;
       case 'debug':
         return enableDebugPrints;
-      case 'debugIssueToken':
-        return enableDebugIssueToken;
       case 'sounds':
         return enableSoundEffects;
       case 'haptics':

@@ -55,11 +55,7 @@ void main() {
         doc,
         contains(
             '`KubusEntityCard` uses its own one-shot lift/media response'));
-    expect(doc, contains('`DesktopActionButton` keeps its button response'));
-    expect(
-      doc,
-      contains('`DesktopCard`, rails, forms and list rows stay flat'),
-    );
+    expect(doc, contains('Rails, forms and list rows stay flat'));
     expect(doc,
         contains('the profile cover field and heroes are identity fields'));
     for (final retired in const [

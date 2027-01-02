@@ -301,43 +301,4 @@ extension BackendApiAuthTransport on BackendApiService {
       path: path,
     )));
   }
-
-  Future<bool> issueDebugTokenForWallet(String walletAddress) async {
-    if (!AppConfig.enableDebugIssueToken) {
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet skipped: debug token issuance is disabled',
-      );
-      return false;
-    }
-
-    final sessionEpoch = authSessionEpoch;
-    try {
-      const path = '/api/profiles/issue-token';
-      final resp = await _sendAuthRequest(
-        'POST',
-        path,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        body: jsonEncode({'walletAddress': walletAddress.trim()}),
-      );
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet: status=${resp.statusCode}',
-      );
-      if (resp.statusCode == 200 || resp.statusCode == 201) {
-        final body = _authMap(resp);
-        final data = RecordValues.mapOrNull(body['data']);
-        final token = body['token'] as String? ?? data?['token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          await setAuthToken(token, expectedEpoch: sessionEpoch);
-          return true;
-        }
-      }
-      return false;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet failed (${e.runtimeType})',
-      );
-      return false;
-    }
-  }
 }

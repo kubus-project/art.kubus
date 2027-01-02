@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +30,7 @@ import '../../../widgets/common/kubus_entity_card.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/home/home_parts.dart' show HomeLink;
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
@@ -39,6 +39,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 import 'artwork_ar_manager_screen.dart';
+import '../../../widgets/common/kubus_dashed_outline.dart';
 
 bool _artworkCanBePromoted(Artwork artwork) =>
     artwork.isPublic && artwork.isActive;
@@ -186,7 +187,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             l10n,
             provider,
             PortfolioStudioSection.authoredArtworks,
-            authoredStatus,
           ),
         const SizedBox(height: KubusSpace.s55),
         LayoutBuilder(
@@ -283,8 +283,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           const SizedBox(height: KubusSpace.s21),
           _buildStudioReadFailure(provider),
         ],
-        if (status.hasMore)
-          _buildStudioLoadMore(l10n, provider, section, status),
+        if (status.hasMore) _buildStudioLoadMore(l10n, provider, section),
       ],
     );
   }
@@ -420,31 +419,17 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
 
   Widget _buildStudioReadFailure(PortfolioProvider provider) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: KubusSpace.s13,
       children: [
         Text(l10n.stateReadFailedTitle, style: type.body),
-        InkWell(
+        HomeLink(
+          l10n.commonRetry,
+          () => unawaited(provider.refresh(force: true)),
           key: const ValueKey('studio-portfolio-retry'),
-          onTap: () => unawaited(provider.refresh(force: true)),
-          focusColor: colors.active.withValues(alpha: 0.16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            child: Align(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                l10n.commonRetry,
-                style: type.link.copyWith(
-                  color: colors.active,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ),
+          start: true,
         ),
       ],
     );
@@ -454,34 +439,15 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     AppLocalizations l10n,
     PortfolioProvider provider,
     PortfolioStudioSection section,
-    PortfolioSectionStatus status,
-  ) {
-    final colors = KubusFamilyColors.of(context);
-    final type = KubusFamilyType.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: InkWell(
-        onTap: status.isLoadingMore
-            ? null
-            : () => unawaited(provider.loadMore(section)),
-        focusColor: colors.active.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          child: Align(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              l10n.artistPortfolioLoadMore,
-              style: type.link.copyWith(
-                color: colors.active,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
+  ) =>
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: HomeLink(
+          l10n.artistPortfolioLoadMore,
+          () => unawaited(provider.loadMore(section)),
+          start: true,
         ),
-      ),
-    );
-  }
+      );
 
   Widget _buildStudioWall(
     PortfolioProvider provider,
@@ -989,26 +955,18 @@ class _DashedGalleryOutline extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    const dash = 8.0;
-    const gap = 8.0;
+    // Each side starts its dashes where it starts, going round the tile.
+    final corners = [
+      Offset.zero,
+      Offset(size.width, 0),
+      Offset(size.width, size.height),
+      Offset(0, size.height),
+    ];
     final path = Path();
-    void line(Offset start, Offset end) {
-      final length = (end - start).distance;
-      final direction = (end - start) / length;
-      for (var offset = 0.0; offset < length; offset += dash + gap) {
-        final finish = math.min(offset + dash, length);
-        path.moveTo(
-            start.dx + direction.dx * offset, start.dy + direction.dy * offset);
-        path.lineTo(
-            start.dx + direction.dx * finish, start.dy + direction.dy * finish);
-      }
+    for (var i = 0; i < corners.length; i++) {
+      path.addPolygon([corners[i], corners[(i + 1) % corners.length]], false);
     }
-
-    line(Offset.zero, Offset(size.width, 0));
-    line(Offset(size.width, 0), Offset(size.width, size.height));
-    line(Offset(size.width, size.height), Offset(0, size.height));
-    line(Offset(0, size.height), Offset.zero);
-    canvas.drawPath(path, paint);
+    drawDashed(canvas, path, paint, 8, 8);
   }
 
   @override

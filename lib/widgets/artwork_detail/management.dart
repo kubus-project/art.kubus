@@ -231,14 +231,8 @@ extension _Management on _ArtworkDetailState {
         return;
       }
 
-      final deleted = await BackendApiService().deleteArtwork(artwork.id);
+      await BackendApiService().deleteArtwork(artwork.id);
       if (!mounted || !_pageSessionStillHolds(session)) return;
-      if (!deleted) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.commonActionFailedToast)),
-        );
-        return;
-      }
       ProfilePackageMutationTracker.artworkChanged(
         artwork,
         kind: ProfilePackageMutationKind.artworkDeleted,
@@ -269,35 +263,12 @@ extension _Management on _ArtworkDetailState {
     }
   }
 
-  Future<void> _openStreetArtClaimsForMarkerId(String markerId) async {
-    if (!AppConfig.isFeatureEnabled('streetArtClaims')) return;
-
+  Future<void> _openStreetArtClaims(String markerId) {
     final session = _capturePageSession();
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    final marker = await MapDataController().getArtMarkerById(markerId);
-    if (!mounted || !_pageSessionStillHolds(session)) return;
-
-    if (marker == null ||
-        !KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker)) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonNotAvailable)),
-        tone: KubusSnackBarTone.warning,
-      );
-      return;
-    }
-
-    final isMarkerOwner = KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
-      marker: marker,
-      profile: context.read<ProfileProvider>(),
-    );
-
-    await StreetArtClaimsDialog.show(
+    return StreetArtClaimsDialog.showForId(
       context: context,
-      marker: marker,
-      isMarkerOwner: isMarkerOwner,
-      canUseDaoReviewActions: false,
+      markerId: markerId,
+      stillWanted: () => mounted && _pageSessionStillHolds(session),
       onRouteOpened: _ownedSurfaces.trackRoute,
     );
   }

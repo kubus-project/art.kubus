@@ -10,7 +10,6 @@ import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
 import '../../forms/kubus_form.dart'
     show kubusCreatorFieldHeight, kubusPressedFieldPadding;
-import '../../common/kubus_problem_line.dart';
 
 /// The fields of the family creators: a label over a square 2 px ink box,
 /// square choices, square buttons and underlined picture links.
@@ -702,16 +701,6 @@ class CreatorFieldPair extends StatelessWidget {
                     ],
                   ),
       );
-}
-
-/// [KubusProblemLine] under the name the creator pages use.
-class CreatorProblem extends StatelessWidget {
-  const CreatorProblem(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => KubusProblemLine(text);
 }
 
 /// A value that is picked, not typed: the label over a square ink box that

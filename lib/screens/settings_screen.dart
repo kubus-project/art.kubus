@@ -84,7 +84,6 @@ import '../widgets/settings/account_passkeys_settings.dart';
 import '../widgets/settings/blocked_people_settings.dart';
 import '../utils/kubus_date_format.dart';
 import '../widgets/common/settings_check.dart';
-import '../widgets/creator/flat/creator_fields.dart';
 import '../widgets/common/kubus_whole_words.dart';
 import '../widgets/wallet/wallet_transaction_history_sheet.dart';
 

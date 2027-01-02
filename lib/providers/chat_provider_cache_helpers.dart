@@ -39,16 +39,6 @@ void _chatProviderCacheMessages(
   );
 }
 
-void _chatProviderTouchMessageCache(
-  ChatProvider provider,
-  String conversationId,
-) {
-  if (provider._messages.containsKey(conversationId)) {
-    provider._messageCacheTouchMs[conversationId] =
-        DateTime.now().millisecondsSinceEpoch;
-  }
-}
-
 void _chatProviderCacheMembers(
   ChatProvider provider,
   String conversationId,

@@ -31,6 +31,7 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import 'institution_hub.dart' show HubReadFailed;
 import '../../../utils/kubus_date_format.dart';
 
 const List<String> _reachSnapshotMetrics = <String>[
@@ -110,7 +111,7 @@ class InstitutionReachScreen extends StatelessWidget
     );
     if (profile.isAccountArriving) return page(loading);
     if (profile.isAccountUnread) {
-      return page(_ReachReadFailure(onRetry: profile.readAccountAgain));
+      return page(HubReadFailed(onRetry: profile.readAccountAgain));
     }
     if (!profile.isSignedIn) {
       return page(
@@ -133,7 +134,7 @@ class InstitutionReachScreen extends StatelessWidget
     }
     if (verification.load == AccountVerificationLoad.unavailable) {
       return page(
-        _ReachReadFailure(onRetry: () => unawaited(verification.refresh())),
+        HubReadFailed(onRetry: () => unawaited(verification.refresh())),
       );
     }
 
@@ -523,7 +524,7 @@ class _InstitutionReachDataPage extends StatelessWidget {
         SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final failure = _ReachReadFailure(
+              final failure = HubReadFailed(
                 onRetry: () => _retry(
                   stats,
                   accountId,
@@ -1138,25 +1139,6 @@ class _ReachSmallTotal extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ReachReadFailure extends StatelessWidget {
-  const _ReachReadFailure({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: KubusSpace.s13,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          Text(
-            AppLocalizations.of(context)!.hubLoadFailed,
-            style: KubusFamilyType.of(context).body,
-          ),
-          HomeLink(AppLocalizations.of(context)!.commonRetry, onRetry),
-        ],
-      );
 }
 
 class _ReachFacts extends StatelessWidget {

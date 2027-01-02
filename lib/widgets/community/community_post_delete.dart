@@ -16,7 +16,7 @@ import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
-import '../creator/flat/creator_fields.dart';
+import '../common/kubus_problem_line.dart';
 
 /// Why a post deletion did not complete. Drives the localized, actionable
 /// message shown inside the confirmation dialog.
@@ -283,7 +283,7 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
             Text(l10n.postDetailDeletePostBody),
             if (failure != null) ...[
               const SizedBox(height: KubusSpacing.md),
-              CreatorProblem(_failureMessage(l10n, failure)),
+              KubusProblemLine(_failureMessage(l10n, failure)),
             ],
           ],
         ),

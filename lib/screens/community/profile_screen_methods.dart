@@ -1430,7 +1430,6 @@ class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     return Column(
       key: const ValueKey<String>('profile-documented-sheet'),
@@ -1483,23 +1482,10 @@ class _DocumentedArtworksSheetState extends State<_DocumentedArtworksSheet> {
         if (_hasMore && !_failed)
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: InkWell(
-              onTap: _loading ? null : () => unawaited(_loadPage()),
-              focusColor: colors.active.withValues(alpha: 0.16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                child: Align(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    l10n.artistPortfolioLoadMore,
-                    style: type.link.copyWith(
-                      color: colors.active,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
+            child: HomeLink(
+              l10n.artistPortfolioLoadMore,
+              () => unawaited(_loadPage()),
+              start: true,
             ),
           ),
       ],

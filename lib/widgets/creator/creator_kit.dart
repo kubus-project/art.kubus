@@ -2,13 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
-import '../../utils/app_animations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
 import '../common/kubus_flat_link.dart';
-import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/subject_options_sheet.dart';
 import '../forms/kubus_form.dart';
@@ -222,79 +220,6 @@ class CreatorSubjectActionsButton extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         actions: actions,
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// CreatorDropdown
-// ---------------------------------------------------------------------------
-
-/// A unified dropdown with above-label and the same glass-consistent styling
-/// as [CreatorTextField].
-class CreatorDropdown<T> extends StatefulWidget {
-  final String label;
-  final T? value;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T?> onChanged;
-  final bool enabled;
-
-  const CreatorDropdown({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.enabled = true,
-  });
-
-  @override
-  State<CreatorDropdown<T>> createState() => _CreatorDropdownState<T>();
-}
-
-class _CreatorDropdownState<T> extends State<CreatorDropdown<T>> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final animationTheme = context.animationTheme;
-    final enabled = widget.enabled;
-    final showFocus = _focused && enabled;
-
-    return KubusFieldFrame(
-      label: widget.label,
-      enabled: enabled,
-      child: Focus(
-        skipTraversal: true,
-        onFocusChange: (value) {
-          if (_focused != value) setState(() => _focused = value);
-        },
-        child: AnimatedContainer(
-          duration: animationTheme.short,
-          curve: animationTheme.defaultCurve,
-          padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.sm + KubusSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: enabled ? roles.surface : roles.ground,
-            borderRadius: BorderRadius.circular(KubusRadius.control),
-            border: Border.all(
-              color: showFocus
-                  ? roles.focus
-                  : (enabled ? roles.rule : roles.rule.withValues(alpha: 0.5)),
-              width: showFocus ? 2 : 1,
-            ),
-          ),
-          child: KubusDropdown<T>(
-            value: widget.value,
-            focusColor: Colors.transparent,
-            style: kubusFieldTextStyle(context, enabled: enabled),
-            items: widget.items,
-            onChanged: enabled ? widget.onChanged : null,
-          ),
-        ),
       ),
     );
   }

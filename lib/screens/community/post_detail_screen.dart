@@ -82,10 +82,10 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_sheet.dart';
-import '../../widgets/creator/flat/creator_fields.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_ground.dart';
 import '../../widgets/common/kubus_cached_image.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 enum PostDetailInitialAction {
   edit,
@@ -1266,7 +1266,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 key: const ValueKey('post-edit-error'),
                                 padding:
                                     const EdgeInsets.only(top: KubusSpace.s13),
-                                child: CreatorProblem(editError!),
+                                child: KubusProblemLine(editError!),
                               ),
                           ],
                         ),

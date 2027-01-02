@@ -11,7 +11,7 @@ class _ControlledEvents extends Fake implements BackendApiService {
   final pages = <(String, int), Completer<_Page?>>{};
   final details = <Completer<KubusEvent?>>[];
   final general = Completer<List<Map<String, dynamic>>>();
-  final deletion = Completer<bool>();
+  final deletion = Completer<void>();
   final edits = <Completer<KubusEvent?>>[];
   Completer<KubusEvent?> get edit => edits.single;
 
@@ -44,7 +44,7 @@ class _ControlledEvents extends Fake implements BackendApiService {
   }
 
   @override
-  Future<bool> deleteEvent(String id) => deletion.future;
+  Future<void> deleteEvent(String id) => deletion.future;
 
   @override
   Future<KubusEvent?> updateEvent(String id, Map<String, dynamic> updates) {
@@ -260,7 +260,7 @@ void main() {
     await hydrate(wire(revision: 1, rich: true));
     final oldEdit = events.updateEvent('e', {'scheduleStatus': 'cancelled'});
     final removed = events.deleteEvent('e');
-    api.deletion.complete(true);
+    api.deletion.complete();
     await removed;
     final recreated = wire(revision: 2, status: 'postponed');
     await page(recreated);
@@ -287,7 +287,7 @@ void main() {
       final staleResponse = api.details.last;
       if (removal == 'DELETE') {
         final delete = events.deleteEvent('e');
-        api.deletion.complete(true);
+        api.deletion.complete();
         await delete;
       } else {
         final removed = expectLater(

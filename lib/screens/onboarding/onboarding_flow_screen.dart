@@ -749,23 +749,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         _scope = null;
       }
       if (!owner.current) return;
-      final ownsNewJourney =
-          _isNewAccountJourney && journeyOwner == normalizedAccountKey;
-      if (ownsNewJourney) {
-        _journeyOwnerAccountKey = normalizedAccountKey;
-        await OnboardingStateService.markFullIntroductionPending(
-          isCurrent: () => owner.current,
-          prefs: prefs,
-          scopeKey: flowScopeKey,
-        );
-      }
-      if (!owner.current) return;
-      await OnboardingStateService.migrateLegacyIntroductionDrafts(
-        isCurrent: () => owner.current,
-        prefs: prefs,
+      await _keepIntroductionDrafts(
+        prefs,
+        owner,
         scopeKey: flowScopeKey,
-        signedInEmail: _currentSessionEmailLower(),
-        priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
+        newJourneyOf:
+            _isNewAccountJourney && journeyOwner == normalizedAccountKey
+                ? normalizedAccountKey
+                : null,
       );
       if (!owner.current) return;
       await _adoptRegistration(prefs, normalizedAccountKey, owner);
@@ -874,6 +865,31 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     debugPrint('OnboardingFlowScreen.$message');
   }
 
+  /// Opens the introduction of a new account and takes older drafts over.
+  Future<void> _keepIntroductionDrafts(
+    SharedPreferences prefs,
+    AuthAttempt owner, {
+    required String? scopeKey,
+    required String? newJourneyOf,
+  }) async {
+    if (newJourneyOf != null) {
+      _journeyOwnerAccountKey = newJourneyOf;
+      await OnboardingStateService.markFullIntroductionPending(
+        isCurrent: () => owner.current,
+        prefs: prefs,
+        scopeKey: scopeKey,
+      );
+    }
+    if (!owner.current) return;
+    await OnboardingStateService.migrateLegacyIntroductionDrafts(
+      isCurrent: () => owner.current,
+      prefs: prefs,
+      scopeKey: scopeKey,
+      signedInEmail: _currentSessionEmailLower(),
+      priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
+    );
+  }
+
   Future<void> _bootstrap() async {
     final owner = _actionOwner();
     final accountDraftLoadToken = _accountDraftLoadToken;
@@ -887,21 +903,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       if (!owner.current) return;
       _flowScopeKey = flowScopeKey;
       final accountKey = AccountIdentity.accountKey.trim();
-      if (_isNewAccountJourney && accountKey.isNotEmpty) {
-        _journeyOwnerAccountKey = accountKey;
-        await OnboardingStateService.markFullIntroductionPending(
-          isCurrent: () => owner.current,
-          prefs: prefs,
-          scopeKey: flowScopeKey,
-        );
-      }
-      if (!owner.current) return;
-      await OnboardingStateService.migrateLegacyIntroductionDrafts(
-        isCurrent: () => owner.current,
-        prefs: prefs,
+      await _keepIntroductionDrafts(
+        prefs,
+        owner,
         scopeKey: flowScopeKey,
-        signedInEmail: _currentSessionEmailLower(),
-        priorStoredAccountScopeKey: (prefs.getString('user_id') ?? '').trim(),
+        newJourneyOf:
+            _isNewAccountJourney && accountKey.isNotEmpty ? accountKey : null,
       );
       if (!mounted ||
           !owner.current ||
@@ -4074,24 +4081,26 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                   Text(actionWaitLine, style: KubusFamilyType.of(context).lede),
                   const SizedBox(height: KubusSpace.s21),
                 ],
-                _VerifyEmailStep(
-                  body: _verificationMailNotSent
-                      ? l10n.authVerifyEmailNotSent
-                      : l10n.onboardingFlowVerifyLastBody,
-                  email: _pendingVerificationEmail,
-                  isVerified: _emailVerifiedConfirmed,
-                  requiresFinishSignIn: _verificationRequired &&
-                      _emailVerifiedConfirmed &&
-                      !_sessionMatchesPendingVerificationEmail(),
-                  isRefreshingVerification:
-                      _verificationPollInFlight || _verificationConfirmInFlight,
-                  onRefreshVerification: _handleManualVerificationRefresh,
-                  onAuthSuccess: _handleEmbeddedSignInSuccess,
-                  onVerificationRequired:
-                      _handleEmbeddedSignInNeedsVerification,
-                  onBusyChanged: _setAuthBusy,
-                  onResent: () =>
-                      setState(() => _verificationMailNotSent = false),
+                SingleChildScrollView(
+                  child: _InlineVerificationPanel(
+                    body: _verificationMailNotSent
+                        ? l10n.authVerifyEmailNotSent
+                        : l10n.onboardingFlowVerifyLastBody,
+                    email: (_pendingVerificationEmail ?? '').trim(),
+                    isVerified: _emailVerifiedConfirmed,
+                    requiresFinishSignIn: _verificationRequired &&
+                        _emailVerifiedConfirmed &&
+                        !_sessionMatchesPendingVerificationEmail(),
+                    isRefreshingVerification: _verificationPollInFlight ||
+                        _verificationConfirmInFlight,
+                    onRefreshVerification: _handleManualVerificationRefresh,
+                    onAuthSuccess: _handleEmbeddedSignInSuccess,
+                    onVerificationRequired:
+                        _handleEmbeddedSignInNeedsVerification,
+                    onBusyChanged: _setAuthBusy,
+                    onResent: () =>
+                        setState(() => _verificationMailNotSent = false),
+                  ),
                 ),
               ],
             ],
@@ -4780,51 +4789,6 @@ class _AccountStepState extends State<_AccountStep> {
           unawaited(widget.onSignInNeedsVerification(email)),
       onSwitchToRegister: change,
       onBusyChanged: _setBusy,
-    );
-  }
-}
-
-class _VerifyEmailStep extends StatelessWidget {
-  const _VerifyEmailStep({
-    required this.body,
-    required this.email,
-    required this.isVerified,
-    required this.requiresFinishSignIn,
-    required this.isRefreshingVerification,
-    required this.onRefreshVerification,
-    required this.onAuthSuccess,
-    required this.onVerificationRequired,
-    required this.onBusyChanged,
-    required this.onResent,
-  });
-
-  final String body;
-  final String? email;
-  final bool isVerified;
-  final bool requiresFinishSignIn;
-  final bool isRefreshingVerification;
-  final Future<void> Function() onRefreshVerification;
-  final Future<void> Function(Map<String, dynamic>) onAuthSuccess;
-  final Future<void> Function(String email) onVerificationRequired;
-  final ValueChanged<bool> onBusyChanged;
-  final VoidCallback onResent;
-
-  @override
-  Widget build(BuildContext context) {
-    final normalizedEmail = (email ?? '').trim();
-    return SingleChildScrollView(
-      child: _InlineVerificationPanel(
-        body: body,
-        email: normalizedEmail,
-        isVerified: isVerified,
-        requiresFinishSignIn: requiresFinishSignIn,
-        isRefreshingVerification: isRefreshingVerification,
-        onRefreshVerification: onRefreshVerification,
-        onAuthSuccess: onAuthSuccess,
-        onVerificationRequired: onVerificationRequired,
-        onBusyChanged: onBusyChanged,
-        onResent: onResent,
-      ),
     );
   }
 }

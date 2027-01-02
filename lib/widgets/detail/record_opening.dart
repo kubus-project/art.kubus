@@ -760,7 +760,7 @@ class _RecordOpeningState extends State<RecordOpening> with FirstHeightAtWidth {
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
-                painter: _RecordSquareKeyline(
+                painter: RecordSquareKeyline(
                   KubusFamilyColors.of(context).ink,
                 ),
               ),
@@ -1253,8 +1253,9 @@ class _RenderOpeningColumn extends RenderBox
       defaultPaint(context, offset);
 }
 
-class _RecordSquareKeyline extends CustomPainter {
-  const _RecordSquareKeyline(this.color);
+/// The 1 px line round the top half of a record's square.
+class RecordSquareKeyline extends CustomPainter {
+  const RecordSquareKeyline(this.color);
 
   final Color color;
 
@@ -1276,6 +1277,6 @@ class _RecordSquareKeyline extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RecordSquareKeyline oldDelegate) =>
+  bool shouldRepaint(covariant RecordSquareKeyline oldDelegate) =>
       oldDelegate.color != color;
 }

@@ -208,39 +208,49 @@ class KubusSheetPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KubusFamilyColors.of(context);
-    final depth = KubusOffsetBlock.depthOf(context);
-    final width = KubusDialogSize.standard.maxWidth;
-    return Dialog(
+    return _flatWindow(
+      context,
+      width: KubusDialogSize.standard.maxWidth,
+      insetPadding: const EdgeInsets.all(KubusSpace.s21),
+      child: _InSheetPanel(child: child),
+    );
+  }
+}
+
+/// A flat window on its offset block. A tap on its own ground is not a tap
+/// beside it.
+Widget _flatWindow(
+  BuildContext context, {
+  required double width,
+  required EdgeInsets insetPadding,
+  AlignmentGeometry? alignment,
+  required Widget child,
+}) =>
+    Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.all(KubusSpace.s21),
+      insetPadding: insetPadding,
+      alignment: alignment,
       clipBehavior: Clip.none,
       shape: const RoundedRectangleBorder(),
       constraints: BoxConstraints(minWidth: 0, maxWidth: width),
       child: SizedBox(
         width: width,
-        child: DecoratedBox(
+        child: KubusOffsetBlock(
           key: const ValueKey('kubus_dialog_panel'),
-          decoration: BoxDecoration(boxShadow: [
-            BoxShadow(offset: Offset(depth, depth), color: colors.offset),
-          ]),
           child: GestureDetector(
-            // A tap on the panel's own ground is not a tap beside it.
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             onTap: () {},
             child: Material(
-              color: colors.ground,
+              color: KubusFamilyColors.of(context).ground,
               clipBehavior: Clip.hardEdge,
-              child: _InSheetPanel(child: child),
+              child: child,
             ),
           ),
         ),
       ),
     );
-  }
-}
 
 class _InSheetPanel extends InheritedWidget {
   const _InSheetPanel({required super.child});
@@ -545,37 +555,14 @@ class KubusAlertDialog extends StatelessWidget {
     );
 
     final keyboard = media.viewInsets.bottom > 0;
-    final depth = KubusOffsetBlock.depthOf(context);
-    Widget dialog = Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
+    Widget dialog = _flatWindow(
+      context,
+      width: size.maxWidth,
       insetPadding: insetPadding ??
           EdgeInsets.fromLTRB(KubusSpace.s21, KubusSpace.s21, KubusSpace.s21,
               phone && !keyboard ? KubusSpace.s55 : KubusSpace.s21),
       alignment: phone ? Alignment.bottomCenter : Alignment.center,
-      clipBehavior: Clip.none,
-      shape: const RoundedRectangleBorder(),
-      constraints: BoxConstraints(minWidth: 0, maxWidth: size.maxWidth),
-      child: SizedBox(
-        width: size.maxWidth,
-        child: DecoratedBox(
-          key: const ValueKey('kubus_dialog_panel'),
-          decoration: BoxDecoration(boxShadow: [
-            BoxShadow(offset: Offset(depth, depth), color: colors.offset),
-          ]),
-          // A tap on the window's own words is not a tap beside it.
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: () {},
-            child: Material(
-              color: colors.ground,
-              clipBehavior: Clip.hardEdge,
-              child: body,
-            ),
-          ),
-        ),
-      ),
+      child: body,
     );
 
     if (semanticLabel != null && semanticLabel!.trim().isNotEmpty) {

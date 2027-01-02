@@ -52,6 +52,7 @@ import '../web3/artist/artwork_ar_manager_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../utils/pick_image_file.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 /// Who owns this editor's screen chrome — the back affordance, the screen
 /// title and the top-level actions.
@@ -492,14 +493,8 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
 
     _deleteInFlightArtworkIds.add(artwork.id);
     try {
-      final deleted = await BackendApiService().deleteArtwork(artwork.id);
+      await BackendApiService().deleteArtwork(artwork.id);
       if (!mounted) return;
-      if (!deleted) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.commonActionFailedToast)),
-        );
-        return;
-      }
       ProfilePackageMutationTracker.artworkChanged(
         artwork,
         kind: ProfilePackageMutationKind.artworkDeleted,
@@ -840,7 +835,7 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_problem != null) ...[
-          CreatorProblem(_problem!),
+          KubusProblemLine(_problem!),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(

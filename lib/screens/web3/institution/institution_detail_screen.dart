@@ -955,26 +955,6 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     final access = institution.visitorAccess;
     final address = institution.address.trim();
     final hours = access?.openingHoursText;
-    final visitorFacts = <RecordFact>[
-      if (hours != null && hours.trim().isNotEmpty)
-        RecordFact(
-          label: l10n.institutionDetailOpeningHours,
-          value: Text(hours.trim()),
-        ),
-      if (access != null)
-        if (_admissionLabel(l10n, access) case final String admission
-            when admission.trim().isNotEmpty)
-          RecordFact(
-            label: l10n.institutionDetailAdmission,
-            value: Text(admission.trim()),
-          ),
-      if (access?.accessibilityNote case final String accessibility
-          when accessibility.trim().isNotEmpty)
-        RecordFact(
-          label: l10n.institutionDetailAccessibility,
-          value: Text(accessibility.trim()),
-        ),
-    ];
     final phoneVisitorFacts = <RecordFact>[
       if (access != null)
         if (_admissionLabel(l10n, access) case final String admission
@@ -989,6 +969,14 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
           label: l10n.institutionDetailAccessibility,
           value: Text(accessibility.trim()),
         ),
+    ];
+    final visitorFacts = <RecordFact>[
+      if (hours != null && hours.trim().isNotEmpty)
+        RecordFact(
+          label: l10n.institutionDetailOpeningHours,
+          value: Text(hours.trim()),
+        ),
+      ...phoneVisitorFacts,
     ];
     final phoneVisitorFactTable = phoneVisitorFacts.isEmpty
         ? null

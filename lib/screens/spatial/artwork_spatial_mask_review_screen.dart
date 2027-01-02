@@ -21,6 +21,7 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/forms/kubus_form.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
 /// narrower than this and is unchanged.
@@ -565,9 +566,6 @@ class _ArtworkSpatialMaskReviewScreenState
     final type = KubusFamilyType.of(context);
     final decisions = _decisions;
     final wide = KubusGrid.of(context).isDesktop;
-    final bodyLineHeight =
-        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
-            (type.body.height ?? 1);
     return PopScope(
       canPop: !_readable || !_edited || _allowPop,
       onPopInvokedWithResult: (didPop, _) {
@@ -587,28 +585,14 @@ class _ArtworkSpatialMaskReviewScreenState
                     container: true,
                     label: l10n.spatialMaskReviewNotice,
                     child: ExcludeSemantics(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            // Center the 13 px tone square on the first 25 px
-                            // body line, including the active text scale.
-                            padding:
-                                EdgeInsets.only(top: (bodyLineHeight - 13) / 2),
-                            child: SizedBox.square(
-                              key: const ValueKey('mask-notice-square'),
-                              dimension: 13,
-                              child: ColoredBox(color: roles.secondary),
-                            ),
-                          ),
-                          const SizedBox(width: KubusSpace.s8),
-                          Expanded(
-                            child: Text(
-                              l10n.spatialMaskReviewNotice,
-                              style: type.body,
-                            ),
-                          ),
-                        ],
+                      child: KubusSquareLine(
+                        squareKey: const ValueKey('mask-notice-square'),
+                        color: roles.secondary,
+                        style: type.body,
+                        child: Text(
+                          l10n.spatialMaskReviewNotice,
+                          style: type.body,
+                        ),
                       ),
                     ),
                   ),
