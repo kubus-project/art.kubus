@@ -1,3 +1,5 @@
+import 'uuid.dart';
+
 class WalletUtils {
   static const List<int> recoveryPhraseWordCounts = <int>[12, 24];
 
@@ -82,15 +84,10 @@ class WalletUtils {
   /// Returns true when both wallets resolve to the same canonical identifier.
   static bool equals(String? a, String? b) => canonical(a) == canonical(b);
 
-  static final RegExp _accountUuidPattern = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   /// Whether [value] is a canonical account UUID. An account id is never a
   /// wallet, although [looksLikeWallet] accepts a long hyphenated hex string.
   static bool isAccountUuid(String? value) =>
-      _accountUuidPattern.hasMatch((value ?? '').trim());
+      looksLikeUuid((value ?? '').trim());
 
   /// Whether two identifiers name the same identity. An empty or null side
   /// never matches. Account UUIDs and 0x wallets compare case-insensitively;

@@ -7,16 +7,9 @@ import '../providers/community_hub_provider.dart';
 import '../providers/main_tab_provider.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../services/share/share_types.dart';
+import 'uuid.dart';
 
 class ShareCreatePostLauncher {
-  static bool _looksLikeUuid(String value) {
-    final v = value.trim();
-    if (v.isEmpty) return false;
-    return RegExp(
-            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$')
-        .hasMatch(v);
-  }
-
   static Future<void> openComposerForShare(
       BuildContext context, ShareTarget target) async {
     final hub = context.read<CommunityHubProvider>();
@@ -37,7 +30,8 @@ class ShareCreatePostLauncher {
         : null;
 
     final subjectType = target.type.analyticsTargetType;
-    final subjectId = _looksLikeUuid(target.shareId) ? target.shareId : null;
+    final subjectId =
+        looksLikeRfcUuid(target.shareId.trim()) ? target.shareId : null;
 
     hub.requestComposerOpen(
       presetCategory: presetCategory,

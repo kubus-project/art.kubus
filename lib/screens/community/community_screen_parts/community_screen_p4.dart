@@ -281,7 +281,7 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           .trim();
       if (walletAddress.isNotEmpty) {
         final api = BackendApiService();
-        await api.restoreExistingSession(allowRefresh: false);
+        await api.restoreExistingSession();
         if (!ctx.mounted || !fence.isCurrent) return false;
         if ((api.getAuthToken() ?? '').trim().isNotEmpty &&
             WalletUtils.equals(

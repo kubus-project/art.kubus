@@ -275,7 +275,6 @@ void main() {
     }));
     final restored =
         await providers.walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
 
@@ -659,7 +658,6 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     final restored = await walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
 
@@ -734,7 +732,6 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     await walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
     expect(walletProvider.currentWalletAddress, 'claimed-wallet');

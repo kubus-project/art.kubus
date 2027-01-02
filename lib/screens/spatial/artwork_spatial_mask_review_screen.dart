@@ -126,14 +126,12 @@ class _ArtworkSpatialMaskReviewScreenState
   /// other than one a refused picture starts clears these (see [_load]).
   final Set<_PictureRefusal> _pictureRefusals = <_PictureRefusal>{};
 
-  bool get _inSession => mounted && _api.isSessionOfAccount(_accountKey);
-
   /// Whether requests may be sent and their answers shown. While another
   /// account's switch is being stored, the commit target already names this
   /// account but the live token still belongs to the other one, and a request
   /// sent then would carry that token. Nothing is read or sent until the live
   /// token is this account's too.
-  bool get _readable => _inSession && _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   /// Decisions are offered only while the review awaits them, under the
   /// notice this app shows, with images to decide on.

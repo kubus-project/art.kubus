@@ -35,6 +35,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/map/marker_model.dart';
+import '../../utils/map_coordinate_rules.dart';
 
 class MarkerEditorView extends StatefulWidget {
   const MarkerEditorView({
@@ -286,9 +287,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   }
 
   bool get _dirty => _currentSnapshot() != _savedSnapshot;
-
-  bool _validateLatLng(double lat, double lng) =>
-      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 
   String? _readCoverImageUrl(Map<String, dynamic>? metadata) {
     final raw = metadata?['coverImageUrl'] ?? metadata?['cover_image_url'];
@@ -728,7 +726,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
-    if (lat == null || lng == null || !_validateLatLng(lat, lng)) {
+    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) {
       messenger.showKubusSnackBar(
           SnackBar(content: Text(l10n.mapMarkerDialogValidLatitudeError)));
       return;
@@ -1571,7 +1569,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
     final markerPosition =
-        lat != null && lng != null && _validateLatLng(lat, lng)
+        lat != null && lng != null && isUsableMapCoordinate(lat, lng)
             ? LatLng(lat, lng)
             : _position;
     final stem = _institutionVariantStem;
@@ -1627,7 +1625,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   void _syncCoordinateFields() {
     final lat = double.tryParse(_latController.text.trim());
     final lng = double.tryParse(_lngController.text.trim());
-    if (lat == null || lng == null || !_validateLatLng(lat, lng)) return;
+    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) return;
     _position = LatLng(lat, lng);
   }
 
@@ -1715,13 +1713,5 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         ),
       ),
     );
-  }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull {
-    final iterator = this.iterator;
-    if (!iterator.moveNext()) return null;
-    return iterator.current;
   }
 }

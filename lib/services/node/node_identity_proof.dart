@@ -26,6 +26,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
+import '../../utils/constant_time_equals.dart';
 
 /// The protocol both sides build the signed message from.
 ///
@@ -204,7 +205,7 @@ Future<void> verifyNodeIdentityProof({
   // Compare against the key recorded at pairing, never against the key the
   // peer just supplied. Verifying a signature against its own presented key
   // proves only that the peer can sign — which every peer can.
-  if (!_constantTimeEquals(presentedKey, pairedPublicKey)) {
+  if (!constantTimeEquals(presentedKey, pairedPublicKey)) {
     throw const NodeIdentityException(NodeIdentityFailure.wrongIdentity);
   }
 
@@ -257,18 +258,4 @@ Uint8List? _decodeBase64(Object? value) {
   } on FormatException {
     return null;
   }
-}
-
-/// Compares without an early exit on the first differing byte.
-///
-/// The keys here are public, so timing leaks nothing secret; it is written
-/// this way so the habit holds if this helper is ever reused for something
-/// that is secret.
-bool _constantTimeEquals(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
-  var difference = 0;
-  for (var i = 0; i < a.length; i++) {
-    difference |= a[i] ^ b[i];
-  }
-  return difference == 0;
 }

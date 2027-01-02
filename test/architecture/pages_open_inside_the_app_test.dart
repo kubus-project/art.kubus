@@ -29,14 +29,11 @@ void main() {
     );
   });
 
-  test('a collection is laid over the window by the phone pages only', () {
+  test('a collection is laid over the window from an outside address only', () {
     expect(
       holding(RegExp(
           r'MaterialPageRoute(<\w+>)?\(\s*builder:[^;]{0,80}CollectionDetailScreen\(')),
       {
-        // The two profiles of a phone; a wide window has its own.
-        'lib/screens/community/profile_screen.dart',
-        'lib/screens/community/user_profile_screen.dart',
         // An address opened from outside, before there is a shell.
         'lib/utils/share_deep_link_navigation.dart',
       },

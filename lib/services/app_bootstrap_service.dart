@@ -120,7 +120,6 @@ class AppBootstrapService {
       hasAuth = await backend.restoreExistingSession();
       if (hasAuth) {
         await walletProvider.restoreAccountShellFromBackend(
-          allowRefresh: false,
           loadWalletData: false,
         );
         // The account's own wallet, not the one the device started with.
@@ -316,7 +315,6 @@ class AppBootstrapService {
     await _runTask('account_wallet', () async {
       await walletProvider.initialize();
       await walletProvider.restoreAccountShellFromBackend(
-        allowRefresh: false,
         loadWalletData: false,
       );
     });

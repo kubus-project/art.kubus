@@ -232,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       return await showKubusDialog<T>(
           context: context,
-          barrierColor: settingsBarrier(context),
+          barrierColor: kubusBarrierColor(context),
           builder: (ctx) {
             route = ModalRoute.of(ctx);
             if (route != null) _accountDialogs.add(route!);

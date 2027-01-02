@@ -3545,7 +3545,6 @@ class WalletProvider extends ChangeNotifier {
   }
 
   Future<bool> restoreAccountShellFromBackend({
-    bool allowRefresh = true,
     bool loadWalletData = true,
   }) async {
     if (_accountLinkPhase != WalletAccountLinkPhase.inProgress &&

@@ -1327,7 +1327,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
                       if (canManage)
                         Text(
                           l10n.exhibitionDetailStatusRowLabel(
-                            _labelForStatus(l10n, ex.status),
+                            programmeStatusLabel(l10n, ex.status),
                           ),
                           style: KubusFamilyType.of(
                             context,
@@ -1913,14 +1913,6 @@ class _ExhibitionDetails extends StatelessWidget {
       below: afterOpening,
     );
   }
-}
-
-String _labelForStatus(AppLocalizations l10n, String? raw) {
-  final v = (raw ?? '').trim().toLowerCase();
-  if (v.isEmpty) return l10n.commonUnknown;
-  if (v == 'published') return l10n.commonPublished;
-  if (v == 'draft') return l10n.commonDraft;
-  return v;
 }
 
 class _ManageAction extends StatelessWidget {

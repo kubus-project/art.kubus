@@ -59,6 +59,7 @@ import '../../support_center_screen.dart';
 import 'event_manager.dart';
 import 'institution_analytics.dart';
 import '../../../utils/kubus_date_format.dart';
+import '../../../utils/programme_schedule.dart';
 
 /// The programme counters of the `/api/stats` user snapshot. There is no
 /// revenue metric: `achievementTokensTotal` is an achievement reward sum, not
@@ -163,7 +164,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       unawaited(promotions.loadMyRequests().catchError((_) {}));
     }
 
-    final today = _civilDay(DateTime.now()).toIso8601String().split('T').first;
+    final today = civilDay(DateTime.now()).toIso8601String().split('T').first;
     final events = context.read<EventsProvider?>();
     if (events != null && AppConfig.isFeatureEnabled('events')) {
       unawaited(events.loadInstitutionProgramme(id));
@@ -1233,7 +1234,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           meta: _eventTime(context, event, locale, now),
           spokenKind: l10n.commonEvent,
           title: event.title,
-          until: last.isAfter(_civilDay(now))
+          until: last.isAfter(civilDay(now))
               ? l10n.hubUntil(KubusDateFormat.dMMM(locale).format(last))
               : null,
           onPressed: () => unawaited(
@@ -1258,9 +1259,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }
 
   /// The calendar day of [time], free of any zone.
-  static DateTime _civilDay(DateTime time) =>
-      DateTime.utc(time.year, time.month, time.day);
-
   /// The last day of what is running at [now], or null when it is not. A start
   /// or end without a time counts as its whole day, read in the record's zone
   /// where it has one.
@@ -1274,7 +1272,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }) {
     if (start == null || end == null) return null;
     bool dayOnly(EventScheduleTime time) =>
-        !time.hasTime || midnightIsDay && time.value == _civilDay(time.value);
+        !time.hasTime || midnightIsDay && time.value == civilDay(time.value);
     DateTime wall(tz.Location? zone) =>
         zone == null ? now : tz.TZDateTime.from(now, zone);
     // Negative before [time], by its day or by its clock.
@@ -1293,14 +1291,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
     }
 
     final started = dayOnly(start)
-        ? !_civilDay(start.value).isAfter(_civilDay(wall(startZone)))
+        ? !civilDay(start.value).isAfter(civilDay(wall(startZone)))
         : !before(start, startZone);
     if (!started) return null;
     if (dayOnly(end)) {
-      final last = _civilDay(end.value);
-      return last.isBefore(_civilDay(wall(endZone))) ? null : last;
+      final last = civilDay(end.value);
+      return last.isBefore(civilDay(wall(endZone))) ? null : last;
     }
-    return before(end, endZone) ? _civilDay(end.forDisplay(endZone)) : null;
+    return before(end, endZone) ? civilDay(end.forDisplay(endZone)) : null;
   }
 
   /// The venue read names a day, or an instant.

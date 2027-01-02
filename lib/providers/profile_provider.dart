@@ -19,6 +19,7 @@ import '../utils/media_url_resolver.dart';
 import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
 import 'wallet_provider.dart';
+import '../utils/uuid.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
 /// back). [errorCode] is the machine-readable reason from the response body or
@@ -567,17 +568,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
     );
   }
 
-  static final RegExp _accountUuid = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-  );
-
   static String _identityKey(String? identifier) {
     final value = WalletUtils.canonical(identifier);
     if (value.isEmpty) return '';
     // A UUID is an account ID and is case-insensitive. It must be recognised
     // before the wallet heuristic, which accepts any 32+ character
     // `[a-zA-Z0-9_-]` string (a hyphenated UUID included) and would keep its case.
-    if (_accountUuid.hasMatch(value)) return value.toLowerCase();
+    if (looksLikeUuid(value)) return value.toLowerCase();
     // Wallet keys are case-sensitive; other account IDs are treated as
     // case-insensitive stable identifiers.
     return WalletUtils.looksLikeWallet(value) ? value : value.toLowerCase();
@@ -658,6 +655,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
   void _confirmPrivateProfile(bool isPrivate) {
     _confirmedPrivateProfile = isPrivate;
     _confirmedPrivateProfileAccountKey = BackendApiService().authAccountKey;
+  }
+
+  /// Takes the privacy a server answer states, when the held profile is this
+  /// session's own.
+  void _confirmServerPrivacy(Map<String, dynamic> rawProfile) {
+    if (!_heldProfileBelongsToSession) return;
+    final confirmed = _serverConfirmedPrivacy(rawProfile);
+    if (confirmed != null) _confirmPrivateProfile(confirmed);
   }
 
   bool? _serverConfirmedPrivacy(Map<String, dynamic> rawProfile) {
@@ -1066,16 +1071,22 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
+  /// Whether the load of [requestEpoch] is still the one for this account.
+  bool Function() _loadCheck(int requestEpoch) {
+    final sessionEpoch = _accountSessionEpoch;
+    return () =>
+        !_disposed &&
+        requestEpoch == _profileLoadEpoch &&
+        sessionEpoch == _accountSessionEpoch;
+  }
+
   /// Load profile by wallet address
   Future<void> loadAuthenticatedProfile() async {
     if (_disposed) return;
     final requestEpoch = ++_profileLoadEpoch;
     _profileLoadAccountKey = BackendApiService().authAccountKey;
     final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     _isLoading = true;
     _error = null;
     _hasHydratedProfile = false;
@@ -1096,10 +1107,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           ? Map<String, dynamic>.from(response['data'] as Map)
           : Map<String, dynamic>.from(response);
       _currentUser = UserProfile.fromJson(raw);
-      if (_heldProfileBelongsToSession) {
-        final confirmed = _serverConfirmedPrivacy(raw);
-        if (confirmed != null) _confirmPrivateProfile(confirmed);
-      }
+      _confirmServerPrivacy(raw);
       _isAccountProfileHydrationPending = false;
       try {
         final av = _currentUser?.avatar ?? '';
@@ -1159,6 +1167,29 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return 'profile_${user.id}';
   }
 
+  /// The profile a cached user stands for until the server's own is read.
+  UserProfile _profileFromCachedUser(User user) => UserProfile(
+        id: _profileIdForCachedUser(user),
+        userId: user.userId,
+        walletAddress: user.id,
+        username: user.username.replaceFirst(RegExp(r'^@+'), ''),
+        displayName: user.name,
+        bio: user.bio,
+        avatar: user.profileImageUrl ?? '',
+        coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
+        isArtist: user.isArtist,
+        isInstitution: user.isInstitution,
+        artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
+            ? ArtistInfo(
+                verified: user.isVerified,
+                specialty: user.fieldOfWork,
+                yearsActive: user.yearsActive,
+              )
+            : null,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1167,10 +1198,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final requestEpoch = ++_profileLoadEpoch;
     _profileLoadAccountKey = BackendApiService().authAccountKey;
     final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     _isLoading = true;
     _error = null;
     _hasHydratedProfile = false;
@@ -1199,29 +1227,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
         final user = await UserService.getUserById(walletAddress);
         if (!isCurrentLoad()) return;
         if (user != null) {
-          // Normalize username coming from UserService: strip leading '@' if present
-          final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
-          _currentUser = UserProfile(
-            id: _profileIdForCachedUser(user),
-            userId: user.userId,
-            walletAddress: user.id,
-            username: normalized,
-            displayName: user.name,
-            bio: user.bio,
-            avatar: user.profileImageUrl ?? '',
-            coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
-            isArtist: user.isArtist,
-            isInstitution: user.isInstitution,
-            artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
-                ? ArtistInfo(
-                    verified: user.isVerified,
-                    specialty: user.fieldOfWork,
-                    yearsActive: user.yearsActive,
-                  )
-                : null,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          );
+          _currentUser = _profileFromCachedUser(user);
 
           // Fetch authoritative profile fields (preferences, artistInfo, etc.)
           // even when UserService already had a cached lightweight user record.
@@ -1231,10 +1237,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
             );
             if (!isCurrentLoad()) return;
             _currentUser = UserProfile.fromJson(profileData);
-            if (_heldProfileBelongsToSession) {
-              final confirmed = _serverConfirmedPrivacy(profileData);
-              if (confirmed != null) _confirmPrivateProfile(confirmed);
-            }
+            _confirmServerPrivacy(profileData);
           } catch (_) {
             if (!isCurrentLoad()) return;
           }
@@ -1269,10 +1272,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
               updatedAt: DateTime.now(),
             );
           }
-          if (_heldProfileBelongsToSession) {
-            final confirmed = _serverConfirmedPrivacy(profileData);
-            if (confirmed != null) _confirmPrivateProfile(confirmed);
-          }
+          _confirmServerPrivacy(profileData);
         }
         // Ensure avatar URL is rasterized and absolute
         try {
@@ -1323,26 +1323,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           final user = await UserService.getUserById(walletAddress);
           if (!isCurrentLoad()) return;
           if (user != null) {
-            final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
-            _currentUser = UserProfile(
-              id: _profileIdForCachedUser(user),
-              userId: user.userId,
-              walletAddress: user.id,
-              username: normalized,
-              displayName: user.name,
-              bio: user.bio,
-              avatar: user.profileImageUrl ?? '',
-              coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
-              artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
-                  ? ArtistInfo(
-                      verified: user.isVerified,
-                      specialty: user.fieldOfWork,
-                      yearsActive: user.yearsActive,
-                    )
-                  : null,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            );
+            _currentUser = _profileFromCachedUser(user);
 
             // Fetch authoritative profile fields after registration.
             try {
@@ -1351,10 +1332,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
               );
               if (!isCurrentLoad()) return;
               _currentUser = UserProfile.fromJson(profileData);
-              if (_heldProfileBelongsToSession) {
-                final confirmed = _serverConfirmedPrivacy(profileData);
-                if (confirmed != null) _confirmPrivateProfile(confirmed);
-              }
+              _confirmServerPrivacy(profileData);
             } catch (_) {
               if (!isCurrentLoad()) return;
             }
@@ -1364,10 +1342,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
             );
             if (!isCurrentLoad()) return;
             _currentUser = UserProfile.fromJson(profileData);
-            if (_heldProfileBelongsToSession) {
-              final confirmed = _serverConfirmedPrivacy(profileData);
-              if (confirmed != null) _confirmPrivateProfile(confirmed);
-            }
+            _confirmServerPrivacy(profileData);
           }
           try {
             final av = _currentUser?.avatar ?? '';
@@ -2354,11 +2329,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     // Capture the load epoch before any await: sign-out or an account switch
     // bumps it, and the late stats response must then be dropped.
     final requestEpoch = _profileLoadEpoch;
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     final explicit = walletAddress?.trim();
     String? resolved = (explicit != null && explicit.isNotEmpty)
         ? explicit

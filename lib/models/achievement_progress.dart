@@ -20,7 +20,7 @@ class AchievementProgress {
       achievementId:
           (json['achievementCode'] ?? json['achievement_code'] ?? json['code'])
               .toString(),
-      currentProgress: _count(
+      currentProgress: countOf(
         json['currentProgress'] ?? json['current_progress'] ?? json['progress'],
       ),
       isCompleted: completed is num
@@ -38,7 +38,7 @@ class AchievementProgress {
   factory AchievementProgress.fromSaved(Map<String, dynamic> json) {
     return AchievementProgress(
       achievementId: json['achievementId']?.toString() ?? '',
-      currentProgress: _count(json['currentProgress']),
+      currentProgress: countOf(json['currentProgress']),
       isCompleted: json['isCompleted'] == true,
       completedDate: RecordValues.date(json['completedDate'], trim: false),
     );
@@ -52,7 +52,7 @@ class AchievementProgress {
       };
 
   /// A fraction is cut off, never rounded up to a count not reached.
-  static int _count(Object? raw) {
+  static int countOf(Object? raw) {
     if (raw is num) return raw.toInt();
     return int.tryParse(raw?.toString() ?? '') ?? 0;
   }

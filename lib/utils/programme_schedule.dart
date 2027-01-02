@@ -640,3 +640,7 @@ class ProgrammeScheduleProjection {
     return normalized == 'cancelled' || normalized == 'canceled';
   }
 }
+
+/// The calendar day of [time] as it reads, at UTC midnight.
+DateTime civilDay(DateTime time) =>
+    DateTime.utc(time.year, time.month, time.day);

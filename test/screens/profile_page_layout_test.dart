@@ -621,11 +621,7 @@ void main() {
       await pumpProfileFrames(tester);
       final l10n = AppLocalizations.of(
           tester.element(find.byType(ProfileOpening).first))!;
-      await tester.tap(find
-          .byTooltip(surface == ProfileSurface.mobilePublic
-              ? l10n.commonMore
-              : l10n.userProfileMoreTooltip)
-          .first);
+      await tester.tap(find.byTooltip(l10n.commonMore).first);
       await pumpProfileFrames(tester, count: 12);
       // Blocking takes somebody away; reporting takes nothing away.
       bool red(String label) => tester

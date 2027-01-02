@@ -155,10 +155,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// account, and a request sent then would carry that token. That holds for the
   /// submit and the retirement as much as for the reads: a submission made then
   /// would be stored under the other account's token. See the mask review.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   /// Whether the review must be read again once its own session is back: it
   /// was built, or a read ended, while another account held the session.

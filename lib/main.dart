@@ -1832,7 +1832,7 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           ?.refreshOnResume());
       unawaited(() async {
         try {
-          await BackendApiService().restoreExistingSession(allowRefresh: false);
+          await BackendApiService().restoreExistingSession();
         } catch (_) {
           // The socket reconnect still runs if cached-session restore fails.
         }

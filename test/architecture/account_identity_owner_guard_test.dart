@@ -344,9 +344,6 @@ void main() {
       // Private recent-action history is stored under the session account key.
       'lib/services/user_action_service.dart',
       'lib/services/telemetry/telemetry_service.dart',
-      // Staleness tokens of an in-flight artist-data load.
-      'lib/screens/community/profile_screen.dart',
-      'lib/screens/desktop/community/desktop_profile_screen.dart',
       // The shared owner binding scopes posts and drops an old account's reply.
       'lib/screens/community/profile_screen_methods.dart',
       // Which badges this account has already been shown, and the change of

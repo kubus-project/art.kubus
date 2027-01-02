@@ -846,8 +846,9 @@ class SpatialLibraryProvider extends ChangeNotifier {
       providerTier: provider.worker['tier']?.toString(),
       queuedAhead: provider.jobsAhead,
       estimatedDurationSeconds:
-          _protocolInt(provider.queue['estimatedWaitSeconds']),
-      estimatedCostKub8: _protocolDouble(provider.worker['priceKub8']),
+          SpatialNetworkRequest.readInt(provider.queue['estimatedWaitSeconds']),
+      estimatedCostKub8:
+          SpatialNetworkRequest.readDouble(provider.worker['priceKub8']),
     );
     await store.recordNetworkRequest(
       localSpatialId,
@@ -1045,13 +1046,6 @@ class SpatialLibraryProvider extends ChangeNotifier {
     }
     await reload();
   }
-
-  static int? _protocolInt(Object? value) =>
-      value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
-
-  static double? _protocolDouble(Object? value) => value is num
-      ? value.toDouble()
-      : double.tryParse(value?.toString() ?? '');
 
   static String _failureCodeFor(Object error) {
     if (error is KubusNodeIdentityException) return 'node_identity_mismatch';

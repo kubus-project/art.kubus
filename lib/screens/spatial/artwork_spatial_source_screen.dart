@@ -98,10 +98,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   /// for the writes as much as for the reads: a workspace, a file or an attempt
   /// started then would be made under the other account's token. See the mask
   /// review.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   /// A refresh is owed when this route becomes readable and visible again.
   bool _readDue = false;

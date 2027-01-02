@@ -325,7 +325,7 @@ class PendingActionService {
     try {
       final p = await _prefs(prefs);
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent)) return true;
+      if (!intent.isSameCapture(stored)) return true;
       return await p.remove(storageKey);
     } catch (_) {
       return false;
@@ -343,7 +343,7 @@ class PendingActionService {
     try {
       final p = await SharedPreferences.getInstance();
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent) ||
+      if (!intent.isSameCapture(stored) ||
           stored?.actionType != PendingActionType.comment ||
           stored?.status == PendingActionStatus.done ||
           stored?.status == PendingActionStatus.failed) {
@@ -390,7 +390,7 @@ class PendingActionService {
     try {
       final p = await _prefs(prefs);
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent)) return true;
+      if (!intent.isSameCapture(stored)) return true;
       final updated = stored!.copyWith(
         status: status,
         failureStage: failureStage,
@@ -401,15 +401,6 @@ class PendingActionService {
     } catch (_) {
       return false;
     }
-  }
-
-  bool _matchesCapture(
-      PendingActionIntent? stored, PendingActionIntent intent) {
-    return stored != null &&
-        stored.identityKey == intent.identityKey &&
-        stored.createdAtUtc.toUtc() == intent.createdAtUtc.toUtc() &&
-        (stored.capturedByUserId ?? '').trim() ==
-            (intent.capturedByUserId ?? '').trim();
   }
 
   /// Takes a completed form-entry receipt only while the stored slot still

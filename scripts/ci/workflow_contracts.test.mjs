@@ -49,11 +49,15 @@ test('store owner profiles use the account-filtered posts path', () => {
     'lib/screens/community/profile_screen_methods.dart'), 'utf8');
   assert.match(methods, /CommunityService\.loadAccountPosts\(accountId\)/,
     'the shared owner binding keeps the account author filter');
+  const owner = readFileSync(resolve(repositoryRoot,
+    'lib/screens/community/owner_profile_base.dart'), 'utf8');
+  assert.match(owner, /ownerData\.bind\(profileProvider\)/);
+  assert.match(owner, /ownerData\.loadUserPosts\(context\)/);
   for (const file of ['lib/screens/community/profile_screen.dart',
     'lib/screens/desktop/community/desktop_profile_screen.dart']) {
     const source = readFileSync(resolve(repositoryRoot, file), 'utf8');
-    assert.match(source, /_ownerBinding\.bind\(profileProvider\)/, file);
-    assert.match(source, /_ownerBinding\.loadUserPosts\(context\)/, file);
+    assert.match(source, /\bOwnerProfileBase\b/, file);
+    assert.doesNotMatch(source, /loadUserPosts|loadAccountPosts/, file);
   }
 });
 

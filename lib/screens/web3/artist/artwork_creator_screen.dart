@@ -42,6 +42,7 @@ import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
 import 'artwork_ar_manager_screen.dart';
+import '../../../utils/map_coordinate_rules.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
   final String draftId;
@@ -154,14 +155,11 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   static double? _coordinate(String text) =>
       double.tryParse(text.trim().replaceAll(',', '.'));
 
-  bool _validateLatLng(double lat, double lng) =>
-      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-
   void _updateLocationFromFields(ArtworkDraftsProvider drafts) {
     final lat = _coordinate(_latController.text);
     final lng = _coordinate(_lngController.text);
     if (lat == null || lng == null) return;
-    if (!_validateLatLng(lat, lng)) return;
+    if (!isUsableMapCoordinate(lat, lng)) return;
     setState(() => _location = LatLng(lat, lng));
     drafts.updateLocation(
       draftId: widget.draftId,
@@ -439,7 +437,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     }
     final lat = _coordinate(latText);
     final lng = _coordinate(lngText);
-    if (lat == null || lng == null || !_validateLatLng(lat, lng)) {
+    if (lat == null || lng == null || !isUsableMapCoordinate(lat, lng)) {
       return l10n.artworkDraftCoordinatesInvalid;
     }
     drafts.updateLocation(

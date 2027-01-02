@@ -4,6 +4,7 @@ import '../core/public_entry_navigation.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../screens/web3/institution/institution_detail_screen.dart';
 import 'user_profile_navigation.dart';
+import 'uuid.dart';
 
 class InstitutionNavigation {
   InstitutionNavigation._();
@@ -92,7 +93,7 @@ class InstitutionNavigation {
   }
 
   static bool looksLikeInstitutionRecordId(String value) {
-    return _uuidPattern.hasMatch(value.trim());
+    return looksLikeUuid(value.trim());
   }
 
   static String? _normalizedText(String? value) {
@@ -102,12 +103,4 @@ class InstitutionNavigation {
     }
     return normalized;
   }
-
-  static final RegExp _uuidPattern = RegExp(
-    r'^[0-9a-fA-F]{8}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{12}$',
-  );
 }

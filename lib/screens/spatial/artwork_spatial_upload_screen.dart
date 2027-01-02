@@ -86,10 +86,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   /// reads: a chunk or a draft created for the other account's token would be
   /// stored under it. Nothing is sent or shown until it is this account's live
   /// token again.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   bool get _busy => _phase != _UploadPhase.idle;
 

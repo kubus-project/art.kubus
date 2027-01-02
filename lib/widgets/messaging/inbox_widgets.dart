@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/programme_schedule.dart';
 import '../common/kubus_flat_tap.dart';
 import '../common/kubus_empty_state.dart';
 import '../common/kubus_family_brand.dart';
@@ -22,9 +23,7 @@ String inboxTime(BuildContext context, DateTime at, {DateTime? now}) {
   final local = at.toLocal();
   final today = now ?? DateTime.now();
   final language = Localizations.localeOf(context).toLanguageTag();
-  final days = DateTime.utc(today.year, today.month, today.day)
-      .difference(DateTime.utc(local.year, local.month, local.day))
-      .inDays;
+  final days = civilDay(today).difference(civilDay(local)).inDays;
   if (days == 0) return KubusDateFormat.clock(context, local);
   if (days > 0 && days < 7) return DateFormat.E(language).format(local);
   return (local.year == today.year

@@ -650,14 +650,8 @@ class ArtworkProvider extends ChangeNotifier {
       return artworkWallet == normalizedWallet;
     }).toList(growable: false);
 
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
-  }
-
-  static int _compareArtworkCreationDate(Artwork a, Artwork b) {
-    if (a.hasCreatedAt != b.hasCreatedAt) return a.hasCreatedAt ? -1 : 1;
-    final byDate = a.hasCreatedAt ? b.createdAt.compareTo(a.createdAt) : 0;
-    return byDate != 0 ? byDate : a.id.compareTo(b.id);
   }
 
   /// Artwork library visible for [key]. Wallet behavior stays legacy-compatible;
@@ -678,7 +672,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id))
         .toList(growable: false);
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
   }
 
@@ -703,7 +697,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id) && artwork.isPublic)
         .toList(growable: false);
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
   }
 
@@ -781,13 +775,6 @@ class ArtworkProvider extends ChangeNotifier {
     return artwork;
   }
 
-  void _invalidateShowcaseForArtwork(Artwork artwork) {
-    final wallet = artwork.walletAddress;
-    if (wallet != null && wallet.trim().isNotEmpty) {
-      ProfilePackageMutationTracker.showcaseChanged(wallet);
-    }
-  }
-
   /// Remove artwork
   void removeArtwork(String artworkId) {
     _artworks.removeWhere((artwork) => artwork.id == artworkId);
@@ -804,7 +791,7 @@ class ArtworkProvider extends ChangeNotifier {
   bool _cacheForAccount(int epoch, Artwork artwork) {
     if (epoch != _accountEpoch) return false;
     addOrUpdateArtwork(artwork);
-    _invalidateShowcaseForArtwork(artwork);
+    ProfilePackageMutationTracker.showcaseChanged(artwork.walletAddress ?? '');
     return true;
   }
 

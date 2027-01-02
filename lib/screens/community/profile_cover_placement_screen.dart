@@ -888,7 +888,7 @@ class _DeadPreviewControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
-    Widget control(KubusGlyph glyph) => SizedBox(
+    Widget tile(Widget child) => SizedBox(
           width: 48 * scale,
           height: 48 * scale,
           child: Stack(
@@ -907,18 +907,14 @@ class _DeadPreviewControls extends StatelessWidget {
                   color: colors.ground,
                   border: KubusBorders.outline(colors.ink, width: 1),
                 ),
-                child: SizedBox.square(
-                  dimension: 48 * scale,
-                  child: Center(
-                    child: KubusIcon(
-                      glyph,
-                      size: 22 * scale,
-                      color: colors.ink,
-                    ),
-                  ),
-                ),
+                child: SizedBox.square(dimension: 48 * scale, child: child),
               ),
             ],
+          ),
+        );
+    Widget control(KubusGlyph glyph) => tile(
+          Center(
+            child: KubusIcon(glyph, size: 22 * scale, color: colors.ink),
           ),
         );
     if (!desktop) {
@@ -964,33 +960,8 @@ class _DeadPreviewControls extends StatelessWidget {
           color: selected ? colors.ink : colors.ground,
         ),
       );
-      if (!selected) {
-        return SizedBox(width: 48 * scale, height: 48 * scale, child: icon);
-      }
-      return SizedBox(
-        width: 48 * scale,
-        height: 48 * scale,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 8 * scale,
-              top: 8 * scale,
-              child: ColoredBox(
-                color: colors.offset,
-                child: SizedBox.square(dimension: 48 * scale),
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.ground,
-                border: KubusBorders.outline(colors.ink, width: 1),
-              ),
-              child: SizedBox.square(dimension: 48 * scale, child: icon),
-            ),
-          ],
-        ),
-      );
+      if (selected) return tile(icon);
+      return SizedBox(width: 48 * scale, height: 48 * scale, child: icon);
     }
 
     Widget menuGroup(

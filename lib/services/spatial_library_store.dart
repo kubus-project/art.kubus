@@ -225,17 +225,17 @@ class SpatialNetworkRequest {
       providerLabel:
           SpatialLibraryRecord._optionalString(value['providerLabel']),
       providerTier: SpatialLibraryRecord._optionalString(value['providerTier']),
-      estimatedDurationSeconds: _optionalInt(value['estimatedDurationSeconds']),
-      estimatedCostKub8: _optionalDouble(value['estimatedCostKub8']),
-      queuedAhead: _optionalInt(value['queuedAhead']),
+      estimatedDurationSeconds: readInt(value['estimatedDurationSeconds']),
+      estimatedCostKub8: readDouble(value['estimatedCostKub8']),
+      queuedAhead: readInt(value['queuedAhead']),
       failureCode: SpatialLibraryRecord._optionalString(value['failureCode']),
     );
   }
 
-  static int? _optionalInt(Object? value) =>
+  static int? readInt(Object? value) =>
       value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
 
-  static double? _optionalDouble(Object? value) => value is num
+  static double? readDouble(Object? value) => value is num
       ? value.toDouble()
       : double.tryParse(value?.toString() ?? '');
 }

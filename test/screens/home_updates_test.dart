@@ -90,7 +90,6 @@ class _UnrestorableUpdatesApi implements BackendApiService {
 
   @override
   Future<bool> restoreExistingSession({
-    bool allowRefresh = true,
     String? expectedBrowserSessionToken,
   }) async =>
       false;

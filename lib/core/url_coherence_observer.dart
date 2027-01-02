@@ -227,11 +227,8 @@ class UrlCoherenceObserver extends NavigatorObserver implements BrowserSteps {
   }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _entityUrls.routeStack.changed();
-    _stack.remove(route);
-    route is PageRoute<dynamic> ? _schedule() : _coverChanged();
-  }
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      didPop(route, previousRoute);
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {

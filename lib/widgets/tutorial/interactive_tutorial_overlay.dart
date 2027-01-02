@@ -12,6 +12,7 @@ import '../common/kubus_pointer_shield.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
+import '../../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 
 class TutorialStepDefinition {
   final GlobalKey? targetKey;
@@ -586,15 +587,6 @@ class _CoachMarkPainter extends CustomPainter {
     required this.accent,
   });
 
-  bool _isRectUsable(Rect rect) {
-    return rect.left.isFinite &&
-        rect.top.isFinite &&
-        rect.right.isFinite &&
-        rect.bottom.isFinite &&
-        rect.width > 0 &&
-        rect.height > 0;
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     if (!size.width.isFinite ||
@@ -608,7 +600,7 @@ class _CoachMarkPainter extends CustomPainter {
     final overlayPath = Path()..addRect(full);
     final paint = Paint()..color = color;
 
-    if (highlightRect == null || !_isRectUsable(highlightRect!)) {
+    if (highlightRect == null || !usableRect(highlightRect!)) {
       canvas.drawPath(overlayPath, paint);
       return;
     }

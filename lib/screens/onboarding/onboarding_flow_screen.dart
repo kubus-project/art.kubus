@@ -1743,7 +1743,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     final profileProvider =
         Provider.of<ProfileProvider>(context, listen: false);
     await BackendApiService()
-        .restoreExistingSession(allowRefresh: false)
+        .restoreExistingSession()
         .timeout(const Duration(seconds: 3));
     if (!mounted || !owner.current) return false;
     final user = authPayload == null ? null : _userFromAuthPayload(authPayload);
@@ -3768,8 +3768,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
           OnboardingFinishFailure.sessionRestoreFailed,
         );
       }
-      final sessionRestored =
-          await api.restoreExistingSession(allowRefresh: false);
+      final sessionRestored = await api.restoreExistingSession();
       if (!stillOwnsFinish()) {
         return const OnboardingFinishResult.failed(
           OnboardingFinishFailure.sessionRestoreFailed,

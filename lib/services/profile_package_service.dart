@@ -19,6 +19,7 @@ import 'account_identity.dart';
 import 'public_entity_load_outcome.dart';
 import 'stats_api_service.dart';
 import 'user_service.dart';
+import '../utils/uuid.dart';
 
 @immutable
 class ProfilePostAuthorFilter {
@@ -1347,10 +1348,7 @@ class _ProfileLookup {
   final String wallet;
   final String? username;
 
-  bool get isUuid => RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-        caseSensitive: false,
-      ).hasMatch(wallet);
+  bool get isUuid => looksLikeRfcUuid(wallet);
 
   bool get hasLookup =>
       wallet.isNotEmpty || (username != null && username!.isNotEmpty);

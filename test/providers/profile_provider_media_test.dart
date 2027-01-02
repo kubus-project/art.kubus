@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/profile_media_ref_utils.dart';
 import '../support/account_session_fixture.dart';
 
@@ -92,6 +96,27 @@ class _FakeProfileApi implements ProfileBackendApi {
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;
+}
+
+/// No profile until the wallet is registered, and the provider's own read of
+/// it keeps failing: the cached user is all there is.
+class _RegisteringApi extends _FakeProfileApi {
+  bool registered = false;
+
+  @override
+  Future<Map<String, dynamic>> registerWallet({
+    required String walletAddress,
+    String? username,
+  }) async {
+    registered = true;
+    return <String, dynamic>{'success': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async {
+    throw const BackendApiRequestException(
+        statusCode: 404, path: '/api/profiles', body: '');
+  }
 }
 
 void main() {
@@ -387,5 +412,38 @@ void main() {
       ),
       throwsA(isA<TimeoutException>()),
     );
+  });
+
+  test('a registered wallet keeps the artist and institution roles', () async {
+    const wallet = 'NewArtistWallet11111111111111111111111111111';
+    final api = _RegisteringApi();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (!api.registered || !request.url.path.contains('/api/profiles/')) {
+        return http.Response('{}', 404);
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'walletAddress': wallet,
+            'username': 'newartist',
+            'isArtist': true,
+            'isInstitution': true,
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    final provider = ProfileProvider(apiService: api);
+
+    await provider.loadProfile(wallet, allowWalletAutoRegister: true);
+
+    expect(api.registered, isTrue);
+    expect(provider.heldProfile?.username, 'newartist');
+    expect(provider.heldProfile?.isArtist, isTrue);
+    expect(provider.heldProfile?.isInstitution, isTrue);
   });
 }

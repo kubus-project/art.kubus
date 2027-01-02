@@ -203,8 +203,7 @@ class SettingsService {
     final backend = BackendApiService();
     return profileProvider.isSignedIn &&
         backend.hasAuthSession &&
-        backend.authAccountKey == accountKey &&
-        backend.isSessionOfAccount(accountKey);
+        backend.speaksForAccount(accountKey);
   }
 
   /// Settles the device choice for this account only, and only while the

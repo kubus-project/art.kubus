@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import '../models/dao.dart';
 import 'telemetry/telemetry_uuid.dart';
+import '../utils/stable_json.dart';
 
 class DAOSignedEnvelopeService {
   const DAOSignedEnvelopeService();
@@ -14,8 +13,9 @@ class DAOSignedEnvelopeService {
     Map<String, dynamic>? references,
     String? referenceId,
   }) async {
-    final normalizedPayload = _normalizePayload(payload);
-    final normalizedReferences = _normalizePayload(references ?? const {});
+    final normalizedPayload = stableJson(payload) as Map<String, dynamic>;
+    final normalizedReferences =
+        stableJson(references ?? const {}) as Map<String, dynamic>;
     final resolvedTimestamp = DateTime.now().toUtc();
     final envelope = DAOSignedEnvelope.unsigned(
       actionId: TelemetryUuid.v4(),
@@ -29,35 +29,7 @@ class DAOSignedEnvelopeService {
       referenceId: referenceId,
     );
     final signature =
-        await signMessage(_stableJsonEncode(envelope.toSigningPayloadJson()));
+        await signMessage(stableJsonEncode(envelope.toSigningPayloadJson()));
     return envelope.withSignature(signature);
-  }
-
-  static Map<String, dynamic> _normalizePayload(Map<String, dynamic> value) {
-    final sortedKeys = value.keys.map((key) => key.toString()).toList()..sort();
-    final normalized = <String, dynamic>{};
-    for (final key in sortedKeys) {
-      normalized[key] = _normalizeJsonValue(value[key]);
-    }
-    return normalized;
-  }
-
-  static dynamic _normalizeJsonValue(dynamic value) {
-    if (value is Map<String, dynamic>) {
-      return _normalizePayload(value);
-    }
-    if (value is Map) {
-      return _normalizePayload(
-        value.map((key, entry) => MapEntry(key.toString(), entry)),
-      );
-    }
-    if (value is List) {
-      return value.map(_normalizeJsonValue).toList(growable: false);
-    }
-    return value;
-  }
-
-  static String _stableJsonEncode(dynamic value) {
-    return jsonEncode(_normalizeJsonValue(value));
   }
 }

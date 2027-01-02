@@ -1773,13 +1773,8 @@ class UserService {
   static String safeAvatarUrl(dynamic seedOrWallet) {
     final s = (seedOrWallet ?? '').toString();
     if (s.isEmpty) return defaultAvatarUrl('');
-    // UUID-like or contains dashes/spaces -> treat as non-wallet
-    final uuidLike = RegExp(
-        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}');
-    if (uuidLike.hasMatch(s) ||
-        s.contains('-') ||
-        s.contains(' ') ||
-        s.contains('@')) {
+    // A dash (every UUID has them), a space or an '@' means no wallet.
+    if (s.contains('-') || s.contains(' ') || s.contains('@')) {
       return defaultAvatarUrl('');
     }
     // Otherwise assume it's a wallet/seed and return identicon
@@ -1977,28 +1972,20 @@ class UserService {
             .trim();
         if (code == null || code.isEmpty) continue;
         final definition = definitionsByCode[code];
-        final requiredCount = _parseInt(
+        final requiredCount = AchievementProgress.countOf(
           item['requiredCount'] ??
               item['required_count'] ??
               definition?.requiredCount,
         ).clamp(1, 1 << 30);
-        final currentProgress = _parseInt(
-          item['currentProgress'] ??
-              item['current_progress'] ??
-              item['progress'],
-        ).clamp(0, requiredCount);
         // Given by the server only: a full count alone is not a badge given.
-        final completed =
-            item['isCompleted'] == true || item['is_completed'] == true;
+        final read = AchievementProgress.fromResponse(item);
         progressEntries[code] = AchievementProgress(
           achievementId: code,
-          currentProgress: completed && currentProgress < requiredCount
+          currentProgress: read.isCompleted
               ? requiredCount
-              : currentProgress,
-          isCompleted: completed,
-          completedDate: RecordValues.date(
-              item['completedAt'] ?? item['completed_at'],
-              trim: false),
+              : read.currentProgress.clamp(0, requiredCount),
+          isCompleted: read.isCompleted,
+          completedDate: read.completedDate,
         );
       }
 

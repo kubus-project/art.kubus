@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
+import '../utils/constant_time_equals.dart';
 
 enum PinVerifyOutcome {
   success,
@@ -108,7 +109,7 @@ PinVerifyResult verifyPinAgainstStoredHash(
         keyLength: parsed.hash.length,
       );
       return PinVerifyResult(
-        _constantTimeEquals(derived, parsed.hash)
+        constantTimeEquals(derived, parsed.hash)
             ? PinVerifyOutcome.success
             : PinVerifyOutcome.incorrect,
       );
@@ -123,7 +124,7 @@ PinVerifyResult verifyPinAgainstStoredHash(
 
   try {
     final derivedHex = _sha256Hex(pin);
-    final ok = _constantTimeEquals(
+    final ok = constantTimeEquals(
       Uint8List.fromList(utf8.encode(derivedHex)),
       Uint8List.fromList(utf8.encode(raw)),
     );
@@ -154,13 +155,4 @@ String _sha256Hex(String input) {
     sb.write(b.toRadixString(16).padLeft(2, '0'));
   }
   return sb.toString();
-}
-
-bool _constantTimeEquals(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
-  var diff = 0;
-  for (var i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i];
-  }
-  return diff == 0;
 }

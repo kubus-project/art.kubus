@@ -215,7 +215,7 @@ extension BackendApiAuthTransport on BackendApiService {
           expectedAuthSessionEpoch: authSessionEpoch,
         );
 
-    await restoreExistingSession(allowRefresh: false);
+    await restoreExistingSession();
     final existing = liveSessionForWallet();
     if (existing != null) {
       preferWallet();

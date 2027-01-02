@@ -258,6 +258,13 @@ class PendingActionIntent {
 
   bool get isValid => targetId.isNotEmpty && isSafeInternalRoute(returnRoute);
 
+  /// Whether [other] is this same press: target, moment and who made it.
+  bool isSameCapture(PendingActionIntent? other) =>
+      other != null &&
+      other.identityKey == identityKey &&
+      other.createdAtUtc.toUtc() == createdAtUtc.toUtc() &&
+      (other.capturedByUserId ?? '').trim() == (capturedByUserId ?? '').trim();
+
   /// Stable key used for exactly-once bookkeeping.
   String get identityKey =>
       '${actionType.storageValue}:${targetType.storageValue}:$targetId';

@@ -25,7 +25,7 @@ class StorageConfig {
       const String.fromEnvironment('STORAGE_HTTP_BACKEND', defaultValue: '');
 
   // Default HTTP backend resolved from env → ApiKeys → AppConfig fallback.
-  static final String defaultHttpBackend = _normalizeBaseUrl(
+  static final String defaultHttpBackend = normalizeBaseUrl(
     _envHttpBackend.isNotEmpty
         ? _envHttpBackend
         : (AppConfig.baseApiUrl.isNotEmpty
@@ -156,7 +156,7 @@ class StorageConfig {
 
   /// Get active HTTP backend URL
   static String get httpBackend =>
-      _normalizeBaseUrl(customHttpBackend ?? defaultHttpBackend);
+      normalizeBaseUrl(customHttpBackend ?? defaultHttpBackend);
 
   static bool get _isWebSecureContext =>
       foundation.kIsWeb && Uri.base.scheme.toLowerCase() == 'https';
@@ -173,7 +173,7 @@ class StorageConfig {
   /// Override HTTP backend (useful for QA environments)
   @foundation.visibleForTesting
   static void setHttpBackend(String url) {
-    customHttpBackend = _normalizeBaseUrl(url);
+    customHttpBackend = normalizeBaseUrl(url);
   }
 
   static List<String> _ipfsGatewayCandidatesFor(String cidOrPath) {
@@ -224,9 +224,12 @@ class StorageConfig {
     return urls;
   }
 
-  static String _normalizeBaseUrl(String url) {
-    if (url.isEmpty) return url;
-    return url.endsWith('/') ? url.substring(0, url.length - 1) : url;
+  /// [url] trimmed and without its closing slash.
+  static String normalizeBaseUrl(String url) {
+    final trimmed = url.trim();
+    return trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
   }
 
   static String _normalizeGateway(String gateway) {

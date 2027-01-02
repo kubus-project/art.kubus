@@ -10,6 +10,7 @@ import '../screens/desktop/art/desktop_artwork_detail_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../services/share/share_types.dart';
 import '../features/web3/web3_entry_gate.dart';
+import 'uuid.dart';
 
 Future<void> openArtwork(
   BuildContext context,
@@ -42,9 +43,7 @@ Future<void> openArtwork(
     }
   }
 
-  if (publicEntityType == ShareEntityType.nft &&
-      !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-          .hasMatch(id)) {
+  if (publicEntityType == ShareEntityType.nft && !looksLikeUuid(id)) {
     try {
       final artwork =
           await context.read<ArtworkProvider>().fetchArtworkIfNeeded(id);

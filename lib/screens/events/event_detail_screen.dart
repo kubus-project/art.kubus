@@ -1079,7 +1079,7 @@ class _EventDetails extends StatelessWidget {
             child: Text(loaded ? kindWithStatus : '', style: type.smallStrong),
           ),
           if (hasStatus)
-            Text(_labelForStatus(l10n, event.status), style: type.small),
+            Text(programmeStatusLabel(l10n, event.status), style: type.small),
         ],
       ),
       name: event.title,
@@ -1131,14 +1131,6 @@ class _EventDetails extends StatelessWidget {
           : null,
       below: additionalActions,
     );
-  }
-
-  static String _labelForStatus(AppLocalizations l10n, String? raw) {
-    final value = (raw ?? '').trim().toLowerCase();
-    if (value.isEmpty) return l10n.commonUnknown;
-    if (value == 'published') return l10n.commonPublished;
-    if (value == 'draft') return l10n.commonDraft;
-    return value;
   }
 
   static String _eventKindLabel(AppLocalizations l10n, String? raw) =>

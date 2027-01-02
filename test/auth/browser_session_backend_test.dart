@@ -1042,7 +1042,7 @@ void main() {
 
       // With no bearer, a native start must not restore either.
       await api.clearAuth();
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
       await api.endBrowserSessionForLogout();
 
       expect(session.issueCalls, 0);
@@ -1071,9 +1071,9 @@ void main() {
           BrowserSessionOutcome.invalid,
           statusCode: 401);
 
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
       expect(api.getAuthToken(), isNull);
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
 
       expect(session.restoreCalls, 1);
       expect(api.getAuthToken(), isNull);
@@ -1117,8 +1117,8 @@ void main() {
         () async {
       session.restoreScript = () => const BrowserSessionResult.unavailable();
 
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
 
       expect(session.restoreCalls, 1);
       expect(api.getAuthToken(), isNull);
@@ -1165,8 +1165,8 @@ void main() {
         () async {
       session.restoreGate = Completer<void>();
 
-      final first = api.restoreExistingSession(allowRefresh: false);
-      final second = api.restoreExistingSession(allowRefresh: false);
+      final first = api.restoreExistingSession();
+      final second = api.restoreExistingSession();
       session.restoreGate!.complete();
 
       expect(await Future.wait([first, second]), [true, true]);
@@ -1200,7 +1200,7 @@ void main() {
       expect(await api.restoreBrowserSessionForStart(), isFalse);
       expect(api.browserSessionRestoreUnavailable, isTrue);
       expect(session.restoreCalls, 1);
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
       expect(session.restoreCalls, 1);
     });
 
@@ -1240,7 +1240,7 @@ void main() {
       expect(session.logoutCalls, 1);
       expect(api.getAuthToken(), isNull);
       expect(api.browserSessionBearerActive, isFalse);
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
       expect(session.restoreCalls, 1);
     });
 
@@ -2500,7 +2500,7 @@ void main() {
       final logoutsBefore = session.logoutCalls;
       final restoresBefore = session.restoreCalls;
 
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
 
       expect(session.logoutCalls, logoutsBefore,
           reason: 'the newer account cookie family must not be revoked');
@@ -2520,7 +2520,7 @@ void main() {
       await api.clearAuth();
       final logoutsBefore = session.logoutCalls;
 
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
 
       expect(session.logoutCalls, logoutsBefore + 1,
           reason: 'a marker that is still present must be settled');
@@ -2546,7 +2546,7 @@ void main() {
       final restoresBefore = session.restoreCalls;
 
       for (var i = 0; i < 3; i++) {
-        expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+        expect(await api.restoreExistingSession(), isFalse);
       }
 
       expect(session.logoutCalls, logoutsBefore + 1);
@@ -2617,7 +2617,7 @@ void main() {
       );
       // The cleanup revoke is queued, but its marker write has not landed yet,
       // so the restore sees no owed logout. Only the blocked flag can refuse it.
-      expect(await api.restoreExistingSession(allowRefresh: false), isFalse);
+      expect(await api.restoreExistingSession(), isFalse);
       // Releasing the hung issue and the write only then lets the queue run.
       session.issueGate!.complete();
       writeGate.complete();

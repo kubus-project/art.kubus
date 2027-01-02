@@ -1,9 +1,5 @@
+import 'uuid.dart';
 import 'wallet_utils.dart';
-
-final RegExp _canonicalProfileId = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-  caseSensitive: false,
-);
 
 /// Distinct identity keys for artwork lists: wallet-managed, own-account, and
 /// public authored-by-profile are separate backend scopes.
@@ -32,9 +28,8 @@ class ArtworkAuthorKey {
     }
     final id = accountId?.trim() ?? '';
     final profileCandidate = profileId?.trim() ?? '';
-    final profile = _canonicalProfileId.hasMatch(profileCandidate)
-        ? profileCandidate.toLowerCase()
-        : '';
+    final profile =
+        looksLikeUuid(profileCandidate) ? profileCandidate.toLowerCase() : '';
     if (id.isNotEmpty || profile.isNotEmpty) {
       return ArtworkAuthorKey._(
         accountId: id.isEmpty ? null : id,

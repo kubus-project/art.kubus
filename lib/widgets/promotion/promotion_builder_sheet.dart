@@ -1068,7 +1068,8 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
                 if (request.scheduledStartAt != null)
                   Text(
                     AppLocalizations.of(context)!.promotionBuilderStartsOn(
-                      _formatDate(context, request.scheduledStartAt!),
+                      MaterialLocalizations.of(context)
+                          .formatMediumDate(request.scheduledStartAt!),
                     ),
                     style: promotionText(context, 15, FontWeight.w500,
                         muted: true),
@@ -1103,10 +1104,6 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
 
   KubusStatusTone _statusTone(String status) {
     return _promotionRequestStatusTone(status);
-  }
-
-  String _formatDate(BuildContext context, DateTime date) {
-    return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 }
 
@@ -1245,15 +1242,12 @@ class _StartDatePicker extends StatelessWidget {
                 );
                 if (picked != null) onChanged(picked);
               },
-              child: Text(_formatDate(context, startDate)),
+              child: Text(MaterialLocalizations.of(context)
+                  .formatMediumDate(startDate)),
             ),
           ],
         ),
       ],
     );
-  }
-
-  String _formatDate(BuildContext context, DateTime date) {
-    return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 }

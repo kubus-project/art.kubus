@@ -795,7 +795,8 @@ class PortfolioProvider extends ChangeNotifier {
     if (epoch != _epoch) return null;
     if (updated != null) {
       _upsertArtwork(updated);
-      _invalidateShowcaseForArtwork(updated);
+      ProfilePackageMutationTracker.showcaseChanged(
+          updated.walletAddress ?? '');
     }
     return updated;
   }
@@ -815,7 +816,8 @@ class PortfolioProvider extends ChangeNotifier {
     if (epoch != _epoch) return null;
     if (updated != null) {
       _upsertArtwork(updated);
-      _invalidateShowcaseForArtwork(updated);
+      ProfilePackageMutationTracker.showcaseChanged(
+          updated.walletAddress ?? '');
     }
     return updated;
   }
@@ -850,12 +852,5 @@ class PortfolioProvider extends ChangeNotifier {
     }
     _artworkProvider?.addOrUpdateArtwork(artwork);
     notifyListeners();
-  }
-
-  void _invalidateShowcaseForArtwork(Artwork artwork) {
-    final wallet = artwork.walletAddress;
-    if (wallet != null && wallet.trim().isNotEmpty) {
-      ProfilePackageMutationTracker.showcaseChanged(wallet);
-    }
   }
 }

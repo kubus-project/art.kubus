@@ -737,7 +737,7 @@ extension BackendApiBrowserSession on BackendApiService {
   }) async {
     if (_browserSessionFor(this) == null) return false;
     final epoch = _authSessionEpoch;
-    final restore = restoreExistingSession(allowRefresh: false);
+    final restore = restoreExistingSession();
     try {
       return await restore.timeout(waitLimit);
     } on TimeoutException {

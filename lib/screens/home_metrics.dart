@@ -336,9 +336,7 @@ class HomeMetrics extends StatelessWidget {
     );
     const bucket = 'day';
     const timeframe = '7d';
-    final now = DateTime.now().toUtc();
-    final today = DateTime.utc(now.year, now.month, now.day);
-    final currentTo = today.add(const Duration(days: 1));
+    final currentTo = homeActivityProgramViewsToUtc(DateTime.now().toUtc());
     final currentFrom = currentTo.subtract(
       const Duration(days: 7),
     );

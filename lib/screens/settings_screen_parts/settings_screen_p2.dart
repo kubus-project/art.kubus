@@ -486,74 +486,130 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     await _accountDialog(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => KubusAlertDialog(
-          shape: const RoundedRectangleBorder(),
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: Text(l10n.settingsSetPinDialogTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                onChanged: (v) => enteredPin = v,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: l10n.commonPinLabel),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                onChanged: (v) => confirmation = v,
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.settingsConfirmPinLabel,
+        builder: (context, setDialogState) {
+          final messenger = ScaffoldMessenger.of(context);
+          void say(String message) {
+            if (kubusRouteIsOpen(context)) {
+              setDialogState(() => failure = message);
+              _bringIntoView(failureKey);
+              return;
+            }
+            messenger.showKubusSnackBar(SnackBar(content: Text(message)));
+          }
+
+          return KubusAlertDialog(
+            shape: const RoundedRectangleBorder(),
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            title: Text(l10n.settingsSetPinDialogTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  onChanged: (v) => enteredPin = v,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: l10n.commonPinLabel),
                 ),
-              ),
-              if (failure != null) const SizedBox(height: KubusSpace.s13),
-              if (failure != null) CreatorProblem(failure!, key: failureKey),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l10n.commonCancel),
+                const SizedBox(height: 8),
+                TextField(
+                  onChanged: (v) => confirmation = v,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: l10n.settingsConfirmPinLabel,
+                  ),
+                ),
+                if (failure != null) const SizedBox(height: KubusSpace.s13),
+                if (failure != null) CreatorProblem(failure!, key: failureKey),
+              ],
             ),
-            if (_hasPin)
+            actions: [
               TextButton(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.of(context);
-                  void say(String message) {
-                    if (kubusRouteIsOpen(context)) {
-                      setDialogState(() => failure = message);
-                      _bringIntoView(failureKey);
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.commonCancel),
+              ),
+              if (_hasPin)
+                TextButton(
+                  onPressed: () async {
+                    final navigator = Navigator.of(context);
+                    setDialogState(() => failure = null);
+                    // Clearing PIN requires verification. If the user forgot it,
+                    // they must logout and re-login.
+                    final result = await PinManagement(
+                      wallet: walletProvider,
+                      gate: gate,
+                    ).removePin();
+                    if (!mounted || !_stillCurrent(generation)) return;
+                    if (result.outcome ==
+                        PinManagementOutcome.authenticationFailed) {
                       return;
                     }
+                    if (!result.isSuccess) {
+                      say(l10n.settingsPinClearFailedToast);
+                      return;
+                    }
+                    _applyState(() {
+                      _requirePin = false;
+                      _biometricAuth = false;
+                      _useBiometricsOnUnlock = true;
+                      _hasPin = false;
+                    });
+                    if (!context.mounted ||
+                        ModalRoute.of(context)?.isCurrent != true) {
+                      return;
+                    }
+                    navigator.pop();
                     messenger.showKubusSnackBar(
-                      SnackBar(content: Text(message)),
+                      SnackBar(content: Text(l10n.settingsPinClearedToast)),
                     );
-                  }
-
+                  },
+                  child: Text(
+                    l10n.settingsClearPinButton,
+                    style: KubusTypography.inter(
+                      color: KubusColorRoles.of(context).destructive,
+                    ),
+                  ),
+                ),
+              ElevatedButton(
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
                   setDialogState(() => failure = null);
-                  // Clearing PIN requires verification. If the user forgot it,
-                  // they must logout and re-login.
+                  final pin = enteredPin.trim();
+                  final confirm = confirmation.trim();
                   final result = await PinManagement(
                     wallet: walletProvider,
                     gate: gate,
-                  ).removePin();
+                  ).setOrReplacePin(pin, confirm);
                   if (!mounted || !_stillCurrent(generation)) return;
-                  if (result.outcome ==
-                      PinManagementOutcome.authenticationFailed) {
-                    return;
-                  }
                   if (!result.isSuccess) {
-                    say(l10n.settingsPinClearFailedToast);
+                    final message = switch (result.outcome) {
+                      PinManagementOutcome.invalid => switch (result.issue) {
+                          PinFormatIssue.tooShort =>
+                            l10n.settingsPinMinLengthError,
+                          PinFormatIssue.mismatch =>
+                            l10n.settingsPinMismatchError,
+                          _ => l10n.settingsPinInvalidFormatError,
+                        },
+                      PinManagementOutcome.authenticationFailed => null,
+                      PinManagementOutcome.localSecurityCleanupPending =>
+                        l10n.settingsPinRecoveryPhraseRetainedToast,
+                      _ => l10n.settingsPinSetFailedToast,
+                    };
+                    if (message != null) {
+                      say(message);
+                    }
                     return;
                   }
+                  final hasPin = await walletProvider.hasPin();
+                  if (!mounted || !_stillCurrent(generation)) return;
+                  final biometricsSupported =
+                      await walletProvider.canUseBiometrics();
+                  final settings = await SettingsService.loadSettings();
+                  if (!mounted || !_stillCurrent(generation)) return;
                   _applyState(() {
-                    _requirePin = false;
-                    _biometricAuth = false;
-                    _useBiometricsOnUnlock = true;
-                    _hasPin = false;
+                    _hasPin = hasPin;
+                    _requirePin = settings.requirePin;
+                    _biometricsSupported = biometricsSupported;
                   });
                   if (!context.mounted ||
                       ModalRoute.of(context)?.isCurrent != true) {
@@ -561,80 +617,14 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
                   }
                   navigator.pop();
                   messenger.showKubusSnackBar(
-                    SnackBar(content: Text(l10n.settingsPinClearedToast)),
+                    SnackBar(content: Text(l10n.settingsPinSetSuccessToast)),
                   );
                 },
-                child: Text(
-                  l10n.settingsClearPinButton,
-                  style: KubusTypography.inter(
-                    color: KubusColorRoles.of(context).destructive,
-                  ),
-                ),
+                child: Text(l10n.commonSave),
               ),
-            ElevatedButton(
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final messenger = ScaffoldMessenger.of(context);
-                void say(String message) {
-                  if (kubusRouteIsOpen(context)) {
-                    setDialogState(() => failure = message);
-                    _bringIntoView(failureKey);
-                    return;
-                  }
-                  messenger.showKubusSnackBar(SnackBar(content: Text(message)));
-                }
-
-                setDialogState(() => failure = null);
-                final pin = enteredPin.trim();
-                final confirm = confirmation.trim();
-                final result = await PinManagement(
-                  wallet: walletProvider,
-                  gate: gate,
-                ).setOrReplacePin(pin, confirm);
-                if (!mounted || !_stillCurrent(generation)) return;
-                if (!result.isSuccess) {
-                  final message = switch (result.outcome) {
-                    PinManagementOutcome.invalid => switch (result.issue) {
-                        PinFormatIssue.tooShort =>
-                          l10n.settingsPinMinLengthError,
-                        PinFormatIssue.mismatch =>
-                          l10n.settingsPinMismatchError,
-                        _ => l10n.settingsPinInvalidFormatError,
-                      },
-                    PinManagementOutcome.authenticationFailed => null,
-                    PinManagementOutcome.localSecurityCleanupPending =>
-                      l10n.settingsPinRecoveryPhraseRetainedToast,
-                    _ => l10n.settingsPinSetFailedToast,
-                  };
-                  if (message != null) {
-                    say(message);
-                  }
-                  return;
-                }
-                final hasPin = await walletProvider.hasPin();
-                if (!mounted || !_stillCurrent(generation)) return;
-                final biometricsSupported =
-                    await walletProvider.canUseBiometrics();
-                final settings = await SettingsService.loadSettings();
-                if (!mounted || !_stillCurrent(generation)) return;
-                _applyState(() {
-                  _hasPin = hasPin;
-                  _requirePin = settings.requirePin;
-                  _biometricsSupported = biometricsSupported;
-                });
-                if (!context.mounted ||
-                    ModalRoute.of(context)?.isCurrent != true) {
-                  return;
-                }
-                navigator.pop();
-                messenger.showKubusSnackBar(
-                  SnackBar(content: Text(l10n.settingsPinSetSuccessToast)),
-                );
-              },
-              child: Text(l10n.commonSave),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }

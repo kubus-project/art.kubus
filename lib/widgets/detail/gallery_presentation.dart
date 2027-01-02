@@ -33,6 +33,7 @@ import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_pressable.dart';
+import '../../utils/uuid.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -124,10 +125,6 @@ class GalleryHostScope extends StatefulWidget {
 }
 
 class _GalleryHostScopeState extends State<GalleryHostScope> {
-  static final _uuid = RegExp(
-    r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
   final _api = BackendApiService();
   GalleryController? _controller;
   _GalleryMedia? _media;
@@ -150,7 +147,7 @@ class _GalleryHostScopeState extends State<GalleryHostScope> {
   void _bind(bool signedIn) {
     final id = widget.hostId?.trim();
     final current = _controller;
-    if (id == null || !_uuid.hasMatch(id)) {
+    if (id == null || !looksLikeUuid(id)) {
       current?.dispose();
       _controller = null;
       _media = null;

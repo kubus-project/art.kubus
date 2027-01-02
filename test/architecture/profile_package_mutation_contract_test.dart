@@ -58,11 +58,11 @@ void main() {
       'lib/screens/desktop/community/desktop_user_profile_screen.dart',
     ]) {
       final source = File(path).readAsStringSync();
-      expect(source, contains('VisitorProfileBinding('), reason: path);
-      expect(source, contains('_visitor.bind()'), reason: path);
+      expect(source, contains('with VisitorProfileBase<'), reason: path);
     }
-    final shared = File('lib/screens/community/profile_screen_methods.dart')
+    final shared = File('lib/screens/community/visitor_profile_base.dart')
         .readAsStringSync();
+    expect(shared, contains('addListener(_onPendingActionsChanged)'));
     expect(shared, contains('PendingActionType.follow'));
     expect(shared, contains('PendingActionOutcome.completed'));
     expect(shared, contains('refreshFollowStateFromServer'));
@@ -149,11 +149,8 @@ void main() {
 
   test('profile and institution actions retain auth gates and one controller',
       () {
-    final userProfile = File('lib/screens/community/user_profile_screen.dart')
+    final visitorHost = File('lib/screens/community/visitor_profile_base.dart')
         .readAsStringSync();
-    final desktopProfile =
-        File('lib/screens/desktop/community/desktop_user_profile_screen.dart')
-            .readAsStringSync();
     final institution =
         File('lib/screens/web3/institution/institution_detail_screen.dart')
             .readAsStringSync();
@@ -161,7 +158,7 @@ void main() {
       'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p1.dart',
     ).readAsStringSync();
 
-    for (final screen in [userProfile, desktopProfile, institution, overlay]) {
+    for (final screen in [visitorHost, institution, overlay]) {
       expect(screen, contains('ContextualAuthGate'));
       expect(screen, contains('ProfilePackageController'));
     }
@@ -184,9 +181,11 @@ void main() {
 
   test('no profile surface paints the brand splash for a loading part', () {
     for (final path in <String>[
+      'lib/screens/community/owner_profile_base.dart',
       'lib/screens/community/profile_screen.dart',
       'lib/screens/community/profile_screen_methods.dart',
       'lib/screens/community/user_profile_screen.dart',
+      'lib/screens/community/visitor_profile_base.dart',
       'lib/screens/desktop/community/desktop_profile_screen.dart',
       'lib/screens/desktop/community/desktop_user_profile_screen.dart',
     ]) {

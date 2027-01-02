@@ -137,11 +137,6 @@ class _SessionDriver extends ChangeNotifier
     final index = _session.currentIndex.clamp(0, _session.steps.length - 1);
     return _session.steps[index].title;
   }
-
-  void _debugLog(String message) {
-    if (!kDebugMode) return;
-    debugPrint('TutorialOverlayController: $message');
-  }
 }
 
 /// Root-level tutorial overlay controller.
@@ -281,11 +276,6 @@ class TutorialOverlayController extends ChangeNotifier {
     _ownerRoute = null;
   }
 
-  void _debugLog(String message) {
-    if (!kDebugMode) return;
-    debugPrint('TutorialOverlayController: $message');
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -293,4 +283,9 @@ class TutorialOverlayController extends ChangeNotifier {
     _unbindCurrentDriver();
     super.dispose();
   }
+}
+
+void _debugLog(String message) {
+  if (!kDebugMode) return;
+  debugPrint('TutorialOverlayController: $message');
 }

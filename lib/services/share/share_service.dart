@@ -18,6 +18,7 @@ import '../../widgets/share/share_sheet.dart';
 import 'share_link_builder.dart';
 import 'share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../utils/uuid.dart';
 
 typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
@@ -53,14 +54,6 @@ class ShareService {
     }
   }
 
-  bool _looksLikeUuid(String value) {
-    final v = value.trim();
-    if (v.isEmpty) return false;
-    return RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-    ).hasMatch(v);
-  }
-
   Future<void> _trackShareEventIfEnabled(
     bool analyticsEnabled, {
     required String eventType,
@@ -74,7 +67,7 @@ class ShareService {
       await _api.trackAnalyticsEvent(
         eventType: eventType,
         targetType: target.type.analyticsTargetType,
-        targetId: _looksLikeUuid(rawId) ? rawId : null,
+        targetId: looksLikeRfcUuid(rawId.trim()) ? rawId : null,
         eventCategory: 'share',
         metadata: <String, dynamic>{
           'entityType': target.type.analyticsTargetType,

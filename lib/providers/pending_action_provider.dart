@@ -661,7 +661,7 @@ class PendingActionProvider extends ChangeNotifier {
     }
     if (_disposed ||
         !intent.isClaimableBy(_currentUserId()) ||
-        !_sameCapture(_pending, intent)) {
+        !intent.isSameCapture(_pending)) {
       return;
     }
     _pending = null;
@@ -686,7 +686,7 @@ class PendingActionProvider extends ChangeNotifier {
     final pending = _pending;
     if (_disposed ||
         !intent.isClaimableBy(_currentUserId()) ||
-        !_sameCapture(pending, intent)) {
+        !intent.isSameCapture(pending)) {
       return;
     }
     if (text.trim().isEmpty) {
@@ -711,15 +711,6 @@ class PendingActionProvider extends ChangeNotifier {
   /// One press. "Not now" ends that press, never a later one on the same thing.
   static String _captureKey(PendingActionIntent intent) =>
       '${intent.identityKey}@${intent.createdAtUtc.toUtc().toIso8601String()}';
-
-  bool _sameCapture(
-      PendingActionIntent? candidate, PendingActionIntent intent) {
-    return candidate != null &&
-        candidate.identityKey == intent.identityKey &&
-        candidate.createdAtUtc.toUtc() == intent.createdAtUtc.toUtc() &&
-        (candidate.capturedByUserId ?? '').trim() ==
-            (intent.capturedByUserId ?? '').trim();
-  }
 
   /// Restores and, when permitted, runs the action after authentication.
   /// Email-link continuation and the introduction share this path so the

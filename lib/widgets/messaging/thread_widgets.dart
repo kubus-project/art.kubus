@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/programme_schedule.dart';
 import '../common/kubus_focus_ring.dart';
 import '../common/kubus_icon.dart';
 import 'message_grouping.dart';
@@ -55,9 +56,7 @@ String threadDayLabel(BuildContext context, DateTime at) {
   final l10n = AppLocalizations.of(context)!;
   final local = at.toLocal();
   final today = DateTime.now();
-  final days = DateTime.utc(today.year, today.month, today.day)
-      .difference(DateTime.utc(local.year, local.month, local.day))
-      .inDays;
+  final days = civilDay(today).difference(civilDay(local)).inDays;
   if (days == 0) return l10n.homeBoardToday;
   if (days == 1) return l10n.messagesDayYesterday;
   final language = Localizations.localeOf(context).toLanguageTag();

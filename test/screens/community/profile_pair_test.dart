@@ -14,6 +14,7 @@ import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/profile_package_service.dart';
 import 'package:art_kubus/screens/community/profile_screen_methods.dart';
 import 'package:art_kubus/screens/community/user_profile_screen.dart'
     as mobile_public;
@@ -383,7 +384,7 @@ void main() {
     expect(binding.artistCollections.single['id'], 'current-collection');
     expect(binding.artistDataLoading, isFalse);
 
-    binding.publishMobileUnexpectedFailure(null);
+    binding.publishUnexpectedFailure(null);
     expect(binding.artistDataLoaded, isTrue);
     expect(binding.artistAuthorshipUnavailable, isTrue);
     final beforeReset = changes;
@@ -399,11 +400,16 @@ void main() {
 
     expect(binding.beginArtistRead(force: true), isTrue);
     final thirdRead = binding.artistDataGeneration;
-    binding.publishDesktopUnexpectedFailure(null);
-    expect(binding.artistDataLoaded, isFalse,
-        reason: 'the desktop unexpected-failure policy leaves loaded false');
-    expect(binding.artistAuthorshipUnavailable, isTrue);
-    expect(binding.documentedArtworksUnavailable, isTrue);
+    binding.publishUnexpectedFailure(const ProfileArtworkSections(
+      authored: <Map<String, dynamic>>[],
+      documented: <Map<String, dynamic>>[],
+      authoredUnavailable: true,
+      documentedUnavailable: false,
+    ));
+    expect(binding.artistDataLoaded, isTrue);
+    expect(binding.artistAuthorshipUnavailable, isTrue,
+        reason: 'what the read did not deliver stays unavailable');
+    expect(binding.documentedArtworksUnavailable, isFalse);
     binding.finishArtistRead(thirdRead, 'profile-pair-owner-B');
     expect(binding.artistDataLoading, isFalse);
   });
@@ -850,6 +856,7 @@ void main() {
     const wallet = 'profile_pair_cache_wallet';
     final api = BackendApiService();
     var now = DateTime.utc(2027, 1, 2, 12);
+    var requests = 0;
     final followersStarted = Completer<void>();
     final followingStarted = Completer<void>();
     final followersReply = Completer<http.Response>();
@@ -859,6 +866,7 @@ void main() {
     api.setAuthTokenForTesting(null);
     api.setHttpClient(
       MockClient((request) async {
+        requests++;
         if (request.url.path.contains('/following/')) {
           if (!followingStarted.isCompleted) followingStarted.complete();
           return followingReply.future;
@@ -900,24 +908,17 @@ void main() {
       'Following person',
     );
 
+    Future<void> readBoth() async {
+      await ProfileScreenMethods.fetchFollowersForWallet(wallet);
+      await ProfileScreenMethods.fetchFollowingForWallet(wallet);
+    }
+
     now = now.add(const Duration(minutes: 2));
-    expect(
-      ProfileScreenMethods.getCachedFollowers(wallet, allowStale: false),
-      isNotNull,
-    );
-    expect(
-      ProfileScreenMethods.getCachedFollowing(wallet, allowStale: false),
-      isNotNull,
-    );
+    await readBoth();
+    expect(requests, 2, reason: 'both lists are still fresh');
     now = now.add(const Duration(microseconds: 1));
-    expect(
-      ProfileScreenMethods.getCachedFollowers(wallet, allowStale: false),
-      isNull,
-    );
-    expect(
-      ProfileScreenMethods.getCachedFollowing(wallet, allowStale: false),
-      isNull,
-    );
+    await readBoth();
+    expect(requests, 4, reason: 'both lists are read again');
   });
 }
 

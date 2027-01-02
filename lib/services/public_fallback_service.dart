@@ -523,8 +523,8 @@ class PublicFallbackService extends ChangeNotifier {
   }
 
   Future<BackendWritableStatusRecord> _fetchWritableStatus() async {
-    final uri =
-        Uri.parse('${_normalizeBaseUrl(AppConfig.baseApiUrl)}/health/writable');
+    final uri = Uri.parse(
+        '${StorageConfig.normalizeBaseUrl(AppConfig.baseApiUrl)}/health/writable');
     try {
       final response = await _client.get(
         uri,
@@ -565,13 +565,6 @@ class PublicFallbackService extends ChangeNotifier {
 
   bool _hasRequiredDatasets(PublicSnapshotRegistryRecord registry) {
     return requiredDatasetKeys.every(registry.datasets.containsKey);
-  }
-
-  String _normalizeBaseUrl(String baseUrl) {
-    final trimmed = baseUrl.trim();
-    return trimmed.endsWith('/')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
   }
 
   void _setMode(AppRuntimeMode nextMode, {bool notify = true}) {

@@ -270,7 +270,7 @@ void main() {
       final l10n =
           AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
       Future<void> openMenu() async {
-        await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+        await tester.tap(find.byTooltip(l10n.commonMore).first);
         await tester.pumpAndSettle();
       }
 
@@ -307,7 +307,7 @@ void main() {
       );
       final l10n =
           AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;
-      await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+      await tester.tap(find.byTooltip(l10n.commonMore).first);
       await tester.pumpAndSettle();
       expect(find.text(l10n.userProfileMoreOptionsCopyLink), findsOneWidget);
     });

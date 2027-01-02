@@ -21,6 +21,7 @@ import 'telemetry_event.dart';
 import 'telemetry_event_queue.dart';
 import 'telemetry_sender.dart';
 import 'telemetry_uuid.dart';
+import '../../utils/uuid.dart';
 
 /// A grant and what was true at the moment it was given.
 typedef _ObservedGrant = ({Uri? url, String? revision, String accountKey});
@@ -92,15 +93,10 @@ class TelemetryService {
   // be tied to later account and contribution milestones.
   Map<String, Object?> _entryAttribution = const <String, Object?>{};
 
-  static final RegExp _uuidRegex = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   String? get currentSessionId {
     if (!_initialized || !_enabled) return null;
     final value = _sessionId.trim();
-    if (!_uuidRegex.hasMatch(value)) return null;
+    if (!looksLikeRfcUuid(value)) return null;
     return value;
   }
 
@@ -482,7 +478,7 @@ class TelemetryService {
   /// and Slovenian experiences. Language tag only — never a region-precise or
   /// user-identifying value.
   void setLocale(String? languageTag) {
-    _locale = _clampText(languageTag, 16);
+    _locale = clampedText(languageTag, 16);
   }
 
   void notifyRoute(PageRoute<dynamic> route) {
@@ -573,21 +569,21 @@ class TelemetryService {
     if (!_enabled) return;
     await _trackOnce(
       AppTelemetryEventTypes.onboardingComplete,
-      extra: {'success': true, 'onboarding_reason': _clampText(reason, 64)},
+      extra: {'success': true, 'onboarding_reason': clampedText(reason, 64)},
     );
   }
 
   Future<void> trackSignInAttempt({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signInAttempt,
-      extra: {'method': _clampText(method, 32), 'success': false},
+      extra: {'method': clampedText(method, 32), 'success': false},
     );
   }
 
   Future<void> trackSignInSuccess({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signInSuccess,
-      extra: {'method': _clampText(method, 32), 'success': true},
+      extra: {'method': clampedText(method, 32), 'success': true},
     );
   }
 
@@ -602,14 +598,14 @@ class TelemetryService {
   Future<void> trackSignUpAttempt({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signUpAttempt,
-      extra: {'method': _clampText(method, 32), 'success': false},
+      extra: {'method': clampedText(method, 32), 'success': false},
     );
   }
 
   Future<void> trackSignUpSuccess({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signUpSuccess,
-      extra: {'method': _clampText(method, 32), 'success': true},
+      extra: {'method': clampedText(method, 32), 'success': true},
     );
   }
 
@@ -629,9 +625,9 @@ class TelemetryService {
     await trackEvent(
       eventType,
       extra: {
-        'method': _clampText(method, 32),
+        'method': clampedText(method, 32),
         'success': false,
-        'error_class': _clampText(errorClass, 64),
+        'error_class': clampedText(errorClass, 64),
       },
     );
   }
@@ -664,7 +660,7 @@ class TelemetryService {
   Future<void> trackMapEngaged({required String kind}) async {
     await _trackOnce(
       AppTelemetryEventTypes.mapEngaged,
-      extra: {'kind': _clampText(kind, 32)},
+      extra: {'kind': clampedText(kind, 32)},
     );
   }
 
@@ -820,7 +816,7 @@ class TelemetryService {
     await trackEvent(
       AppTelemetryEventTypes.authMethodSelected,
       extra: {
-        'auth_method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
         if (actionType != null) 'action_type': actionType,
         if (targetType != null) 'target_type': targetType,
       },
@@ -836,8 +832,8 @@ class TelemetryService {
     await trackEvent(
       AppTelemetryEventTypes.registrationSubmitted,
       extra: {
-        'auth_method': _clampText(method, 32),
-        'method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
+        'method': clampedText(method, 32),
         'requires_email_verification': requiresEmailVerification,
       },
     );
@@ -874,8 +870,8 @@ class TelemetryService {
       AppTelemetryEventTypes.accountSessionCreated,
       dedupeKey: method,
       extra: {
-        'auth_method': _clampText(method, 32),
-        'method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
+        'method': clampedText(method, 32),
         'is_new_account': isNewAccount,
         'success': true,
       },
@@ -943,7 +939,7 @@ class TelemetryService {
         'action_type': actionType,
         'target_type': targetType,
         'continuation_status': 'failed',
-        'failure_stage': _clampText(failureStage, 48),
+        'failure_stage': clampedText(failureStage, 48),
         'success': false,
       },
     );
@@ -1014,21 +1010,21 @@ class TelemetryService {
   Future<void> trackActivationPromptViewed({required String trigger}) async {
     await _trackOnce(
       AppTelemetryEventTypes.activationPromptViewed,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
   Future<void> trackActivationPromptDismissed({required String trigger}) async {
     await trackEvent(
       AppTelemetryEventTypes.activationPromptDismissed,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
   Future<void> trackActivationPromptAccepted({required String trigger}) async {
     await trackEvent(
       AppTelemetryEventTypes.activationPromptAccepted,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
@@ -1265,9 +1261,10 @@ class TelemetryService {
   }) {
     final base = <String, Object?>{
       'property': AppTelemetryConfig.property,
-      'screen_name': _clampText(screenOverride ?? _screenName, 64) ?? 'unknown',
-      'screen_route': _clampText(screenRouteOverride ?? _screenRoute, 160),
-      'flow_stage': _clampText(_flowStage, 32) ?? 'main',
+      'screen_name':
+          clampedText(screenOverride ?? _screenName, 64) ?? 'unknown',
+      'screen_route': clampedText(screenRouteOverride ?? _screenRoute, 160),
+      'flow_stage': clampedText(_flowStage, 32) ?? 'main',
       'app_version': AppInfo.version,
       'build_number': AppInfo.buildNumber,
       'platform': _platformName(),
@@ -1438,7 +1435,7 @@ class TelemetryService {
       final age =
           start == null ? null : DateTime.now().toUtc().difference(start);
       if (id is! String ||
-          !_uuidRegex.hasMatch(id) ||
+          !looksLikeRfcUuid(id) ||
           age == null ||
           age.isNegative ||
           age >= AppTelemetryConfig.sessionRotation) {
@@ -1583,13 +1580,7 @@ class TelemetryService {
   static String? _normalizeUuid(String? value) {
     final v = (value ?? '').trim();
     if (v.isEmpty) return null;
-    return _uuidRegex.hasMatch(v) ? v : null;
-  }
-
-  static String? _clampText(String? value, int maxLen) {
-    final raw = (value ?? '').trim();
-    if (raw.isEmpty) return null;
-    return raw.length > maxLen ? raw.substring(0, maxLen) : raw;
+    return looksLikeRfcUuid(v) ? v : null;
   }
 
   void _scheduleFlush(Duration delay) {

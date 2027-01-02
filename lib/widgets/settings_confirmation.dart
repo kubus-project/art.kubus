@@ -7,6 +7,7 @@ import '../utils/kubus_color_roles.dart';
 import 'common/kubus_family_brand.dart';
 import 'common/kubus_icon.dart';
 import 'common/kubus_whole_words.dart';
+import 'glass_components.dart';
 
 Future<T?> showSettingsConfirmation<T>(
     BuildContext context, WidgetBuilder builder,
@@ -14,16 +15,8 @@ Future<T?> showSettingsConfirmation<T>(
   return showDialog<T>(
       context: context,
       barrierDismissible: dismissible,
-      barrierColor: settingsBarrier(context),
+      barrierColor: kubusBarrierColor(context),
       builder: builder);
-}
-
-/// What lies between the page and a card over it.
-Color settingsBarrier(BuildContext context) {
-  final ink = KubusFamilyColors.light.ink;
-  return Theme.of(context).brightness == Brightness.dark
-      ? Color.lerp(Colors.black, ink, .5)!.withValues(alpha: .72)
-      : ink.withValues(alpha: .45);
 }
 
 /// The one card of Settings: low on the phone, in the middle of a wide window.

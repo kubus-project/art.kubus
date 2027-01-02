@@ -1,6 +1,7 @@
 import '../utils/record_values.dart';
 import '../utils/plain_credit.dart';
 import 'event.dart';
+import '../utils/uuid.dart';
 
 bool promotionBool(dynamic value, {bool fallback = false}) {
   if (value is bool) return value;
@@ -165,7 +166,7 @@ class HomeRailItem {
         }
 
         final institutionId = id.trim();
-        if (institutionId.isEmpty || _looksLikeUuid(institutionId)) {
+        if (institutionId.isEmpty || looksLikeUuid(institutionId)) {
           return null;
         }
         return institutionId;
@@ -175,18 +176,6 @@ class HomeRailItem {
         return null;
     }
   }
-}
-
-bool _looksLikeUuid(String value) {
-  final normalized = value.trim();
-  if (normalized.isEmpty) return false;
-  return RegExp(
-    r'^[0-9a-fA-F]{8}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{12}$',
-  ).hasMatch(normalized);
 }
 
 class HomeRail {

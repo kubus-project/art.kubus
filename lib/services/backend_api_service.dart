@@ -72,6 +72,8 @@ import 'account_identity.dart';
 import '../models/spatial_upload_draft.dart';
 import '../models/spatial_source_intake.dart';
 import '../models/spatial_mask_review.dart';
+import '../utils/uuid.dart';
+import 'storage_config.dart';
 
 part 'backend_api_service_auth_helpers.dart';
 part 'backend_api_service_institution_follow.dart';
@@ -540,16 +542,12 @@ AuthSignInMethod _authSignInMethodFromStorageValue(String? value) {
   }
 }
 
-final RegExp _accountIdPattern = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-);
-
 /// Query key the collections list expects for a profile owner identifier:
 /// `ownerId` for a profile/account id (walletless artist), `walletAddress`
 /// otherwise.
 @visibleForTesting
 String collectionsOwnerQueryKey(String identifier) =>
-    _accountIdPattern.hasMatch(identifier.trim()) ? 'ownerId' : 'walletAddress';
+    looksLikeUuid(identifier.trim()) ? 'ownerId' : 'walletAddress';
 
 /// Whether a snapshot collection entry belongs to the profile/account [ownerId].
 /// Mirrors the live `ownerId` filter: profile id or account id, case-insensitive
@@ -1439,9 +1437,6 @@ class BackendApiService
     return queryStart < 0 ? rawPath : rawPath.substring(0, queryStart);
   }
 
-  static final RegExp _diagnosticsUuidSegment = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-  );
   static final RegExp _diagnosticsNumericSegment = RegExp(r'^\d+$');
   static final RegExp _diagnosticsHexSegment = RegExp(
     r'^0x[0-9a-fA-F]+$',
@@ -1456,7 +1451,7 @@ class BackendApiService
   static String _diagnosticsDedupePath(String path) {
     return _diagnosticsPathWithoutQuery(path).split('/').map((segment) {
       if (segment.isEmpty) return segment;
-      if (_diagnosticsUuidSegment.hasMatch(segment) ||
+      if (looksLikeUuid(segment) ||
           _diagnosticsNumericSegment.hasMatch(segment) ||
           _diagnosticsHexSegment.hasMatch(segment) ||
           _diagnosticsBase58Segment.hasMatch(segment)) {
@@ -1830,6 +1825,10 @@ class BackendApiService
   bool isSessionOfAccount(String accountKey) =>
       accountKey.isNotEmpty && pendingAuthAccountKey == accountKey;
 
+  /// [isSessionOfAccount] with the live token already being this account's.
+  bool speaksForAccount(String accountKey) =>
+      isSessionOfAccount(accountKey) && authAccountKey == accountKey;
+
   /// Native secure persistence; browser credentials remain in memory only.
   ///
   /// Returns the session epoch this token was committed under. A caller that
@@ -2169,7 +2168,6 @@ class BackendApiService
   /// This never restores signer authority. Callers that need wallet-proofed
   /// authority must upgrade through ensureSessionForActiveSigner.
   Future<bool> restoreExistingSession({
-    bool allowRefresh = true,
     String? expectedBrowserSessionToken,
   }) async {
     try {
@@ -3440,21 +3438,13 @@ class BackendApiService
     );
   }
 
-  String _normalizeApiBaseUrl(String rawBaseUrl) {
-    final trimmed = rawBaseUrl.trim();
-    if (trimmed.endsWith('/')) {
-      return trimmed.substring(0, trimmed.length - 1);
-    }
-    return trimmed;
-  }
-
   Uri _buildApiUri(
     String rawBaseUrl,
     String path, {
     Map<String, String>? queryParameters,
   }) {
     return Uri.parse(
-      '${_normalizeApiBaseUrl(rawBaseUrl)}$path',
+      '${StorageConfig.normalizeBaseUrl(rawBaseUrl)}$path',
     ).replace(queryParameters: queryParameters);
   }
 
@@ -6523,8 +6513,7 @@ class BackendApiService
     try {
       final normalizedAuthorProfileId = authorProfileId?.trim().toLowerCase();
       if (normalizedAuthorProfileId != null &&
-          !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-              .hasMatch(normalizedAuthorProfileId)) {
+          !looksLikeUuid(normalizedAuthorProfileId)) {
         throw ArgumentError.value(authorProfileId, 'authorProfileId');
       }
       if (includePrivateForWallet || mine) {
@@ -6796,11 +6785,8 @@ class BackendApiService
     final artwork = parseArtworkFromBackendJson(
       Map<String, dynamic>.from(payload),
     );
-    final canonicalArtworkUuid = RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-    );
-    final isUuid = canonicalArtworkUuid.hasMatch(id);
-    final resolvedIdIsUuid = canonicalArtworkUuid.hasMatch(artwork.id);
+    final isUuid = looksLikeRfcUuid(id);
+    final resolvedIdIsUuid = looksLikeRfcUuid(artwork.id);
     if (!resolvedIdIsUuid ||
         (isUuid && artwork.id.toLowerCase() != id.toLowerCase()) ||
         (!isUuid && (!artwork.isNft || artwork.nftMintAddress?.trim() != id))) {
@@ -10699,7 +10685,7 @@ class BackendApiService
       return await _performPublicRead<List<Map<String, dynamic>>>(
         liveRead: (candidateBaseUrl) async {
           final uri = Uri.parse(
-            '${_normalizeApiBaseUrl(candidateBaseUrl)}/api/events',
+            '${StorageConfig.normalizeBaseUrl(candidateBaseUrl)}/api/events',
           ).replace(queryParameters: query);
           final response = await _get(
             uri,

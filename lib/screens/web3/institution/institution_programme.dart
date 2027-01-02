@@ -14,6 +14,7 @@ import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/programme_schedule.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
@@ -491,6 +492,5 @@ bool _hasOpened(PublicVenueItemProjection item, DateTime now) {
 
 DateTime _today(PublicVenueItemProjection item, DateTime now) {
   final zone = EventScheduleTime.location(item.timeZone);
-  final today = zone == null ? now : tz.TZDateTime.from(now, zone);
-  return DateTime.utc(today.year, today.month, today.day);
+  return civilDay(zone == null ? now : tz.TZDateTime.from(now, zone));
 }

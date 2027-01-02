@@ -1347,12 +1347,11 @@ class SecurityGateProvider extends ChangeNotifier
             expectedAuthEpoch: authEpoch,
           );
           if (!renewed) {
-            await BackendApiService()
-                .restoreExistingSession(allowRefresh: false);
+            await BackendApiService().restoreExistingSession();
           }
         }
       } else {
-        await BackendApiService().restoreExistingSession(allowRefresh: false);
+        await BackendApiService().restoreExistingSession();
       }
       return BackendApiService().hasAuthSession &&
           AuthGatingService.isAccessTokenValid(
