@@ -50,14 +50,12 @@ class SharedSettingsRowTile extends StatelessWidget {
         borderRadius: borderRadius,
         child: Container(
           padding: const EdgeInsets.symmetric(
-            horizontal: KubusSpacing.md,
-            vertical: KubusSpacing.xs + KubusSpacing.xxs,
+            horizontal: KubusSpacing.md + 1,
+            vertical: KubusSpacing.xs + KubusSpacing.xxs + 1,
           ),
           decoration: BoxDecoration(
             color: backgroundColor,
             borderRadius: borderRadius,
-            // Not seen; it holds the row's 1 px inset.
-            border: Border.all(color: Colors.transparent),
           ),
           child: Row(
             children: [

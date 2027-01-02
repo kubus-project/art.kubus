@@ -1,4 +1,3 @@
-
 import 'external_wallet_signer_service.dart';
 
 /// Compatibility wrapper for older WalletConnect call sites.

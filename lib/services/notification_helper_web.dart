@@ -18,7 +18,9 @@ Future<bool> requestWebNotificationPermission() async {
 
     // requestPermission() returns a JS Promise on web. Avoid dart:js_util here so
     // the analyzer doesn't choke on non-web platforms.
-    final statusAny = await (web.Notification.requestPermission() as JSPromise<JSAny?>).toDart;
+    final statusAny =
+        await (web.Notification.requestPermission() as JSPromise<JSAny?>)
+            .toDart;
     final status = (statusAny as JSString?)?.toDart;
     return status == 'granted';
   } catch (_) {

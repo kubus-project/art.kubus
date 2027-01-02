@@ -1,4 +1,3 @@
-
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
 import '../../providers/marker_management_provider.dart';

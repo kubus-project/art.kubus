@@ -278,7 +278,9 @@ void main() {
         '.promotionBuilderCancelConfirmAction'
       ],
       'widgets/detail/gallery_presentation.dart': ['.galleryDiscard)'],
-      'widgets/detail/artwork_engagement_sections.dart': ['.commonDelete)'],
+      'widgets/artwork_detail/artwork_comment_edit_dialog.dart': [
+        '.commonDelete)'
+      ],
       // The subject picker's "Remove" is a plain link (w28, 27 December 2026):
       // taking a subject off a draft destroys nothing.
     };

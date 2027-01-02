@@ -1,4 +1,3 @@
-
 /// Task model representing a discovery task tied to achievements
 class Task {
   final String id;

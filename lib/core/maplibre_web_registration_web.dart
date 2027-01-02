@@ -9,4 +9,3 @@ void ensureMapLibreWebRegistrationImpl() {
     // callers can still handle map failures gracefully.
   }
 }
-

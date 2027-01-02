@@ -18,4 +18,3 @@ class TelemetryUuid {
         '${hex.substring(20, 32)}';
   }
 }
-

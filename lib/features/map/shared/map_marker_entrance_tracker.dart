@@ -1,4 +1,3 @@
-
 /// Classifies marker visibility changes without replaying entrance motion.
 ///
 /// A stable marker identity is remembered for the controller lifetime. Panning

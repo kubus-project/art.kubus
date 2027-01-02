@@ -10,4 +10,3 @@ import 'maplibre_web_registration_stub.dart'
 ///
 /// This function is safe to call multiple times.
 void ensureMapLibreWebRegistration() => ensureMapLibreWebRegistrationImpl();
-

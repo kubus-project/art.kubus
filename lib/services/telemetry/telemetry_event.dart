@@ -45,7 +45,8 @@ class AppTelemetryEvent {
         : <String, Object?>{};
     return AppTelemetryEvent(
       eventId: eventId,
-      eventTimeUtc: DateTime.tryParse(eventTime)?.toUtc() ?? DateTime.now().toUtc(),
+      eventTimeUtc:
+          DateTime.tryParse(eventTime)?.toUtc() ?? DateTime.now().toUtc(),
       eventType: eventType,
       sessionId: sessionId,
       actorUserId: actorUserId?.trim().isEmpty == true ? null : actorUserId,
@@ -53,4 +54,3 @@ class AppTelemetryEvent {
     );
   }
 }
-
