@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/institution_claim.dart';
+import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
@@ -11,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
@@ -433,6 +435,22 @@ void main() {
       }
     });
 
+    testWidgets('a guest comes back from claiming to the address in Slovene',
+        (tester) async {
+      BackendApiService().setAuthTokenForTesting(null);
+      await _pump(tester, _Backend(_payload(), claimsStatus: 401),
+          locale: const Locale('sl'));
+      await tester.pumpAndSettle();
+      final pending = tester
+          .element(find.byType(InstitutionDetailScreen))
+          .read<PendingActionProvider>();
+
+      await tester.tap(find.byKey(_claimButton));
+      await tester.pumpAndSettle();
+
+      expect(pending.pending?.returnRoute, '/sl/institucije/$_institutionId');
+    });
+
     testWidgets('button has a semantics label and is a button', (tester) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, _Backend(_payload()));
@@ -594,7 +612,7 @@ void main() {
           'I am the curator of the gallery.');
       await tester.enterText(
           find.byKey(const ValueKey('institution-claim-evidence')),
-          'http://insecure.example');
+          'ftp://insecure.example');
       await tester.tap(find.byKey(const ValueKey('institution-claim-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Enter a full web address starting with https://'),

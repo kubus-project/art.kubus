@@ -126,10 +126,8 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
         auth.signature() == parsedAuth.signature();
     final ownsShare = share != null &&
         parsedShare != null &&
-        const ShareDeepLinkCodec()
-                .canonicalPathForTarget(share, includeProofTokens: false) ==
-            const ShareDeepLinkCodec()
-                .canonicalPathForTarget(parsedShare, includeProofTokens: false);
+        const ShareDeepLinkCodec().canonicalPathForTarget(share) ==
+            const ShareDeepLinkCodec().canonicalPathForTarget(parsedShare);
     if (!ownsAuth && !ownsShare) return;
     AppStartupGate.runWhenReadyIfOwned(
       stillOwns: () => ownsAuth
@@ -152,17 +150,23 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
   /// still deciding the deterministic cold-start route. Deferring immediate
   /// navigation behind `AppStartupGate` until that decision lands prevents a
   /// live event from racing it and winning non-deterministically — the same
-  /// class of race `AppStartupGate` closes for notification taps. Cold-start
-  /// seeding (`allowImmediateNavigation: false`) never navigates directly, so
-  /// it does not need to wait.
-  void _handleUri(Uri uri, {bool allowImmediateNavigation = true}) {
-    if (allowImmediateNavigation) {
-      AppStartupGate.runWhenReady(
-        () => _processUri(uri, allowImmediateNavigation: true),
-      );
-      return;
-    }
-    _processUri(uri, allowImmediateNavigation: false);
+  /// class of race `AppStartupGate` closes for notification taps.
+  void _handleUri(Uri uri) {
+    AppStartupGate.runWhenReady(
+      () => _processUri(uri, allowImmediateNavigation: true),
+    );
+  }
+
+  BuildContext? _immediateNavigationContext(bool allowed) {
+    final navigator = appNavigatorKey.currentState;
+    final desktopShellContext = DesktopShellRegistry.instance.context;
+    final mobileShellContext = MobileShellRegistry.instance.context;
+    final canNavigateNow = allowed &&
+        (desktopShellContext != null ||
+            mobileShellContext != null ||
+            (navigator != null && navigator.mounted));
+    if (!canNavigateNow) return null;
+    return desktopShellContext ?? mobileShellContext ?? navigator!.context;
   }
 
   void _processUri(Uri uri, {required bool allowImmediateNavigation}) {
@@ -207,17 +211,8 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
       _lastHandledSignature = signature;
       _lastHandledAt = now;
 
-      final navigator = appNavigatorKey.currentState;
-      final desktopShellContext = DesktopShellRegistry.instance.context;
-      final mobileShellContext = MobileShellRegistry.instance.context;
-      final canNavigateNow = allowImmediateNavigation &&
-          (desktopShellContext != null ||
-              mobileShellContext != null ||
-              (navigator != null && navigator.mounted));
-
-      if (canNavigateNow) {
-        final ctx =
-            desktopShellContext ?? mobileShellContext ?? navigator!.context;
+      final ctx = _immediateNavigationContext(allowImmediateNavigation);
+      if (ctx != null) {
         switch (authTarget.type) {
           case AuthDeepLinkType.signIn:
             Navigator.of(ctx).pushNamed('/sign-in');
@@ -260,8 +255,7 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
 
     // De-dupe repeats (Android may dispatch the same URI more than once; and
     // some link sources trigger both initial+stream events).
-    final signature = const ShareDeepLinkCodec()
-        .canonicalPathForTarget(target, includeProofTokens: false);
+    final signature = const ShareDeepLinkCodec().canonicalPathForTarget(target);
     final now = DateTime.now();
     final lastAt = _lastHandledAt;
     if (_lastHandledSignature == signature &&
@@ -274,18 +268,9 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
 
     final deepLinkProvider = _deepLinkProvider;
 
-    final navigator = appNavigatorKey.currentState;
-    final desktopShellContext = DesktopShellRegistry.instance.context;
-    final mobileShellContext = MobileShellRegistry.instance.context;
-    final canNavigateNow = allowImmediateNavigation &&
-        (desktopShellContext != null ||
-            mobileShellContext != null ||
-            (navigator != null && navigator.mounted));
-
-    if (canNavigateNow) {
+    final ctx = _immediateNavigationContext(allowImmediateNavigation);
+    if (ctx != null) {
       // Navigate immediately if the app is already running.
-      final ctx =
-          desktopShellContext ?? mobileShellContext ?? navigator!.context;
       unawaited(ShareDeepLinkNavigation.open(ctx, target, fromOutside: true));
       return;
     }
@@ -338,7 +323,9 @@ class PlatformDeepLinkListenerProvider extends ChangeNotifier {
   void dispose() {
     try {
       _sub?.cancel();
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues if the platform subscription rejects cancellation.
+    }
     _sub = null;
     super.dispose();
   }

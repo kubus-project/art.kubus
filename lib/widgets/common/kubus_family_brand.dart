@@ -14,32 +14,16 @@ class KubusFamilyBrandText extends StatelessWidget {
     this.overflow,
     this.softWrap,
     this.textAlign,
-    this.textDirection,
     this.semanticsLabel,
     this.selectable = false,
-  }) : richText = null;
-
-  const KubusFamilyBrandText.rich(
-    this.richText, {
-    super.key,
-    this.style,
-    this.maxLines,
-    this.overflow,
-    this.softWrap,
-    this.textAlign,
-    this.textDirection,
-    this.semanticsLabel,
-    this.selectable = false,
-  }) : data = '';
+  });
 
   final String data;
-  final TextSpan? richText;
   final TextStyle? style;
   final int? maxLines;
   final TextOverflow? overflow;
   final bool? softWrap;
   final TextAlign? textAlign;
-  final TextDirection? textDirection;
   final String? semanticsLabel;
   final bool selectable;
 
@@ -131,95 +115,6 @@ class KubusFamilyBrandText extends StatelessWidget {
     }
     return TextSpan(style: style, children: children);
   }
-
-  static TextSpan _styleRichSpan(TextSpan root) {
-    final children = <InlineSpan>[];
-    final text = root.text;
-    if (text != null) {
-      final ranges = styledRanges(text);
-      if (ranges.isEmpty) {
-        children.add(_richTextRun(root, text, style: root.style));
-      } else {
-        var cursor = 0;
-        for (final range in ranges) {
-          final prefixStart = _wordmarkPrefixStart(text, range.start);
-          if (prefixStart != null && prefixStart >= cursor) {
-            if (cursor < prefixStart) {
-              children.add(
-                _richTextRun(root, text.substring(cursor, prefixStart)),
-              );
-            }
-            children.add(
-              _richTextRun(
-                root,
-                text.substring(prefixStart, range.start),
-                style: _regularRunStyle(root.style),
-              ),
-            );
-          } else if (cursor < range.start) {
-            children.add(
-              _richTextRun(root, text.substring(cursor, range.start)),
-            );
-          }
-          children.add(
-            _richTextRun(
-              root,
-              text.substring(range.start, range.end),
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          );
-          cursor = range.end;
-
-          final suffix = _nodeSuffix.matchAsPrefix(text, range.end);
-          if (suffix != null) {
-            children.add(
-              _richTextRun(
-                root,
-                text.substring(range.end, suffix.end),
-                style: _regularRunStyle(root.style),
-              ),
-            );
-            cursor = suffix.end;
-          }
-        }
-        if (cursor < text.length) {
-          children.add(_richTextRun(root, text.substring(cursor)));
-        }
-      }
-    }
-    for (final child in root.children ?? const <InlineSpan>[]) {
-      children.add(child is TextSpan ? _styleRichSpan(child) : child);
-    }
-
-    return TextSpan(
-      style: root.style,
-      children: children.isEmpty ? null : children,
-      recognizer: root.recognizer,
-      semanticsLabel: root.semanticsLabel,
-      mouseCursor: root.mouseCursor,
-      onEnter: root.onEnter,
-      onExit: root.onExit,
-      locale: root.locale,
-      spellOut: root.spellOut,
-    );
-  }
-
-  static TextSpan _richTextRun(
-    TextSpan source,
-    String text, {
-    TextStyle? style,
-  }) =>
-      TextSpan(
-        text: text,
-        style: style,
-        recognizer: source.recognizer,
-        mouseCursor: source.mouseCursor,
-        onEnter: source.onEnter,
-        onExit: source.onExit,
-      );
 
   static final RegExp _wordCharacter = RegExp(r'[A-Za-z0-9_-]');
   static final RegExp _domainEnding = RegExp(r'\.[A-Za-z0-9-]');
@@ -330,47 +225,26 @@ class KubusFamilyBrandText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final source = richText;
-    final Widget text;
-    if (source != null) {
-      // No label of its own: one label over the whole text would hide its links
-      // from a screen reader.
-      text = Text.rich(
-        _styleRichSpan(source),
-        style: style,
-        maxLines: maxLines,
-        overflow: overflow,
-        softWrap: softWrap,
-        textAlign: textAlign,
-        textDirection: textDirection,
-        semanticsLabel: semanticsLabel,
-      );
-    } else {
-      final ranges = styledRanges(data);
-      if (ranges.isEmpty) {
-        text = Text(
-          data,
-          style: style,
-          maxLines: maxLines,
-          overflow: overflow,
-          softWrap: softWrap,
-          textAlign: textAlign,
-          textDirection: textDirection,
-          semanticsLabel: semanticsLabel,
-        );
-      } else {
-        text = Text.rich(
-          _spanForRanges(data, ranges, style),
-          style: style,
-          maxLines: maxLines,
-          overflow: overflow,
-          softWrap: softWrap,
-          textAlign: textAlign,
-          textDirection: textDirection,
-          semanticsLabel: semanticsLabel ?? data,
-        );
-      }
-    }
+    final ranges = styledRanges(data);
+    final Widget text = ranges.isEmpty
+        ? Text(
+            data,
+            style: style,
+            maxLines: maxLines,
+            overflow: overflow,
+            softWrap: softWrap,
+            textAlign: textAlign,
+            semanticsLabel: semanticsLabel,
+          )
+        : Text.rich(
+            _spanForRanges(data, ranges, style),
+            style: style,
+            maxLines: maxLines,
+            overflow: overflow,
+            softWrap: softWrap,
+            textAlign: textAlign,
+            semanticsLabel: semanticsLabel ?? data,
+          );
 
     return selectable ? SelectionArea(child: text) : text;
   }

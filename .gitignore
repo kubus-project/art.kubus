@@ -67,6 +67,7 @@ app.*.map.json
 /backend/admin-whitelist.json
 /backend/artkubus-*.json
 /backend/ssl/**
+/output/
 /output/playwright/artifacts/
 /output/visual-qa/
 /output/qa/

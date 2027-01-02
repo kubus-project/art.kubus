@@ -9,7 +9,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/collections_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/artist/collection_creator.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -104,7 +103,6 @@ class _ArtworkApi implements ArtworkBackendApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -156,7 +154,6 @@ Future<void> _pumpCreator(
   required ProfileProvider profile,
   required ArtworkProvider artworks,
   required CollectionsProvider collections,
-  required Web3Provider web3,
 }) async {
   // Desktop width: the phone's island reads providers this test leaves out.
   tester.view.physicalSize = const Size(1440, 900);
@@ -168,7 +165,6 @@ Future<void> _pumpCreator(
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<CollectionsProvider>.value(value: collections),
-        ChangeNotifierProvider<Web3Provider>.value(value: web3),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -207,11 +203,9 @@ void main() {
     final artworkProvider = ArtworkProvider(backendApi: api);
     final profileProvider = ProfileProvider();
     final collectionsProvider = CollectionsProvider();
-    final web3Provider = Web3Provider();
     addTearDown(artworkProvider.dispose);
     addTearDown(profileProvider.dispose);
     addTearDown(collectionsProvider.dispose);
-    addTearDown(web3Provider.dispose);
 
     AccountSessionFixture.start(accountId: _accountA);
     profileProvider.setCurrentUser(
@@ -222,7 +216,6 @@ void main() {
       profile: profileProvider,
       artworks: artworkProvider,
       collections: collectionsProvider,
-      web3: web3Provider,
     );
 
     final localizations = AppLocalizations.of(
@@ -272,11 +265,9 @@ void main() {
     final artworkProvider = ArtworkProvider(backendApi: api);
     final profileProvider = ProfileProvider();
     final collectionsProvider = CollectionsProvider();
-    final web3Provider = Web3Provider();
     addTearDown(artworkProvider.dispose);
     addTearDown(profileProvider.dispose);
     addTearDown(collectionsProvider.dispose);
-    addTearDown(web3Provider.dispose);
 
     AccountSessionFixture.start(accountId: _accountA);
     profileProvider.setCurrentUser(
@@ -287,7 +278,6 @@ void main() {
       profile: profileProvider,
       artworks: artworkProvider,
       collections: collectionsProvider,
-      web3: web3Provider,
     );
 
     await tester.pump();
@@ -321,11 +311,9 @@ void main() {
     final profileProvider = ProfileProvider()
       ..setCurrentUser(_profile(accountId: _accountA, profileId: _profileA));
     final collectionsProvider = _HeldCollections();
-    final web3Provider = Web3Provider();
     addTearDown(artworkProvider.dispose);
     addTearDown(profileProvider.dispose);
     addTearDown(collectionsProvider.dispose);
-    addTearDown(web3Provider.dispose);
     final picker = _CoverPicker()..closes = true;
     FilePicker.platform = picker;
 
@@ -334,7 +322,6 @@ void main() {
       profile: profileProvider,
       artworks: artworkProvider,
       collections: collectionsProvider,
-      web3: web3Provider,
     );
     await tester.enterText(
       find.descendant(

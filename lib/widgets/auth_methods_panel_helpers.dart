@@ -5,11 +5,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/username_policy.dart';
 import 'package:art_kubus/utils/username_policy_messages.dart';
 
-/// Onboarding length bounds are the canonical [UsernamePolicy] bounds; they are
-/// re-exported under the historical names so existing callers keep compiling.
-const int authMethodsPanelUsernameMinLength = UsernamePolicy.minLength;
-const int authMethodsPanelUsernameMaxLength = UsernamePolicy.maxLength;
-
 Map<String, dynamic>? decodeAuthMethodsPanelErrorPayload(Object error) {
   Map<String, dynamic>? tryDecode(String raw) {
     final trimmed = raw.trim();

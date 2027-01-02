@@ -12,10 +12,6 @@ class InlineProgress extends StatelessWidget {
   final double gap;
   final Color color;
   final Color backgroundColor;
-  final Duration duration;
-  final BorderRadius? borderRadius;
-  final BoxShape? shape; // if circle, will clip to circle
-  final double tileRadius;
 
   const InlineProgress({
     super.key,
@@ -26,43 +22,32 @@ class InlineProgress extends StatelessWidget {
     this.gap = 2.0,
     this.color = Colors.blue,
     this.backgroundColor = Colors.transparent,
-    this.duration = const Duration(milliseconds: 360),
-    this.borderRadius,
-    this.shape,
-    this.tileRadius = 2.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final animated = TweenAnimationBuilder<double>(
+    return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: progress.clamp(0.0, 1.0)),
-      duration: duration,
+      duration: const Duration(milliseconds: 360),
       builder: (context, value, child) {
         final width = cols * tileSize + (cols - 1) * gap;
         final height = rows * tileSize + (rows - 1) * gap;
-        Widget inner = CustomPaint(
-          size: Size(width, height),
-          painter: _InlineProgressPainter(
-            rows: rows,
-            cols: cols,
-            tileSize: tileSize,
-            gap: gap,
-            progress: value,
-            color: color,
-            backgroundColor: backgroundColor,
-            tileRadius: tileRadius,
+        return ClipRect(
+          child: CustomPaint(
+            size: Size(width, height),
+            painter: _InlineProgressPainter(
+              rows: rows,
+              cols: cols,
+              tileSize: tileSize,
+              gap: gap,
+              progress: value,
+              color: color,
+              backgroundColor: backgroundColor,
+            ),
           ),
         );
-        if (shape == BoxShape.circle) {
-          inner = ClipOval(child: inner);
-        } else {
-          inner = ClipRRect(
-              borderRadius: borderRadius ?? BorderRadius.zero, child: inner);
-        }
-        return inner;
       },
     );
-    return animated;
   }
 }
 
@@ -74,7 +59,6 @@ class _InlineProgressPainter extends CustomPainter {
   final double progress;
   final Color color;
   final Color backgroundColor;
-  final double tileRadius;
 
   _InlineProgressPainter({
     required this.rows,
@@ -84,7 +68,6 @@ class _InlineProgressPainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.backgroundColor,
-    required this.tileRadius,
   });
 
   @override
@@ -120,9 +103,7 @@ class _InlineProgressPainter extends CustomPainter {
       final tilePaint = Paint()..color = drawColor;
       final rect =
           Rect.fromCenter(center: pt, width: tileSize, height: tileSize);
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, Radius.circular(tileRadius)),
-          tilePaint);
+      canvas.drawRect(rect, tilePaint);
     }
   }
 

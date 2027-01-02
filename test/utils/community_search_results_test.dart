@@ -1,5 +1,10 @@
+import 'dart:convert';
+
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/community_search_results.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// Shaped like `GET /api/search?q=...&type=institutions` on the migrated
 /// schema (backend `src/routes/search.js`): `results` keyed by kind, the
@@ -47,6 +52,56 @@ Map<String, dynamic> _searchResponse({
     };
 
 void main() {
+  group('the API', () {
+    final api = BackendApiService();
+    tearDown(() => api.setHttpClient(http.Client()));
+
+    void answer(int status, Object body) => api.setHttpClient(MockClient(
+        (_) async => http.Response(jsonEncode(body), status,
+            headers: {'content-type': 'application/json'})));
+
+    for (final (name, status, body) in <(String, int, Object)>[
+      ('a server error', 500, {'success': false}),
+      ('a refusal', 200, {'success': false}),
+      (
+        'a failed people query',
+        200,
+        {
+          'success': true,
+          'degradedKinds': ['profiles'],
+          'results': {'profiles': <Object>[]},
+        }
+      ),
+    ]) {
+      test('a people search throws on $name', () async {
+        answer(status, body);
+        await expectLater(api.searchProfiles('ana'), throwsStateError);
+      });
+    }
+
+    test('nobody found is an empty list', () async {
+      answer(200, {
+        'success': true,
+        'results': {'profiles': <Object>[]},
+      });
+      expect(await api.searchProfiles('ana'), isEmpty);
+    });
+
+    test('the trending read keeps only tags', () async {
+      answer(200, {
+        'success': true,
+        'trending': [
+          {'term': 'mural', 'tag': 'mural', 'type': 'tag', 'count': 4},
+          {'term': 'A Work', 'type': 'artwork'},
+          {'term': 'Ana', 'type': 'artist'},
+        ],
+      });
+      expect(await api.getTrendingSearches(), [
+        {'tag': 'mural', 'count': 4, 'post_count': null},
+      ]);
+    });
+  });
+
   group('communitySearchRows', () {
     test('reads the institutions key for an institutions request', () {
       final rows = communitySearchRows(_searchResponse(), 'institutions');

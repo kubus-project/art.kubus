@@ -136,7 +136,6 @@ Widget _buildEmbeddedApp({
             width: width,
             child: SingleChildScrollView(
               child: MnemonicRevealContent(
-                embedded: true,
                 onCompleted: () {},
                 onClose: () {},
               ),
@@ -194,8 +193,7 @@ void main() {
     await tester.pumpWidget(_buildApp(gate: gate, wallet: wallet));
     await tester.pumpAndSettle();
 
-    expect(find.byType(LiquidGlassCard), findsNothing);
-    expect(find.byType(FrostedContainer), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     expect(find.text('alpha'), findsNothing);
 
     await tester.tap(find.text('Show'));
@@ -242,7 +240,7 @@ void main() {
 
     expect(wallet.reads, 1);
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await tester.pump();
     wallet.answer.complete(const StoredRecoveryPhrase(
       phrase: mnemonic,
@@ -274,7 +272,7 @@ void main() {
     expect(find.text('alpha'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await tester.pump();
 
     expect(find.text('alpha'), findsNothing);
@@ -328,8 +326,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('alpha'), findsNothing);
-      expect(find.byType(LiquidGlassCard), findsNothing);
-      expect(find.byType(FrostedContainer), findsNothing);
+      expect(find.byType(LiquidGlassPanel), findsNothing);
       await tester.tap(find.text('Show'));
       await tester.pumpAndSettle();
 
@@ -539,7 +536,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: MnemonicRevealContent(
-              embedded: true,
               onCompleted: () => completed++,
             ),
           ),
@@ -601,7 +597,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: MnemonicRevealContent(
-              embedded: true,
               onCompleted: () => completed++,
             ),
           ),

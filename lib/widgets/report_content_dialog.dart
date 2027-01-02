@@ -15,6 +15,7 @@ import 'creator/flat/creator_fields.dart';
 import 'forms/kubus_form.dart';
 import 'glass_components.dart';
 import 'legal_document_link_action.dart';
+import '../utils/auth_password_policy.dart';
 
 /// Localized label for a report category.
 String reportCategoryLabel(AppLocalizations l10n, ReportCategory category) {
@@ -163,7 +164,7 @@ class _ReportContentDialogState extends State<_ReportContentDialog> {
     final needsStatement = category?.needsGoodFaithStatement ?? false;
     final email = _email.text.trim();
     final emailInvalid =
-        email.isNotEmpty && !ContentReportDraft.isValidEmail(email);
+        email.isNotEmpty && !AuthPasswordPolicy.isValidEmail(email);
     final draft = _draft;
 
     // Closing while the report is on its way would lose the words unseen.

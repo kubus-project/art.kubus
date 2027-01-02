@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -16,12 +15,12 @@ import 'node/kubus_node_transport.dart';
 import 'node/node_identity_proof.dart';
 import 'node/node_idempotency_key.dart';
 import 'node/node_transport_factory.dart';
-import 'node/node_transport_health.dart';
 import 'node/node_transport_resolver.dart';
 import 'node/rtc/node_rtc_connector.dart';
 import 'node/rtc/node_signaling_client.dart';
 import 'node/turn_configuration.dart';
 import 'storage_config.dart';
+import '../utils/secure_bytes.dart';
 
 /// A request the paired node rejected, carrying its stable error code.
 ///
@@ -95,9 +94,7 @@ abstract class KubusNodeCredentialStore {
 }
 
 class SecureKubusNodeCredentialStore implements KubusNodeCredentialStore {
-  SecureKubusNodeCredentialStore([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
-  final FlutterSecureStorage _storage;
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
   @override
   Future<String?> read(String key) => _storage.read(key: key);
   @override
@@ -266,15 +263,10 @@ class KubusNodeService {
   final Map<String, Future<void>> _probesInFlight = <String, Future<void>>{};
 
   Uri? get endpoint => _endpoint;
-  String? get fingerprint => _fingerprint;
   String? get nodeId => _nodeId;
 
   /// The route that last delivered a Node request, for diagnostics/UI state.
   KubusNodeTransportKind? get activeTransport => _resolver?.activeKind;
-
-  Map<KubusNodeTransportKind, TransportHealthRecord> get transportHealth =>
-      _resolver?.health ??
-      const <KubusNodeTransportKind, TransportHealthRecord>{};
 
   /// Adds a rung as a connected WebRTC channel is added, without the wire.
   @visibleForTesting
@@ -292,14 +284,7 @@ class KubusNodeService {
   /// decoding in one place means a corrupt stored value fails here rather than
   /// somewhere deep in a handshake.
   Uint8List? get pairedPublicKey {
-    final encoded = _publicKeyBase64Url;
-    if (encoded == null || encoded.isEmpty) return null;
-    try {
-      final bytes = base64Url.decode(base64Url.normalize(encoded));
-      return bytes.length == 32 ? Uint8List.fromList(bytes) : null;
-    } on FormatException {
-      return null;
-    }
+    return _decodePublicKey(_publicKeyBase64Url ?? '');
   }
 
   /// Whether this pairing can support a verified remote connection.
@@ -549,10 +534,7 @@ class KubusNodeService {
     if (resolver == null) {
       throw StateError('Remote Node transport is unavailable.');
     }
-    final random = Random.secure();
-    String randomValue() => base64Url
-        .encode(List<int>.generate(32, (_) => random.nextInt(256)))
-        .replaceAll('=', '');
+    String randomValue() => encodeBase64Url(secureRandomBytes(32));
     final owner = _ownerOf();
     final epoch = _epoch;
     _requireSameOwner(owner, epoch);
@@ -642,17 +624,7 @@ class KubusNodeService {
     }
   }
 
-  /// Drops sockets and network subscriptions owned by this service.
-  Future<void> dispose() async {
-    await _signaling?.dispose();
-    _signaling = null;
-    await _network.dispose();
-  }
-
-  Future<void> pair(
-    KubusNodePairingPayload payload, {
-    String label = 'art.kubus app',
-  }) async {
+  Future<void> pair(KubusNodePairingPayload payload) async {
     final owner = _ownerOf();
     final epoch = _epoch;
     _requireSameOwner(owner, epoch);
@@ -724,7 +696,7 @@ class KubusNodeService {
               body: jsonEncode({
                 'sessionId': payload.sessionId,
                 'secret': payload.secret,
-                'label': label,
+                'label': 'art.kubus app',
               }),
             )
             .timeout(const Duration(seconds: 10));
@@ -867,8 +839,8 @@ class KubusNodeService {
 
   static Uint8List? _decodePublicKey(String encoded) {
     try {
-      final bytes = base64Url.decode(base64Url.normalize(encoded));
-      return bytes.length == 32 ? Uint8List.fromList(bytes) : null;
+      final bytes = decodeBase64Url(encoded);
+      return bytes.length == 32 ? bytes : null;
     } on FormatException {
       return null;
     }
@@ -1221,7 +1193,7 @@ class KubusNodeService {
     }
     if (bytes.length != 16) return false;
     // ::1 — loopback.
-    if (_allZero(bytes, 0, 15) && bytes[15] == 1) return true;
+    if (_allZero(bytes, 15) && bytes[15] == 1) return true;
     // fe80::/10 — link-local.
     if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return true;
     // fc00::/7 — unique local addresses.
@@ -1229,12 +1201,12 @@ class KubusNodeService {
     // ::ffff:a.b.c.d — an IPv4 address wearing an IPv6 shape. Judge it by the
     // address it actually carries, or a public host reached as
     // `[::ffff:203.0.113.9]` would slip past every IPv4 rule above.
-    if (_allZero(bytes, 0, 10) && bytes[10] == 0xff && bytes[11] == 0xff) {
+    if (_allZero(bytes, 10) && bytes[10] == 0xff && bytes[11] == 0xff) {
       return _isPrivateIPv4(bytes.sublist(12));
     }
     // ::a.b.c.d — the deprecated IPv4-compatible form, judged the same way.
     // `::` and `::1` are already handled above.
-    if (_allZero(bytes, 0, 12)) return _isPrivateIPv4(bytes.sublist(12));
+    if (_allZero(bytes, 12)) return _isPrivateIPv4(bytes.sublist(12));
     return false;
   }
 
@@ -1256,8 +1228,8 @@ class KubusNodeService {
     return false;
   }
 
-  static bool _allZero(List<int> bytes, int start, int end) {
-    for (var i = start; i < end; i++) {
+  static bool _allZero(List<int> bytes, int end) {
+    for (var i = 0; i < end; i++) {
       if (bytes[i] != 0) return false;
     }
     return true;
@@ -1309,25 +1281,6 @@ class KubusNodeService {
           : const {},
       storage: responses[3],
       network: responses[4],
-    );
-  }
-
-  Future<Map<String, dynamic>> fetchStorage() => _get('/local/v1/storage');
-  Future<Map<String, dynamic>> fetchNetwork() => _get('/local/v1/network');
-
-  Future<Map<String, dynamic>> getCapture(String id) =>
-      _get('/local/v1/captures/${Uri.encodeComponent(id)}');
-
-  /// Deletes a capture.
-  ///
-  /// Keyed on the capture itself: deleting `c1` twice is deleting `c1`, so a
-  /// failover that replays this converges instead of doing something new.
-  Future<void> deleteCapture(String id) async {
-    await _request(
-      'DELETE',
-      '/local/v1/captures/${Uri.encodeComponent(id)}',
-      idempotencyKey:
-          NodeIdempotencyKey.forOperation('capture.delete', scope: id),
     );
   }
 
@@ -1431,18 +1384,6 @@ class KubusNodeService {
             NodeIdempotencyKey.forOperation('capture.commit', scope: draftId),
       );
 
-  /// Abandons a draft and everything already uploaded into it.
-  Future<void> discardCaptureDraft(String draftId) async {
-    await _request(
-      'DELETE',
-      '/local/v1/captures/drafts/${Uri.encodeComponent(draftId)}',
-      idempotencyKey: NodeIdempotencyKey.forOperation(
-        'capture.draft-discard',
-        scope: draftId,
-      ),
-    );
-  }
-
   /// Creates a processing job.
   ///
   /// [requestId] is the caller's stable identity for *this* request and must
@@ -1469,14 +1410,6 @@ class KubusNodeService {
           .toList(growable: false);
   Future<KubusNodeJob> getJob(String id) async => KubusNodeJob.fromJson(
         await _get('/local/v1/jobs/${Uri.encodeComponent(id)}'),
-      );
-  Future<KubusNodeJob> cancelJob(String id) async => KubusNodeJob.fromJson(
-        await _post(
-          '/local/v1/jobs/${Uri.encodeComponent(id)}/cancel',
-          const {},
-          idempotencyKey:
-              NodeIdempotencyKey.forOperation('job.cancel', scope: id),
-        ),
       );
   Future<Map<String, dynamic>> getSpatial(String id) =>
       _get('/local/v1/spatial/${Uri.encodeComponent(id)}');
@@ -1716,26 +1649,6 @@ class KubusNodeService {
       );
     }
     return candidates;
-  }
-
-  Future<Uint8List> fetchContent(String raw) async {
-    Object? lastError;
-    for (final candidate in await resolveContentCandidates(raw)) {
-      try {
-        final response = await _client
-            .get(candidate.uri, headers: candidate.headers)
-            .timeout(const Duration(seconds: 30));
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          return response.bodyBytes;
-        }
-        lastError = StateError(
-          '${candidate.source} returned ${response.statusCode}',
-        );
-      } catch (error) {
-        lastError = error;
-      }
-    }
-    throw StateError('Content is unavailable: $lastError');
   }
 
   /// Asks the paired Node to begin an account-authorized permission rotation.

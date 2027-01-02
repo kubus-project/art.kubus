@@ -9,16 +9,14 @@ const int kCommunityVideoPosterMaxSide = 720;
 const int kCommunityVideoPosterQuality = 80;
 
 /// Size of a poster for a frame of [width] x [height]: aspect kept, longest
-/// side at most [maxSide], never upscaled. A zero or negative input gives zero.
-Size communityVideoPosterSize(
-  int width,
-  int height, {
-  int maxSide = kCommunityVideoPosterMaxSide,
-}) {
+/// side at most [kCommunityVideoPosterMaxSide], never upscaled. A zero or negative input gives zero.
+Size communityVideoPosterSize(int width, int height) {
   if (width <= 0 || height <= 0) return Size.zero;
   final longest = math.max(width, height);
-  if (longest <= maxSide) return Size(width.toDouble(), height.toDouble());
-  final scale = maxSide / longest;
+  if (longest <= kCommunityVideoPosterMaxSide) {
+    return Size(width.toDouble(), height.toDouble());
+  }
+  final scale = kCommunityVideoPosterMaxSide / longest;
   return Size(
     math.max(1, (width * scale).round()).toDouble(),
     math.max(1, (height * scale).round()).toDouble(),

@@ -43,7 +43,6 @@ Widget _defaultResumedOnboarding({
   required bool hasKeptAction,
 }) =>
     OnboardingFlowScreen(
-      forceDesktop: forceDesktop,
       initialStepId: initialStepId,
       completionRoute: completionRoute,
       completionArguments: completionArguments,
@@ -90,8 +89,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
   String? _completionRoute;
   ProtectedActionRequirements _requirements =
       ProtectedActionRequirements.accountOnly;
-  bool _isNewAccountJourney = false;
-  bool _hasKeptAction = false;
   InterruptedIntroductionOffer? _interruptedIntroductionOffer;
   Future<void>? _resumedJourney;
 
@@ -132,8 +129,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
   String? get initialStepId => _initialStepId;
   String? get completionRoute => _completionRoute;
   ProtectedActionRequirements get requirements => _requirements;
-  bool get isNewAccountJourney => _isNewAccountJourney;
-  bool get hasKeptAction => _hasKeptAction;
   InterruptedIntroductionOffer? get interruptedIntroductionOffer =>
       _interruptedIntroductionOffer;
 
@@ -146,8 +141,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
     String completionRoute = '/map',
     ProtectedActionRequirements requirements =
         ProtectedActionRequirements.accountOnly,
-    bool isNewAccountJourney = false,
-    bool hasKeptAction = false,
   }) {
     final normalizedStep = initialStepId.trim();
     final normalizedRoute = completionRoute.trim();
@@ -161,14 +154,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
         _completionRoute = normalizedRoute;
         changed = true;
       }
-      if (isNewAccountJourney && !_isNewAccountJourney) {
-        _isNewAccountJourney = true;
-        changed = true;
-      }
-      if (hasKeptAction && !_hasKeptAction) {
-        _hasKeptAction = true;
-        changed = true;
-      }
       if (changed) notifyListeners();
       return;
     }
@@ -178,8 +163,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
     _initialStepId = normalizedStep.isEmpty ? 'account' : normalizedStep;
     _completionRoute = normalizedRoute.isEmpty ? '/map' : normalizedRoute;
     _requirements = requirements;
-    _isNewAccountJourney = isNewAccountJourney;
-    _hasKeptAction = hasKeptAction;
     notifyListeners();
   }
 
@@ -236,7 +219,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
       requirements: offer.requirements,
       isNewAccountJourney: true,
       hasKeptAction: offer.hasKeptAction,
-      completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
     );
     return true;
   }
@@ -268,7 +250,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
 
     final isDesktop = DesktopBreakpoints.isDesktop(context);
     final initialStepId = _initialStepId ?? 'account';
-    final isNewAccountJourney = _isNewAccountJourney;
     final scope =
         ProtectedActionRequirements.merge(_requirements, requirements);
 
@@ -282,9 +263,8 @@ class DeferredOnboardingProvider extends ChangeNotifier {
       completionRoute: returnRoute,
       completionArguments: returnArguments.isEmpty ? null : returnArguments,
       requirements: scope,
-      isNewAccountJourney: isNewAccountJourney,
+      isNewAccountJourney: false,
       hasKeptAction: true,
-      completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
     );
     return true;
   }
@@ -298,7 +278,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
     required ProtectedActionRequirements requirements,
     required bool isNewAccountJourney,
     required bool hasKeptAction,
-    required OnboardingCompletionNavigation completionNavigation,
   }) {
     final navigator = Navigator.of(context);
     final journey = navigator.push(
@@ -310,7 +289,7 @@ class DeferredOnboardingProvider extends ChangeNotifier {
           completionArguments: completionArguments,
           requirements: requirements,
           requiresWalletSetup: requirements.requiresWallet,
-          completionNavigation: completionNavigation,
+          completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
           isNewAccountJourney: isNewAccountJourney,
           hasKeptAction: hasKeptAction,
         ),
@@ -331,8 +310,6 @@ class DeferredOnboardingProvider extends ChangeNotifier {
     _initialStepId = null;
     _completionRoute = null;
     _requirements = ProtectedActionRequirements.accountOnly;
-    _isNewAccountJourney = false;
-    _hasKeptAction = false;
     if (!keepPresentedFlag) {
       _presentedThisSession = false;
     }

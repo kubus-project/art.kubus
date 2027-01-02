@@ -120,20 +120,7 @@ class BlockListService extends ChangeNotifier {
     final key = AccountIdentity.accountKey;
     final generation = _identityGeneration;
     if (_loadedFor == key) {
-      var read = true;
-      if (!wholeList || _deviceCopyFor == key) {
-        unawaited(_ensureServerList(key));
-      } else {
-        read = await _ensureServerList(key);
-      }
-      // The answer belongs to an earlier sign-in: ask for the present one.
-      if (generation != _identityGeneration) {
-        return _current(wholeList: wholeList);
-      }
-      if (!read && !_hasKnownListFor(key)) {
-        throw StateError('The block list did not load.');
-      }
-      return (key: key, blocked: _blocked);
+      return _readCurrentState(key, generation, wholeList);
     }
     if (key.isEmpty) {
       // A guest has no stored set: blocks made now last for this session.
@@ -164,6 +151,14 @@ class BlockListService extends ChangeNotifier {
       _loadedFor = key;
       _blocked = loaded;
     }
+    return _readCurrentState(key, generation, wholeList);
+  }
+
+  Future<({String key, Set<String> blocked})> _readCurrentState(
+    String key,
+    int generation,
+    bool wholeList,
+  ) async {
     var read = true;
     if (!wholeList || _deviceCopyFor == key) {
       unawaited(_ensureServerList(key));
@@ -407,28 +402,6 @@ class BlockListService extends ChangeNotifier {
         if (!named.contains(identity))
           BlockedPerson(identities: <String>{identity}),
     ];
-  }
-
-  /// Legacy convenience read for callers that intentionally tolerate failure.
-  Future<Set<String>> loadBlockedWallets() async {
-    try {
-      return await readBlockedWallets();
-    } catch (e) {
-      debugPrint('BlockListService.loadBlockedWallets failed: $e');
-      return <String>{};
-    }
-  }
-
-  Future<bool> isWalletBlocked(String wallet) async {
-    final normalized = WalletUtils.canonical(wallet);
-    if (normalized.isEmpty) return false;
-    try {
-      final current = await _current();
-      return current.blocked.contains(normalized);
-    } catch (e) {
-      debugPrint('BlockListService.isWalletBlocked failed: $e');
-      return false;
-    }
   }
 
   Future<void> blockWallet(String wallet) => _mutate(wallet, add: true);

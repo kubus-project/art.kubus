@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../utils/programme_schedule.dart';
 
 class GangTipDismissalStore {
   static const String _keyPrefix = 'gangTipDismissedVenueIds:';
@@ -8,7 +9,7 @@ class GangTipDismissalStore {
     final id = venueId.trim();
     if (id.isEmpty) return false;
     return preferences
-            .getStringList('$_keyPrefix${_dayKey(localDay)}')
+            .getStringList('$_keyPrefix${dayText(localDay)}')
             ?.contains(id) ??
         false;
   }
@@ -17,15 +18,11 @@ class GangTipDismissalStore {
     final id = venueId.trim();
     if (id.isEmpty) return;
     final preferences = await SharedPreferences.getInstance();
-    final key = '$_keyPrefix${_dayKey(localDay)}';
+    final key = '$_keyPrefix${dayText(localDay)}';
     final venues = <String>{
       ...?preferences.getStringList(key),
     };
     venues.add(id);
     await preferences.setStringList(key, venues.toList()..sort());
   }
-
-  String _dayKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
-      '${day.month.toString().padLeft(2, '0')}-'
-      '${day.day.toString().padLeft(2, '0')}';
 }

@@ -1,5 +1,5 @@
-import 'package:art_kubus/utils/profile_edit_form_utils.dart';
 import 'package:art_kubus/utils/profile_handle.dart';
+import 'package:art_kubus/utils/username_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -91,12 +91,12 @@ void main() {
     });
 
     test('accepts the minimum valid application username length', () {
-      final min = 'a' * ProfileEditFormUtils.usernameMinLength;
+      final min = 'a' * UsernamePolicy.minLength;
       expect(ProfileHandle.normalize(min), '@$min');
     });
 
     test('rejects usernames below the enforced minimum length', () {
-      final short = 'a' * (ProfileEditFormUtils.usernameMinLength - 1);
+      final short = 'a' * (UsernamePolicy.minLength - 1);
       expect(ProfileHandle.normalize(short), isNull);
     });
 

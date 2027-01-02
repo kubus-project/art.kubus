@@ -1,6 +1,8 @@
+import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/app_color_utils.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
@@ -151,25 +153,6 @@ void _disabledLook() {
               label: 'Go'));
       expect(tester.widget<Text>(find.text('Go')).style!.color, color);
     });
-
-    testWidgets('disabled outline and icon buttons, ${brightness.name}',
-        (tester) async {
-      await show(
-          tester,
-          const Column(mainAxisSize: MainAxisSize.min, children: [
-            KubusOutlineButton(onPressed: null, label: 'Go'),
-            KubusIconActionButton(
-                onPressed: null, icon: Icons.send, tooltip: 'Send'),
-          ]));
-      final label = find.text('Go');
-      readable(tester.widget<Text>(label).style!.color!,
-          _fill(tester, label, family.ground));
-      final icon = tester.widget<Icon>(find.byIcon(Icons.send));
-      final ink = tester.widget<Ink>(find.byType(Ink));
-      final fill = (ink.decoration! as BoxDecoration).color!;
-      expect(fill, family.offset);
-      readable(icon.color!, fill, filled: true);
-    });
   }
 }
 
@@ -289,21 +272,25 @@ void main() {
     expect(text.style?.color, AppColorUtils.onColor(scheme.error));
   });
 
-  testWidgets('success state swaps the icon to a restrained check',
+  testWidgets('success state swaps the drawing for a restrained check',
       (tester) async {
     await tester.pumpWidget(
       _wrap(
         KubusButton(
           onPressed: () {},
           label: 'Wallet linked',
-          icon: Icons.add_rounded,
+          glyph: KubusGlyph.close,
           isSuccess: true,
         ),
       ),
     );
 
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    // The check is a drawing too; the button's own one is gone.
+    expect(
+      tester.widget<KubusIcon>(find.byType(KubusIcon)).glyph,
+      isNot(KubusGlyph.close),
+    );
   });
 
   testWidgets('state overlays are restrained and do not add a glow',
@@ -414,14 +401,38 @@ void main() {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(_wrap(Column(children: [
       KubusButton(onPressed: () {}, label: 'Send', isLoading: true),
-      KubusOutlineButton(onPressed: () {}, label: 'Fetch', isLoading: true),
       KubusAuthMethodButton(
           onPressed: () {}, label: 'Use a passkey', isLoading: true),
     ])));
     await tester.pump();
-    for (final name in ['Send', 'Fetch', 'Use a passkey']) {
+    for (final name in ['Send', 'Use a passkey']) {
       expect(find.bySemanticsLabel(name), findsOneWidget, reason: name);
     }
     semantics.dispose();
+  });
+
+  group('app theme', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    for (final dark in <bool>[false, true]) {
+      test(
+          '${dark ? 'dark' : 'light'} Material buttons share the control '
+          'shape', () {
+        final provider = ThemeProvider();
+        final theme = dark ? provider.darkTheme : provider.lightTheme;
+        const expected =
+            RoundedRectangleBorder(borderRadius: BorderRadius.zero);
+        final none = <WidgetState>{};
+        final shapes = <String, OutlinedBorder?>{
+          'text': theme.textButtonTheme.style?.shape?.resolve(none),
+          'filled': theme.filledButtonTheme.style?.shape?.resolve(none),
+          'outlined': theme.outlinedButtonTheme.style?.shape?.resolve(none),
+          'icon': theme.iconButtonTheme.style?.shape?.resolve(none),
+          'elevated': theme.elevatedButtonTheme.style?.shape?.resolve(none),
+        };
+        shapes.forEach((name, shape) {
+          expect(shape, expected, reason: '$name button shape');
+        });
+      });
+    }
   });
 }

@@ -32,7 +32,7 @@ BrowserSessionController? _browserSessionFor(BackendApiService service) {
 }
 
 String? _browserSessionTokenOf(Map<String, dynamic> body) {
-  final token = _backendApiResponsePayload(body)['token'] ?? body['token'];
+  final token = _responsePayload(body)['token'] ?? body['token'];
   if (token is! String) return null;
   final trimmed = token.trim();
   return trimmed.isEmpty ? null : trimmed;
@@ -500,8 +500,8 @@ bool _browserSessionSameIdentity(
   String expectedToken,
   String restoredToken,
 ) {
-  final expected = service._tryDecodeJwtPayload(expectedToken);
-  final restored = service._tryDecodeJwtPayload(restoredToken);
+  final expected = tokenPayload(expectedToken);
+  final restored = tokenPayload(restoredToken);
   final expectedId = expected?['id'];
   final expectedFamily = expected?['bsid'];
   return expectedId != null &&
@@ -527,7 +527,9 @@ Future<void> _browserSessionRejectMismatchedRestore(
     service._browserEndedToken = expectedToken;
     try {
       await service.clearAuth();
-    } catch (_) {}
+    } catch (_) {
+      // Browser-session cleanup continues if local auth clearing fails.
+    }
   }
 }
 
@@ -671,8 +673,8 @@ Future<bool> _browserSessionRecoverRejectedBearer(
       (sentAuthorization ?? '').replaceFirst(RegExp(r'^Bearer\s+'), '').trim();
   final current = (service._authToken ?? '').trim();
   if (sent.isEmpty || current.isEmpty) return false;
-  final sentClaims = service._tryDecodeJwtPayload(sent);
-  final currentClaims = service._tryDecodeJwtPayload(current);
+  final sentClaims = tokenPayload(sent);
+  final currentClaims = tokenPayload(current);
   if (sentClaims == null ||
       currentClaims == null ||
       sentClaims['bsid'] == null ||
@@ -735,7 +737,7 @@ extension BackendApiBrowserSession on BackendApiService {
   }) async {
     if (_browserSessionFor(this) == null) return false;
     final epoch = _authSessionEpoch;
-    final restore = restoreExistingSession(allowRefresh: false);
+    final restore = restoreExistingSession();
     try {
       return await restore.timeout(waitLimit);
     } on TimeoutException {

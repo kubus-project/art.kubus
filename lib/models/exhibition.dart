@@ -1,13 +1,6 @@
 import 'event.dart';
 import 'package:timezone/timezone.dart' as tz;
-
-DateTime? _parseDateTime(dynamic value) {
-  if (value == null) return null;
-  if (value is DateTime) return value;
-  final str = value.toString();
-  if (str.isEmpty) return null;
-  return DateTime.tryParse(str);
-}
+import '../utils/record_values.dart';
 
 num? _toNum(dynamic value) {
   if (value == null) return null;
@@ -177,8 +170,8 @@ class Exhibition {
       eventId: (json['eventId'] ?? json['event_id'])?.toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _parseDateTime(startsAtRaw),
-      endsAt: _parseDateTime(endsAtRaw),
+      startsAt: RecordValues.date(startsAtRaw, trim: false),
+      endsAt: RecordValues.date(endsAtRaw, trim: false),
       startsAtRaw: startsAtRaw?.toString(),
       endsAtRaw: endsAtRaw?.toString(),
       startsOn: _optionalText(json['startsOn'] ?? json['starts_on']),
@@ -212,8 +205,14 @@ class Exhibition {
               json['thumbnail_url'])
           ?.toString(),
       status: json['status']?.toString(),
-      createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
-      updatedAt: _parseDateTime(json['updatedAt'] ?? json['updated_at']),
+      createdAt: RecordValues.date(
+        json['createdAt'] ?? json['created_at'],
+        trim: false,
+      ),
+      updatedAt: RecordValues.date(
+        json['updatedAt'] ?? json['updated_at'],
+        trim: false,
+      ),
       myRole: (json['myRole'] ?? json['my_role'])?.toString(),
       host: hostRaw is Map<String, dynamic>
           ? UserSummaryDto.fromJson(hostRaw)
@@ -233,108 +232,47 @@ class Exhibition {
   static String? _venueName(Object? value) =>
       value is Map ? _optionalText(value['name']) : null;
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'eventId': eventId,
-      'title': title,
-      'description': description,
-      'startsAt': startsAtRaw ?? startsAt?.toIso8601String(),
-      'endsAt': endsAtRaw ?? endsAt?.toIso8601String(),
-      if (startsOn != null) 'startsOn': startsOn,
-      if (endsOn != null) 'endsOn': endsOn,
-      if (startLocal != null) 'startLocal': startLocal,
-      if (endLocal != null) 'endLocal': endLocal,
-      if (timeZone != null) 'timeZone': timeZone,
-      if (endTimeZone != null) 'endTimeZone': endTimeZone,
-      if (startPrecision != null) 'startPrecision': startPrecision,
-      if (endPrecision != null) 'endPrecision': endPrecision,
-      if (sourceAttribution?.label != null)
-        'sourceLabel': sourceAttribution!.label,
-      if (sourceAttribution?.sourceUrl != null)
-        'sourceUrl': sourceAttribution!.sourceUrl.toString(),
-      'locationName': locationName,
-      if (venueInstitutionId != null || venueInstitutionName != null)
-        'venueInstitution': {
-          if (venueInstitutionId != null) 'id': venueInstitutionId,
-          if (venueInstitutionName != null) 'name': venueInstitutionName,
-        },
-      'lat': lat,
-      'lng': lng,
-      'coverUrl': coverUrl,
-      'status': status,
-      'createdAt': createdAt?.toIso8601String(),
-      'updatedAt': updatedAt?.toIso8601String(),
-      'myRole': myRole,
-      'host': host?.toJson(),
-      'artworkIds': artworkIds,
-      'eventIds': eventIds,
-    };
-  }
-
   Exhibition copyWith({
     String? id,
-    String? eventId,
     String? title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    String? startsOn,
-    String? endsOn,
-    String? startLocal,
-    String? endLocal,
-    String? timeZone,
-    String? endTimeZone,
-    String? startPrecision,
-    String? endPrecision,
-    EventSourceAttribution? sourceAttribution,
-    String? locationName,
-    String? venueInstitutionId,
-    String? venueInstitutionName,
-    double? lat,
-    double? lng,
-    String? coverUrl,
     String? status,
-    DateTime? createdAt,
     DateTime? updatedAt,
     String? myRole,
-    UserSummaryDto? host,
     List<String>? artworkIds,
-    List<String>? eventIds,
-    List<KubusEvent>? linkedEvents,
   }) {
     return Exhibition(
       id: id ?? this.id,
-      eventId: eventId ?? this.eventId,
+      eventId: eventId,
       title: title ?? this.title,
       description: description ?? this.description,
-      startsAt: startsAt ?? this.startsAt,
-      endsAt: endsAt ?? this.endsAt,
-      startsAtRaw: startsAt == null ? startsAtRaw : startsAt.toIso8601String(),
-      endsAtRaw: endsAt == null ? endsAtRaw : endsAt.toIso8601String(),
-      startsOn: startsOn ?? this.startsOn,
-      endsOn: endsOn ?? this.endsOn,
-      startLocal: startLocal ?? this.startLocal,
-      endLocal: endLocal ?? this.endLocal,
-      timeZone: timeZone ?? this.timeZone,
-      endTimeZone: endTimeZone ?? this.endTimeZone,
-      startPrecision: startPrecision ?? this.startPrecision,
-      endPrecision: endPrecision ?? this.endPrecision,
-      sourceAttribution: sourceAttribution ?? this.sourceAttribution,
-      locationName: locationName ?? this.locationName,
-      venueInstitutionId: venueInstitutionId ?? this.venueInstitutionId,
-      venueInstitutionName: venueInstitutionName ?? this.venueInstitutionName,
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
-      coverUrl: coverUrl ?? this.coverUrl,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      startsAtRaw: startsAtRaw,
+      endsAtRaw: endsAtRaw,
+      startsOn: startsOn,
+      endsOn: endsOn,
+      startLocal: startLocal,
+      endLocal: endLocal,
+      timeZone: timeZone,
+      endTimeZone: endTimeZone,
+      startPrecision: startPrecision,
+      endPrecision: endPrecision,
+      sourceAttribution: sourceAttribution,
+      locationName: locationName,
+      venueInstitutionId: venueInstitutionId,
+      venueInstitutionName: venueInstitutionName,
+      lat: lat,
+      lng: lng,
+      coverUrl: coverUrl,
       status: status ?? this.status,
-      createdAt: createdAt ?? this.createdAt,
+      createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       myRole: myRole ?? this.myRole,
-      host: host ?? this.host,
+      host: host,
       artworkIds: artworkIds ?? this.artworkIds,
-      eventIds: eventIds ?? this.eventIds,
-      linkedEvents: linkedEvents ?? this.linkedEvents,
+      eventIds: eventIds,
+      linkedEvents: linkedEvents,
     );
   }
 }
@@ -347,10 +285,7 @@ class ExhibitionPoap {
   final String? iconUrl;
   final int rewardKub8;
   final String rarity;
-  final String exhibitionId;
   final String? proofType; // marker_attendance | scan_proof
-  final bool isPoap;
-  final DateTime? createdAt;
 
   const ExhibitionPoap({
     required this.id,
@@ -360,10 +295,7 @@ class ExhibitionPoap {
     this.iconUrl,
     required this.rewardKub8,
     required this.rarity,
-    required this.exhibitionId,
     this.proofType,
-    required this.isPoap,
-    this.createdAt,
   });
 
   factory ExhibitionPoap.fromJson(Map<String, dynamic> json) {
@@ -380,55 +312,29 @@ class ExhibitionPoap {
                   .toString()) ??
               0,
       rarity: (json['rarity'] ?? 'common').toString(),
-      exhibitionId:
-          (json['exhibitionId'] ?? json['exhibition_id'] ?? '').toString(),
       proofType: (json['proofType'] ?? json['proof_type'])?.toString(),
-      isPoap: (json['isPoap'] ?? json['is_poap'] ?? false) == true,
-      createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
     );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'code': code,
-      'title': title,
-      'description': description,
-      'iconUrl': iconUrl,
-      'rewardKub8': rewardKub8,
-      'rarity': rarity,
-      'exhibitionId': exhibitionId,
-      if (proofType != null) 'proofType': proofType,
-      'isPoap': isPoap,
-      'createdAt': createdAt?.toIso8601String(),
-    };
   }
 }
 
 class ExhibitionPoapStatus {
   final String exhibitionId;
-  final String? exhibitionStatus;
   final ExhibitionPoap poap;
   final bool claimed;
-  final String? eligibilityState;
   final String? eligibilityReason;
   final bool canClaim;
   final String? proofType;
   final int linkedMarkerCount;
-  final String? latestAttendanceMarkerId;
   final DateTime? latestAttendanceAt;
 
   const ExhibitionPoapStatus({
     required this.exhibitionId,
-    required this.exhibitionStatus,
     required this.poap,
     required this.claimed,
-    this.eligibilityState,
     this.eligibilityReason,
     this.canClaim = false,
     this.proofType,
     this.linkedMarkerCount = 0,
-    this.latestAttendanceMarkerId,
     this.latestAttendanceAt,
   });
 
@@ -437,30 +343,16 @@ class ExhibitionPoapStatus {
 
   factory ExhibitionPoapStatus.fromJson(Map<String, dynamic> json) {
     final poapRaw = json['poap'];
-    final eligibilityRaw = json['eligibility'];
-    final eligibility = eligibilityRaw is Map<String, dynamic>
-        ? eligibilityRaw
-        : (eligibilityRaw is Map
-            ? Map<String, dynamic>.from(eligibilityRaw)
-            : null);
-    final latestAttendanceRaw = eligibility?['latestAttendance'];
-    final latestAttendance = latestAttendanceRaw is Map<String, dynamic>
-        ? latestAttendanceRaw
-        : (latestAttendanceRaw is Map
-            ? Map<String, dynamic>.from(latestAttendanceRaw)
-            : null);
+    final eligibility = RecordValues.mapOrNull(json['eligibility']);
+    final latestAttendance =
+        RecordValues.mapOrNull(eligibility?['latestAttendance']);
     return ExhibitionPoapStatus(
       exhibitionId:
           (json['exhibitionId'] ?? json['exhibition_id'] ?? '').toString(),
-      exhibitionStatus:
-          (json['exhibitionStatus'] ?? json['exhibition_status'])?.toString(),
       poap: poapRaw is Map<String, dynamic>
           ? ExhibitionPoap.fromJson(poapRaw)
           : ExhibitionPoap.fromJson(const {}),
       claimed: json['claimed'] == true,
-      eligibilityState:
-          (eligibility?['state'] ?? eligibility?['eligibilityState'])
-              ?.toString(),
       eligibilityReason:
           (eligibility?['reason'] ?? eligibility?['eligibilityReason'])
               ?.toString(),
@@ -478,11 +370,10 @@ class ExhibitionPoapStatus {
                       '0')
                   .toString()) ??
               0,
-      latestAttendanceMarkerId:
-          (latestAttendance?['markerId'] ?? latestAttendance?['marker_id'])
-              ?.toString(),
-      latestAttendanceAt: _parseDateTime(
-          latestAttendance?['attendedAt'] ?? latestAttendance?['attended_at']),
+      latestAttendanceAt: RecordValues.date(
+        latestAttendance?['attendedAt'] ?? latestAttendance?['attended_at'],
+        trim: false,
+      ),
     );
   }
 }

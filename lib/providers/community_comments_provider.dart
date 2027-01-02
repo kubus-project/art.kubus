@@ -80,8 +80,6 @@ class CommunityCommentsProvider extends CommunitySession {
   Future<void> loadComments(
     String postId, {
     bool force = false,
-    int page = 1,
-    int limit = 200,
   }) async {
     if (isDisposed) return;
     if (postId.trim().isEmpty) return;
@@ -89,18 +87,15 @@ class CommunityCommentsProvider extends CommunitySession {
     if (!force && hasLoadedComments(postId) && errorForPost(postId) == null) {
       return;
     }
-    await _read(postId, page: page, limit: limit);
+    await _read(postId);
   }
 
   Future<bool> _read(String postId,
-      {int page = 1,
-      int limit = 200,
-      bool liveOnly = false,
-      bool quiet = false}) async {
+      {bool liveOnly = false, bool quiet = false}) async {
     if (isDisposed) return false;
     if (kDebugMode) {
       debugPrint(
-          'CommunityCommentsProvider: load comments postId=$postId page=$page limit=$limit liveOnly=$liveOnly');
+          'CommunityCommentsProvider: load comments postId=$postId page=1 limit=200 liveOnly=$liveOnly');
     }
 
     final requestEpoch = session;
@@ -120,8 +115,8 @@ class CommunityCommentsProvider extends CommunitySession {
       var snapshot = false;
       final comments = await _api.getComments(
         postId: postId,
-        page: page,
-        limit: limit,
+        page: 1,
+        limit: 200,
         allowSnapshot: !liveOnly && !_liveThreads.contains(postId),
         onSnapshot: () => snapshot = true,
       );
@@ -138,7 +133,7 @@ class CommunityCommentsProvider extends CommunitySession {
         if (snapshot || before != viewer) return false;
         _errorByPostId[postId] = null;
       }
-      final complete = page == 1 && _countWithReplies(comments) < limit;
+      final complete = _countWithReplies(comments) < 200;
       if (complete) {
         _complete.add(postId);
       } else {
@@ -166,7 +161,6 @@ class CommunityCommentsProvider extends CommunitySession {
     required String postId,
     required String content,
     String? parentCommentId,
-    FutureOr<void> Function()? onConfirmed,
   }) async {
     final text = content.trim();
     if (postId.trim().isEmpty || text.isEmpty) return;
@@ -189,7 +183,7 @@ class CommunityCommentsProvider extends CommunitySession {
         return _change(
             roots, parent, (c) => c.copyWith(replies: [...c.replies, created]));
       };
-    }, onConfirmed: onConfirmed, unplaced: () => unplaced);
+    }, unplaced: () => unplaced);
   }
 
   Future<void> editComment({
@@ -235,9 +229,7 @@ class CommunityCommentsProvider extends CommunitySession {
   // a retry. Only edits and deletes have an existing ID we can check.
   Future<void> _write(
       String postId, String target, Future<_Apply> Function() send,
-      {bool Function(Comment?)? changed,
-      FutureOr<void> Function()? onConfirmed,
-      bool Function()? unplaced}) async {
+      {bool Function(Comment?)? changed, bool Function()? unplaced}) async {
     if (isDisposed) throw const CommentWriteCancelled();
     final epoch = session;
     final button = (epoch, postId, target);
@@ -253,16 +245,10 @@ class CommunityCommentsProvider extends CommunitySession {
         if (epoch != session) throw const CommentWriteCancelled();
         if (changed == null) throw const CommentSendUnconfirmed();
         if (live && changed(_find(commentsForPost(postId), target))) {
-          try {
-            await onConfirmed?.call();
-          } catch (_) {}
           return;
         }
         rethrow;
       }
-      try {
-        await onConfirmed?.call();
-      } catch (_) {}
       if (epoch != session) throw const CommentWriteCancelled();
       final before = totalCountForPost(postId);
       _commentsByPostId[postId] = apply(commentsForPost(postId));

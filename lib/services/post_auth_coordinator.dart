@@ -119,7 +119,6 @@ class PostAuthResult {
     this.isSessionCurrent,
     this.routeName,
     this.arguments,
-    this.replaceStack = true,
     this.error,
     this.onboardingStepId,
     this.isNewAccountJourney = false,
@@ -138,7 +137,6 @@ class PostAuthResult {
   final bool Function()? isSessionCurrent;
   final String? routeName;
   final Object? arguments;
-  final bool replaceStack;
   final Object? error;
   final String? onboardingStepId;
   final bool isNewAccountJourney;
@@ -751,6 +749,7 @@ class PostAuthCoordinator {
                 final artworkProvider = pendingActionArtworkProvider;
                 if (artworkProvider != null) {
                   await pendingActionProvider.confirm(
+                    expectedIntent: action,
                     artworkProvider: artworkProvider,
                     savedItemsProvider: savedItemsProvider,
                   );
@@ -820,7 +819,6 @@ class PostAuthCoordinator {
         isSessionCurrent: sessionIsCurrent,
         routeName: routeResult.routeName,
         arguments: routeResult.arguments,
-        replaceStack: routeResult.removeAuthStack,
         onboardingStepId: routeResult.onboardingStepId,
         isNewAccountJourney: routeResult.isNewAccountJourney,
         hasKeptAction: routeResult.hasKeptAction,

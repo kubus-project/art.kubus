@@ -14,20 +14,14 @@ enum AppRuntimeMode { live, ipfsFallback }
 
 class BackendWritableStatusRecord {
   const BackendWritableStatusRecord({
-    required this.baseUrl,
     required this.reachable,
     required this.writable,
-    required this.databaseRole,
-    required this.checkedAt,
     this.statusCode,
     this.error,
   });
 
-  final String baseUrl;
   final bool reachable;
   final bool writable;
-  final String databaseRole;
-  final DateTime checkedAt;
   final int? statusCode;
   final String? error;
 }
@@ -119,8 +113,6 @@ class PublicFallbackService extends ChangeNotifier {
   };
 
   static const String _registryCacheKey = 'public_snapshot_registry_cache_v1';
-  static const String _registryRawCacheKey =
-      'public_snapshot_registry_raw_cache_v1';
   static const String _datasetRawCachePrefix =
       'public_snapshot_dataset_raw_cache_v1_';
   static const String _datasetCidCachePrefix =
@@ -137,7 +129,6 @@ class PublicFallbackService extends ChangeNotifier {
   bool _initialized = false;
   int _consecutiveBackendFailures = 0;
   int _consecutiveRecoverySuccesses = 0;
-  BackendWritableStatusRecord? _primaryStatus;
   PublicSnapshotRegistryRecord? _registryCache;
   final Map<String, List<dynamic>> _datasetCache = <String, List<dynamic>>{};
   final Map<String, String> _datasetCidCache = <String, String>{};
@@ -146,7 +137,6 @@ class PublicFallbackService extends ChangeNotifier {
   bool get isIpfsFallbackMode => _mode == AppRuntimeMode.ipfsFallback;
   int get consecutiveBackendFailures => _consecutiveBackendFailures;
   int get consecutiveRecoverySuccesses => _consecutiveRecoverySuccesses;
-  BackendWritableStatusRecord? get primaryStatus => _primaryStatus;
 
   Future<void> initialize() {
     final existing = _initializeFuture;
@@ -192,8 +182,7 @@ class PublicFallbackService extends ChangeNotifier {
 
     () async {
       try {
-        final primary = await _fetchWritableStatus(AppConfig.baseApiUrl);
-        _primaryStatus = primary;
+        final primary = await _fetchWritableStatus();
         if (primary.reachable && primary.writable) {
           _consecutiveBackendFailures = 0;
           if (_mode == AppRuntimeMode.ipfsFallback) {
@@ -314,7 +303,7 @@ class PublicFallbackService extends ChangeNotifier {
         }
 
         _registryCache = registry;
-        await _persistRegistry(registry, response.body);
+        await _persistRegistry(registry);
         return registry;
       } catch (error) {
         lastError = error;
@@ -330,10 +319,7 @@ class PublicFallbackService extends ChangeNotifier {
     return _registryCache;
   }
 
-  Future<List<dynamic>> loadDatasetArray(
-    String datasetKey, {
-    bool forceRefresh = false,
-  }) async {
+  Future<List<dynamic>> loadDatasetArray(String datasetKey) async {
     final normalizedKey = datasetKey.trim();
     if (normalizedKey.isEmpty) {
       return const <dynamic>[];
@@ -348,25 +334,23 @@ class PublicFallbackService extends ChangeNotifier {
 
     final cachedItems = _datasetCache[normalizedKey];
 
-    if (!forceRefresh && _datasetCache.containsKey(normalizedKey)) {
+    if (_datasetCache.containsKey(normalizedKey)) {
       return _applySnapshotEligibilityBoundary(
         normalizedKey,
         _datasetCache[normalizedKey]!,
       );
     }
 
-    final registry = await loadRegistry(forceRefresh: forceRefresh);
+    final registry = await loadRegistry();
     final datasetRecord = registry?.datasets[normalizedKey];
     final expectedCid = datasetRecord?.cid;
 
-    if (!forceRefresh) {
-      final cached = await _readDatasetFromPrefs(normalizedKey);
-      if (cached != null &&
-          (expectedCid == null || expectedCid == cached.cachedCid)) {
-        _datasetCache[normalizedKey] = List<dynamic>.from(cached.items);
-        _datasetCidCache[normalizedKey] = cached.cachedCid;
-        return _applySnapshotEligibilityBoundary(normalizedKey, cached.items);
-      }
+    final cached = await _readDatasetFromPrefs(normalizedKey);
+    if (cached != null &&
+        (expectedCid == null || expectedCid == cached.cachedCid)) {
+      _datasetCache[normalizedKey] = List<dynamic>.from(cached.items);
+      _datasetCidCache[normalizedKey] = cached.cachedCid;
+      return _applySnapshotEligibilityBoundary(normalizedKey, cached.items);
     }
 
     if (datasetRecord == null || datasetRecord.cid.isEmpty) {
@@ -428,16 +412,12 @@ class PublicFallbackService extends ChangeNotifier {
   /// Returns `null` when the snapshot has no readable copy of this dataset.
   /// An empty list remains a valid, successfully read empty dataset.
   Future<List<dynamic>?> loadDatasetArrayIfAvailable(
-    String datasetKey, {
-    bool forceRefresh = false,
-  }) async {
+    String datasetKey,
+  ) async {
     final normalizedKey = datasetKey.trim();
     if (normalizedKey.isEmpty) return null;
 
-    final items = await loadDatasetArray(
-      normalizedKey,
-      forceRefresh: forceRefresh,
-    );
+    final items = await loadDatasetArray(normalizedKey);
     return _datasetCache.containsKey(normalizedKey) ? items : null;
   }
 
@@ -461,6 +441,7 @@ class PublicFallbackService extends ChangeNotifier {
     }).toList(growable: false);
   }
 
+  @visibleForTesting
   void bindHttpClient(http.Client client) {
     _client = client;
   }
@@ -473,7 +454,6 @@ class PublicFallbackService extends ChangeNotifier {
     _mode = AppRuntimeMode.live;
     _consecutiveBackendFailures = 0;
     _consecutiveRecoverySuccesses = 0;
-    _primaryStatus = null;
     _registryCache = null;
     _datasetCache.clear();
     _datasetCidCache.clear();
@@ -537,11 +517,9 @@ class PublicFallbackService extends ChangeNotifier {
     }
   }
 
-  Future<BackendWritableStatusRecord> _fetchWritableStatus(
-    String baseUrl,
-  ) async {
-    final localCheckedAt = DateTime.now().toUtc();
-    final uri = Uri.parse('${_normalizeBaseUrlValue(baseUrl)}/health/writable');
+  Future<BackendWritableStatusRecord> _fetchWritableStatus() async {
+    final uri = Uri.parse(
+        '${StorageConfig.normalizeBaseUrl(AppConfig.baseApiUrl)}/health/writable');
     try {
       final response = await _client.get(
         uri,
@@ -561,30 +539,20 @@ class PublicFallbackService extends ChangeNotifier {
               .toString()
               .trim()
               .toLowerCase();
-      final checkedAt = DateTime.tryParse(
-            (payload?['checkedAt'] ?? '').toString(),
-          )?.toUtc() ??
-          localCheckedAt;
       final writable = response.statusCode == 200 &&
           (payload?['writable'] == null || payload?['writable'] == true);
       final reachable = response.statusCode == 200 ||
           (response.statusCode == 503 && databaseRole.isNotEmpty);
       return BackendWritableStatusRecord(
-        baseUrl: baseUrl,
         reachable: reachable,
         writable: writable,
-        databaseRole: databaseRole.isEmpty ? 'unavailable' : databaseRole,
-        checkedAt: checkedAt,
         statusCode: response.statusCode,
         error: payload?['error']?.toString(),
       );
     } catch (error) {
       return BackendWritableStatusRecord(
-        baseUrl: baseUrl,
         reachable: false,
         writable: false,
-        databaseRole: 'unavailable',
-        checkedAt: localCheckedAt,
         error: error.toString(),
       );
     }
@@ -593,15 +561,6 @@ class PublicFallbackService extends ChangeNotifier {
   bool _hasRequiredDatasets(PublicSnapshotRegistryRecord registry) {
     return requiredDatasetKeys.every(registry.datasets.containsKey);
   }
-
-  String _normalizeBaseUrl(String baseUrl) {
-    final trimmed = baseUrl.trim();
-    return trimmed.endsWith('/')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
-  }
-
-  String _normalizeBaseUrlValue(String baseUrl) => _normalizeBaseUrl(baseUrl);
 
   void _setMode(AppRuntimeMode nextMode, {bool notify = true}) {
     if (_mode == nextMode) {
@@ -623,16 +582,13 @@ class PublicFallbackService extends ChangeNotifier {
 
   Future<void> _persistRegistry(
     PublicSnapshotRegistryRecord registry,
-    String rawJson,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_registryCacheKey, jsonEncode(registry.toJson()));
-    await prefs.setString(_registryRawCacheKey, rawJson);
   }
 
   Future<_RegistryCacheRecord?> _readRegistryFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final rawJson = prefs.getString(_registryRawCacheKey);
     final encoded = prefs.getString(_registryCacheKey);
     if (encoded == null || encoded.trim().isEmpty) {
       return null;
@@ -651,7 +607,6 @@ class PublicFallbackService extends ChangeNotifier {
       }
       return _RegistryCacheRecord(
         record: registry,
-        rawJson: rawJson ?? encoded,
       );
     } catch (_) {
       return null;
@@ -698,10 +653,9 @@ class PublicFallbackService extends ChangeNotifier {
 }
 
 class _RegistryCacheRecord {
-  const _RegistryCacheRecord({required this.record, required this.rawJson});
+  const _RegistryCacheRecord({required this.record});
 
   final PublicSnapshotRegistryRecord record;
-  final String rawJson;
 }
 
 class _DatasetCacheRecord {

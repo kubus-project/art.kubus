@@ -22,6 +22,9 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/profile_cover_placement.dart';
 import '../../widgets/profile/profile_opening_geometry.dart';
+import '../../widgets/common/kubus_dashed_outline.dart';
+import '../../widgets/detail/record_opening.dart';
+import '../../widgets/common/kubus_offset_block.dart';
 
 typedef ProfileCoverPlacementUpload = Future<bool> Function(
   Uint8List bytes,
@@ -683,8 +686,7 @@ class ProfileCoverPlacementScreenState
                           width: geometry.plate * scale,
                           height: geometry.plate * scale,
                           child: CustomPaint(
-                            foregroundPainter:
-                                _PlateKeylinePainter(color: colors.ink),
+                            foregroundPainter: RecordSquareKeyline(colors.ink),
                             child: ColoredBox(
                               color: colors.ground,
                               child: Padding(
@@ -888,37 +890,19 @@ class _DeadPreviewControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
-    Widget control(KubusGlyph glyph) => SizedBox(
-          width: 48 * scale,
-          height: 48 * scale,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 8 * scale,
-                top: 8 * scale,
-                child: ColoredBox(
-                  color: colors.offset,
-                  child: SizedBox.square(dimension: 48 * scale),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.ground,
-                  border: KubusBorders.outline(colors.ink, width: 1),
-                ),
-                child: SizedBox.square(
-                  dimension: 48 * scale,
-                  child: Center(
-                    child: KubusIcon(
-                      glyph,
-                      size: 22 * scale,
-                      color: colors.ink,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    Widget tile(Widget child) => KubusOffsetBlock(
+          depth: 8 * scale,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.ground,
+              border: KubusBorders.outline(colors.ink, width: 1),
+            ),
+            child: SizedBox.square(dimension: 48 * scale, child: child),
+          ),
+        );
+    Widget control(KubusGlyph glyph) => tile(
+          Center(
+            child: KubusIcon(glyph, size: 22 * scale, color: colors.ink),
           ),
         );
     if (!desktop) {
@@ -964,33 +948,8 @@ class _DeadPreviewControls extends StatelessWidget {
           color: selected ? colors.ink : colors.ground,
         ),
       );
-      if (!selected) {
-        return SizedBox(width: 48 * scale, height: 48 * scale, child: icon);
-      }
-      return SizedBox(
-        width: 48 * scale,
-        height: 48 * scale,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 8 * scale,
-              top: 8 * scale,
-              child: ColoredBox(
-                color: colors.offset,
-                child: SizedBox.square(dimension: 48 * scale),
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.ground,
-                border: KubusBorders.outline(colors.ink, width: 1),
-              ),
-              child: SizedBox.square(dimension: 48 * scale, child: icon),
-            ),
-          ],
-        ),
-      );
+      if (selected) return tile(icon);
+      return SizedBox(width: 48 * scale, height: 48 * scale, child: icon);
     }
 
     Widget menuGroup(
@@ -1056,27 +1015,17 @@ class _DashedSafeAreaPainter extends CustomPainter {
       ..color = outerColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    _dash(canvas, outerPaint, rect.topLeft, rect.topRight);
-    _dash(canvas, outerPaint, rect.topRight, rect.bottomRight);
-    _dash(canvas, outerPaint, rect.bottomRight, rect.bottomLeft);
-    _dash(canvas, outerPaint, rect.bottomLeft, rect.topLeft);
-  }
-
-  void _dash(Canvas canvas, Paint paint, Offset start, Offset end) {
-    final vector = end - start;
-    final length = vector.distance;
-    if (length == 0) return;
-    final direction = vector / length;
-    var distance = 0.0;
-    while (distance < length) {
-      final next = math.min(distance + 7, length).toDouble();
-      canvas.drawLine(
-        start + direction * distance,
-        start + direction * next,
-        paint,
-      );
-      distance += 12;
+    // Each side starts its dashes where it starts, going round the area.
+    final path = Path();
+    for (final (from, to) in [
+      (rect.topLeft, rect.topRight),
+      (rect.topRight, rect.bottomRight),
+      (rect.bottomRight, rect.bottomLeft),
+      (rect.bottomLeft, rect.topLeft),
+    ]) {
+      path.addPolygon([from, to], false);
     }
+    drawDashed(canvas, path, outerPaint, 7, 5);
   }
 
   @override
@@ -1084,33 +1033,4 @@ class _DashedSafeAreaPainter extends CustomPainter {
       oldDelegate.rect != rect ||
       oldDelegate.outerColor != outerColor ||
       oldDelegate.innerColor != innerColor;
-}
-
-class _PlateKeylinePainter extends CustomPainter {
-  const _PlateKeylinePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1;
-    canvas.drawLine(
-        const Offset(0.5, 0.5), Offset(size.width - 0.5, 0.5), paint);
-    canvas.drawLine(
-      const Offset(0.5, 0.5),
-      Offset(0.5, size.height / 2),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width - 0.5, 0.5),
-      Offset(size.width - 0.5, size.height / 2),
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PlateKeylinePainter oldDelegate) =>
-      oldDelegate.color != color;
 }

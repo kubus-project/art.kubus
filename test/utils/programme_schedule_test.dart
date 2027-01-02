@@ -13,18 +13,14 @@ ProgrammeScheduleProjection _eventSchedule(
   KubusEvent event, {
   String locale = 'en',
   DateTime? now,
-  bool use24HourFormat = true,
   Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
 }) =>
     ProgrammeScheduleProjection.forEvent(
       event,
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
-      use24HourFormat: use24HourFormat,
       deviceOffsetAt: deviceOffsetAt ?? ((_) => Duration.zero),
-      formatTime: (value, {required use24HourFormat}) =>
-          DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
-              .format(value),
+      formatTime: (value) => DateFormat('HH:mm', locale).format(value),
       words: ProgrammeRangeWords.of(lookupAppLocalizations(Locale(locale))),
     );
 
@@ -32,18 +28,14 @@ ProgrammeScheduleProjection _exhibitionSchedule(
   Exhibition exhibition, {
   String locale = 'en',
   DateTime? now,
-  bool use24HourFormat = true,
   Duration Function(int millisecondsSinceEpoch)? deviceOffsetAt,
 }) =>
     ProgrammeScheduleProjection.forExhibition(
       exhibition,
       locale: locale,
       now: now ?? DateTime.utc(2026, 6, 1),
-      use24HourFormat: use24HourFormat,
       deviceOffsetAt: deviceOffsetAt ?? ((_) => Duration.zero),
-      formatTime: (value, {required use24HourFormat}) =>
-          DateFormat(use24HourFormat ? 'HH:mm' : 'h:mm a', locale)
-              .format(value),
+      formatTime: (value) => DateFormat('HH:mm', locale).format(value),
       words: ProgrammeRangeWords.of(lookupAppLocalizations(Locale(locale))),
     );
 
@@ -706,21 +698,6 @@ void main() {
         expect(projection.spokenRange, contains('Europe/London'));
       },
     );
-
-    test('supports localized 12-hour and 24-hour time preferences', () {
-      const event = KubusEvent(
-        id: 'clock-mode',
-        title: 'Clock mode',
-        startsAtRaw: '2026-06-07T13:05',
-        timeZone: 'Europe/Ljubljana',
-      );
-
-      final twelveHour = _eventSchedule(event, use24HourFormat: false);
-      final twentyFourHour = _eventSchedule(event, use24HourFormat: true);
-
-      expect(twelveHour.start!.timeLabel, '1:05 PM');
-      expect(twentyFourHour.start!.timeLabel, '13:05');
-    });
 
     test('formats English and Slovene dates from the requested locale', () {
       const event = KubusEvent(

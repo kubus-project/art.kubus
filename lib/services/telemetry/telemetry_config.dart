@@ -5,7 +5,6 @@ class AppTelemetryConfig {
 
   static const String property = 'app.kubus.site';
   static const String eventCategory = 'app';
-  static const String ingestEndpointPath = '/api/analytics/app';
 
   static const int maxQueueLength = 500;
   static const Duration maxQueueAge = Duration(hours: 24);
@@ -13,7 +12,6 @@ class AppTelemetryConfig {
   static const int maxEventBytes = 8 * 1024;
 
   static const Duration flushOnEnqueueDelay = Duration(seconds: 2);
-  static const Duration requestTimeout = Duration(seconds: 6);
 
   static const Duration baseBackoff = Duration(seconds: 2);
   static const Duration maxBackoff = Duration(minutes: 5);
@@ -99,22 +97,13 @@ class AppTelemetryEventTypes {
   /// names which interaction came first (`camera_gesture`, `marker_open`,
   /// `search_select`). Never a pan/zoom stream.
   static const String mapEngaged = 'map_engaged';
-  static const String nearbyDiscoveryUsed = 'nearby_discovery_used';
   static const String artworkViewed = 'artwork_viewed';
   static const String eventViewed = 'event_viewed';
   static const String institutionViewed = 'institution_viewed';
-  static const String routeOpened = 'route_opened';
-  static const String routeStarted = 'route_started';
-  static const String routeCompleted = 'route_completed';
-  static const String qrOpened = 'qr_opened';
 
   // Contribution funnel.
   static const String contributionStarted = 'contribution_started';
   static const String contributionSubmitted = 'contribution_submitted';
-  static const String artistProfileCreated = 'artist_profile_created';
-
-  // Institutional funnel.
-  static const String institutionalCtaClicked = 'institutional_cta_clicked';
 
   // Guest -> account activation funnel.
   //
@@ -168,18 +157,11 @@ class AppTelemetryEventTypes {
     guestMapLoaded,
     mapOpened,
     mapEngaged,
-    nearbyDiscoveryUsed,
     artworkViewed,
     eventViewed,
     institutionViewed,
-    routeOpened,
-    routeStarted,
-    routeCompleted,
-    qrOpened,
     contributionStarted,
     contributionSubmitted,
-    artistProfileCreated,
-    institutionalCtaClicked,
     protectedActionClicked,
     authGateViewed,
     authGateDismissed,

@@ -324,7 +324,7 @@ void main() {
     'community': ShellRoutes.community,
   }.entries) {
     testWidgets(
-      'legacy wrapper routes ${entry.key} tab action through shell alias '
+      'legacy surface routes ${entry.key} tab action through shell alias '
       'without a local MainTabProvider',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(500, 800));
@@ -342,10 +342,10 @@ void main() {
             home: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  // ignore: deprecated_member_use_from_same_package
-                  result = await navigationProvider.navigateToScreen(
+                  result = await HomeQuickActionExecutor.execute(
                     context,
                     entry.key,
+                    source: HomeQuickActionSurface.legacyProvider,
                   );
                 },
                 child: Text('run ${entry.key}'),

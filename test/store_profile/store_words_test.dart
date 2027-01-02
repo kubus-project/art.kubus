@@ -173,7 +173,9 @@ void main() {
 
     storeProfileWidgetTest('badge form says no store word ($language)',
         (tester) async {
-      final config = CreatorPoapConfig(enabled: true, rewardKub8: 5);
+      final config = CreatorPoapConfig()
+        ..enabled = true
+        ..rewardKub8 = 5;
       addTearDown(config.dispose);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = tall;

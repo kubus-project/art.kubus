@@ -65,7 +65,9 @@ class UserProfileNavigation {
         }),
       );
       return future;
-    } catch (_) {}
+    } catch (_) {
+      // The detail route can render while this optional prefetch is unavailable.
+    }
     return null;
   }
 
@@ -97,7 +99,7 @@ class UserProfileNavigation {
     final criticalFuture = initialCriticalPackageFuture ??
         _prefetchCriticalProfilePackage(userId, username: username);
     final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth >= 900;
+    final isDesktop = screenWidth >= DesktopBreakpoints.medium;
 
     if (isDesktop) {
       final shellScope = DesktopShellScope.of(context);
@@ -176,7 +178,7 @@ class UserProfileNavigation {
   /// of those: going there would take the page away, and with it what was being
   /// read. The person's page opens over it instead, as anybody else's does.
   static bool _readsPhonePage(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width >= 900) return false;
+    if (DesktopBreakpoints.isDesktop(context)) return false;
     final shell = MobileShellRegistry.instance.context;
     if (shell == null || !shell.mounted) return false;
     return ModalRoute.of(shell)?.isCurrent == false;
@@ -184,7 +186,7 @@ class UserProfileNavigation {
 
   static Future<void> _openOwnerProfile(BuildContext context) async {
     final screenWidth = MediaQuery.of(context).size.width;
-    if (screenWidth >= 900) {
+    if (screenWidth >= DesktopBreakpoints.medium) {
       final shellScope = DesktopShellScope.of(context);
       if (shellScope != null) {
         shellScope.pushScreen(const desktop_owner.ProfileScreen());

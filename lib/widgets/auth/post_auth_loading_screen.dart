@@ -160,7 +160,6 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       await navigator.pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => OnboardingFlowScreen(
-            forceDesktop: MediaQuery.of(context).size.width >= 1024,
             initialStepId: result.onboardingStepId,
             completionRoute: result.completionRoute,
             completionArguments: result.arguments,
@@ -182,18 +181,11 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
     }
 
     final routeName = result.routeName ?? '/main';
-    if (result.replaceStack) {
-      await navigator.pushNamedAndRemoveUntil(
-        routeName,
-        (_) => false,
-        arguments: result.arguments,
-      );
-    } else {
-      await navigator.pushReplacementNamed(
-        routeName,
-        arguments: result.arguments,
-      );
-    }
+    await navigator.pushNamedAndRemoveUntil(
+      routeName,
+      (_) => false,
+      arguments: result.arguments,
+    );
   }
 
   void _showFailure() {

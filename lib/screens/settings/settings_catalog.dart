@@ -7,7 +7,8 @@ extension _SettingsCatalog on _SettingsScreenState {
     final signed = profile.isSignedIn;
     // Nobody is kept in an account only because it could not be read (N354).
     final leaves = signed || profile.isAccountUnread;
-    final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
+    final wide = widget.desktop &&
+        MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
     final account = signed || wallet.hasWalletIdentity;
     final web3 = AppConfig.allowsDestination('wallet');
     final config = context.watch<ConfigProvider?>();
@@ -201,11 +202,12 @@ extension _SettingsCatalog on _SettingsScreenState {
     final counts = wallet.isEmpty
         ? null
         : stats
-            ?.getSnapshot(
+            ?.snapshot(
                 entityType: 'user',
                 entityId: wallet,
                 metrics: metrics,
                 scope: 'public')
+            .value
             ?.counters;
     // UserStats decodes missing fields as zero. Only a snapshot entry
     // distinguishes a measured zero from an absent counter.
@@ -343,9 +345,7 @@ extension _SettingsCatalog on _SettingsScreenState {
               KubusGlyph.edit,
               accents,
               theme?.isInitialized == true ? theme?.selectedAccentChoice : null,
-              theme == null
-                  ? null
-                  : (Color v) => theme.setAccentColor(v, mustStore: true)),
+              theme == null ? null : (Color v) => theme.setAccentColor(v)),
           _toggle(
               'effects',
               l.settingsReduceEffectsTitle,
@@ -383,10 +383,6 @@ extension _SettingsCatalog on _SettingsScreenState {
         walletProvider: wallet,
         returnRoute: '/settings'));
     final summary = _walletBackupSummary(l);
-    final address = context
-        .watch<Web3Provider?>()
-        // As in the panel below.
-        ?.formatAddress(wallet.currentWalletAddress ?? '', endChars: 6);
     return _Entry('wallet', l.settingsWalletSectionTitle, KubusGlyph.wallet,
         items: [
           _Entry('connection', l.settingsWalletConnectionTileTitle,
@@ -399,13 +395,18 @@ extension _SettingsCatalog on _SettingsScreenState {
                         _changing
                             ? null
                             : wallet.isReadOnlySession
-                                ? () => _handleReadOnlyWalletReconnect(wallet)
+                                ? () => WalletReconnectAction.reconnect(
+                                    context, wallet)
                                 : wallet.hasWalletIdentity
                                     ? _showDisconnectConfirmation
                                     : connect,
                         key: const Key('settings_tile_wallet_connection')),
-                    if (wallet.hasWalletIdentity && address != null)
-                      Text(address),
+                    if (wallet.hasWalletIdentity)
+                      // As in the panel below.
+                      Text(WalletUtils.shortAddress(
+                          wallet.currentWalletAddress!,
+                          start: 6,
+                          end: 6)),
                     Text(access.settingsStatusSummary(l), style: type.small),
                     if (!wallet.hasWalletIdentity)
                       Text(l.settingsNoWalletConnected, style: type.small),
@@ -416,11 +417,11 @@ extension _SettingsCatalog on _SettingsScreenState {
                     WalletCustodyStatusPanel(
                         authority: wallet.authority,
                         compact: true,
-                        hasOtherInkAction: true,
-                        onRestoreSigner:
-                            wallet.authority.canRestoreFromEncryptedBackup
-                                ? () => _handleReadOnlyWalletReconnect(wallet)
-                                : null,
+                        onRestoreSigner: wallet
+                                .authority.canRestoreFromEncryptedBackup
+                            ? () =>
+                                WalletReconnectAction.reconnect(context, wallet)
+                            : null,
                         onConnectExternalWallet: wallet.authority.canTransact
                             ? null
                             : wallet.hasWalletIdentity
@@ -471,7 +472,8 @@ extension _SettingsCatalog on _SettingsScreenState {
       return _Entry(
           'achievements', l.userProfileAchievementsTitle, KubusGlyph.award,
           body: () => _column([
-                if (!widget.desktop || MediaQuery.sizeOf(context).width < 1024)
+                if (!widget.desktop ||
+                    MediaQuery.sizeOf(context).width < KubusGrid.desktopFrom)
                   _heading(l.userProfileAchievementsTitle),
                 _button(l.commonViewAll, open)
               ]));
@@ -496,7 +498,8 @@ extension _SettingsCatalog on _SettingsScreenState {
         'achievements', l.userProfileAchievementsTitle, KubusGlyph.award,
         value: l.settingsPageProgress(board.earned, board.total),
         body: () => _column([
-              if (!widget.desktop || MediaQuery.sizeOf(context).width < 1024)
+              if (!widget.desktop ||
+                  MediaQuery.sizeOf(context).width < KubusGrid.desktopFrom)
                 _heading(l.userProfileAchievementsTitle),
               for (final pair in [
                 (

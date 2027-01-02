@@ -23,10 +23,13 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../utils/collab_role.dart';
+import '../../utils/kubus_date_format.dart';
 import 'exhibition_workspace_role.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// The account's hosted and collaborating exhibitions share one Shows workspace.
 /// Can be embedded as a tab in Institution Hub or Artist Studio.
@@ -149,36 +152,18 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final provider = context.read<ExhibitionsProvider>();
 
     _deleteDialogOpenExhibitionIds.add(exhibition.id);
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        backgroundColor: scheme.surfaceContainerHighest,
-        title: Text(l10n.exhibitionDetailDeleteDialogTitle),
-        content: KubusFamilyBrandText(
-          l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: KubusColorRoles.of(context).destructive),
-            child: Text(l10n.commonDelete),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.exhibitionDetailDeleteDialogTitle,
+      body: l10n.exhibitionDetailDeleteDialogContent(exhibition.title),
+      action: l10n.commonDelete,
     ).whenComplete(() {
       _deleteDialogOpenExhibitionIds.remove(exhibition.id);
     });
-    if (confirmed != true) return;
+    if (!confirmed) return;
     if (_deleteInFlightExhibitionIds.contains(exhibition.id)) return;
 
     _deleteInFlightExhibitionIds.add(exhibition.id);
@@ -241,7 +226,7 @@ class _ExhibitionListScreenState extends State<ExhibitionListScreen> {
               : l10n.commonPublish,
           onSelected: () => _togglePublish(exhibition, !exhibition.isPublished),
         ),
-      if (canManage)
+      if (exhibition.canDelete)
         SubjectOptionsAction(
           id: 'delete',
           label: l10n.commonDelete,
@@ -535,6 +520,8 @@ class _ShowRow extends StatelessWidget {
       kind: ProgrammeCoverKind.exhibition,
       recordId: exhibition.id,
     );
+    final captionStyle = KubusTypography.content(
+        fontSize: 15, height: 19 / 15, color: scheme.onSurfaceVariant);
     return Row(children: [
       Expanded(
           child: Tooltip(
@@ -545,33 +532,24 @@ class _ShowRow extends StatelessWidget {
                   SizedBox.square(
                       key: ValueKey('show-cover-${exhibition.id}'),
                       dimension: 77,
-                      child: url == null || url.isEmpty
-                          ? fallback
-                          : KubusCachedImage(
-                              imageUrl: url,
-                              fit: BoxFit.cover,
-                              placeholderBuilder: (_) => fallback,
-                              errorBuilder: (_, __, ___) => fallback,
-                            )),
+                      child: KubusCachedImage(
+                        imageUrl: url,
+                        fit: BoxFit.cover,
+                        placeholderBuilder: (_) => fallback,
+                      )),
                   const SizedBox(width: 13),
                   Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        Row(children: [
-                          SizedBox.square(
-                              dimension: 13,
-                              child: ColoredBox(color: roles.exhibition)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              child: Text(caption,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: KubusTypography.content(
-                                      fontSize: 15,
-                                      height: 19 / 15,
-                                      color: scheme.onSurfaceVariant))),
-                        ]),
+                        KubusSquareLine(
+                          color: roles.exhibition,
+                          style: captionStyle,
+                          child: Text(caption,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: captionStyle),
+                        ),
                         KubusFamilyBrandText(exhibition.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -604,25 +582,16 @@ class _ShowRow extends StatelessWidget {
 
 List<String> _showFacts(BuildContext context, Exhibition exhibition) {
   final l10n = AppLocalizations.of(context)!;
-  final dates = MaterialLocalizations.of(context);
   final host = exhibition.host;
-  final start = exhibition.startsAt;
-  final end = exhibition.endsAt;
-  final role = switch (exhibition.myRole?.trim().toLowerCase()) {
-    'curator' => l10n.collabRoleCurator,
-    'editor' => l10n.collabRoleEditor,
-    'publisher' => l10n.collabRolePublisher,
-    'viewer' => l10n.collabRoleViewer,
-    _ => l10n.exhibitionListRoleHost,
-  };
+  final days = KubusDateFormat.range(exhibition.startWall, exhibition.endWall,
+      locale: l10n.localeName, separator: ' – ');
+  final role = (exhibition.myRole ?? '').trim();
   return [
     exhibition.isPublished ? l10n.commonPublished : l10n.commonDraft,
-    role,
-    if (start != null || end != null)
-      [
-        if (start != null) dates.formatShortDate(exhibition.startWall!),
-        if (end != null) dates.formatShortDate(exhibition.endWall!)
-      ].join(' – '),
+    const {'', 'owner', 'host'}.contains(role.toLowerCase())
+        ? l10n.exhibitionListRoleHost
+        : collabRoleLabel(l10n, role),
+    if (days != null) days,
     if (exhibition.locationName?.trim().isNotEmpty ?? false)
       exhibition.locationName!.trim(),
     if (host != null)

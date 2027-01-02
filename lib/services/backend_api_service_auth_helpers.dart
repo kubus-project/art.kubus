@@ -200,7 +200,7 @@ Future<int> _backendApiPersistTokenFromResponse(
   if (expectedEpoch != service.authSessionEpoch) {
     throw StateError('Authentication session ended');
   }
-  final payload = _backendApiResponsePayload(body);
+  final payload = _responsePayload(body);
   final token = payload['token'] as String? ?? body['token'] as String?;
   final refresh = payload['refreshToken'] as String? ??
       payload['refresh_token'] as String? ??
@@ -213,18 +213,10 @@ Future<int> _backendApiPersistTokenFromResponse(
   return service.authSessionEpoch;
 }
 
-Map<String, dynamic> _backendApiResponsePayload(Map<String, dynamic> body) {
+Map<String, dynamic> _responsePayload(Map<String, dynamic> body) {
   return body['data'] is Map<String, dynamic>
       ? body['data'] as Map<String, dynamic>
       : body;
-}
-
-Map<String, dynamic>? _backendApiMapOrNull(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  if (value is Map) {
-    return Map<String, dynamic>.from(value);
-  }
-  return null;
 }
 
 /// Preference keys that describe the signed-in account's email and security
@@ -324,7 +316,7 @@ bool _statusMatchesAccount(Map<String, dynamic> status, String? account) =>
     const ['accountId', 'account_id', 'userId', 'user_id']
         .every((key) => status[key] == null || status[key] == account);
 
-Map<String, dynamic> _backendApiNormalizeSecurityStatusMap(
+Map<String, dynamic> _normalizeSecurityStatusMap(
   Map<String, dynamic> data,
 ) {
   final email = (data['email'] ?? '').toString().trim();
@@ -352,7 +344,7 @@ Future<Map<String, dynamic>> _backendApiGetCachedSecureAccountStatus(
         _statusMatchesAccount(decoded, account) &&
         (decoded['hasEmail'] == true || decoded['email'] == null) &&
         (decoded['email'] == null || decoded['email'] is String)) {
-      return service._normalizeSecurityStatusMap(decoded);
+      return _normalizeSecurityStatusMap(decoded);
     }
   } catch (_) {
     // Missing or damaged account record.
@@ -369,7 +361,7 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
   try {
     if (!AppConfig.isFeatureEnabled('emailAuth')) return;
 
-    final payload = service._responsePayload(body);
+    final payload = _responsePayload(body);
     await _backendApiDropForeignSecurityStatus(service);
     // A registration still to be verified signs nobody in: its details are
     // not those of this account, nor of whoever signs in next.
@@ -378,13 +370,13 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
             !service.hasAuthSession)) {
       return;
     }
-    final securityStatus = service._mapOrNull(payload['securityStatus']) ??
-        service._mapOrNull(body['securityStatus']);
+    final securityStatus = RecordValues.mapOrNull(payload['securityStatus']) ??
+        RecordValues.mapOrNull(body['securityStatus']);
     if (securityStatus != null) {
       if (!_statusMatchesAccount(securityStatus, service.authAccountKey)) {
         return;
       }
-      final normalized = service._normalizeSecurityStatusMap(securityStatus);
+      final normalized = _normalizeSecurityStatusMap(securityStatus);
       await service._persistSecureAccountStatus(
         hasEmail: normalized['hasEmail'] == true,
         hasPassword: normalized['hasPassword'] == true,
@@ -396,8 +388,8 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
       return;
     }
 
-    final user =
-        service._mapOrNull(payload['user']) ?? service._mapOrNull(body['user']);
+    final user = RecordValues.mapOrNull(payload['user']) ??
+        RecordValues.mapOrNull(body['user']);
     if (user != null) {
       final email = (user['email'] ?? '').toString().trim();
       final hasEmail = email.isNotEmpty;

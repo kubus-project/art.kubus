@@ -4,6 +4,20 @@ import 'package:flutter/services.dart';
 
 import '../../utils/kubus_family_tokens.dart';
 
+void syncIntroductionField(
+  TextEditingController controller,
+  String oldValue,
+  String value, {
+  required bool hasDraft,
+}) {
+  if (oldValue == value || controller.text == value) return;
+  if (hasDraft && controller.text != oldValue) return;
+  controller.value = TextEditingValue(
+    text: value,
+    selection: TextSelection.collapsed(offset: value.length),
+  );
+}
+
 /// A persistent introduction form label and the family's square field.
 ///
 /// The intro drawing uses a regular 15 px label, while the general product

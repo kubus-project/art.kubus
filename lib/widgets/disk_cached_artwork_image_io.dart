@@ -6,6 +6,7 @@ import 'inline_loading.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../utils/media_url_resolver.dart';
+import 'common/image_fallback_semantics.dart';
 import 'common/kubus_stock_icon.dart';
 
 class _KubusArtworkCacheManager {
@@ -104,28 +105,31 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
             semanticLabel: resolvedSemanticLabel,
             excludeFromSemantics: widget.excludeFromSemantics,
             errorBuilder: (_, __, ___) => Center(
-              child: _withFallbackSemantics(
+              child: fallbackImageSemantics(
                 KubusStockIcon(Icons.image_not_supported, color: errorColor),
                 resolvedSemanticLabel,
+                exclude: widget.excludeFromSemantics,
               ),
             ),
           );
         }
         if (snap.connectionState == ConnectionState.waiting &&
             widget.showProgress) {
-          return _withFallbackSemantics(
+          return fallbackImageSemantics(
             Center(
               child: InlineLoading(tileSize: 4, color: scheme.primary),
             ),
             resolvedSemanticLabel,
+            exclude: widget.excludeFromSemantics,
           );
         }
         final networkUrl = _resolvedUrl;
         if (networkUrl == null) {
           return Center(
-            child: _withFallbackSemantics(
+            child: fallbackImageSemantics(
               KubusStockIcon(Icons.image_not_supported, color: errorColor),
               resolvedSemanticLabel,
+              exclude: widget.excludeFromSemantics,
             ),
           );
         }
@@ -135,19 +139,21 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
           semanticLabel: resolvedSemanticLabel,
           excludeFromSemantics: widget.excludeFromSemantics,
           errorBuilder: (_, __, ___) => Center(
-            child: _withFallbackSemantics(
+            child: fallbackImageSemantics(
               KubusStockIcon(Icons.image_not_supported, color: errorColor),
               resolvedSemanticLabel,
+              exclude: widget.excludeFromSemantics,
             ),
           ),
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
             if (!widget.showProgress) return child;
-            return _withFallbackSemantics(
+            return fallbackImageSemantics(
               Center(
                 child: InlineLoading(tileSize: 4, color: scheme.primary),
               ),
               resolvedSemanticLabel,
+              exclude: widget.excludeFromSemantics,
             );
           },
         );
@@ -159,15 +165,5 @@ class _DiskCachedArtworkImageState extends State<DiskCachedArtworkImage> {
     final trimmed = widget.semanticLabel?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
     return trimmed;
-  }
-
-  Widget _withFallbackSemantics(Widget child, String? resolvedLabel) {
-    if (widget.excludeFromSemantics) return ExcludeSemantics(child: child);
-    if (resolvedLabel == null) return child;
-    return Semantics(
-      image: true,
-      label: resolvedLabel,
-      child: ExcludeSemantics(child: child),
-    );
   }
 }

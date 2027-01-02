@@ -70,12 +70,10 @@ enum TwoFactorIneligible { noVerifiedEmail, noPassword, passwordTooNew }
 /// A reset by email that is waiting, as the server describes it.
 class TwoFactorRecovery {
   const TwoFactorRecovery({
-    required this.requestedAt,
     required this.availableAt,
     required this.expiresAt,
   });
 
-  final DateTime requestedAt;
   final DateTime availableAt;
   final DateTime expiresAt;
 
@@ -89,7 +87,6 @@ class TwoFactorRecovery {
       return null;
     }
     return TwoFactorRecovery(
-      requestedAt: requestedAt,
       availableAt: availableAt,
       expiresAt: expiresAt,
     );
@@ -152,6 +149,11 @@ class AccountTwoFactor {
     );
   }
 }
+
+/// A recovery code as the server knows it, however it was typed: no spaces or
+/// dashes, capitals.
+String twoFactorRecoveryCode(String typed) =>
+    typed.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
 
 /// The emails about a sign-in from a new device.
 class AccountSignInNotices {
@@ -241,13 +243,11 @@ class AccountSessionSettings {
     required this.lifetime,
     required this.pendingLifetime,
     required this.pendingFrom,
-    required this.signedOutEverywhereAt,
   });
 
   final AccountSessionLifetime lifetime;
   final AccountSessionLifetime? pendingLifetime;
   final DateTime? pendingFrom;
-  final DateTime? signedOutEverywhereAt;
 
   /// Standard has been chosen and waits. The server says so by its own clock;
   /// this device's clock is not asked. The page rereads when it opens.
@@ -295,7 +295,6 @@ class AccountSessionSettings {
       lifetime: lifetime,
       pendingLifetime: pendingLifetime,
       pendingFrom: pendingFrom,
-      signedOutEverywhereAt: signedOutAt,
     );
   }
 

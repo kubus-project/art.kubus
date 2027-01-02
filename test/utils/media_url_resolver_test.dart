@@ -6,12 +6,10 @@ import 'package:art_kubus/services/storage_config.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('MediaUrlResolver proxy decisions + rate limiting', () {
+  group('MediaUrlResolver proxy decisions', () {
     final originalCustom = StorageConfig.customHttpBackend;
 
     setUp(() {
-      // Reset state before each test
-      MediaUrlResolver.markProxySuccess();
       StorageConfig.customHttpBackend = null;
       StorageConfig.setHttpBackend('https://api.example.test');
     });
@@ -54,13 +52,6 @@ void main() {
         ),
         isTrue,
       );
-    });
-
-    test('rate limiting marker does not break plain resolution', () {
-      const raw = 'https://www.hikuk.com/media/example.jpg';
-      MediaUrlResolver.markProxyRateLimited();
-      final resolved = MediaUrlResolver.resolve(raw);
-      expect(resolved, equals(raw));
     });
   });
 

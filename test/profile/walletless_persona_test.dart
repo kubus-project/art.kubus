@@ -15,9 +15,6 @@ class _RecordingProfileApi implements ProfileBackendApi {
   final List<Map<String, dynamic>> saveCalls = <Map<String, dynamic>>[];
 
   @override
-  String get baseUrl => 'http://localhost';
-
-  @override
   Future<Map<String, dynamic>> registerWallet({
     required String walletAddress,
     String? username,
@@ -56,15 +53,6 @@ class _RecordingProfileApi implements ProfileBackendApi {
     Map<String, String>? metadata,
   }) async =>
       {};
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;

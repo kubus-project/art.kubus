@@ -4,9 +4,9 @@ import '../config/config.dart';
 import '../models/dao.dart';
 import '../services/backend_api_service.dart';
 import '../services/dao_signed_envelope_service.dart';
-import '../services/telemetry/telemetry_uuid.dart';
 import '../services/solana_wallet_service.dart';
 import 'wallet_provider.dart';
+import '../utils/uuid.dart';
 
 /// The four lists the governance pages read.
 enum DaoList { proposals, votes, delegates, transactions }
@@ -16,7 +16,8 @@ class DAOProvider extends ChangeNotifier {
   static int debugConstructionCount = 0;
 
   final SolanaWalletService _solanaService;
-  final DAOSignedEnvelopeService _signedEnvelopeService;
+  final DAOSignedEnvelopeService _signedEnvelopeService =
+      const DAOSignedEnvelopeService();
   List<Proposal> _proposals = [];
   List<Vote> _votes = [];
   List<Delegate> _delegates = [];
@@ -26,12 +27,8 @@ class DAOProvider extends ChangeNotifier {
   double? _treasuryOnChainBalance;
   WalletProvider? _walletProvider;
 
-  DAOProvider({
-    SolanaWalletService? solanaWalletService,
-    DAOSignedEnvelopeService? signedEnvelopeService,
-  })  : _solanaService = solanaWalletService ?? SolanaWalletService(),
-        _signedEnvelopeService =
-            signedEnvelopeService ?? const DAOSignedEnvelopeService() {
+  DAOProvider({SolanaWalletService? solanaWalletService})
+      : _solanaService = solanaWalletService ?? SolanaWalletService() {
     assert(() {
       debugConstructionCount += 1;
       return true;
@@ -50,12 +47,6 @@ class DAOProvider extends ChangeNotifier {
     if (_loadRequested) return;
     _loadRequested = true;
     Future.microtask(_loadData);
-  }
-
-  /// Explicitly kick off (or await) the initial DAO data load.
-  Future<void> ensureLoaded() {
-    _loadRequested = true;
-    return refreshData();
   }
 
   // Getters
@@ -111,7 +102,9 @@ class DAOProvider extends ChangeNotifier {
     final api = BackendApiService();
     try {
       await api.ensureAuthLoaded();
-    } catch (_) {}
+    } catch (_) {
+      // The following DAO reads decide whether authentication is available.
+    }
 
     // Each list stands for itself: one that cannot be read takes no other
     // along, and keeps what was read before.
@@ -218,9 +211,7 @@ class DAOProvider extends ChangeNotifier {
     required DAOSignedActionType actionType,
     required Map<String, dynamic> payload,
     Map<String, dynamic>? references,
-    String? actionId,
     String? referenceId,
-    String? referenceCid,
   }) async {
     final walletProvider = _walletProvider;
     final wallet = _requireSigningWallet();
@@ -232,9 +223,7 @@ class DAOProvider extends ChangeNotifier {
       signMessage: walletProvider!.signMessage,
       payload: payload,
       references: references,
-      actionId: actionId,
       referenceId: referenceId,
-      referenceCid: referenceCid,
     );
   }
 
@@ -261,22 +250,15 @@ class DAOProvider extends ChangeNotifier {
     required String description,
     required ProposalType type,
     int votingPeriodDays = 7,
-    double supportRequired = 0.5,
-    double quorumRequired = 0.1,
-    List<String>? supportingDocuments,
-    Map<String, dynamic>? metadata,
   }) async {
     try {
       final api = BackendApiService();
-      final proposalId = TelemetryUuid.v4();
+      final proposalId = randomUuid();
       final signedEnvelope = await _signEnvelope(
         actionType: DAOSignedActionType.proposalCreate,
         referenceId: proposalId,
-        referenceCid: metadata?['contentCid']?.toString(),
         references: <String, dynamic>{
           'proposalId': proposalId,
-          if (metadata?['contentCid'] != null)
-            'contentCid': metadata!['contentCid'].toString(),
         },
         payload: {
           'proposalId': proposalId,
@@ -284,12 +266,10 @@ class DAOProvider extends ChangeNotifier {
           'description': description,
           'type': type.name,
           'votingPeriodDays': votingPeriodDays,
-          'supportRequired': supportRequired,
-          'quorumRequired': quorumRequired,
-          'supportingDocuments': supportingDocuments ?? const <String>[],
-          'metadata': metadata ?? const <String, dynamic>{},
-          if (metadata?['contentCid'] != null)
-            'contentCid': metadata!['contentCid'].toString(),
+          'supportRequired': 0.5,
+          'quorumRequired': 0.1,
+          'supportingDocuments': const <String>[],
+          'metadata': const <String, dynamic>{},
         },
       );
       final payload = await api.createDAOProposal(
@@ -311,8 +291,6 @@ class DAOProvider extends ChangeNotifier {
   Future<void> castVote({
     required String proposalId,
     required VoteChoice choice,
-    String? reason,
-    String? txHash,
   }) async {
     try {
       final api = BackendApiService();
@@ -326,8 +304,6 @@ class DAOProvider extends ChangeNotifier {
           'proposalId': proposalId,
           'choice': choice.name,
           'votingPowerMode': 'server_snapshot',
-          if (reason != null && reason.isNotEmpty) 'reason': reason,
-          if (txHash != null && txHash.isNotEmpty) 'txHash': txHash,
         },
       );
       final payload = await api.submitDAOVote(
@@ -360,31 +336,15 @@ class DAOProvider extends ChangeNotifier {
   }
 
   // Delegate methods
-  List<Delegate> getTopDelegates({int limit = 10}) {
-    final list = List<Delegate>.from(_delegates)
-      ..sort((a, b) => b.votingPower.compareTo(a.votingPower));
-    return list.take(limit).toList();
-  }
-
-  Delegate? getDelegateById(String id) {
-    try {
-      return _delegates.firstWhere((d) => d.id == id);
-    } catch (e) {
-      return null;
-    }
-  }
 
   Future<Map<String, dynamic>?> delegateVotingPower({
     required String delegateId,
     Map<String, dynamic>? metadata,
-    bool revoke = false,
   }) async {
     try {
       final api = BackendApiService();
       final signedEnvelope = await _signEnvelope(
-        actionType: revoke
-            ? DAOSignedActionType.delegationRevoke
-            : DAOSignedActionType.delegationSet,
+        actionType: DAOSignedActionType.delegationSet,
         referenceId: delegateId,
         references: <String, dynamic>{
           'delegateId': delegateId,
@@ -393,7 +353,7 @@ class DAOProvider extends ChangeNotifier {
         },
         payload: {
           'delegateId': delegateId,
-          if (!revoke && metadata?['delegateWallet'] != null)
+          if (metadata?['delegateWallet'] != null)
             'delegateWallet': metadata!['delegateWallet'].toString(),
           'scope': 'global',
           if (metadata != null) 'metadata': metadata,

@@ -7,7 +7,6 @@ import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/desktop_home_opening.dart';
-import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/home/home_stories.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:art_kubus/models/artwork.dart';
@@ -36,7 +35,6 @@ HomeDesktopWeek _week(
   return HomeDesktopWeek(
     events: Future<HomeEventsPage>.value((rows: events, hasMore: false)),
     rails: rails,
-    onRetryEvents: () {},
     onOpenEvent: (_) {},
     onOpenRail: (_) async {},
   );
@@ -47,8 +45,6 @@ DesktopHomeOpening _opening({
   bool guest = false,
   int unread = 0,
   bool leadLoading = false,
-  bool leadFailed = false,
-  VoidCallback? retryLead,
   List<KubusCubeItem> actions = const <KubusCubeItem>[],
   HomeDesktopWeek? week,
   String greeting = 'Good evening',
@@ -63,8 +59,6 @@ DesktopHomeOpening _opening({
       actions: actions,
       guest: guest,
       leadLoading: leadLoading,
-      leadFailed: leadFailed,
-      retryLead: retryLead,
       onSearch: onSearch ?? () {},
       week: week,
     );
@@ -152,7 +146,6 @@ void main() {
           rails: <HomeRail>[
             HomeRail(
               entityType: PromotionEntityType.exhibition,
-              rail: 'week',
               label: 'Exhibitions',
               items: const <HomeRailItem>[
                 HomeRailItem(
@@ -160,7 +153,6 @@ void main() {
                   entityType: PromotionEntityType.exhibition,
                   title: 'Waterline',
                   subtitle: 'Ends Sunday',
-                  stats: <String, dynamic>{},
                   promotion: PromotionMetadata.none,
                   raw: <String, dynamic>{},
                 ),
@@ -168,7 +160,6 @@ void main() {
             ),
             HomeRail(
               entityType: PromotionEntityType.institution,
-              rail: 'week',
               label: 'Places',
               items: const <HomeRailItem>[
                 HomeRailItem(
@@ -176,7 +167,6 @@ void main() {
                   entityType: PromotionEntityType.institution,
                   title: 'City Gallery',
                   subtitle: 'Open 10:00–18:00',
-                  stats: <String, dynamic>{},
                   promotion: PromotionMetadata.none,
                   raw: <String, dynamic>{},
                 ),
@@ -350,29 +340,6 @@ void main() {
     expect(find.text(AppLocalizationsSl().homeBoardUnread(2)), findsOneWidget);
   });
 
-  testWidgets('a failed lead read keeps its work and gives Retry as a link',
-      (tester) async {
-    final errors = await pumpProductSurface(
-      tester,
-      child: _opening(
-        lead: _lead('cached-lead'),
-        leadFailed: true,
-        retryLead: () {},
-      ),
-      size: const Size(1440, 1200),
-    );
-
-    expect(errors, isEmpty, reason: errors.join(' | '));
-    expect(find.text('Blue eye'), findsOneWidget);
-    expect(find.text(AppLocalizationsEn().commonDidNotLoad), findsOneWidget);
-    final retry = tester.widget<HomeLink>(find.ancestor(
-      of: find.text(AppLocalizationsEn().commonRetry),
-      matching: find.byType(HomeLink),
-    ));
-    expect(retry.ink, isFalse);
-    expect(find.byKey(const Key('desktop-home-take-a-look')), findsOneWidget);
-  });
-
   for (final size in const <Size>[Size(1440, 1200), Size(834, 1200)]) {
     testWidgets(
         'no work to open with: the week follows at once, the wait keeps its '
@@ -422,8 +389,7 @@ void main() {
     });
   }
 
-  testWidgets('what the page below already says is not said twice',
-      (tester) async {
+  testWidgets('a failed read is left to the page below to say', (tester) async {
     final errors = await pumpProductSurface(
       tester,
       child: DesktopHomeOpening(
@@ -431,15 +397,9 @@ void main() {
         actions: const <KubusCubeItem>[],
         onSearch: () {},
         lead: _lead('cached-lead'),
-        leadFailed: true,
-        retryLead: () {},
-        saidByPage: true,
         week: HomeDesktopWeek(
           events: Future<HomeEventsPage>.error(Exception('offline'))..ignore(),
           rails: const <HomeRail>[],
-          railsFailed: true,
-          onRetryEvents: () {},
-          onRetryRails: () {},
           onOpenEvent: (_) {},
           onOpenRail: (_) async {},
         ),

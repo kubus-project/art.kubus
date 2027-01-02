@@ -54,7 +54,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.discoveryProgress,
     required this.sort,
     required this.useGrid,
-    required this.accentColor,
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
@@ -89,7 +88,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final double? discoveryProgress;
   final KubusNearbyArtSort sort;
   final bool useGrid;
-  final Color accentColor;
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;
@@ -179,7 +177,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
       artwork: artwork,
       markers: markers,
       fallbackPosition: fallback,
-      minZoom: 15.0,
       compositionYOffsetPx:
           layout == KubusNearbyArtPanelLayout.mobileBottomSheet ? 0.0 : null,
     );
@@ -462,7 +459,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                           : expandedHeaderKey,
                       artworkCount: shownCount,
                       // No "0" while the read has not said so. On the desktop
-                      // the empty state says it once (R59/8).
+                      // the empty state says it once.
                       countKnown: knownCount,
                       // Discovery applies only to artworks, never event rows.
                       discoveryProgress:
@@ -475,7 +472,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                       showGrid: showGrid,
                       availableSorts: availableSorts,
                       sort: effectiveSort,
-                      accentColor: accentColor,
+
                       onClose: onClose,
                       onRadiusTap: onRadiusTap,
                       onExpand: onExpand,

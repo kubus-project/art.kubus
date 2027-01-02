@@ -10,16 +10,14 @@ class IpfsMetadataResolver {
   IpfsMetadataResolver({
     http.Client? client,
     this.gatewayTimeout = const Duration(milliseconds: 3500),
-    this.negativeCacheTtl = const Duration(minutes: 5),
-    this.successCacheTtl = const Duration(minutes: 30),
   }) : _client = client ?? createPlatformHttpClient();
 
   static final IpfsMetadataResolver instance = IpfsMetadataResolver();
 
   final http.Client _client;
   final Duration gatewayTimeout;
-  final Duration negativeCacheTtl;
-  final Duration successCacheTtl;
+  static const Duration _negativeCacheTtl = Duration(minutes: 5);
+  static const Duration _successCacheTtl = Duration(minutes: 30);
   final Map<String, _IpfsMetadataCacheEntry> _successCache = {};
   final Map<String, DateTime> _negativeCache = {};
 
@@ -29,12 +27,13 @@ class IpfsMetadataResolver {
 
     final now = DateTime.now();
     final cached = _successCache[key];
-    if (cached != null && now.difference(cached.timestamp) <= successCacheTtl) {
+    if (cached != null &&
+        now.difference(cached.timestamp) <= _successCacheTtl) {
       return Map<String, dynamic>.from(cached.data);
     }
 
     final failedAt = _negativeCache[key];
-    if (failedAt != null && now.difference(failedAt) <= negativeCacheTtl) {
+    if (failedAt != null && now.difference(failedAt) <= _negativeCacheTtl) {
       return null;
     }
     _negativeCache.remove(key);

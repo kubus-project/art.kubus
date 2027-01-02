@@ -76,21 +76,6 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     );
   }
 
-  StreetArtClaim? claimById({
-    required String markerId,
-    required String claimId,
-  }) {
-    final id = markerId.trim();
-    final target = claimId.trim();
-    if (id.isEmpty || target.isEmpty) return null;
-    final claims = _claimsByMarkerId[id];
-    if (claims == null || claims.isEmpty) return null;
-    for (final claim in claims) {
-      if (claim.id == target) return claim;
-    }
-    return null;
-  }
-
   bool isLoading(String markerId) {
     final id = markerId.trim();
     if (id.isEmpty) return false;
@@ -101,12 +86,6 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     final id = markerId.trim();
     if (id.isEmpty) return false;
     return _submittingByMarkerId[id] ?? false;
-  }
-
-  bool isReviewingClaim(String claimId) {
-    final id = claimId.trim();
-    if (id.isEmpty) return false;
-    return _reviewingByClaimId[id] ?? false;
   }
 
   String? errorForMarker(String markerId) {
@@ -215,7 +194,6 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     required String reason,
     String? evidenceUrl,
     String? claimantProfileName,
-    bool refresh = true,
   }) async {
     if (!AppConfig.isFeatureEnabled('streetArtClaims')) {
       return null;
@@ -242,10 +220,8 @@ class StreetArtClaimsProvider extends ChangeNotifier {
       if (epoch != _epoch) return null;
 
       _upsertClaim(markerId: id, claim: claim, prepend: true);
-      if (refresh) {
-        await loadClaims(id, force: true);
-        if (epoch != _epoch) return null;
-      }
+      await loadClaims(id, force: true);
+      if (epoch != _epoch) return null;
       return claim;
     } catch (e) {
       if (epoch != _epoch) return null;
@@ -267,7 +243,6 @@ class StreetArtClaimsProvider extends ChangeNotifier {
     required String claimId,
     required StreetArtClaimReviewAction action,
     String? note,
-    bool refresh = true,
   }) async {
     if (!AppConfig.isFeatureEnabled('streetArtClaims')) {
       return null;
@@ -296,10 +271,8 @@ class StreetArtClaimsProvider extends ChangeNotifier {
       if (claim != null) {
         _upsertClaim(markerId: id, claim: claim);
       }
-      if (refresh) {
-        await loadClaims(id, force: true);
-        if (epoch != _epoch) return null;
-      }
+      await loadClaims(id, force: true);
+      if (epoch != _epoch) return null;
       return claim;
     } catch (e) {
       if (epoch != _epoch) return null;
@@ -313,26 +286,6 @@ class StreetArtClaimsProvider extends ChangeNotifier {
         _reviewingByClaimId[targetClaimId] = false;
         notifyListeners();
       }
-    }
-  }
-
-  void clearMarker(String markerId) {
-    final id = markerId.trim();
-    if (id.isEmpty) return;
-
-    final hadState = _claimsByMarkerId.containsKey(id) ||
-        _loadingByMarkerId.containsKey(id) ||
-        _submittingByMarkerId.containsKey(id) ||
-        _errorByMarkerId.containsKey(id);
-
-    _claimsByMarkerId.remove(id);
-    _loadingByMarkerId.remove(id);
-    _submittingByMarkerId.remove(id);
-    _errorByMarkerId.remove(id);
-    _inFlightLoads.remove(id);
-
-    if (hadState) {
-      notifyListeners();
     }
   }
 

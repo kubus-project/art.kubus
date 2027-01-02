@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/artwork_comment.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
@@ -44,7 +43,6 @@ class _FakeArtworkApi implements ArtworkBackendApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -78,10 +76,6 @@ class _FakeArtworkApi implements ArtworkBackendApi {
   Future<int?> unlikeArtwork(String artworkId) => throw UnimplementedError();
 
   @override
-  Future<int?> discoverArtworkWithCount(String artworkId) =>
-      throw UnimplementedError();
-
-  @override
   Future<int?> recordArtworkView(String artworkId) =>
       throw UnimplementedError();
 
@@ -103,9 +97,6 @@ class _FakeArtworkApi implements ArtworkBackendApi {
 
 class _FakeProfileApi implements ProfileBackendApi {
   Map<String, dynamic>? lastPayload;
-
-  @override
-  String get baseUrl => AppConfig.baseApiUrl;
 
   @override
   Future<Map<String, dynamic>> saveProfile(
@@ -158,15 +149,6 @@ class _FakeProfileApi implements ProfileBackendApi {
     Map<String, String>? metadata,
   }) =>
       throw UnimplementedError();
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) => throw UnimplementedError();
-
-  @override
-  Future<void> unfollowUser(String walletAddress) => throw UnimplementedError();
 
   @override
   Future<bool> isFollowing(String walletAddress) => throw UnimplementedError();

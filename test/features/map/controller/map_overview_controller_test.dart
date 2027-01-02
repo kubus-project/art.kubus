@@ -12,7 +12,6 @@ GeoBounds _bounds(double south, double west, double north, double east) =>
 MapMarkerOverview _overview({int nodes = 3, int level = 8}) =>
     MapMarkerOverview(
       zoom: 4,
-      level: level,
       total: nodes * 10,
       nodes: [
         for (var i = 0; i < nodes; i += 1)

@@ -69,24 +69,14 @@ class TwoStepCodesViewState extends State<TwoStepCodesView> {
   Future<void> leave() async {
     if (_saved) return widget.onDone();
     final l = AppLocalizations.of(context)!;
-    final leave = await showKubusDialog<bool>(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        title: Text(l.twoStepRecoveryCodesLeaveTitle),
-        content: Text(l.twoStepRecoveryCodesLeaveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l.commonCancel),
-          ),
-          FilledButton(
-            child: Text(l.twoStepRecoveryCodesLeaveAction),
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
+    final leave = await showKubusConfirm(
+      context,
+      title: l.twoStepRecoveryCodesLeaveTitle,
+      body: l.twoStepRecoveryCodesLeaveBody,
+      action: l.twoStepRecoveryCodesLeaveAction,
+      destructive: false,
     );
-    if (leave == true && mounted) widget.onDone();
+    if (leave && mounted) widget.onDone();
   }
 
   @override

@@ -57,8 +57,6 @@ class _PortfolioApi implements BackendApiService {
   final List<int> collectionPages = <int>[];
   final Map<int, Completer<List<Map<String, dynamic>>>> heldCollectionPages =
       <int, Completer<List<Map<String, dynamic>>>>{};
-  Completer<void>? updateArtworkStarted;
-  Completer<Artwork?>? updateArtworkAnswer;
   Completer<void>? publishArtworkStarted;
   Completer<Artwork?>? publishArtworkAnswer;
   Completer<void>? unpublishArtworkStarted;
@@ -73,7 +71,6 @@ class _PortfolioApi implements BackendApiService {
       {required String relationship,
       int limit = 20,
       int offset = 0,
-      String? status,
       bool includeAuth = false}) async {
     profileKeys.add(walletAddress);
     if (relationship != 'authored') return _page(const [], total: 0);
@@ -85,7 +82,6 @@ class _PortfolioApi implements BackendApiService {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -116,17 +112,15 @@ class _PortfolioApi implements BackendApiService {
   }
 
   @override
-  Future<bool> deleteArtwork(String artworkId) {
+  Future<void> deleteArtwork(String artworkId) {
     deleteArtworkStarted?.complete();
-    return deleteArtworkAnswer?.future ?? Future<bool>.value(true);
+    return deleteArtworkAnswer?.future ?? Future<void>.value();
   }
 
   @override
   Future<List<Exhibition>> listExhibitions({
-    String? eventId,
     bool? mine,
     String? from,
-    String? to,
     double? lat,
     double? lng,
     double? radiusKm,
@@ -142,10 +136,8 @@ class _PortfolioApi implements BackendApiService {
   Future<Artwork?> updateArtwork(
     String artworkId,
     Map<String, dynamic> updates,
-  ) {
-    updateArtworkStarted?.complete();
-    return updateArtworkAnswer?.future ?? Future<Artwork?>.value();
-  }
+  ) =>
+      Future<Artwork?>.value();
 
   @override
   Future<Artwork?> publishArtwork(String artworkId) {
@@ -248,34 +240,9 @@ void main() {
     final refresh = provider.refresh(force: true);
     await Future<void>.delayed(Duration.zero);
     AccountIdentity.setAccountKey('portfolio-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     pendingAuthored.complete(_page(_artworks('private-draft-a', 1), total: 1));
     await refresh;
-
-    expect(provider.artworks, isEmpty);
-    expect(artworkProvider.artworks, isEmpty);
-  });
-
-  test('a late artwork update cannot repopulate the previous account',
-      () async {
-    final draft = _draftArtwork('Updated private draft');
-    final api =
-        _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
-          ..updateArtworkStarted = Completer<void>()
-          ..updateArtworkAnswer = Completer<Artwork?>();
-    final artworkProvider = ArtworkProvider();
-    final provider = PortfolioProvider(api: api)
-      ..bindArtworkProvider(artworkProvider);
-    addTearDown(artworkProvider.dispose);
-    addTearDown(provider.dispose);
-    AccountIdentity.setAccountKey('portfolio-account-a');
-
-    final update = provider.updateArtwork(draft.id, const <String, dynamic>{});
-    await api.updateArtworkStarted!.future;
-    AccountIdentity.setAccountKey('portfolio-account-b');
-    await AccountIdentity.notifyChanged();
-    api.updateArtworkAnswer!.complete(draft);
-    await update;
 
     expect(provider.artworks, isEmpty);
     expect(artworkProvider.artworks, isEmpty);
@@ -303,7 +270,7 @@ void main() {
           : provider.unpublishArtwork(draft.id);
       await started.future;
       AccountIdentity.setAccountKey('portfolio-account-b');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       result.complete(draft);
 
       expect(await pending, isNull);
@@ -317,23 +284,23 @@ void main() {
         () async {
       final deleteStarted = Completer<void>();
       final deleteAnswer = Completer<bool>();
-      final updateStarted = Completer<void>();
-      final updateAnswer = Completer<Artwork?>();
+      final publishStarted = Completer<void>();
+      final publishAnswer = Completer<Artwork?>();
       final api =
           _PortfolioApi(const <FutureOr<ProfileArtworksPage> Function()>[])
             ..deleteArtworkStarted = deleteStarted
             ..deleteArtworkAnswer = deleteAnswer
-            ..updateArtworkStarted = updateStarted
-            ..updateArtworkAnswer = updateAnswer;
+            ..publishArtworkStarted = publishStarted
+            ..publishArtworkAnswer = publishAnswer;
       final provider = PortfolioProvider(api: api);
       addTearDown(provider.dispose);
       AccountIdentity.setAccountKey('portfolio-account-a');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       final deleting = provider.deleteArtwork('shared-id');
       await deleteStarted.future;
       AccountIdentity.setAccountKey('portfolio-account-b');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       final bArtwork = Artwork(
         id: 'shared-id',
         title: 'B work',
@@ -344,10 +311,10 @@ void main() {
         createdAt: DateTime.utc(2026),
         isPublic: true,
       );
-      final updating = provider.updateArtwork('shared-id', const {});
-      await updateStarted.future;
-      updateAnswer.complete(bArtwork);
-      expect(await updating, same(bArtwork));
+      final publishing = provider.publishArtwork('shared-id');
+      await publishStarted.future;
+      publishAnswer.complete(bArtwork);
+      expect(await publishing, same(bArtwork));
 
       if (fail) {
         deleteAnswer.completeError(StateError('delete failed'));
@@ -377,7 +344,7 @@ void main() {
     );
     await api.updateCollectionStarted!.future;
     AccountIdentity.setAccountKey('portfolio-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     api.updateCollectionAnswer!.complete(<String, dynamic>{
       'id': 'private-collection-a',
       'name': 'Private collection',

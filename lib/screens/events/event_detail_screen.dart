@@ -3,13 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/config.dart';
 import '../../models/exhibition.dart';
@@ -34,7 +32,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/programme_schedule.dart';
-import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
 import '../../widgets/creator/creator_poap_section.dart'
     show localizedPoapRarityLabel;
@@ -51,7 +48,6 @@ import '../../utils/creator_shell_navigation.dart';
 import '../../utils/map_navigation.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/media_url_resolver.dart';
-import '../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../widgets/common/kubus_cached_image.dart';
 import '../../widgets/common/programme_cover_fallback.dart';
 import '../../widgets/common/programme_load_failure.dart';
@@ -78,6 +74,8 @@ import '../../widgets/profile/family_page_measure.dart';
 import '../../providers/activation_prompt_provider.dart';
 import '../../utils/kubus_date_format.dart';
 import 'exhibition_link_picker.dart' show pickEventExhibitions;
+import 'exhibition_workspace_role.dart';
+import '../../utils/external_link_opener.dart';
 
 Uri? _publicRegistrationUri(KubusEvent event) {
   final raw = event.registrationUrl?.trim();
@@ -215,21 +213,20 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     // The event's own POAP and linked exhibitions are independent sections;
     // their failures stay local and never block the page.
     try {
-      await events.fetchEventPoap(widget.eventId, force: true);
+      await events.fetchEventPoap(widget.eventId);
     } catch (e) {
       debugPrint('EventDetailScreen: event POAP load failed: $e');
       if (current()) setState(() => _eventPoapFailed = true);
     }
     if (superseded()) return;
     try {
-      await events.loadEventExhibitions(widget.eventId, refresh: true);
+      await events.loadEventExhibitions(widget.eventId);
       if (superseded()) return;
       final loadedExhibitions = events.exhibitionsForEvent(widget.eventId);
       try {
         await Future.wait(
           loadedExhibitions.map(
-            (exhibition) =>
-                exhibitions.fetchExhibitionPoap(exhibition.id, force: true),
+            (exhibition) => exhibitions.fetchExhibitionPoap(exhibition.id),
           ),
         );
       } catch (e) {
@@ -243,26 +240,13 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     if (current() && reason == null) restorePlace(last: true);
   }
 
-  bool _canManageEvent(KubusEvent event) {
-    final role = (event.myRole ?? '').trim().toLowerCase();
-    return role == 'owner' ||
-        role == 'admin' ||
-        role == 'publisher' ||
-        role == 'editor' ||
-        role == 'curator';
-  }
-
-  bool _canPromoteEvent(KubusEvent event) {
-    final role = (event.myRole ?? '').trim().toLowerCase();
-    final canPublish =
-        role == 'owner' || role == 'admin' || role == 'publisher';
-    // Paid promotion is bought outside the store's billing: web only.
-    return AppConfig.web3Enabled &&
-        context.read<PromotionProvider?>()?.isOpen == true &&
-        canPublish &&
-        event.isPublished &&
-        event.id.trim().isNotEmpty;
-  }
+  // Paid promotion is bought outside the store's billing: web only.
+  bool _canPromoteEvent(KubusEvent event) =>
+      AppConfig.web3Enabled &&
+      context.read<PromotionProvider?>()?.isOpen == true &&
+      event.canPublish &&
+      event.isPublished &&
+      event.id.trim().isNotEmpty;
 
   Future<void> _openPromotionFlow(KubusEvent event) async {
     if (!mounted || !_canPromoteEvent(event)) return;
@@ -276,21 +260,8 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     );
   }
 
-  Future<void> _openRegistration(Uri uri) async {
-    bool opened = false;
-    try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (error) {
-      debugPrint('EventDetailScreen: registration link failed: $error');
-    }
-    if (!mounted || opened) return;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context)!.commonActionFailedToast),
-      ),
-      tone: KubusSnackBarTone.error,
-    );
-  }
+  Future<void> _openRegistration(Uri uri) =>
+      openExternalLink(context, uri, tone: KubusSnackBarTone.error);
 
   Future<void> _toggleEventSaved(KubusEvent event) async {
     final l10n = AppLocalizations.of(context)!;
@@ -408,8 +379,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final events = context.read<EventsProvider>();
-    final isPublicEditorialEntry = widget.programmePresentation ||
-        isCanonicalPublicEntityView(context, type: 'event', id: widget.eventId);
 
     final asked = accountChanges;
     bool left() => !mounted || asked != accountChanges;
@@ -420,7 +389,6 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     final chosen = await pickEventExhibitions(
       context,
       excluded: alreadyLinked,
-      opaque: isPublicEditorialEntry,
       onRouteOpened: (route) => closeWithAccount(route, since: asked),
     );
     if (chosen.isEmpty) return;
@@ -478,7 +446,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     unawaited(
       context
           .read<EventsProvider>()
-          .loadEventExhibitions(widget.eventId, refresh: true)
+          .loadEventExhibitions(widget.eventId)
           .catchError((_) => const <Exhibition>[]),
     );
   }
@@ -552,7 +520,8 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     // current record can supply permissions for this mounted screen.
     final canPromote =
         promotionsOpen && loadedEvent != null && _canPromoteEvent(loadedEvent);
-    final canManage = loadedEvent != null && _canManageEvent(loadedEvent);
+    final accountId = profile.currentUser?.accountId;
+    final canManage = loadedEvent?.canManage(accountId) ?? false;
     final eventPoap = events.poapStatusFor(widget.eventId);
 
     final embedded = hosted;
@@ -800,22 +769,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
             onUnlink: _unlinkExhibition,
           );
 
-          final accountId = context
-              .watch<ProfileProvider>()
-              .currentUser
-              ?.accountId
-              ?.trim()
-              .toLowerCase();
-          final canEdit = loadedEvent != null &&
-              ((accountId != null &&
-                      accountId.isNotEmpty &&
-                      accountId == loadedEvent.host?.id.trim().toLowerCase()) ||
-                  const {
-                    'owner',
-                    'admin',
-                    'publisher',
-                    'editor',
-                  }.contains(loadedEvent.myRole?.trim().toLowerCase()));
+          final canEdit = loadedEvent?.canEdit(accountId) ?? false;
           final tools = <Widget>[
             if (canPromote)
               Tooltip(
@@ -976,24 +930,7 @@ class _EventDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final material = MaterialLocalizations.of(context);
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final schedule = ProgrammeScheduleProjection.forEvent(
-      event,
-      locale: l10n.localeName,
-      now: DateTime.now(),
-      use24HourFormat: use24Hours,
-      formatTime: (value, {required use24HourFormat}) =>
-          material.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: use24HourFormat,
-      ),
-      words: ProgrammeRangeWords.of(l10n),
-      formatZone: l10n.eventDetailScheduleTimeZone,
-    );
+    final schedule = RecordWhen.eventForContext(context, event);
     final venue = event.venue;
     final venueInstitutionId = event.hasVerifiedVenue
         ? event.locationProvenance?.institutionId ?? venue?.id
@@ -1004,8 +941,8 @@ class _EventDetails extends StatelessWidget {
             )
         ? venueInstitutionId
         : null;
-    final placeName = venue?.name ?? event.locationName?.trim() ?? '';
-    final placeAddress = venue?.city ?? event.city?.trim() ?? '';
+    final placeName = event.placeName;
+    final placeTown = event.placeTown;
 
     final scheduleStatus = (event.scheduleStatus ?? '').trim().toLowerCase();
     final scheduleLabel = switch (scheduleStatus) {
@@ -1015,8 +952,8 @@ class _EventDetails extends StatelessWidget {
       _ when schedule.isEnded => l10n.programmeEnded,
       _ => '',
     };
-    final hasPlace = placeName.isNotEmpty ||
-        placeAddress.isNotEmpty ||
+    final hasPlace = placeName != null ||
+        placeTown != null ||
         mapAction != null ||
         institutionId != null;
     final hasStatus =
@@ -1034,14 +971,14 @@ class _EventDetails extends StatelessWidget {
       if (price != null) price,
       if (capacity != null) capacity,
     ];
-    final kind = _eventKindLabel(l10n, event.eventType);
+    final kind = eventTypeLabel(l10n, event.eventType);
     const typeStatusSeparator = '\u00b7';
     final kindWithStatus = scheduleLabel.isEmpty
         ? kind
         : '$kind $typeStatusSeparator $scheduleLabel';
     final place = _PublicEventPlaceRow(
-      name: placeName.isEmpty ? placeAddress : placeName,
-      address: placeName.isEmpty ? '' : placeAddress,
+      name: placeName ?? placeTown ?? '',
+      label: placeLine(placeName, placeTown),
       mapAction: mapAction,
       institutionId: institutionId,
       projection: venueProjection,
@@ -1099,7 +1036,7 @@ class _EventDetails extends StatelessWidget {
             child: Text(loaded ? kindWithStatus : '', style: type.smallStrong),
           ),
           if (hasStatus)
-            Text(_labelForStatus(l10n, event.status), style: type.small),
+            Text(programmeStatusLabel(l10n, event.status), style: type.small),
         ],
       ),
       name: event.title,
@@ -1128,8 +1065,8 @@ class _EventDetails extends StatelessWidget {
                 ...phoneWhen,
                 if (hasPlace)
                   _PublicEventPlaceRow(
-                    name: placeName,
-                    address: placeAddress,
+                    name: placeName ?? placeTown ?? '',
+                    label: placeLine(placeName, placeTown),
                     institutionId: institutionId,
                     projection: venueProjection,
                     itemId: event.id,
@@ -1153,25 +1090,6 @@ class _EventDetails extends StatelessWidget {
     );
   }
 
-  static String _labelForStatus(AppLocalizations l10n, String? raw) {
-    final value = (raw ?? '').trim().toLowerCase();
-    if (value.isEmpty) return l10n.commonUnknown;
-    if (value == 'published') return l10n.commonPublished;
-    if (value == 'draft') return l10n.commonDraft;
-    return value;
-  }
-
-  static String _eventKindLabel(AppLocalizations l10n, String? raw) =>
-      switch (raw?.trim().toLowerCase()) {
-        'workshop' => l10n.eventCreatorEventTypeWorkshop,
-        'talk' => l10n.eventCreatorEventTypeTalk,
-        'performance' => l10n.eventCreatorEventTypePerformance,
-        'conference' => l10n.eventCreatorEventTypeConference,
-        'gallery_opening' => l10n.eventCreatorEventTypeGalleryOpening,
-        'auction' => l10n.eventCreatorEventTypeAuction,
-        _ => l10n.mapMarkerSubjectTypeEvent,
-      };
-
   static String? _entryPrice(KubusEvent event, AppLocalizations l10n) {
     if (event.isFree == true) return l10n.eventCreatorFreeEntry;
     final amount = event.priceAmount;
@@ -1191,7 +1109,7 @@ class _EventDetails extends StatelessWidget {
 class _PublicEventPlaceRow extends StatelessWidget {
   const _PublicEventPlaceRow({
     required this.name,
-    required this.address,
+    required this.label,
     this.institutionId,
     this.projection,
     required this.itemId,
@@ -1200,7 +1118,7 @@ class _PublicEventPlaceRow extends StatelessWidget {
   });
 
   final String name;
-  final String address;
+  final String label;
   final String? institutionId;
   final Future<PublicVenueProjection?>? projection;
   final String itemId;
@@ -1211,33 +1129,16 @@ class _PublicEventPlaceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final mapTap = mapAction;
-    final normalizedName = name.trim();
-    final normalizedAddress = address.trim();
-    final place = [
-      normalizedName,
-      if (normalizedAddress.isNotEmpty &&
-          !normalizedName.toLowerCase().contains(
-                normalizedAddress.toLowerCase(),
-              ))
-        normalizedAddress,
-    ].where((part) => part.isNotEmpty).join(', ');
-    final label =
-        place.isEmpty && institutionId != null ? l10n.commonInstitution : place;
+    final words =
+        label.isEmpty && institutionId != null ? l10n.commonInstitution : label;
     Widget? coordinates({required bool beside}) => mapTap == null
         ? null
-        : TextButton(
+        : openOnMapLink(
+            context,
             key: const ValueKey<String>('event-open-map'),
+            label: l10n.commonOpenOnMap,
             onPressed: mapTap,
-            style: TextButton.styleFrom(
-              alignment: beside
-                  ? AlignmentDirectional.centerStart
-                  : AlignmentDirectional.topStart,
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 48),
-              textStyle: placeLinkStyle(context),
-              foregroundColor: KubusFamilyColors.of(context).active,
-            ),
-            child: Text(l10n.commonOpenOnMap),
+            beside: beside,
           );
     Widget? openOnMap({required bool beside}) =>
         institutionId != null && projection != null
@@ -1256,12 +1157,12 @@ class _PublicEventPlaceRow extends StatelessWidget {
         : () => InstitutionNavigation.open(
               context,
               institutionId: institutionId!,
-              title: name.isEmpty ? label : name,
+              title: name.isEmpty ? words : name,
               recordOnly: true,
             );
     return RecordPlace(
       key: const ValueKey<String>('public-event-place'),
-      label: label,
+      label: words,
       asFact: !compact,
       onOpenPlace: openPlace,
       onOpenPlaceKey: const ValueKey<String>('event-open-venue'),
@@ -1284,7 +1185,7 @@ class _EventSources extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final venueName = event.venue?.name ?? event.locationName?.trim() ?? '';
+    final venueName = event.placeName;
     final venueSources = event.hasVerifiedVenue
         ? event.locationProvenance!.dataSources
         : const <InstitutionDataSource>[];
@@ -1298,7 +1199,7 @@ class _EventSources extends StatelessWidget {
               source.copyrightUrl == null &&
               source.exportUrl == null,
         ) &&
-        (!event.hasVerifiedVenue || venueName.isEmpty)) {
+        (!event.hasVerifiedVenue || venueName == null)) {
       return const SizedBox.shrink();
     }
     final sourceStyle = KubusFamilyType.of(
@@ -1309,7 +1210,7 @@ class _EventSources extends StatelessWidget {
         key: const ValueKey<String>('programme-event-sources'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (event.hasVerifiedVenue && venueName.isNotEmpty)
+          if (event.hasVerifiedVenue && venueName != null)
             Text(l10n.eventDetailVerifiedVenue(venueName), style: sourceStyle),
           if (includeEventAttribution)
             ProgrammeSourceCredit(credit: event.sourceAttribution),
@@ -1436,7 +1337,6 @@ class _EventPoapCard extends StatelessWidget {
     if (status.linkedMarkerCount > 0) {
       contextItems.add(
         DetailContextItem(
-          icon: Icons.route_outlined,
           value: status.linkedMarkerCount.toString(),
           label: l10n.exhibitionDetailPoapLinkedMarkersLabel,
         ),
@@ -1445,7 +1345,6 @@ class _EventPoapCard extends StatelessWidget {
     if (status.latestAttendanceAt != null) {
       contextItems.add(
         DetailContextItem(
-          icon: Icons.schedule_outlined,
           value: MaterialLocalizations.of(
             context,
           ).formatMediumDate(status.latestAttendanceAt!.toLocal()),
@@ -1651,28 +1550,21 @@ class _LinkedExhibitionCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final coverUrl = MediaUrlResolver.resolveDisplayUrl(exhibition.coverUrl);
 
-    // One day is written once; a lone endpoint says which one it is.
-    String? day(DateTime? wall) => wall == null
-        ? null
-        : KubusDateFormat.dMMMy(l10n.localeName).format(wall);
-    final first = day(exhibition.startWall);
-    final last = day(exhibition.endWall);
-    final dateRange = first != null && last != null
-        ? first == last
-            ? first
-            : '$first \u2013 $last'
-        : first != null
-            ? l10n.programmeFromDay(first).replaceFirst(' \u00b7', '')
-            : last != null
-                ? l10n.programmeUntilDay(last).replaceFirst(' \u00b7', '')
-                : null;
+    final first = exhibition.startWall;
+    final last = exhibition.endWall;
+    final days = KubusDateFormat.range(first, last,
+        locale: l10n.localeName, separator: ' \u2013 ');
+    // A lone endpoint says which one it is.
+    final dateRange = days == null || first != null && last != null
+        ? days
+        : (first != null
+                ? l10n.programmeFromDay(days)
+                : l10n.programmeUntilDay(days))
+            .replaceFirst(' \u00b7', '');
 
-    final statusLabel =
-        (exhibition.status ?? '').trim().toLowerCase() == 'published'
-            ? l10n.commonPublished
-            : ((exhibition.status ?? '').trim().toLowerCase() == 'draft'
-                ? l10n.commonDraft
-                : null);
+    final statusLabel = exhibition.isPublished || exhibition.isDraft
+        ? programmeStatusLabel(l10n, exhibition.status)
+        : null;
 
     final type = KubusFamilyType.of(context);
     final metaStyle = type.small.copyWith(
@@ -1698,14 +1590,11 @@ class _LinkedExhibitionCard extends StatelessWidget {
                 children: [
                   SizedBox.square(
                     dimension: 77,
-                    child: coverUrl == null || coverUrl.isEmpty
-                        ? drawing
-                        : KubusCachedImage(
-                            imageUrl: coverUrl,
-                            fit: BoxFit.contain,
-                            placeholderBuilder: (_) => drawing,
-                            errorBuilder: (_, __, ___) => drawing,
-                          ),
+                    child: KubusCachedImage(
+                      imageUrl: coverUrl,
+                      fit: BoxFit.contain,
+                      placeholderBuilder: (_) => drawing,
+                    ),
                   ),
                   const SizedBox(width: KubusSpace.s13),
                   Expanded(
@@ -1770,7 +1659,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.proofType?.trim().isNotEmpty == true) {
         items.add(
           DetailContextItem(
-            icon: Icons.verified_outlined,
             value: l10n.exhibitionDetailPoapProofTypeMarkerAttendance,
           ),
         );
@@ -1778,7 +1666,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.linkedMarkerCount > 0) {
         items.add(
           DetailContextItem(
-            icon: Icons.route_outlined,
             value: poap.linkedMarkerCount.toString(),
             label: l10n.exhibitionDetailPoapLinkedMarkersLabel,
           ),
@@ -1787,7 +1674,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.latestAttendanceAt != null) {
         items.add(
           DetailContextItem(
-            icon: Icons.schedule_outlined,
             value: MaterialLocalizations.of(
               context,
             ).formatMediumDate(poap.latestAttendanceAt!.toLocal()),

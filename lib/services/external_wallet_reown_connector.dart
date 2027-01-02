@@ -346,7 +346,6 @@ class _ReownModalConnector implements ExternalWalletModalConnector {
     return modal.dispatchEnvelope(uri);
   }
 
-  @override
   String? solanaChainId() {
     final modal = _modal;
     final selected = (modal?.selectedChain?.chainId ?? '').trim();

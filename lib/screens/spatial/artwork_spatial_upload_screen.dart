@@ -23,8 +23,6 @@ import '../../widgets/spatial/spatial_account_rebuild.dart';
 import '../settings/availability_node_operator_screen.dart';
 import 'artwork_spatial_review_screen.dart';
 import 'artwork_spatial_source_screen.dart';
-import '../../widgets/common/kubus_account_watch.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
 
 class ArtworkSpatialUploadScreen extends StatefulWidget {
@@ -86,10 +84,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
   /// reads: a chunk or a draft created for the other account's token would be
   /// stored under it. Nothing is sent or shown until it is this account's live
   /// token again.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   bool get _busy => _phase != _UploadPhase.idle;
 
@@ -338,25 +333,13 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     final draft = _draft;
     if (draft == null || !_stillOwn()) return;
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showAccountDialog<bool>(
-      context: context,
-      builder: (context) => KubusAlertDialog(
-        title: KubusWholeWords(child: Text(l10n.spatialDraftUploadRemoveTitle)),
-        content: Text(l10n.spatialDraftUploadRemoveBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(context),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.commonRemove),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.spatialDraftUploadRemoveTitle,
+      body: l10n.spatialDraftUploadRemoveBody,
+      action: l10n.commonRemove,
     );
-    if (confirmed != true || !_stillOwn()) return;
+    if (!confirmed || !_stillOwn()) return;
     setState(() => _phase = _UploadPhase.removing);
     try {
       await _api.deleteSpatialUploadDraft(draft);
@@ -382,7 +365,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
           widget.artworkId,
         );
     final title = artwork?.title.trim();
-    final wide = MediaQuery.sizeOf(context).width >= 761;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom;
     final draft = _draft;
     final busy = _phase != _UploadPhase.idle;
     final progress =
@@ -585,7 +568,7 @@ class _ArtworkSpatialUploadScreenState extends State<ArtworkSpatialUploadScreen>
     return KubusPage(
       title: l10n.spatialUploadWord,
       place: KubusPlace.ar,
-      splitFrom: 761,
+      splitFrom: KubusGrid.tabletFrom,
       beside: title == null || title.isEmpty
           ? null
           : Text(title, style: type.subheading),

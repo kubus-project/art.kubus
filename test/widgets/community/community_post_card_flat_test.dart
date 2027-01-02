@@ -1824,10 +1824,10 @@ void main() {
                       final scaffold = Scaffold(
                         body: SingleChildScrollView(
                           child: CommunityPostCard(
+                            flatFeed: true,
                             post: post,
                             accentColor: KubusColorRoles.light.active,
                             onOpenPostDetail: (_) {},
-                            mediaBeforeCaption: true,
                             pinnedSurfaceName: !passNames
                                 ? null
                                 : names ??

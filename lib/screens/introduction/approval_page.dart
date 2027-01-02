@@ -2,6 +2,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
+import 'package:art_kubus/widgets/verification/artist_verification_panel.dart'
+    show normalizeArtistPortfolioUrl;
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
@@ -41,7 +43,6 @@ class ApprovalPage extends StatefulWidget {
     required this.state,
     required this.statusSentence,
     required this.portfolioLabel,
-    this.portfolioHint = 'https://',
     required this.focusLabel,
     required this.focusHint,
     required this.statementLabel,
@@ -71,7 +72,6 @@ class ApprovalPage extends StatefulWidget {
   final IntroductionApprovalState state;
   final String statusSentence;
   final String portfolioLabel;
-  final String portfolioHint;
   final String focusLabel;
   final String focusHint;
   final String statementLabel;
@@ -125,19 +125,14 @@ class _ApprovalPageState extends State<ApprovalPage> {
   @override
   void didUpdateWidget(ApprovalPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sync(_portfolio, oldWidget.initialPortfolio, widget.initialPortfolio);
-    _sync(_focus, oldWidget.initialFocus, widget.initialFocus);
-    _sync(_statement, oldWidget.initialStatement, widget.initialStatement);
-  }
-
-  void _sync(TextEditingController controller, String oldValue, String value) {
-    if (oldValue == value || controller.text == value) return;
-    // Typed words stay when the account's own ones arrive late.
-    if (widget.draft != null && controller.text != oldValue) return;
-    controller.value = TextEditingValue(
-      text: value,
-      selection: TextSelection.collapsed(offset: value.length),
-    );
+    syncIntroductionField(
+        _portfolio, oldWidget.initialPortfolio, widget.initialPortfolio,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(_focus, oldWidget.initialFocus, widget.initialFocus,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(
+        _statement, oldWidget.initialStatement, widget.initialStatement,
+        hasDraft: widget.draft != null);
   }
 
   @override
@@ -243,7 +238,12 @@ class _ApprovalPageState extends State<ApprovalPage> {
               label: widget.portfolioLabel,
               controller: _portfolio,
               kind: KubusFieldKind.url,
-              hintText: widget.portfolioHint,
+              hintText: 'https://',
+              validator: (value) => (value ?? '').trim().isNotEmpty &&
+                      normalizeArtistPortfolioUrl(value!) == null
+                  ? AppLocalizations.of(context)!
+                      .artistStudioAccountPortfolioInvalid
+                  : null,
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: KubusSpace.s13),

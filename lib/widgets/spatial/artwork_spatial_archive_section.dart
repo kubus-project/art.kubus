@@ -36,6 +36,7 @@ import 'spatial_lazy_reveal.dart';
 import 'spatial_viewer.dart';
 import 'walk/walk_around_mount.dart';
 import '../../widgets/common/kubus_account_watch.dart';
+import '../common/kubus_kind_square.dart';
 
 /// The upload check the archive section should be running now: the artwork and
 /// the account that asked, or null when no check may run.
@@ -81,7 +82,6 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
     required this.artwork,
     this.contextMarkerId,
     this.onOwnedRouteOpened,
-    this.topGap = 0,
     super.key,
   });
 
@@ -96,10 +96,6 @@ class ArtworkSpatialArchiveSection extends StatefulWidget {
 
   /// Lets the owning artwork page close account-specific surfaces on switch.
   final void Function(Route<dynamic>?)? onOwnedRouteOpened;
-
-  /// The room above the section. It belongs to the section because a section
-  /// with nothing to show must not leave an empty band on the page.
-  final double topGap;
 
   @override
   State<ArtworkSpatialArchiveSection> createState() =>
@@ -245,119 +241,116 @@ class _ArtworkSpatialArchiveSectionState
         : null;
 
     final type = KubusFamilyType.of(context);
-    return Padding(
-      padding: EdgeInsets.only(top: widget.topGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Semantics(
-                  headingLevel: 2,
-                  child: Text(l10n.spatialUploadWord, style: type.subheading),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Semantics(
+                headingLevel: 2,
+                child: Text(l10n.spatialUploadWord, style: type.subheading),
               ),
-              if (hasPublic)
-                Text(
-                  l10n.spatialCaptureCount(history.history.length),
-                  style: type.small,
-                ),
-            ],
+            ),
+            if (hasPublic)
+              Text(
+                l10n.spatialCaptureCount(history.history.length),
+                style: type.small,
+              ),
+          ],
+        ),
+        if (historyError != null) historyError,
+        if (!hasPublic && historyLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: KubusSpacing.sm),
+            child: InlineLoading(height: 2, tileSize: 1),
           ),
-          if (historyError != null) historyError,
-          if (!hasPublic && historyLoading)
-            const Padding(
-              padding: EdgeInsets.only(top: KubusSpacing.sm),
-              child: InlineLoading(height: 2, tileSize: 1),
-            ),
-          if (hasPublic) ...<Widget>[
-            const SizedBox(height: KubusSpacing.sm),
-            _PublicArchiveSummary(history: history),
-            if (kIsWeb && walk == null) ...<Widget>[
-              const SizedBox(height: KubusSpacing.md),
-              _InlineArchiveViewer(
-                key: const ValueKey<String>('spatial-inline-viewer'),
-                content: history.current!.content,
-                recordId: widget.artwork.id,
-                suspended: _dialogOpen,
-                posterUrl: _posterUrl,
-              ),
-            ],
+        if (hasPublic) ...<Widget>[
+          const SizedBox(height: KubusSpacing.sm),
+          _PublicArchiveSummary(history: history),
+          if (kIsWeb && walk == null) ...<Widget>[
             const SizedBox(height: KubusSpacing.md),
-            KubusButton(
-              form: true,
-              onPressed: walk ?? () => _openArchive(context, history),
-              label: l10n.spatialViewIn3d,
-              glyph: KubusGlyph.ar,
+            _InlineArchiveViewer(
+              key: const ValueKey<String>('spatial-inline-viewer'),
+              content: history.current!.content,
+              recordId: widget.artwork.id,
+              suspended: _dialogOpen,
+              posterUrl: _posterUrl,
             ),
           ],
-          if (drafts.isNotEmpty) ...<Widget>[
-            const SizedBox(height: KubusSpacing.lg),
-            Text(l10n.spatialArtworkDraftsTitle, style: type.rowTitle),
-            Text(l10n.spatialArtworkDraftsSubtitle, style: type.small),
-            const SizedBox(height: KubusSpacing.sm),
-            for (final record in drafts) ...<Widget>[
-              SpatialRecordCard(
-                key: ValueKey<String>(record.localSpatialId),
-                record: record,
-                artworkOverride: widget.artwork,
-                markerDirectory: SpatialMarkerDirectory(
-                  management: context.read<MarkerManagementProvider?>(),
-                ),
-                onTap: () {
-                  final route = MaterialPageRoute<void>(
-                    builder: (_) => SpatialLibraryDetailScreen(
-                      localSpatialId: record.localSpatialId,
-                    ),
-                  );
-                  widget.onOwnedRouteOpened?.call(route);
-                  Navigator.of(context).push(route);
-                },
+          const SizedBox(height: KubusSpacing.md),
+          KubusButton(
+            form: true,
+            onPressed: walk ?? () => _openArchive(context, history),
+            label: l10n.spatialViewIn3d,
+            glyph: KubusGlyph.ar,
+          ),
+        ],
+        if (drafts.isNotEmpty) ...<Widget>[
+          const SizedBox(height: KubusSpacing.lg),
+          Text(l10n.spatialArtworkDraftsTitle, style: type.rowTitle),
+          Text(l10n.spatialArtworkDraftsSubtitle, style: type.small),
+          const SizedBox(height: KubusSpacing.sm),
+          for (final record in drafts) ...<Widget>[
+            SpatialRecordCard(
+              key: ValueKey<String>(record.localSpatialId),
+              record: record,
+              artworkOverride: widget.artwork,
+              markerDirectory: SpatialMarkerDirectory(
+                management: context.read<MarkerManagementProvider?>(),
               ),
-              const SizedBox(height: KubusSpacing.sm),
-            ],
-          ],
-          if (_canUpload &&
-              widget.artwork.id ==
-                  ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            HomeLink(
-              l10n.spatialDraftUploadTitle,
-              () {
-                // The upload is bound to the account the entry was checked for,
-                // not to the live session. After a switch the live account has
-                // no check, so the screen it opens shows that it is unavailable
-                // and sends nothing for the account that is not checked.
-                final check = _uploadCheck;
-                if (check == null) return;
+              onTap: () {
                 final route = MaterialPageRoute<void>(
-                  builder: (_) => ArtworkSpatialUploadScreen(
-                    artworkId: widget.artwork.id,
-                    accountKey: check.$2,
-                    posterUrl: _posterUrl,
+                  builder: (_) => SpatialLibraryDetailScreen(
+                    localSpatialId: record.localSpatialId,
                   ),
                 );
                 widget.onOwnedRouteOpened?.call(route);
                 Navigator.of(context).push(route);
               },
-              start: true,
             ),
-          ],
-          if (canCapture) ...<Widget>[
-            const SizedBox(height: KubusSpacing.md),
-            HomeLink(
-              // Continuing a public archive is a different intent from making
-              // the first one, and the label says which.
-              hasPublic
-                  ? l10n.spatialArtworkAddUpdate
-                  : l10n.spatialArtworkCaptureCta,
-              () => unawaited(_startCapture(context, hasPublic)),
-              start: true,
-            ),
+            const SizedBox(height: KubusSpacing.sm),
           ],
         ],
-      ),
+        if (_canUpload &&
+            widget.artwork.id ==
+                ArtworkSpatialUploadScreen.pilotArtworkId) ...<Widget>[
+          const SizedBox(height: KubusSpacing.md),
+          HomeLink(
+            l10n.spatialDraftUploadTitle,
+            () {
+              // The upload is bound to the account the entry was checked for,
+              // not to the live session. After a switch the live account has
+              // no check, so the screen it opens shows that it is unavailable
+              // and sends nothing for the account that is not checked.
+              final check = _uploadCheck;
+              if (check == null) return;
+              final route = MaterialPageRoute<void>(
+                builder: (_) => ArtworkSpatialUploadScreen(
+                  artworkId: widget.artwork.id,
+                  accountKey: check.$2,
+                  posterUrl: _posterUrl,
+                ),
+              );
+              widget.onOwnedRouteOpened?.call(route);
+              Navigator.of(context).push(route);
+            },
+            start: true,
+          ),
+        ],
+        if (canCapture) ...<Widget>[
+          const SizedBox(height: KubusSpacing.md),
+          HomeLink(
+            // Continuing a public archive is a different intent from making
+            // the first one, and the label says which.
+            hasPublic
+                ? l10n.spatialArtworkAddUpdate
+                : l10n.spatialArtworkCaptureCta,
+            () => unawaited(_startCapture(context, hasPublic)),
+            start: true,
+          ),
+        ],
+      ],
     );
   }
 
@@ -371,7 +364,7 @@ class _ArtworkSpatialArchiveSectionState
     return canCaptureArtworkSpatialData(
       featureEnabled: AppConfig.isFeatureEnabled('availabilityNodes'),
       signedIn: profile?.isSignedIn ?? false,
-      viewerIsOwner: widget.artwork.viewerIsOwner == true,
+      viewerIsOwner: profile?.ownsArtwork(widget.artwork) ?? false,
       isArtist: currentUser?.isArtist ?? false,
       isInstitution: currentUser?.isInstitution ?? false,
     );
@@ -486,25 +479,25 @@ class _PublicArchiveSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            SizedBox.square(
-              dimension: 13,
-              child: ColoredBox(color: roles.positiveAction),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Text(
-                l10n.spatialLibraryCurrentPublicVersion,
-                style: type.small,
+        KubusSquareLine(
+          color: roles.positiveAction,
+          // The version is the taller line beside the label.
+          style: type.body,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l10n.spatialLibraryCurrentPublicVersion,
+                  style: type.small,
+                ),
               ),
-            ),
-            const SizedBox(width: KubusSpacing.sm),
-            Text(
-              l10n.spatialLibraryVersionLabel(current.version),
-              style: type.body.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ],
+              const SizedBox(width: KubusSpacing.sm),
+              Text(
+                l10n.spatialLibraryVersionLabel(current.version),
+                style: type.body.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: KubusSpacing.xs),
         Text(

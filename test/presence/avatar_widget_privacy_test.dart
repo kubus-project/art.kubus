@@ -2,7 +2,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/services/presence_api.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/profile/profile_avatar_mount.dart';
+import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -167,15 +167,14 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: const Scaffold(
-            body: ProfileAvatarMount(
-              radius: 44,
-              isArtist: true,
-              isVerified: true,
-              child: AvatarWidget(
+            body: Center(
+              child: KubusIdentityAvatar(
                 radius: 44,
                 wallet: wallet,
                 avatarUrl:
                     'https://api.dicebear.com/7.x/identicon/svg?seed=test',
+                isArtist: true,
+                isVerified: true,
                 enableProfileNavigation: false,
               ),
             ),
@@ -257,6 +256,7 @@ void main() {
   testWidgets('AvatarWidget hides presence badge when presence is private',
       (tester) async {
     const wallet = '0xABC123';
+    const privateWallet = '0xABC124';
     final now = DateTime.now();
 
     final api = _FakePresenceApi((wallets) {
@@ -305,20 +305,37 @@ void main() {
       return {
         'success': true,
         'data': [
-          {
-            'walletAddress': wallet,
-            'exists': true,
-            'visible': false,
-            'isOnline': null,
-            'lastSeenAt': null,
-            'lastVisited': null,
-            'lastVisitedTitle': null,
-          }
+          for (final requestedWallet in wallets)
+            {
+              'walletAddress': requestedWallet,
+              'exists': true,
+              'visible': false,
+              'isOnline': null,
+              'lastSeenAt': null,
+              'lastVisited': null,
+              'lastVisitedTitle': null,
+            }
         ],
       };
     });
 
-    await presenceProvider.refreshWallet(wallet);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: presenceProvider,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const Scaffold(
+            body: AvatarWidget(
+              wallet: privateWallet,
+              avatarUrl: 'https://api.dicebear.com/7.x/identicon/svg?seed=test',
+              enableProfileNavigation: false,
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 150));
 
     expect(

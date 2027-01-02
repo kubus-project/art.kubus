@@ -83,6 +83,7 @@ class WalkingNavigationMapCoordinator {
   int _latestRevision = 0;
   _WalkingRouteRenderRequest? _pending;
   bool _draining = false;
+  bool _disposed = false;
 
   /// Retry state for syncs that could not run because the map was not ready.
   WalkingNavigationProvider? _pendingNavigation;
@@ -93,10 +94,6 @@ class WalkingNavigationMapCoordinator {
   static const int _maximumRetryAttempts = 40;
   static const Duration _retryInterval = Duration(milliseconds: 250);
 
-  /// Most recent typed failure, exposed for diagnostics and tests.
-  WalkingRouteMutationResult? get lastFailure => _lastFailure;
-  WalkingRouteMutationResult? _lastFailure;
-
   /// True once geometry and visibility for the active route are confirmed.
   bool get isRouteVisuallyReady =>
       _renderedRoute != null && _renderedVisibility == true;
@@ -106,8 +103,7 @@ class WalkingNavigationMapCoordinator {
     _renderedVisibility = null;
     _renderedStyleEpoch = null;
     _fittedRoute = null;
-    _pending = null;
-    _lastFailure = null;
+    _dropRequests();
     _cancelRetry();
     // A recreated controller must re-render whatever the session still shows.
     final navigation = _pendingNavigation;
@@ -116,8 +112,16 @@ class WalkingNavigationMapCoordinator {
 
   /// Releases the retry timer. Screens must call this when disposing.
   void dispose() {
+    _disposed = true;
+    _dropRequests();
     _cancelRetry();
     _pendingNavigation = null;
+  }
+
+  /// A write still waiting for the old map no longer counts as rendered.
+  void _dropRequests() {
+    _pending = null;
+    _latestRevision = ++_revisionCounter;
   }
 
   void _scheduleRetry(
@@ -146,6 +150,7 @@ class WalkingNavigationMapCoordinator {
   }
 
   Future<void> sync(WalkingNavigationProvider navigation) async {
+    if (_disposed) return;
     _pendingNavigation = navigation;
     // The next destination is shown whole again.
     if (navigation.route == null) _started = false;
@@ -188,15 +193,15 @@ class WalkingNavigationMapCoordinator {
         styleEpoch != _renderedStyleEpoch;
 
     if (needsWrite) {
-      _revisionCounter += 1;
-      _latestRevision = _revisionCounter;
+      _latestRevision = ++_revisionCounter;
       _pending = _WalkingRouteRenderRequest(
+        manager: manager,
         revision: _revisionCounter,
         route: route,
         visible: visible,
         styleEpoch: styleEpoch,
       );
-      await _drain(manager);
+      await _drain();
     }
 
     final position = navigation.currentPosition;
@@ -210,24 +215,22 @@ class WalkingNavigationMapCoordinator {
 
   /// Serialized writer: one MapLibre mutation sequence at a time, always
   /// finishing with the newest requested revision.
-  Future<void> _drain(MapLayersManager manager) async {
+  Future<void> _drain() async {
     if (_draining) return;
     _draining = true;
     try {
       while (_pending != null) {
         final request = _pending!;
         _pending = null;
-        await _render(manager, request);
+        await _render(request);
       }
     } finally {
       _draining = false;
     }
   }
 
-  Future<void> _render(
-    MapLayersManager manager,
-    _WalkingRouteRenderRequest request,
-  ) async {
+  Future<void> _render(_WalkingRouteRenderRequest request) async {
+    final manager = request.manager;
     final route = request.route;
     final geoJson = route?.toGeoJson() ?? _emptyFeatureCollection;
     final featureCount = (geoJson['features'] as List<dynamic>).length;
@@ -237,10 +240,6 @@ class WalkingNavigationMapCoordinator {
         reason: 'features=$featureCount',
       );
       if (featureCount == 0) {
-        _lastFailure = const WalkingRouteMutationResult(
-          WalkingRouteMutationStatus.invalidGeometry,
-          detail: 'empty_feature_collection',
-        );
         WalkingNavigationDiagnostics.record(
           'route_source_write_failed',
           reason: 'invalidGeometry',
@@ -255,7 +254,6 @@ class WalkingNavigationMapCoordinator {
       expectedStyleEpoch: request.styleEpoch,
     );
     if (!writeResult.isSuccess) {
-      _lastFailure = writeResult;
       WalkingNavigationDiagnostics.record(
         'route_source_write_failed',
         reason: writeResult.status.name,
@@ -275,8 +273,9 @@ class WalkingNavigationMapCoordinator {
       request.visible,
       expectedStyleEpoch: request.styleEpoch,
     );
+    // Replaced or disposed while the write waited.
+    if (request.revision != _latestRevision) return;
     if (!visibilityResult.isSuccess) {
-      _lastFailure = visibilityResult;
       // Force the next sync to redo both halves rather than trusting a
       // half-applied state.
       _renderedRoute = null;
@@ -287,10 +286,8 @@ class WalkingNavigationMapCoordinator {
       );
       return;
     }
-    if (request.revision != _latestRevision) return;
 
     _renderedVisibility = request.visible;
-    _lastFailure = null;
     WalkingNavigationDiagnostics.record('route_visibility_succeeded');
 
     if (route != null && request.visible) {
@@ -319,49 +316,76 @@ class WalkingNavigationMapCoordinator {
 
 class _WalkingRouteRenderRequest {
   const _WalkingRouteRenderRequest({
+    required this.manager,
     required this.revision,
     required this.route,
     required this.visible,
     required this.styleEpoch,
   });
 
+  final MapLayersManager manager;
   final int revision;
   final WalkingRoute? route;
   final bool visible;
   final int styleEpoch;
 }
 
-/// Owns the continuous desktop walking-location subscription. Mobile reuses
-/// its existing map location stream, so only desktop starts this coordinator.
+/// The map's one subscription to the visitor's position. It listens while the
+/// map is shown: hidden it pauses, and one that ended starts again with the map.
 class WalkingNavigationLocationCoordinator {
-  WalkingNavigationLocationCoordinator(this.locationApi);
+  WalkingNavigationLocationCoordinator(
+    this.locationApi, {
+    required this.isShown,
+    required this.onFix,
+    required this.onError,
+    this.onEnded,
+  });
 
   final WalkingLocationApi locationApi;
+  final bool Function() isShown;
+  final void Function(WalkingLocationFix fix) onFix;
+  final void Function(Object error) onError;
+  final void Function()? onEnded;
   StreamSubscription<WalkingLocationFix>? _subscription;
+  bool _wanted = false;
 
-  bool get isRunning => _subscription != null;
+  bool get isRunning => _subscription?.isPaused == false;
 
-  void start({
-    required void Function(WalkingLocationFix fix) onPosition,
-    required void Function(Object error) onError,
-  }) {
-    if (_subscription != null) return;
-    _subscription = locationApi.liveFixes().listen(
-      onPosition,
-      onError: (Object error, StackTrace stack) {
-        final failed = _subscription;
-        _subscription = null;
-        unawaited(failed?.cancel());
-        onError(error);
-      },
-    );
+  void start() {
+    _wanted = true;
+    resume();
   }
 
-  void pause() => _subscription?.pause();
+  void resume() {
+    if (!_wanted || !isShown()) return;
+    if (_subscription?.isPaused == true) _subscription!.resume();
+    if (_subscription != null) return;
+    late final StreamSubscription<WalkingLocationFix> subscription;
+    void ended() {
+      unawaited(subscription.cancel());
+      if (!identical(_subscription, subscription)) return;
+      _subscription = null;
+      onEnded?.call();
+    }
 
-  void resume() => _subscription?.resume();
+    subscription = locationApi.liveFixes().listen(
+      onFix,
+      onError: (Object error) {
+        onError(error);
+        ended();
+      },
+      onDone: ended,
+    );
+    _subscription = subscription;
+  }
+
+  /// Once only: a stream counts its pauses.
+  void pause() {
+    if (isRunning) _subscription!.pause();
+  }
 
   Future<void> stop() async {
+    _wanted = false;
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();

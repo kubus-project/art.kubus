@@ -4,20 +4,20 @@ import 'package:flutter/widgets.dart';
 import '../config/config.dart';
 import '../services/share/share_deep_link_parser.dart';
 
-class DeepLinkProvider extends ChangeNotifier {
-  ShareDeepLinkTarget? _pending;
+abstract class PendingTarget<T> extends ChangeNotifier {
+  T? _pending;
   bool _notifyScheduled = false;
+  bool _disposed = false;
 
-  ShareDeepLinkTarget? get pending => _pending;
+  T? get pending => _pending;
 
-  void setPending(ShareDeepLinkTarget? target) {
-    if (target != null && !AppConfig.allowsDestination(target)) return;
-    if (_signatureFor(_pending) == _signatureFor(target)) return;
+  @protected
+  void setPendingTarget(T? target) {
     _pending = target;
     _notifySafely();
   }
 
-  ShareDeepLinkTarget? consumePending() {
+  T? consumePending() {
     final value = _pending;
     if (value == null) return null;
     _pending = null;
@@ -26,12 +26,14 @@ class DeepLinkProvider extends ChangeNotifier {
   }
 
   void _notifySafely() {
+    if (_disposed) return;
     // Avoid "setState called during build" when a deep link is seeded during
     // route generation / widget mounting on Flutter web.
     final SchedulerPhase phase;
     try {
       phase = SchedulerBinding.instance.schedulerPhase;
     } catch (_) {
+      // The scheduler is unavailable before binding setup; notify immediately.
       notifyListeners();
       return;
     }
@@ -46,19 +48,35 @@ class DeepLinkProvider extends ChangeNotifier {
     _notifyScheduled = true;
     try {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed || !_notifyScheduled) return;
         _notifyScheduled = false;
         notifyListeners();
       });
     } catch (_) {
+      // Post-frame scheduling failed, so deliver the pending notification now.
       _notifyScheduled = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _notifyScheduled = false;
+    super.dispose();
+  }
+}
+
+class DeepLinkProvider extends PendingTarget<ShareDeepLinkTarget> {
+  void setPending(ShareDeepLinkTarget? target) {
+    if (target != null && !AppConfig.allowsDestination(target)) return;
+    if (_signatureFor(pending) == _signatureFor(target)) return;
+    setPendingTarget(target);
   }
 
   String? _signatureFor(ShareDeepLinkTarget? target) {
     if (target == null) return null;
-    final path = const ShareDeepLinkCodec()
-        .canonicalPathForTarget(target, includeProofTokens: false);
+    final path = const ShareDeepLinkCodec().canonicalPathForTarget(target);
     return '$path|${target.localeCode ?? ''}';
   }
 }

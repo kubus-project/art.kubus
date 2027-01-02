@@ -27,7 +27,6 @@ class _Api implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const [],
     Iterable<String> commentIds = const [],
-    Iterable<String> artworkIds = const [],
   }) async =>
       const CommunityInteractionStateBatch();
 

@@ -15,7 +15,6 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart'
     as mobile_profile_edit;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
@@ -79,12 +78,6 @@ class _PrivacyProfileApi implements ProfileBackendApi {
   String profilePrivacy = 'public';
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() async {
     final gate = nextProfileReadGate;
     nextProfileReadGate = null;
@@ -136,9 +129,6 @@ class _PrivacyProfileApi implements ProfileBackendApi {
       profileData;
 
   @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<Map<String, dynamic>> updateProfile(
     String walletAddress,
     Map<String, dynamic> updates,
@@ -164,16 +154,12 @@ class _PrivacyProfileApi implements ProfileBackendApi {
       <String, dynamic>{
         'uploadedUrl': '/uploads/profiles/avatars/$fileName',
       };
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
 }
 
 Widget _wrapWithApp({
   required Widget home,
   required ThemeProvider themeProvider,
   required ProfileProvider profileProvider,
-  required Web3Provider web3Provider,
   required WalletProvider walletProvider,
   required PlatformProvider platformProvider,
   required NotificationProvider notificationProvider,
@@ -188,7 +174,6 @@ Widget _wrapWithApp({
       ChangeNotifierProvider(create: (_) => TaskProvider()),
       ChangeNotifierProvider.value(value: themeProvider),
       ChangeNotifierProvider.value(value: profileProvider),
-      ChangeNotifierProvider.value(value: web3Provider),
       ChangeNotifierProvider.value(value: walletProvider),
       ChangeNotifierProvider.value(value: platformProvider),
       ChangeNotifierProvider.value(value: notificationProvider),
@@ -270,7 +255,6 @@ void main() {
       await profileProvider.loadAuthenticatedProfile();
 
       final solana = SolanaWalletService();
-      final web3Provider = Web3Provider(solanaWalletService: solana);
       final walletProvider = WalletProvider(
         solanaWalletService: solana,
         deferInit: true,
@@ -286,7 +270,6 @@ void main() {
           home: const SettingsScreen(),
           themeProvider: themeProvider,
           profileProvider: profileProvider,
-          web3Provider: web3Provider,
           walletProvider: walletProvider,
           platformProvider: platformProvider,
           notificationProvider: notificationProvider,
@@ -454,7 +437,6 @@ void main() {
           home: const mobile_profile_edit.ProfileEditScreen(),
           themeProvider: themeProvider,
           profileProvider: profileProvider,
-          web3Provider: web3Provider,
           walletProvider: walletProvider,
           platformProvider: platformProvider,
           notificationProvider: notificationProvider,
@@ -511,7 +493,6 @@ void main() {
       await profileProvider.loadAuthenticatedProfile();
 
       final solana = SolanaWalletService();
-      final web3Provider = Web3Provider(solanaWalletService: solana);
       final walletProvider = WalletProvider(
         solanaWalletService: solana,
         deferInit: true,
@@ -527,7 +508,6 @@ void main() {
           home: const DesktopSettingsScreen(),
           themeProvider: themeProvider,
           profileProvider: profileProvider,
-          web3Provider: web3Provider,
           walletProvider: walletProvider,
           platformProvider: platformProvider,
           notificationProvider: notificationProvider,
@@ -584,7 +564,6 @@ void main() {
           home: const desktop_profile_edit.ProfileEditScreen(),
           themeProvider: themeProvider,
           profileProvider: profileProvider,
-          web3Provider: web3Provider,
           walletProvider: walletProvider,
           platformProvider: platformProvider,
           notificationProvider: notificationProvider,
@@ -644,7 +623,6 @@ void main() {
         home: home,
         themeProvider: ThemeProvider(),
         profileProvider: profileProvider,
-        web3Provider: Web3Provider(solanaWalletService: solana),
         walletProvider: WalletProvider(
           solanaWalletService: solana,
           deferInit: true,

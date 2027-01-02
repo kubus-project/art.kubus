@@ -18,7 +18,6 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/auth/forgot_password_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
@@ -161,9 +160,6 @@ void main() {
               create: (_) => SwitchedPromotions(open: true)),
           ChangeNotifierProvider(create: (_) => ThemeProvider()),
           ChangeNotifierProvider.value(value: profileProvider),
-          ChangeNotifierProvider(
-            create: (_) => Web3Provider(solanaWalletService: solana),
-          ),
           ChangeNotifierProvider<WalletProvider>.value(value: walletProvider),
           ChangeNotifierProvider.value(value: qaPlatformProvider()),
           ChangeNotifierProvider(create: (_) => GlassCapabilitiesProvider()),

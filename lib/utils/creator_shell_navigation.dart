@@ -13,6 +13,7 @@ import '../screens/events/exhibition_creator_screen.dart';
 import '../screens/events/exhibition_detail_screen.dart';
 import '../screens/events/event_detail_screen.dart';
 import '../screens/map_markers/manage_markers_screen.dart';
+import '../screens/support_center_screen.dart';
 import '../screens/web3/artist/artwork_creator.dart';
 import '../screens/web3/artist/collection_creator.dart';
 import '../screens/web3/institution/event_creator.dart';
@@ -20,15 +21,25 @@ import '../screens/web3/institution/event_creator.dart';
 class CreatorShellNavigation {
   CreatorShellNavigation._();
 
+  static void openHelp(BuildContext context) {
+    final shell = DesktopShellScope.of(context);
+    if (shell != null) {
+      shell.pushScreen(const SupportCenterScreen());
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const SupportCenterScreen()),
+    );
+  }
+
   static Future<void> openArtworkCreatorWorkspace(
     BuildContext context, {
-    VoidCallback? onCreated,
     bool overShell = false,
   }) async {
     // Over the shell the page behind stays mounted and keeps what was typed.
     final shellScope = overShell ? null : DesktopShellScope.of(context);
     final draftId = context.read<ArtworkDraftsProvider>().createDraft();
-    final screen = ArtworkCreator(draftId: draftId, onCreated: onCreated);
+    final screen = ArtworkCreator(draftId: draftId);
 
     if (shellScope != null) {
       shellScope.pushScreen(screen);
@@ -70,13 +81,10 @@ class CreatorShellNavigation {
     int collectionIndex = -1,
   }) async {
     final shellScope = DesktopShellScope.of(context);
-    final isDesktop =
-        shellScope != null || DesktopBreakpoints.isDesktop(context);
     final screen = CollectionSettingsScreen(
       collectionId: collectionId,
       collectionIndex: collectionIndex,
       collectionName: collectionName,
-      embedded: isDesktop,
     );
 
     if (shellScope != null) {
@@ -93,7 +101,6 @@ class CreatorShellNavigation {
     BuildContext context, {
     Exhibition? initialExhibition,
     String? eventId,
-    VoidCallback? onCreated,
     bool overShell = false,
   }) async {
     // Over the shell the page behind stays mounted and keeps what was typed.
@@ -103,7 +110,6 @@ class CreatorShellNavigation {
     final screen = ExhibitionCreatorScreen(
       initialExhibition: initialExhibition,
       eventId: eventId,
-      onCreated: onCreated,
       embedded: isDesktop,
     );
 
@@ -143,7 +149,6 @@ class CreatorShellNavigation {
       context,
       page: screen,
       title: title,
-      phonePageOwnsIsland: true,
       replace: replace,
     );
   }
@@ -183,7 +188,6 @@ class CreatorShellNavigation {
         programmePresentation: programmePresentation,
       ),
       title: title,
-      phonePageOwnsIsland: true,
     );
   }
 

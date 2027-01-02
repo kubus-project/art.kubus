@@ -61,7 +61,7 @@ void main() {
     await check('app_theme_mode', () => theme.themeMode, ThemeMode.dark,
         (v) => theme.setThemeMode(v, mustStore: true));
     await check('accent_color', () => theme.selectedAccentChoice, accent,
-        (v) => theme.setAccentColor(v, mustStore: true));
+        (v) => theme.setAccentColor(v));
     await check(PreferenceKeys.selectedLanguage, () => locale.languageCode,
         'sl', (v) => locale.setLanguageCode(v, mustStore: true));
     await check('kubus_reduce_effects', () => effects.reduceEffectsUserOverride,
@@ -80,15 +80,11 @@ void main() {
     locale.addListener(() => told++);
     store.refuse = 'app_theme_mode';
     await theme.setThemeMode(ThemeMode.dark);
-    store.refuse = 'accent_color';
-    final accent = ThemeProvider.availableAccentColors.last;
-    await theme.setAccentColor(accent);
     store.refuse = PreferenceKeys.selectedLanguage;
     await locale.setLanguageCode('sl');
     expect(theme.themeMode, ThemeMode.dark);
-    expect(theme.selectedAccentChoice, accent);
     expect(locale.languageCode, 'sl');
-    expect(told, 3);
+    expect(told, 2);
   });
 
   test(

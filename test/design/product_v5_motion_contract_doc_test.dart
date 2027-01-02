@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_hover_response.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// `docs/DESIGN_SYSTEM.md` is the single source of truth for PRODUCT visual
@@ -50,19 +50,14 @@ void main() {
         doc,
         contains(
             'Touch-only interfaces never receive continuous hover motion'));
-    expect(doc, contains('Disabled or loading tiles do not lift'));
-    expect(doc, contains('both dense and expressive stat-card layouts answer'));
-    expect(doc, contains('`KubusActionSidebarTile` stays a flat tinting row'));
+    expect(doc, contains('The action tile answers the pointer'));
     expect(
         doc,
         contains(
             '`KubusEntityCard` uses its own one-shot lift/media response'));
-    expect(doc, contains('`DesktopActionButton` keeps its button response'));
-    expect(
-      doc,
-      contains('`DesktopCard`, rails, forms and list rows stay flat'),
-    );
-    expect(doc, contains('`KubusAtmosphere` and heroes are identity fields'));
+    expect(doc, contains('Rails, forms and list rows stay flat'));
+    expect(doc,
+        contains('the profile cover field and heroes are identity fields'));
     for (final retired in const [
       'docs/design/PRODUCT_V5_MOTION_CONTRACT.md',
       'docs/design/PRODUCT_V5_SEMANTIC_VISUAL_SYSTEM.md',

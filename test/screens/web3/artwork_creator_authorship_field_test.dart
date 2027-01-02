@@ -7,7 +7,6 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/tile_providers.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_creator_screen.dart';
 import 'package:flutter/material.dart';
@@ -65,7 +64,6 @@ void main() {
               create: (_) => NotificationProvider()),
           ChangeNotifierProvider<ProfileProvider>.value(value: profile),
           ChangeNotifierProvider<ThemeProvider>.value(value: theme),
-          ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
           ChangeNotifierProvider<AppRefreshProvider>(
               create: (_) => AppRefreshProvider()),
           ChangeNotifierProvider<CollabProvider>(

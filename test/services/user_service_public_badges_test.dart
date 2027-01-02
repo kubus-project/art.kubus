@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/models/achievements.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/user_service.dart';
@@ -59,6 +60,49 @@ void main() {
       'WalletBadge111111111111111111111111111111111',
     );
   }
+
+  test('both loaders read the same rows the same way', () async {
+    const rows = <Map<String, dynamic>>[
+      {'achievementCode': 'zero', 'currentProgress': 0},
+      {'achievementCode': 'part', 'currentProgress': 2.8},
+      {'achievementCode': 'no', 'currentProgress': 4, 'isCompleted': false},
+      {'achievementCode': 'one', 'currentProgress': 1, 'isCompleted': 1},
+      {'achievementCode': 'bare'},
+      {'achievementCode': 'open', 'currentProgress': 2.8},
+    ];
+    const unlocked = [
+      {'code': 'part', 'unlockedAt': '2026-05-25T00:00:00.000Z'},
+    ];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'definitions': [
+            for (final row in rows)
+              {...definition, 'code': row['achievementCode']},
+          ],
+          'progress': rows,
+          'unlocked': unlocked,
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+    final summary = await UserService.loadPublicAchievementSummaryResult(
+      'WalletBadge111111111111111111111111111111111',
+    );
+    final answer = UserAchievementsSummary.fromJson(const {'progress': rows});
+
+    expect(
+      [for (final r in answer.progress) (r.currentProgress, r.isCompleted)],
+      [(0, false), (2, false), (4, false), (1, true), (0, false), (2, false)],
+    );
+    // The profile adds the unlocked entry and fills a given badge's target.
+    expect(
+      [for (final r in summary.progress) (r.currentProgress, r.isCompleted)],
+      [(0, false), (5, true), (4, false), (5, true), (0, false), (2, false)],
+    );
+  });
 
   test('a full count the server gave no badge for is not a badge given',
       () async {

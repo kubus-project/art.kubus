@@ -11,6 +11,7 @@ import '../../../widgets/inline_loading.dart';
 import '../analytics_metric_registry.dart';
 import '../analytics_time.dart';
 import 'analytics_period_bars.dart';
+import '../../../widgets/common/kubus_kind_square.dart';
 
 /// The chosen figure over one period: the five periods, its total, the change
 /// and the columns.
@@ -225,28 +226,27 @@ class AnalyticsPeriod extends StatelessWidget {
     );
   }
 
-  Widget _key(BuildContext context, Color color, String label) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ColoredBox(
-            color: color,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
-          ),
-          const SizedBox(width: KubusSpace.s8),
-          Flexible(
-            child: Text(label, style: KubusFamilyType.of(context).small),
-          ),
-        ],
-      );
+  Widget _key(BuildContext context, Color color, String label) {
+    final style = KubusFamilyType.of(context).small;
+    return KubusSquareLine(
+      color: color,
+      style: style,
+      shrink: true,
+      child: Text(label, style: style),
+    );
+  }
 }
 
 /// A change in percent with its sign; a flat period has none.
-String analyticsChangeLabel(AppLocalizations l10n, double? value) {
-  if (value == null) return l10n.commonNotAvailableShort;
+String analyticsChangeLabel(
+  AppLocalizations l10n,
+  double? value, {
+  String? missing,
+}) {
+  if (value == null) return missing ?? l10n.commonNotAvailableShort;
   final share = NumberFormat.decimalPercentPattern(
     locale: l10n.localeName,
     decimalDigits: 1,
-  ).format(value.abs() / 100);
-  if (value == 0) return share;
-  return '${value > 0 ? '+' : '-'}$share';
+  ).format(value / 100);
+  return value > 0 ? '+$share' : share;
 }

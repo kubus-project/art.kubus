@@ -7,8 +7,8 @@ Widget _host(Brightness b, void Function(BuildContext) probe) {
     theme: ThemeData(
       brightness: b,
       colorScheme: b == Brightness.dark
-          ? const ColorScheme.dark(outline: KubusColors.outlineDark)
-          : const ColorScheme.light(outline: KubusColors.outlineLight),
+          ? const ColorScheme.dark(outline: KubusProductPalette.ruleDark)
+          : const ColorScheme.light(outline: KubusProductPalette.ruleLight),
     ),
     home: Builder(builder: (context) {
       probe(context);
@@ -24,48 +24,24 @@ void main() {
       side = KubusBorders.hairlineSide(c);
     }));
     expect(side.width, KubusSizes.hairline);
-    expect(side.color, KubusColors.outlineDark);
+    expect(side.color, KubusProductPalette.ruleDark);
   });
 
-  testWidgets('glass border matches glass token per brightness',
+  testWidgets('focus takes the primary colour, active the accent',
       (tester) async {
-    late BorderSide dark;
-    late BorderSide light;
-    await tester.pumpWidget(_host(Brightness.dark, (c) {
-      dark = KubusBorders.glassSide(c);
-    }));
-    // Tear down between pumps: MaterialApp animates theme changes, so a
-    // rebuilt host would briefly still report the previous brightness.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(_host(Brightness.light, (c) {
-      light = KubusBorders.glassSide(c);
-    }));
-    expect(dark.color, KubusColors.glassBorderDark);
-    expect(light.color, KubusColors.glassBorderLight);
-  });
-
-  test('onDark is theme-independent white with tokenized alphas', () {
-    final subtle = KubusBorders.onDarkSide();
-    final strong = KubusBorders.onDarkSide(strong: true);
-    expect(subtle.color.toARGB32() & 0x00FFFFFF, 0x00FFFFFF);
-    expect(subtle.color.a,
-        closeTo(KubusGlassEffects.glassBorderOpacitySubtle, 0.01));
-    expect(strong.color.a,
-        closeTo(KubusGlassEffects.glassBorderOpacityStrong, 0.01));
-  });
-
-  testWidgets('focus and active derive from accent', (tester) async {
     late BorderSide focus;
     late BorderSide active;
+    late Color primary;
     const accent = KubusColors.accentBlue;
     await tester.pumpWidget(_host(Brightness.dark, (c) {
-      focus = KubusBorders.focusSide(c, accent: accent);
+      primary = Theme.of(c).colorScheme.primary;
+      focus = KubusBorders.focusSide(c);
       active = KubusBorders.activeSide(c, accent: accent);
     }));
     expect(focus.width, greaterThan(KubusSizes.hairline));
     expect(
       focus.color.toARGB32() & 0x00FFFFFF,
-      accent.toARGB32() & 0x00FFFFFF,
+      primary.toARGB32() & 0x00FFFFFF,
     );
     expect(active.color.a, closeTo(0.85, 0.01));
   });

@@ -93,18 +93,6 @@ void main() {
       );
     });
 
-    test('processing choice and review states are distinct', () {
-      expect(
-        SpatialCaptureState.values,
-        containsAll([
-          SpatialCaptureState.awaitingProcessingChoice,
-          SpatialCaptureState.queued,
-          SpatialCaptureState.verifying,
-          SpatialCaptureState.reviewReady,
-        ]),
-      );
-    });
-
     test('starting or resetting a capture invalidates active polling',
         () async {
       final provider = buildProvider();

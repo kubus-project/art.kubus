@@ -72,14 +72,12 @@ class FiguresApi implements StatsApiService {
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
-    String? groupBy,
   }) =>
       fetchSnapshot(
         entityType: entityType,
         entityId: entityId,
         metrics: metrics,
         scope: 'public',
-        groupBy: groupBy,
         forceRefresh: true,
       );
 

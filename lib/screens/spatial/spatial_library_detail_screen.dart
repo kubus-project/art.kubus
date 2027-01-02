@@ -23,7 +23,6 @@ import '../../providers/kubus_node_provider.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../providers/spatial_capture_provider.dart';
 import '../../providers/spatial_library_provider.dart';
-import '../../services/kubus_node_service.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/spatial_library_store.dart';
@@ -63,7 +62,6 @@ class SpatialLibraryDetailScreen extends StatefulWidget
     implements KubusIslandAware {
   const SpatialLibraryDetailScreen({
     required this.localSpatialId,
-    this.viewerNodeService,
     this.markerDirectory,
     this.runOnOpen,
     super.key,
@@ -72,8 +70,6 @@ class SpatialLibraryDetailScreen extends StatefulWidget
   final String localSpatialId;
 
   @visibleForTesting
-  final KubusNodeService? viewerNodeService;
-
   @visibleForTesting
   final SpatialMarkerDirectory? markerDirectory;
 
@@ -361,8 +357,7 @@ class _SpatialLibraryDetailScreenState
               ? SpatialViewer(
                   key: ValueKey<String>(key),
                   content: snapshot.data!,
-                  nodeService: widget.viewerNodeService ??
-                      context.read<KubusNodeProvider>().service,
+                  nodeService: context.read<KubusNodeProvider>().service,
                 )
               : const Center(child: InlineLoading(width: 55, height: 55)),
         );
@@ -384,7 +379,8 @@ class _SpatialLibraryDetailScreenState
         if (record.resultBytes > 0)
           SpatialDetailMetric(
             label: l10n.spatialLibraryProcessedStorage,
-            value: NodeStatePresentation.formatBytes(record.resultBytes),
+            value: NodeStatePresentation.formatBytes(record.resultBytes,
+                locale: l10n.localeName),
           ),
         if (record.publishedAt != null)
           SpatialDetailMetric(
@@ -513,7 +509,6 @@ class _SpatialLibraryDetailScreenState
       MaterialPageRoute<void>(
         builder: (_) => SpatialLibraryDetailScreen(
           localSpatialId: created.localSpatialId,
-          viewerNodeService: widget.viewerNodeService,
           markerDirectory: widget.markerDirectory,
         ),
       ),
@@ -526,25 +521,13 @@ class _SpatialLibraryDetailScreenState
   ) async {
     final l10n = AppLocalizations.of(context)!;
     if (record.hasLocalResult) {
-      final proceed = await showKubusDialog<bool>(
-            context: context,
-            builder: (dialogContext) => KubusAlertDialog(
-              size: KubusDialogSize.compact,
-              title: Text(l10n.spatialEditAssociationTitle),
-              content: Text(l10n.spatialEditAssociationProcessedWarning),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.commonCancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.spatialEditAssociationConfirm),
-                ),
-              ],
-            ),
-          ) ??
-          false;
+      final proceed = await showKubusConfirm(
+        context,
+        title: l10n.spatialEditAssociationTitle,
+        body: l10n.spatialEditAssociationProcessedWarning,
+        action: l10n.spatialEditAssociationConfirm,
+        destructive: false,
+      );
       if (!mounted || !proceed) return;
     }
     final target = await SpatialCaptureTargetPicker.show(
@@ -720,29 +703,9 @@ class _SpatialLibraryDetailScreenState
 
   /// Says what goes and what stays before anything goes. Leaving is not a
   /// failure: nothing is said.
-  Future<bool> _askDelete(String action, List<String> warnings) async {
-    final l10n = AppLocalizations.of(context)!;
-    return await showKubusDialog<bool>(
-          context: context,
-          builder: (dialogContext) => KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            title: Text(action),
-            content: Text(warnings.join('\n\n')),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              FilledButton(
-                style: kubusDestructiveStyle(dialogContext),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(action),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
+  Future<bool> _askDelete(String action, List<String> warnings) =>
+      showKubusConfirm(context,
+          title: action, body: warnings.join('\n\n'), action: action);
 
   /// Ends a held recording of the record before [delete]. If it cannot be
   /// ended, nothing is deleted.

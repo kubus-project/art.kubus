@@ -30,6 +30,14 @@ enum CollectibleStatus {
   burned,
 }
 
+double? collectibleDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
 class CollectibleSeries {
   final String id;
   final String name;
@@ -73,49 +81,36 @@ class CollectibleSeries {
   /// a wallet: nobody said how many there are.
   bool get supplyKnown => metadata['supplyKnown'] != false;
   bool get isSoldOut => supplyKnown && mintedCount >= totalSupply;
-  bool get isLimitedEdition => totalSupply <= 100;
-  double get mintProgress => mintedCount / totalSupply;
 
   CollectibleSeries copyWith({
     String? id,
     String? name,
     String? description,
     String? artworkId,
-    String? creatorAddress,
-    int? totalSupply,
     int? mintedCount,
-    CollectibleRarity? rarity,
-    bool clearRarity = false,
     CollectibleType? type,
-    double? mintPrice,
     String? imageUrl,
-    String? animationUrl,
     Map<String, dynamic>? metadata,
-    DateTime? createdAt,
-    bool clearCreatedAt = false,
     bool? isActive,
-    bool? requiresARInteraction,
-    double? royaltyPercentage,
   }) {
     return CollectibleSeries(
       id: id ?? this.id,
       name: name ?? this.name,
       description: description ?? this.description,
       artworkId: artworkId ?? this.artworkId,
-      creatorAddress: creatorAddress ?? this.creatorAddress,
-      totalSupply: totalSupply ?? this.totalSupply,
+      creatorAddress: creatorAddress,
+      totalSupply: totalSupply,
       mintedCount: mintedCount ?? this.mintedCount,
-      rarity: clearRarity ? null : (rarity ?? this.rarity),
+      rarity: rarity,
       type: type ?? this.type,
-      mintPrice: mintPrice ?? this.mintPrice,
+      mintPrice: mintPrice,
       imageUrl: imageUrl ?? this.imageUrl,
-      animationUrl: animationUrl ?? this.animationUrl,
+      animationUrl: animationUrl,
       metadata: metadata ?? this.metadata,
-      createdAt: clearCreatedAt ? null : (createdAt ?? this.createdAt),
+      createdAt: createdAt,
       isActive: isActive ?? this.isActive,
-      requiresARInteraction:
-          requiresARInteraction ?? this.requiresARInteraction,
-      royaltyPercentage: royaltyPercentage ?? this.royaltyPercentage,
+      requiresARInteraction: requiresARInteraction,
+      royaltyPercentage: royaltyPercentage,
     );
   }
 
@@ -180,14 +175,6 @@ class CollectibleSeries {
       return fallback;
     }
 
-    double? parseNullableDouble(dynamic value) {
-      if (value == null) return null;
-      if (value is double) return value;
-      if (value is num) return value.toDouble();
-      if (value is String) return double.tryParse(value);
-      return null;
-    }
-
     final metadataRaw = json['metadata'];
     final metadata = metadataRaw is Map<String, dynamic>
         ? Map<String, dynamic>.from(metadataRaw)
@@ -215,8 +202,9 @@ class CollectibleSeries {
       isActive: json['isActive'] == null ? true : json['isActive'] == true,
       requiresARInteraction: json['requiresARInteraction'] == true ||
           json['requires_ar_interaction'] == true,
-      royaltyPercentage: parseNullableDouble(
-          json['royaltyPercentage'] ?? json['royalty_percentage']),
+      royaltyPercentage: collectibleDouble(
+        json['royaltyPercentage'] ?? json['royalty_percentage'],
+      ),
     );
   }
 }
@@ -256,40 +244,34 @@ class Collectible {
 
   bool get isForSale =>
       status == CollectibleStatus.listed && currentListingPrice != null;
-  bool get isOwnedByUser =>
-      status == CollectibleStatus.minted || status == CollectibleStatus.listed;
 
   Collectible copyWith({
     String? id,
-    String? seriesId,
-    String? tokenId,
     String? ownerAddress,
     CollectibleStatus? status,
     DateTime? mintedAt,
-    bool clearMintedAt = false,
     double? lastSalePrice,
     DateTime? lastSaleAt,
     String? currentListingPrice,
     DateTime? listedAt,
     Map<String, dynamic>? properties,
     String? transactionHash,
-    bool? isAuthentic,
     DateTime? lastTransferAt,
   }) {
     return Collectible(
       id: id ?? this.id,
-      seriesId: seriesId ?? this.seriesId,
-      tokenId: tokenId ?? this.tokenId,
+      seriesId: seriesId,
+      tokenId: tokenId,
       ownerAddress: ownerAddress ?? this.ownerAddress,
       status: status ?? this.status,
-      mintedAt: clearMintedAt ? null : (mintedAt ?? this.mintedAt),
+      mintedAt: mintedAt ?? this.mintedAt,
       lastSalePrice: lastSalePrice ?? this.lastSalePrice,
       lastSaleAt: lastSaleAt ?? this.lastSaleAt,
       currentListingPrice: currentListingPrice ?? this.currentListingPrice,
       listedAt: listedAt ?? this.listedAt,
       properties: properties ?? this.properties,
       transactionHash: transactionHash ?? this.transactionHash,
-      isAuthentic: isAuthentic ?? this.isAuthentic,
+      isAuthentic: isAuthentic,
       lastTransferAt: lastTransferAt ?? this.lastTransferAt,
     );
   }
@@ -331,14 +313,6 @@ class Collectible {
       return null;
     }
 
-    double? parseNullableDouble(dynamic value) {
-      if (value == null) return null;
-      if (value is double) return value;
-      if (value is num) return value.toDouble();
-      if (value is String) return double.tryParse(value);
-      return null;
-    }
-
     final propertiesRaw = json['properties'];
     final properties = propertiesRaw is Map<String, dynamic>
         ? Map<String, dynamic>.from(propertiesRaw)
@@ -355,8 +329,9 @@ class Collectible {
           '',
       status: parseStatus(json['status']),
       mintedAt: parseDate(json['mintedAt'] ?? json['minted_at']),
-      lastSalePrice:
-          parseNullableDouble(json['lastSalePrice'] ?? json['last_sale_price']),
+      lastSalePrice: collectibleDouble(
+        json['lastSalePrice'] ?? json['last_sale_price'],
+      ),
       lastSaleAt: json['lastSaleAt'] == null && json['last_sale_at'] == null
           ? null
           : parseDate(json['lastSaleAt'] ?? json['last_sale_at']),
@@ -425,13 +400,11 @@ class MarketplaceArtworkEntry {
   String get id => series?.id ?? artwork.id;
   String get title => series?.name ?? artwork.title;
   String get artistName => artwork.artist;
-  bool get hasSeries => series != null;
   bool get isSoldOut => series?.isSoldOut ?? false;
   CollectibleSeries? get _counted =>
       series?.supplyKnown ?? false ? series : null;
   int? get mintedCount => _counted?.mintedCount;
   int? get totalSupply => _counted?.totalSupply;
-  double? get mintProgress => _counted?.mintProgress;
   CollectibleRarity? get rarity => series?.rarity;
   DateTime? get sortTimestamp {
     DateTime? latest = artwork.mediaVersionDate;
@@ -455,20 +428,3 @@ class MarketplaceArtworkEntry {
 }
 
 // Helper class to combine artwork and collectible data
-class ArtworkCollectible {
-  final Artwork artwork;
-  final CollectibleSeries? series;
-  final List<Collectible> collectibles;
-
-  const ArtworkCollectible({
-    required this.artwork,
-    this.series,
-    this.collectibles = const [],
-  });
-
-  bool get hasNFTSeries => series != null;
-  bool get canMintNFT => hasNFTSeries && !series!.isSoldOut && series!.isActive;
-  bool get requiresARForMinting => series?.requiresARInteraction ?? false;
-  int get totalMinted => series?.mintedCount ?? 0;
-  int get availableToMint => (series?.totalSupply ?? 0) - totalMinted;
-}

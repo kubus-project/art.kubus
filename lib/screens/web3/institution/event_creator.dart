@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,7 +17,6 @@ import '../../../providers/account_verification_provider.dart';
 import '../../../providers/institution_provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/account_identity.dart';
-import '../../../services/public_entity_load_outcome.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../events/exhibition_link_picker.dart';
 import '../../../utils/kubus_family_tokens.dart';
@@ -44,10 +42,13 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/verification/institution_verification_panel.dart'
     show showInstitutionPresenceRequestSheet;
 import 'package:art_kubus/widgets/glass_components.dart';
-import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
+import '../../../utils/programme_schedule.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../utils/pick_image_file.dart';
+import '../../../widgets/detail/record_when.dart' show eventTypeLabel;
 
 /// The event creator in four steps. After the first save it edits the event it
 /// made (R56.3); coordinates are sent only from a chosen place (R56.2).
@@ -121,10 +122,6 @@ class _EventCreatorState extends State<EventCreator> {
   final Set<String> _initiallyLinkedExhibitionIds = <String>{};
 
   late final CreatorPoapConfig _poapConfig = CreatorPoapConfig();
-  bool _poapPreviouslyConfigured = false;
-  bool _poapReadPending = false;
-  bool _poapReadFailed = false;
-  bool _badgeTouched = false;
   bool _remoteStateRequested = false;
 
   /// The event this form writes to: the one it made, or the one it was opened
@@ -195,7 +192,7 @@ class _EventCreatorState extends State<EventCreator> {
   void initState() {
     super.initState();
     final initial = widget.initialEvent;
-    _poapReadPending = initial != null;
+    _poapConfig.readPending = initial != null;
     if (initial != null) _fill(initial);
     _formBaseline = _formSnapshot();
     _relationBaseline = _relationSnapshot();
@@ -291,8 +288,7 @@ class _EventCreatorState extends State<EventCreator> {
     final eventsProvider = context.read<EventsProvider>();
 
     try {
-      final linked =
-          await eventsProvider.loadEventExhibitions(initial.id, refresh: true);
+      final linked = await eventsProvider.loadEventExhibitions(initial.id);
       if (!mounted) return;
       final clean = _relationSnapshot() == _relationBaseline;
       setState(() {
@@ -319,57 +315,22 @@ class _EventCreatorState extends State<EventCreator> {
 
   Future<void> _loadEventBadge(String eventId) async {
     if (!mounted) return;
-    setState(() {
-      _poapReadPending = true;
-      _poapReadFailed = false;
-    });
-    try {
-      final poap = await context
-          .read<EventsProvider>()
-          .fetchEventPoap(eventId, force: true);
-      if (!mounted) return;
-      final badge = poap?.poap;
-      final clean = _relationSnapshot() == _relationBaseline;
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = false;
-        if (badge != null &&
-            (badge.id.isNotEmpty || badge.title.trim().isNotEmpty) &&
-            !_badgeTouched) {
-          _poapPreviouslyConfigured = true;
-          _poapConfig
-            ..enabled = true
-            ..rarity = badge.rarity.trim().isNotEmpty
-                ? badge.rarity.trim().toLowerCase()
-                : 'common'
-            ..proofType = 'marker_attendance'
-            ..iconUrl = badge.iconUrl
-            ..rewardKub8 = badge.rewardKub8;
-          if (!kPoapRarities.contains(_poapConfig.rarity)) {
-            _poapConfig.rarity = 'common';
-          }
-          _poapConfig.titleController.text = badge.title;
-          _poapConfig.descriptionController.text = badge.description ?? '';
-        }
+    final events = context.read<EventsProvider>();
+    await _poapConfig.readStored(
+      () async => (await events.fetchEventPoap(eventId))?.poap,
+      update: (apply) {
+        if (!mounted) return;
+        final clean = _relationSnapshot() == _relationBaseline;
+        setState(apply);
         if (clean) _relationBaseline = _relationSnapshot();
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final notFound = isEntityNotFoundError(error);
-      if (!notFound) {
-        debugPrint('EventCreator: POAP load failed: $error');
-      }
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = !notFound;
-      });
-    }
+      },
+    );
   }
 
   /// What stands for the badge while its stored state is not known.
-  String? _badgeNotRead(AppLocalizations l10n) => _poapReadPending
+  String? _badgeNotRead(AppLocalizations l10n) => _poapConfig.readPending
       ? l10n.commonLoading
-      : _poapReadFailed
+      : _poapConfig.readFailed
           ? l10n.commonDidNotLoad
           : null;
 
@@ -411,31 +372,13 @@ class _EventCreatorState extends State<EventCreator> {
   }
 
   Future<void> _pickPoapIcon() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      final file = picked?.files.single;
-      final bytes = file?.bytes;
-      final name = (file?.name ?? '').trim();
-
-      if (!mounted) return;
-      if (bytes == null || bytes.isEmpty) return;
-
-      setState(() {
-        _poapConfig.iconBytes = bytes;
-        _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
-        _badgeTouched = true;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'poap_icon.png');
+    if (file == null || !mounted) return;
+    setState(() {
+      _poapConfig.iconBytes = file.bytes;
+      _poapConfig.iconFileName = file.name;
+      _poapConfig.touched = true;
+    });
   }
 
   Future<void> _showLinkExhibitionDialog() async {
@@ -507,8 +450,10 @@ class _EventCreatorState extends State<EventCreator> {
       }
     }
 
-    final badgeNeedsWrite = _badgeTouched || !_poapPreviouslyConfigured;
-    if ((_poapConfig.enabled || _poapPreviouslyConfigured) && badgeNeedsWrite) {
+    final badgeNeedsWrite =
+        _poapConfig.touched || !_poapConfig.previouslyConfigured;
+    if ((_poapConfig.enabled || _poapConfig.previouslyConfigured) &&
+        badgeNeedsWrite) {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
@@ -520,9 +465,10 @@ class _EventCreatorState extends State<EventCreator> {
             metadata: const <String, String>{'folder': 'events/poap'},
           );
           if (!accountIsCurrent()) return true;
-          final url = result['uploadedUrl']?.toString();
-          if (url != null && url.trim().isNotEmpty) {
-            uploadedIconUrl = url.trim();
+          uploadedIconUrl = result['uploadedUrl']?.toString().trim() ?? '';
+          // The badge is not written without the picture that was chosen.
+          if (uploadedIconUrl.isEmpty) {
+            throw StateError('Badge upload returned no address');
           }
         }
         if (!accountIsCurrent()) return true;
@@ -531,8 +477,8 @@ class _EventCreatorState extends State<EventCreator> {
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
         if (!accountIsCurrent()) return true;
-        _poapPreviouslyConfigured = _poapConfig.enabled;
-        _badgeTouched = false;
+        _poapConfig.previouslyConfigured = _poapConfig.enabled;
+        _poapConfig.touched = false;
         // The icon is up; a second save does not upload it again.
         if (uploadedIconUrl != null) {
           _poapConfig
@@ -553,8 +499,8 @@ class _EventCreatorState extends State<EventCreator> {
         ..clear()
         ..addAll(_linkedExhibitions.map((e) => e.id));
       _removedExhibitionIds.clear();
-      if (!_poapConfig.enabled && !_poapPreviouslyConfigured) {
-        _badgeTouched = false;
+      if (!_poapConfig.enabled && !_poapConfig.previouslyConfigured) {
+        _poapConfig.touched = false;
       }
     }
 
@@ -625,7 +571,7 @@ class _EventCreatorState extends State<EventCreator> {
       if (time == null) {
         hasCivilDay = true;
         final day = DateTime.utc(date.year, date.month, date.day);
-        updates[key] = day.toIso8601String().split('T').first;
+        updates[key] = dayText(day);
         clocks.add(day);
         continue;
       }
@@ -744,7 +690,9 @@ class _EventCreatorState extends State<EventCreator> {
     try {
       final body = jsonDecode(error.body ?? '');
       if (body is Map) code = body['code']?.toString();
-    } catch (_) {}
+    } catch (_) {
+      // Malformed refusal data falls back to the HTTP status copy.
+    }
     return switch (code) {
       'EVENT_REGISTRATION_URL_INVALID' => l10n.eventCreatorLinkInvalid,
       'EVENT_CAPACITY_INVALID' => l10n.eventCreatorCapacityInvalid,
@@ -940,13 +888,13 @@ class _EventCreatorState extends State<EventCreator> {
         ..rewardKub8 = 0
         ..iconBytes = null
         ..iconFileName = null
-        ..iconUrl = null;
+        ..iconUrl = null
+        ..previouslyConfigured = false
+        ..readPending = false
+        ..readFailed = false
+        ..touched = false;
       _poapConfig.titleController.clear();
       _poapConfig.descriptionController.clear();
-      _poapPreviouslyConfigured = false;
-      _poapReadPending = false;
-      _poapReadFailed = false;
-      _badgeTouched = false;
       _formBaseline = _formSnapshot();
       _relationBaseline = _relationSnapshot();
     });
@@ -1017,25 +965,9 @@ class _EventCreatorState extends State<EventCreator> {
         'installation',
       ];
 
-  String _eventTypeLabel(String code, AppLocalizations l10n) {
-    switch (code) {
-      case 'workshop':
-        return l10n.eventCreatorEventTypeWorkshop;
-      case 'talk':
-        return l10n.eventCreatorEventTypeTalk;
-      case 'performance':
-        return l10n.eventCreatorEventTypePerformance;
-      case 'conference':
-        return l10n.eventCreatorEventTypeConference;
-      case 'gallery_opening':
-        return l10n.eventCreatorEventTypeGalleryOpening;
-      case 'auction':
-        return l10n.eventCreatorEventTypeAuction;
-      case 'exhibition':
-      default:
-        return l10n.eventCreatorEventTypeExhibition;
-    }
-  }
+  String _eventTypeLabel(String code, AppLocalizations l10n) =>
+      eventTypeLabel(l10n, code,
+          fallback: l10n.eventCreatorEventTypeExhibition);
 
   String _categoryLabel(String code, AppLocalizations l10n) {
     switch (code) {
@@ -1190,7 +1122,7 @@ class _EventCreatorState extends State<EventCreator> {
       child: SizedBox.square(dimension: 24, child: InlineLoading(tileSize: 4)),
     );
     List<Widget> failed(VoidCallback retry) => [
-          CreatorProblem(l10n.creatorInstitutionsReadFailed),
+          KubusProblemLine(l10n.creatorInstitutionsReadFailed),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: CreatorLink(label: l10n.commonRetry, onPressed: retry),
@@ -1232,7 +1164,7 @@ class _EventCreatorState extends State<EventCreator> {
     final localizations = MaterialLocalizations.of(context);
     final date = start ? _startDate : _endDate;
     final time = start ? _startTime : _endTime;
-    return _pair(
+    return CreatorFieldPair(
       CreatorPickBox<DateTime>(
         label: start
             ? l10n.eventCreatorStartDateLabel
@@ -1266,28 +1198,6 @@ class _EventCreatorState extends State<EventCreator> {
       ),
     );
   }
-
-  /// Two short fields side by side, or one under the other when narrow.
-  Widget _pair(Widget first, Widget second) => LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      first,
-                      const SizedBox(height: KubusSpace.s21),
-                      second,
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: first),
-                      const SizedBox(width: KubusSpace.s13),
-                      Expanded(child: second),
-                    ],
-                  ),
-      );
 
   /// Where the pin stands: the chosen place, else the stored one, else (for a
   /// new event) the institution.
@@ -1484,7 +1394,7 @@ class _EventCreatorState extends State<EventCreator> {
     const gap = SizedBox(height: KubusSpace.s21);
     final config = _poapConfig;
     void changed() => setState(() {
-          _badgeTouched = true;
+          _poapConfig.touched = true;
         });
     return [
       SettingsCheck(
@@ -1492,18 +1402,19 @@ class _EventCreatorState extends State<EventCreator> {
         title: l10n.creatorPoapEnableTitle,
         help: l10n.creatorPoapEnableSubtitle,
         value: config.enabled,
-        onChanged: _submitting || _poapReadPending || _poapReadFailed
-            ? null
-            : (v) => setState(() {
-                  config.enabled = v;
-                  _badgeTouched = true;
-                }),
+        onChanged:
+            _submitting || _poapConfig.readPending || _poapConfig.readFailed
+                ? null
+                : (v) => setState(() {
+                      config.enabled = v;
+                      _poapConfig.touched = true;
+                    }),
       ),
-      if (_poapReadPending) ...[
+      if (_poapConfig.readPending) ...[
         gap,
         Text(l10n.commonLoading, style: type.small),
       ],
-      if (_poapReadFailed) ...[
+      if (_poapConfig.readFailed) ...[
         gap,
         ProgrammeLoadFailure(
           message: l10n.commonDidNotLoad,
@@ -1547,7 +1458,7 @@ class _EventCreatorState extends State<EventCreator> {
               ? null
               : (v) => setState(() {
                     config.rarity = v;
-                    _badgeTouched = true;
+                    _poapConfig.touched = true;
                   }),
         ),
         gap,
@@ -1577,7 +1488,7 @@ class _EventCreatorState extends State<EventCreator> {
                             ..iconBytes = null
                             ..iconFileName = null
                             ..iconUrl = null;
-                          _badgeTouched = true;
+                          _poapConfig.touched = true;
                         }),
               ),
           ],
@@ -1741,11 +1652,6 @@ class _EventCreatorState extends State<EventCreator> {
     final type = KubusFamilyType.of(context);
     final collab =
         AppConfig.isFeatureEnabled('collabInvites') && event.id.isNotEmpty;
-    Widget action(String label, KubusGlyph icon, VoidCallback onPressed) =>
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
-        );
     return [
       Semantics(
         liveRegion: true,
@@ -1760,7 +1666,7 @@ class _EventCreatorState extends State<EventCreator> {
       CreatorListRow(title: event.title, meta: _when(l10n, true)),
       if (_syncFailed) ...[
         const SizedBox(height: KubusSpace.s21),
-        CreatorProblem(l10n.creatorRelationSyncFailedWarning),
+        KubusProblemLine(l10n.creatorRelationSyncFailedWarning),
       ],
       const SizedBox(height: KubusSpace.s21),
       Wrap(
@@ -1790,7 +1696,7 @@ class _EventCreatorState extends State<EventCreator> {
         ],
       ),
       const SizedBox(height: KubusSpace.s21),
-      action(
+      CreatorLink.leading(
         l10n.eventCreatorShellEditTitle,
         KubusGlyph.edit,
         () => setState(() {
@@ -1799,7 +1705,7 @@ class _EventCreatorState extends State<EventCreator> {
         }),
       ),
       if (AppConfig.isFeatureEnabled('exhibitions'))
-        action(
+        CreatorLink.leading(
           l10n.eventCreatorCreateExhibitionForEvent,
           KubusGlyph.exhibition,
           () => unawaited(
@@ -1873,7 +1779,7 @@ class _EventCreatorState extends State<EventCreator> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_problem != null) ...[
-          CreatorProblem(_problem!),
+          KubusProblemLine(_problem!),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(

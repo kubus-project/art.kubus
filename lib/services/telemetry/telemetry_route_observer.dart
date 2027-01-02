@@ -30,4 +30,3 @@ class TelemetryRouteObserver extends NavigatorObserver {
     _handle(previousRoute);
   }
 }
-

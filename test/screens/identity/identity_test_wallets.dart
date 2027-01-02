@@ -1,7 +1,6 @@
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -19,13 +18,11 @@ class HeldWallet extends WalletProvider {
   bool get hasWalletIdentity => true;
 }
 
-/// Wallet and Web3 providers for [address], to pass as extraProviders.
+/// The wallet provider for [address], to pass as extraProviders.
 List<SingleChildWidget> heldWalletProviders(String address) {
   final wallet = HeldWallet(address);
-  final web3 = Web3Provider()..bindWalletProvider(wallet);
   return <SingleChildWidget>[
     ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-    ChangeNotifierProvider<Web3Provider>.value(value: web3),
   ];
 }
 

@@ -5,7 +5,6 @@ import '../common/kubus_date_picker.dart';
 import '../inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/api_keys.dart';
 import '../../models/promotion.dart';
@@ -16,6 +15,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../glass_components.dart';
+import '../../utils/external_link_opener.dart';
 import '../../utils/support_links.dart';
 import 'duration_slider.dart';
 import 'price_summary_card.dart';
@@ -42,7 +42,7 @@ Future<void> showPromotionBuilderSheet({
 }) async {
   final provider = context.read<PromotionProvider>();
   if (!requestsOnly) await provider.loadRateCards(entityType);
-  if (loadRequests) await provider.loadMyRequests(force: true);
+  if (loadRequests) await provider.loadMyRequests();
   if (!context.mounted) return;
 
   await showAccountModalBottomSheet<void>(
@@ -57,10 +57,6 @@ Future<void> showPromotionBuilderSheet({
       onRouteOpened?.call(ModalRoute.of(sheetContext));
       final height = MediaQuery.of(sheetContext).size.height * 0.8;
       return BackdropGlassSheet(
-        enableBlur: false,
-        // Opaque: a tint over the barrier reads muddy and drops contrast.
-        fallbackMinOpacity: 1,
-        backgroundColor: KubusFamilyColors.of(sheetContext).ground,
         padding: const EdgeInsets.only(top: KubusSpace.s13),
         child: SizedBox(
           height: height,
@@ -323,7 +319,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       }
 
       // Fiat card - open Stripe checkout
-      final launched = await _launchCheckoutUrl(submission.checkoutUrl);
+      final launched = await _openCheckout(submission.checkoutUrl);
       if (!mounted) return;
 
       if (launched) {
@@ -338,13 +334,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
       } else {
         // Keep the idempotency key so retrying reuses the same request and checkout session.
         setState(() => _pendingFiatSubmission = submission);
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.promotionBuilderCheckoutOpenFailed,
-            ),
-          ),
-        );
       }
     } catch (e) {
       if (mounted) {
@@ -500,7 +489,7 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
 
     setState(() => _submitting = true);
     try {
-      final launched = await _launchCheckoutUrl(submission.checkoutUrl);
+      final launched = await _openCheckout(submission.checkoutUrl);
       if (!mounted) return;
 
       if (launched) {
@@ -511,10 +500,6 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
         if (mounted) closeKubusRoute(context);
         return;
       }
-
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.promotionBuilderCheckoutOpenFailed)),
-      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -522,21 +507,13 @@ class _PromotionBuilderSheetState extends State<_PromotionBuilderSheet> {
     }
   }
 
-  Future<bool> _launchCheckoutUrl(String? rawUrl) async {
-    final trimmedUrl = rawUrl?.trim() ?? '';
-    if (trimmedUrl.isEmpty || !SupportLinks.isHttpUrl(trimmedUrl)) {
-      return false;
-    }
-
-    final uri = Uri.tryParse(trimmedUrl);
-    if (uri == null) return false;
-
-    try {
-      return await launchUrl(uri, mode: SupportLinks.preferredLaunchMode);
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> _openCheckout(String? rawUrl) => openExternalLink(
+        context,
+        Uri.tryParse(rawUrl?.trim() ?? ''),
+        failure:
+            AppLocalizations.of(context)!.promotionBuilderCheckoutOpenFailed,
+        mode: SupportLinks.preferredLaunchMode,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -985,32 +962,16 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
     final provider = context.read<PromotionProvider>();
     final l10n = AppLocalizations.of(context)!;
 
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        widget.onRouteOpened?.call(ModalRoute.of(ctx));
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.promotionBuilderCancelDialogTitle),
-          content: Text(
-            l10n.promotionBuilderCancelDialogBody,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.promotionBuilderCancelKeepAction),
-            ),
-            FilledButton(
-              style: kubusDestructiveStyle(ctx),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l10n.promotionBuilderCancelConfirmAction),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.promotionBuilderCancelDialogTitle,
+      body: l10n.promotionBuilderCancelDialogBody,
+      action: l10n.promotionBuilderCancelConfirmAction,
+      cancel: l10n.promotionBuilderCancelKeepAction,
+      onShown: widget.onRouteOpened,
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _cancelling = true);
     try {
@@ -1068,7 +1029,8 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
                 if (request.scheduledStartAt != null)
                   Text(
                     AppLocalizations.of(context)!.promotionBuilderStartsOn(
-                      _formatDate(context, request.scheduledStartAt!),
+                      MaterialLocalizations.of(context)
+                          .formatMediumDate(request.scheduledStartAt!),
                     ),
                     style: promotionText(context, 15, FontWeight.w500,
                         muted: true),
@@ -1103,10 +1065,6 @@ class _ScheduledPromotionTileState extends State<_ScheduledPromotionTile> {
 
   KubusStatusTone _statusTone(String status) {
     return _promotionRequestStatusTone(status);
-  }
-
-  String _formatDate(BuildContext context, DateTime date) {
-    return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 }
 
@@ -1245,15 +1203,12 @@ class _StartDatePicker extends StatelessWidget {
                 );
                 if (picked != null) onChanged(picked);
               },
-              child: Text(_formatDate(context, startDate)),
+              child: Text(MaterialLocalizations.of(context)
+                  .formatMediumDate(startDate)),
             ),
           ],
         ),
       ],
     );
-  }
-
-  String _formatDate(BuildContext context, DateTime date) {
-    return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 }

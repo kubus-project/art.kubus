@@ -1,5 +1,4 @@
 import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
-import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/artwork.dart';
 import 'package:art_kubus/models/map_marker_subject.dart';
@@ -49,55 +48,26 @@ void main() {
     );
   });
 
-  test('markerTypeLabel returns localized labels for each marker type',
-      () async {
-    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
-
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.artwork),
-      l10n.mapMarkerTypeArtworks,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.institution),
-      l10n.mapMarkerTypeInstitutions,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.event),
-      l10n.mapMarkerTypeEvents,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.exhibition),
-      l10n.commonExhibition,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.residency),
-      l10n.mapMarkerTypeResidencies,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.drop),
-      l10n.mapMarkerTypeDrops,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.experience),
-      l10n.mapMarkerTypeExperiences,
-    );
-    expect(
-      KubusMapMarkerHelpers.markerTypeLabel(l10n, ArtMarkerType.other),
-      l10n.mapMarkerTypeMisc,
-    );
-  });
-
   test('exhibition icon resolvers use wall_art', () {
     expect(AppColorUtils.exhibitionIcon, CustomIcons.wallArt);
-    expect(AppColorUtils.markerSubjectIcon('exhibition'), CustomIcons.wallArt);
+    expect(
+        KubusMapMarkerHelpers.resolveArtMarkerIcon(
+            ArtMarker.parseMarkerType('exhibition')),
+        CustomIcons.wallArt);
   });
 
   test('only explicit street art gets the street-art icon', () {
     expect(AppColorUtils.streetArtIcon, CustomIcons.fragrance);
     expect(
-        AppColorUtils.markerSubjectIcon('street_art'), CustomIcons.fragrance);
-    final generic = AppColorUtils.markerSubjectIcon('public_art');
-    expect(generic, AppColorUtils.markerSubjectIcon('artwork'));
+        KubusMapMarkerHelpers.resolveArtMarkerIcon(
+            ArtMarker.parseMarkerType('street_art')),
+        CustomIcons.fragrance);
+    final generic = KubusMapMarkerHelpers.resolveArtMarkerIcon(
+        ArtMarker.parseMarkerType('public_art'));
+    expect(
+        generic,
+        KubusMapMarkerHelpers.resolveArtMarkerIcon(
+            ArtMarker.parseMarkerType('artwork')));
     expect(generic, isNot(AppColorUtils.streetArtIcon));
   });
 

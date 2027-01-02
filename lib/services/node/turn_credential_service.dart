@@ -10,10 +10,7 @@ abstract interface class TurnCredentialSource {
 }
 
 class BackendTurnCredentialSource implements TurnCredentialSource {
-  BackendTurnCredentialSource([BackendApiService? backend])
-      : _backend = backend ?? BackendApiService();
-
-  final BackendApiService _backend;
+  final BackendApiService _backend = BackendApiService();
 
   @override
   Future<IceConfiguration> fetchTurnIceConfiguration() =>

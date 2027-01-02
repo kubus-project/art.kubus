@@ -7,7 +7,6 @@ import '../core/place_navigation.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_family_tokens.dart';
-import 'common/kubus_account_watch.dart';
 import 'common/kubus_square_title.dart';
 import 'detail/record_columns.dart';
 import 'navigation/kubus_page.dart';
@@ -26,14 +25,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
       {super.key,
       this.sentence,
       this.onOpenMap,
-      this.onAccountChanged,
       this.showBack = true,
       this.reserveCompactRail = false,
       this.scrolls = true});
-
-  /// Reads the record again, once for each change of account: it may be the
-  /// new account's to see.
-  final VoidCallback? onAccountChanged;
 
   /// Replaces the sentence under the heading, for a record that is gone or
   /// private.
@@ -51,16 +45,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
   /// Off when a real enclosing scroll view owns vertical movement.
   final bool scrolls;
 
-  /// Inside the desktop shell there are no tabs to go back to: the shell
-  /// opens the map itself.
-  static void openMap(BuildContext context) {
-    final shell = DesktopShellScope.of(context)?.openPlace;
-    if (shell != null) {
-      shell(KubusPlace.map);
-    } else {
-      unawaited(openPlaceOnPhone(context, KubusPlace.map));
-    }
-  }
+  static void openMap(BuildContext context) =>
+      unawaited(openPlaceOverShell(context, KubusPlace.map));
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +63,7 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           : null,
     );
 
-    final page = Semantics(
+    return Semantics(
       container: true,
       liveRegion: true,
       child: LayoutBuilder(
@@ -100,7 +86,8 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           final recordEdge = RecordColumns.readingEdgeOf(context, width: width);
           final placedByPage = KubusPage.contains(context);
           final beside = grid.isDesktop &&
-              (width >= 900 || inShell && window >= KubusGrid.desktopFrom);
+              (width >= KubusIslandMetrics.uprightFrom ||
+                  inShell && window >= KubusGrid.desktopFrom);
 
           Widget page;
           if (placedByPage) {
@@ -185,11 +172,6 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           );
         },
       ),
-    );
-    final reread = onAccountChanged;
-    return KubusAccountWatch(
-      onChanged: reread == null ? null : (_, __) => reread(),
-      child: page,
     );
   }
 }

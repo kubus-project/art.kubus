@@ -81,13 +81,9 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
   Future<void> setInstitutionSaved(
     String institutionId,
     bool isSaved, {
-    DateTime? timestamp,
     String? title,
     String? subtitle,
     String? imageUrl,
-    String? authorId,
-    String? authorName,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
   }) {
     institutionSetCalls += 1;
     if (institutionSetCalls == 2 && !secondInstitutionSetStarted.isCompleted) {
@@ -96,13 +92,9 @@ class _CountingSavedItemsProvider extends SavedItemsProvider {
     final request = super.setInstitutionSaved(
       institutionId,
       isSaved,
-      timestamp: timestamp,
       title: title,
       subtitle: subtitle,
       imageUrl: imageUrl,
-      authorId: authorId,
-      authorName: authorName,
-      metadata: metadata,
     );
     institutionMutationRequests.add(request);
     return request;
@@ -226,7 +218,6 @@ class _InstitutionCardHost extends StatelessWidget {
         onPrimaryAction: () {},
         primaryActionLabel: 'Open institution',
         actions: actions,
-        maxWidth: width,
         maxHeight: 700,
       ),
     );

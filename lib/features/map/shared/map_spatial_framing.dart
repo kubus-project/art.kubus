@@ -3,45 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 import 'package:latlong2/latlong.dart';
 
-/// The one vocabulary the map uses for "how far in are we".
-///
-/// Both renderers (globe on web, flat Mercator elsewhere) share the Mercator
-/// zoom scale, so the same boundaries describe world, region, country, city,
-/// neighbourhood, street and artwork everywhere. Nothing here moves the
-/// camera: framing levels are read by marker level of detail, copy and
-/// telemetry, and by the programmatic targets (search, deep link, cluster).
-enum MapFramingLevel {
-  world,
-  region,
-  country,
-  city,
-  neighbourhood,
-  street,
-  artwork,
-}
-
+/// Zoom boundaries and camera geometry shared by both renderers (globe on web,
+/// flat Mercator elsewhere), which use one Mercator zoom scale.
 abstract final class MapSpatialFraming {
-  // Lower bound (inclusive) of each level. Reference values come from the
-  // WORLD camera contract (opening 2.55, discover 4.2 EN / 5.6 SL, record
-  // 7-9, inspect up to 11.5); the product map tunes the upper levels to the
-  // existing street-scale constants (cluster limit 12, spiderfy 15).
+  /// From here on the map is no longer a view of the world.
   static const double regionMinZoom = 3.5;
-  static const double countryMinZoom = 5.5;
-  static const double cityMinZoom = 8.5;
-  static const double neighbourhoodMinZoom = 12.5;
-  static const double streetMinZoom = 15.0;
-  static const double artworkMinZoom = 17.0;
 
-  static MapFramingLevel levelForZoom(double zoom) {
-    if (!zoom.isFinite) return MapFramingLevel.world;
-    if (zoom >= artworkMinZoom) return MapFramingLevel.artwork;
-    if (zoom >= streetMinZoom) return MapFramingLevel.street;
-    if (zoom >= neighbourhoodMinZoom) return MapFramingLevel.neighbourhood;
-    if (zoom >= cityMinZoom) return MapFramingLevel.city;
-    if (zoom >= countryMinZoom) return MapFramingLevel.country;
-    if (zoom >= regionMinZoom) return MapFramingLevel.region;
-    return MapFramingLevel.world;
-  }
+  /// Where a single artwork is looked at.
+  static const double artworkMinZoom = 17.0;
 
   /// How far in either map goes.
   static const double maxZoom = 24.0;
@@ -133,7 +102,6 @@ abstract final class MapSpatialFraming {
     required Size viewport,
     required double bearing,
     required double pitch,
-    double maxZoom = artworkMinZoom + 1,
   }) {
     // Less room than this shows nothing; what covers the map may take the rest.
     final room = Size(math.max(free.width, 89), math.max(free.height, 89));
@@ -184,7 +152,7 @@ abstract final class MapSpatialFraming {
       return (Offset(x, y), fits);
     }
 
-    var low = flatMinZoom, high = maxZoom;
+    var low = flatMinZoom, high = artworkMinZoom + 1;
     if (at(high).$2) low = high;
     for (var i = 0; i < 16 && high - low > .01; i++) {
       final middle = (low + high) / 2;
@@ -201,15 +169,4 @@ abstract final class MapSpatialFraming {
       zoom: low
     );
   }
-
-  /// Diameter (logical px) of the visible globe disc at equator-zoom [zoom].
-  static double globeDiscDiameter(double zoom, Size viewport) {
-    final surface = 512.0 * math.pow(2, zoom) / math.pi;
-    final f = _cameraDistanceInViewportHeights * viewport.height;
-    return surface * math.sqrt(f / (f + surface));
-  }
-
-  /// Minimum zoom the map view should enforce for [viewport].
-  static double minZoomFor({required bool globe, required Size viewport}) =>
-      globe ? globeMinZoomFor(viewport) : flatMinZoom;
 }

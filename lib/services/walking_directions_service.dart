@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../config/config.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
+import '../utils/map_coordinate_rules.dart';
 import 'http_client_factory.dart';
 import 'walking_navigation_diagnostics.dart';
 
@@ -118,11 +119,8 @@ class WalkingDirectionsService
     Duration timeout = const Duration(seconds: 20),
     Duration minimumRequestInterval = const Duration(seconds: 1),
     double maximumRouteDistanceMeters = WalkingNavigationLimits.maxRouteMeters,
-    double graphMarginMeters = 450,
     double maximumSnapDistanceMeters = 180,
-    double snapCandidateSlackMeters = 35,
     int maximumResponseBytes = 8 * 1024 * 1024,
-    int maximumElements = 160000,
   })  : _client = client ?? createPlatformHttpClient(),
         _ownsClient = client == null,
         _firstPartyEndpoint = firstPartyEndpoint ??
@@ -130,7 +128,7 @@ class WalkingDirectionsService
                 ? Uri.parse('${AppConfig.baseApiUrl}/api/walking-graph')
                 : null),
         _endpoints = _validatedEndpoints(
-          endpoints ?? _configuredEndpoints(AppConfig.walkingGraphEndpoints),
+          endpoints ?? _configuredEndpoints(),
           // Without explicit external endpoints the first-party endpoint is the only source (it exists whenever the
           // endpoints were not injected).
           allowEmpty: endpoints == null,
@@ -138,11 +136,8 @@ class WalkingDirectionsService
         _timeout = timeout,
         _minimumRequestInterval = minimumRequestInterval,
         _maximumRouteDistanceMeters = maximumRouteDistanceMeters,
-        _graphMarginMeters = graphMarginMeters,
         _maximumSnapDistanceMeters = maximumSnapDistanceMeters,
-        _snapCandidateSlackMeters = snapCandidateSlackMeters,
-        _maximumResponseBytes = maximumResponseBytes,
-        _maximumElements = maximumElements;
+        _maximumResponseBytes = maximumResponseBytes;
 
   static const double _walkingSpeedMetersPerSecond = 1.35;
   static const int _maximumSnapCandidates = 8;
@@ -155,11 +150,11 @@ class WalkingDirectionsService
   final Duration _timeout;
   final Duration _minimumRequestInterval;
   final double _maximumRouteDistanceMeters;
-  final double _graphMarginMeters;
+  static const double _graphMarginMeters = 450;
   final double _maximumSnapDistanceMeters;
-  final double _snapCandidateSlackMeters;
+  static const double _snapCandidateSlackMeters = 35;
   final int _maximumResponseBytes;
-  final int _maximumElements;
+  static const int _maximumElements = 160000;
   final Distance _distance = const Distance();
 
   DateTime? _lastRequestAt;
@@ -695,7 +690,6 @@ class WalkingDirectionsService
     return _WalkingPathRecord(
       graph: graph,
       startNode: startNode,
-      endNode: endNode,
       edges: edges,
       originConnectorMeters: originConnector,
       destinationConnectorMeters: destinationConnector,
@@ -945,10 +939,11 @@ class WalkingDirectionsService
   double _meters(LatLng from, LatLng to) =>
       _distance.as(LengthUnit.Meter, from, to);
 
-  static Iterable<String> _configuredEndpoints(String raw) => raw
-      .split(',')
-      .map((value) => value.trim())
-      .where((value) => value.isNotEmpty);
+  static Iterable<String> _configuredEndpoints() =>
+      AppConfig.walkingGraphEndpoints
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty);
 
   static List<Uri> _validatedEndpoints(
     Iterable<String> rawEndpoints, {
@@ -1004,12 +999,7 @@ class WalkingDirectionsService
   }
 
   static void _validateCoordinate(LatLng point) {
-    if (!point.latitude.isFinite ||
-        !point.longitude.isFinite ||
-        point.latitude < -90 ||
-        point.latitude > 90 ||
-        point.longitude < -180 ||
-        point.longitude > 180) {
+    if (!isUsableMapCoordinate(point.latitude, point.longitude)) {
       throw const WalkingDirectionsException('Invalid route coordinate.');
     }
   }
@@ -1120,7 +1110,6 @@ class _WalkingPathRecord {
   const _WalkingPathRecord({
     required this.graph,
     required this.startNode,
-    required this.endNode,
     required this.edges,
     required this.originConnectorMeters,
     required this.destinationConnectorMeters,
@@ -1129,7 +1118,6 @@ class _WalkingPathRecord {
 
   final _WalkingGraphRecord graph;
   final int startNode;
-  final int endNode;
   final List<_WalkingEdgeRecord> edges;
   final double originConnectorMeters;
   final double destinationConnectorMeters;

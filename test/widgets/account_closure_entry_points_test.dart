@@ -19,7 +19,6 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_settings_screen.dart';
 import 'package:art_kubus/screens/account_closure_status_screen.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
@@ -180,7 +179,6 @@ class _GatedSecureStorage extends FlutterSecureStorage {
 
 Widget _app(Widget home) {
   final wallet = _Wallet();
-  final web3Provider = Web3Provider()..bindWalletProvider(wallet);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ConfigProvider>(create: (_) => ConfigProvider()),
@@ -193,7 +191,6 @@ Widget _app(Widget home) {
         create: (_) => NotificationProvider(),
       ),
       ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-      ChangeNotifierProvider<Web3Provider>.value(value: web3Provider),
       ChangeNotifierProvider<PlatformProvider>.value(
         value: qaPlatformProvider(),
       ),

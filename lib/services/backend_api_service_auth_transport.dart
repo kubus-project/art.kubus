@@ -3,26 +3,16 @@ part of 'backend_api_service.dart';
 class WalletAuthChallengeDto {
   const WalletAuthChallengeDto({
     required this.message,
-    this.expiresAt,
   });
 
   final String message;
-  final DateTime? expiresAt;
 
   factory WalletAuthChallengeDto.fromJson(Map<String, dynamic> json) {
-    final data = _backendApiMapOrNull(json['data']);
+    final data = RecordValues.mapOrNull(json['data']);
     final rawMessage =
         (json['message'] ?? data?['message'] ?? '').toString().trim();
-    final rawExpiresAt = json['expiresAt'] ?? data?['expiresAt'];
-    DateTime? expiresAt;
-    if (rawExpiresAt is num) {
-      expiresAt = DateTime.fromMillisecondsSinceEpoch(rawExpiresAt.toInt());
-    } else if (rawExpiresAt != null) {
-      expiresAt = DateTime.tryParse(rawExpiresAt.toString());
-    }
     return WalletAuthChallengeDto(
       message: rawMessage,
-      expiresAt: expiresAt,
     );
   }
 }
@@ -31,18 +21,16 @@ class AuthSessionPayload {
   const AuthSessionPayload({
     required this.token,
     required this.walletAddress,
-    required this.authProvider,
   });
 
   final String token;
   final String? walletAddress;
-  final String authProvider;
 
   factory AuthSessionPayload.fromResponse(Map<String, dynamic> body) {
-    final payload = _backendApiResponsePayload(body);
+    final payload = _responsePayload(body);
     final token = (payload['token'] ?? body['token'] ?? '').toString().trim();
-    final user = _backendApiMapOrNull(payload['user']) ??
-        _backendApiMapOrNull(body['user']);
+    final user = RecordValues.mapOrNull(payload['user']) ??
+        RecordValues.mapOrNull(body['user']);
     final wallet = (user?['walletAddress'] ??
             user?['wallet_address'] ??
             payload['walletAddress'] ??
@@ -50,14 +38,9 @@ class AuthSessionPayload {
             '')
         .toString()
         .trim();
-    final authProvider =
-        (payload['authProvider'] ?? payload['auth_provider'] ?? '')
-            .toString()
-            .trim();
     return AuthSessionPayload(
       token: token,
       walletAddress: wallet.isEmpty ? null : wallet,
-      authProvider: authProvider.isEmpty ? 'unknown' : authProvider,
     );
   }
 }
@@ -93,7 +76,7 @@ extension BackendApiAuthTransport on BackendApiService {
       return null;
     }
     final response = await getMyProfile();
-    final profile = _backendApiMapOrNull(response['data']);
+    final profile = RecordValues.mapOrNull(response['data']);
     if (response['success'] != true ||
         profile == null ||
         hasPendingAccountSwitch ||
@@ -147,20 +130,12 @@ extension BackendApiAuthTransport on BackendApiService {
       final decoded = _authMap(response);
       final challenge = WalletAuthChallengeDto.fromJson(decoded);
       if (challenge.message.isEmpty) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
       return challenge;
     }
 
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, path);
   }
 
   /// [expectedEpoch] is the auth session the caller started under. The wallet
@@ -206,7 +181,6 @@ extension BackendApiAuthTransport on BackendApiService {
         return AuthSessionPayload(
           token: token,
           walletAddress: currentWallet,
-          authProvider: inferSignInMethodFromClaims().name,
         );
       }
       return null;
@@ -233,7 +207,7 @@ extension BackendApiAuthTransport on BackendApiService {
           expectedAuthSessionEpoch: authSessionEpoch,
         );
 
-    await restoreExistingSession(allowRefresh: false);
+    await restoreExistingSession();
     final existing = liveSessionForWallet();
     if (existing != null) {
       preferWallet();
@@ -326,44 +300,5 @@ extension BackendApiAuthTransport on BackendApiService {
       method: 'WALLET',
       path: path,
     )));
-  }
-
-  Future<bool> issueDebugTokenForWallet(String walletAddress) async {
-    if (!AppConfig.enableDebugIssueToken) {
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet skipped: debug token issuance is disabled',
-      );
-      return false;
-    }
-
-    final sessionEpoch = authSessionEpoch;
-    try {
-      const path = '/api/profiles/issue-token';
-      final resp = await _sendAuthRequest(
-        'POST',
-        path,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        body: jsonEncode({'walletAddress': walletAddress.trim()}),
-      );
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet: status=${resp.statusCode}',
-      );
-      if (resp.statusCode == 200 || resp.statusCode == 201) {
-        final body = _authMap(resp);
-        final data = _backendApiMapOrNull(body['data']);
-        final token = body['token'] as String? ?? data?['token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          await setAuthToken(token, expectedEpoch: sessionEpoch);
-          return true;
-        }
-      }
-      return false;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.issueDebugTokenForWallet failed (${e.runtimeType})',
-      );
-      return false;
-    }
   }
 }

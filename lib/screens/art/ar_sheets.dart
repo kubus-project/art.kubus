@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_color_roles.dart';
@@ -102,7 +103,7 @@ class ArSettingsSheet extends StatelessWidget {
   const ArSettingsSheet({
     super.key,
     this.flashLabel,
-    this.flashEnabled = false,
+    this.flash,
     this.onToggleFlash,
     this.markerAction,
     required this.clearAllLabel,
@@ -112,7 +113,9 @@ class ArSettingsSheet extends StatelessWidget {
   });
 
   final String? flashLabel;
-  final bool flashEnabled;
+
+  /// Null while there is no light to switch.
+  final ValueListenable<bool?>? flash;
   final VoidCallback? onToggleFlash;
   final Widget? markerAction;
   final String clearAllLabel;
@@ -126,11 +129,16 @@ class ArSettingsSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (flashLabel != null && onToggleFlash != null)
-          _FlashRow(
-            label: flashLabel!,
-            enabled: flashEnabled,
-            onPressed: onToggleFlash!,
+        if (flash != null && flashLabel != null && onToggleFlash != null)
+          ValueListenableBuilder<bool?>(
+            valueListenable: flash!,
+            builder: (_, on, __) => on == null
+                ? const SizedBox.shrink()
+                : _FlashRow(
+                    label: flashLabel!,
+                    enabled: on,
+                    onPressed: onToggleFlash!,
+                  ),
           ),
         if (markerAction != null) markerAction!,
         ArSheetActionRow(
@@ -596,11 +604,6 @@ class _ArtworkPicture extends StatelessWidget {
       height: 55,
       semanticLabel: title,
       placeholderBuilder: (_) => SizedBox(
-        width: 55,
-        height: 55,
-        child: ArtworkCoverFallback(recordId: recordId, small: true),
-      ),
-      errorBuilder: (_, __, ___) => SizedBox(
         width: 55,
         height: 55,
         child: ArtworkCoverFallback(recordId: recordId, small: true),

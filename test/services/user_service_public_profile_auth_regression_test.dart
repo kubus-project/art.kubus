@@ -38,6 +38,7 @@ void main() {
               'username': 'someone',
               'displayName': 'Someone Else',
               'bio': '',
+              'createdAt': '2026-05-25T00:00:00.000Z',
             },
           }),
           200,
@@ -55,6 +56,7 @@ void main() {
 
     final user = await UserService.getUserById(otherWallet, forceRefresh: true);
     expect(user, isNotNull);
+    expect(user!.joinedDate, '2026-05-25T00:00:00.000Z');
 
     expect(
       requests.any((r) => r.url.path.contains('/api/achievements/user/')),

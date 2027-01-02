@@ -28,9 +28,9 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/spatial/spatial_account_rebuild.dart';
 import 'artwork_spatial_mask_review_screen.dart';
 import 'artwork_spatial_review_screen.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 class ArtworkSpatialSourceScreen extends StatefulWidget {
   const ArtworkSpatialSourceScreen({
@@ -75,7 +75,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   SpatialProcessingOffer? _processingOffer;
   String? _processingOfferContextKey;
   Timer? _poll;
-  DialogRoute<bool>? _deleteDialog;
+  ModalRoute<Object?>? _deleteDialog;
   final _progress = <String, SpatialSourceFile>{};
   bool _accepted = false;
   bool _busy = false;
@@ -98,10 +98,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
   /// for the writes as much as for the reads: a workspace, a file or an attempt
   /// started then would be made under the other account's token. See the mask
   /// review.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   /// A refresh is owed when this route becomes readable and visible again.
   bool _readDue = false;
@@ -660,39 +657,22 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final l10n = AppLocalizations.of(context)!;
     var shouldRefresh = false;
     try {
-      final navigator = Navigator.of(context, rootNavigator: true);
-      final confirmation = DialogRoute<bool>(
-        context: context,
-        themes: InheritedTheme.capture(from: context, to: navigator.context),
-        traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-        barrierColor: DialogTheme.of(context).barrierColor ??
-            Theme.of(context).dialogTheme.barrierColor ??
-            Colors.black54,
-        builder: (context) {
-          if (!_readable) return const SizedBox.shrink();
-          return KubusAlertDialog(
-            title: KubusWholeWords(
-                child: Text(file == null
-                    ? l10n.spatialSourceDelete
-                    : l10n.spatialSourceDeleteFileQuestion)),
-            content: Text(file?.name ?? l10n.spatialSourceDeleteConfirmation),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(l10n.commonCancel)),
-              FilledButton(
-                  style: kubusDestructiveStyle(context),
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(file == null
-                      ? l10n.spatialSourceDelete
-                      : l10n.spatialSourceDeleteFile)),
-            ],
-          );
+      final confirm = await showKubusConfirm(
+        context,
+        title: file == null
+            ? l10n.spatialSourceDelete
+            : l10n.spatialSourceDeleteFileQuestion,
+        body: file?.name ?? l10n.spatialSourceDeleteConfirmation,
+        action: file == null
+            ? l10n.spatialSourceDelete
+            : l10n.spatialSourceDeleteFile,
+        onShown: (route) {
+          _deleteDialog = route;
+          // The account may have left before the question was drawn.
+          if (!_readable) scheduleMicrotask(onAccountIdentityChanged);
         },
       );
-      _deleteDialog = confirmation;
-      final confirm = await navigator.push(confirmation);
-      if (confirm != true || !_readable) return;
+      if (!confirm || !_readable) return;
       setState(() {
         _busy = true;
         _actionFailed = false;
@@ -884,7 +864,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     final awaitingAreas = attempt?.maskReviewAwaitingDecision == true;
     final candidateReady =
         attempt?.state == 'ready' && attempt?.candidateDraftId != null;
-    final wide = MediaQuery.sizeOf(context).width >= 761;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.tabletFrom;
 
     final side = <Widget>[
       Text(l10n.spatialSourceFormats, style: type.small),
@@ -1076,17 +1056,11 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
             const SizedBox(height: KubusSpace.s13),
             Semantics(
               liveRegion: true,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 13,
-                    height: 13,
-                    color: KubusColorRoles.of(context).destructive,
-                  ),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(child: Text(error, style: type.body)),
-                ],
+              child: KubusSquareLine(
+                color: KubusColorRoles.of(context).destructive,
+                style: type.body,
+                gap: KubusSpace.s13,
+                child: Text(error, style: type.body),
               ),
             ),
           ],
@@ -1129,7 +1103,7 @@ class _ArtworkSpatialSourceScreenState extends State<ArtworkSpatialSourceScreen>
     return KubusPage(
       title: l10n.spatialPhotosWord,
       place: KubusPlace.ar,
-      splitFrom: 761,
+      splitFrom: KubusGrid.tabletFrom,
       beside: artwork == null || artwork.title.trim().isEmpty
           ? null
           : KubusFamilyBrandText(artwork.title.trim(), style: type.subheading),

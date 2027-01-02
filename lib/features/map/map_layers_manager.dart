@@ -12,6 +12,12 @@ import 'shared/map_marker_lod.dart';
 import '../../utils/maplibre_style_utils.dart';
 import '../../widgets/map_marker_style_config.dart';
 
+const Object _markerEntryScaleMultiplier = <Object>[
+  'coalesce',
+  <Object>['get', 'entryScale'],
+  1.0,
+];
+
 /// Minimal controller surface used by [MapLayersManager].
 ///
 /// This keeps [MapLayersManager] unit-testable without requiring the concrete
@@ -27,12 +33,6 @@ abstract class MapLayersController {
     Map<String, dynamic> data, {
     String? promoteId,
   });
-
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  );
 
   Future<void> addSymbolLayer(
     String sourceId,
@@ -55,16 +55,8 @@ abstract class MapLayersController {
     String sourceId,
     String layerId,
     ml.CircleLayerProperties properties, {
-    double? minzoom,
-    double? maxzoom,
     dynamic filter,
   });
-
-  Future<void> addFillLayer(
-    String sourceId,
-    String layerId,
-    ml.FillLayerProperties properties,
-  );
 
   Future<void> addLineLayer(
     String sourceId,
@@ -94,19 +86,6 @@ class MapLibreLayersController implements MapLayersController {
   final ml.MapLibreMapController _controller;
 
   @override
-  Future<void> addFillLayer(
-    String sourceId,
-    String layerId,
-    ml.FillLayerProperties properties,
-  ) =>
-      _controller.addFillLayer(
-        sourceId,
-        layerId,
-        properties,
-        enableInteraction: false,
-      );
-
-  @override
   Future<List<dynamic>> getLayerIds() => _controller.getLayerIds();
 
   @override
@@ -122,15 +101,6 @@ class MapLibreLayersController implements MapLayersController {
     String? promoteId,
   }) {
     return _controller.addGeoJsonSource(id, data, promoteId: promoteId);
-  }
-
-  @override
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  ) {
-    return _controller.addFillExtrusionLayer(sourceId, layerId, properties);
   }
 
   @override
@@ -161,16 +131,12 @@ class MapLibreLayersController implements MapLayersController {
     String sourceId,
     String layerId,
     ml.CircleLayerProperties properties, {
-    double? minzoom,
-    double? maxzoom,
     dynamic filter,
   }) {
     return _controller.addCircleLayer(
       sourceId,
       layerId,
       properties,
-      minzoom: minzoom,
-      maxzoom: maxzoom,
       filter: filter,
       // Circle layers stay interactive, as before: on web a tap is delivered
       // only for interactive layers, and the circle hit areas are the tap
@@ -289,24 +255,15 @@ ml.CircleLayerProperties kubusLocationPulseProperties({
 @immutable
 class KubusMarkerLayerStyleState {
   const KubusMarkerLayerStyleState({
-    required this.pressedMarkerId,
-    required this.hoveredMarkerId,
     required this.selectedMarkerId,
-    required this.selectionPopAnimationValue,
     required this.cubeLayerVisible,
     this.markerPulsePhase = 0.0,
     this.reduceMotion = false,
     this.locationAccentColor,
-    this.markerBadgeBobOffsetPx = 0.0,
     this.rasterPixelRatio = 1.0,
   });
 
-  final String? pressedMarkerId;
-  final String? hoveredMarkerId;
   final String? selectedMarkerId;
-
-  /// 0..1 from the marker selection pop animation controller.
-  final double selectionPopAnimationValue;
 
   final bool cubeLayerVisible;
 
@@ -315,21 +272,9 @@ class KubusMarkerLayerStyleState {
   final bool reduceMotion;
   final Color? locationAccentColor;
 
-  /// Current vertical bob offset (screen px) of the floating marker badge.
-  final double markerBadgeBobOffsetPx;
   final double rasterPixelRatio;
 }
 
-/// Centralizes marker/cube icon layer styling updates.
-///
-/// Both mobile and desktop map screens were previously maintaining duplicated
-/// logic to:
-/// - build interaction expressions (hover/press/selection)
-/// - throttle style updates
-/// - queue updates when MapLibre rejects concurrent calls
-///
-/// This helper keeps behavior stable while making styling a single source of
-/// truth.
 /// The SDK otherwise serializes every absent property as null, resetting
 /// unrelated layout/paint. A patch must contain only the supplied properties.
 class _KubusLayerPropertyPatch implements ml.LayerProperties {
@@ -369,11 +314,7 @@ class KubusMarkerLayerStyler {
     }
   }
 
-  KubusMarkerLayerStyler({
-    Duration minInterval = const Duration(milliseconds: 66),
-  }) : _minIntervalMs = minInterval.inMilliseconds;
-
-  final int _minIntervalMs;
+  static const int _minIntervalMs = 66;
 
   int _lastMarkerLayerStyleUpdateMs = 0;
   bool _markerLayerStyleUpdateInFlight = false;
@@ -452,18 +393,12 @@ class KubusMarkerLayerStyler {
     double constantScale = 1.0,
     bool cover = false,
   }) {
-    final entryScale = <Object>[
-      'coalesce',
-      <Object>['get', 'entryScale'],
-      1.0,
-    ];
-
     return MapMarkerStyleConfig.iconSizeExpression(
       constantScale: constantScale,
       rasterPixelRatio: cover
           ? MapMarkerStyleConfig.coverRasterPixelRatio(state.rasterPixelRatio)
           : state.rasterPixelRatio,
-      multiplier: entryScale,
+      multiplier: _markerEntryScaleMultiplier,
       largeImageScaleProperty: cover ? 'coverRasterScale' : 'iconRasterScale',
     );
   }
@@ -661,21 +596,7 @@ class KubusMarkerLayerStyler {
                 constantScale: cubeIconVisible
                     ? MapMarkerStyleConfig.pitchedSymbolScale
                     : 1),
-            iconOpacity: KubusMarkerLod.markerOpacityExpression(
-              entryOpacity: const <Object>[
-                '*',
-                <Object>[
-                  'coalesce',
-                  <Object>['get', 'entryOpacity'],
-                  1.0,
-                ],
-                <Object>[
-                  'coalesce',
-                  <Object>['get', 'coverReveal'],
-                  0.0,
-                ],
-              ],
-            ),
+            iconOpacity: _coverOpacity(),
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
             iconAnchor: KubusMarkerLod.hitboxAnchor,
@@ -936,9 +857,6 @@ class _MarkerSourceWriteQueue {
 /// - Runtime errors are prevented by design:
 ///   - missing layer/source operations are best-effort no-ops
 ///   - all MapLibre calls are wrapped in try/catch
-///
-/// Note: This manager currently installs the same set of layers/sources that
-/// were previously duplicated in `MapScreen` and `DesktopMapScreen`.
 class MapLayersManager {
   static const String gangPresenceSourceId = 'kubus_gang_presence_source';
   static const String gangPresenceLayerId = 'kubus_gang_presence_layer';
@@ -1243,21 +1161,6 @@ class MapLayersManager {
     return jsonEncode(canonicalize(value));
   }
 
-  Future<void> upsertUserLocationData(
-    Map<String, dynamic> featureCollection,
-  ) async {
-    if (!hasSource(_ids.locationSourceId)) return;
-    try {
-      _sourceUpdateCalls += 1;
-      await _controller.setGeoJsonSource(
-        _ids.locationSourceId,
-        featureCollection,
-      );
-    } catch (_) {
-      // Best-effort.
-    }
-  }
-
   /// Style epoch the currently installed layers belong to, or null when no
   /// installation has completed yet.
   int? get initializedStyleEpoch => _initializedForStyleEpoch;
@@ -1393,20 +1296,6 @@ class MapLayersManager {
       }
     }
     return const WalkingRouteMutationResult.success();
-  }
-
-  Future<void> upsertPendingMarkerData(
-    Map<String, dynamic> featureCollection,
-  ) async {
-    final sourceId = _ids.pendingSourceId;
-    if (sourceId == null) return;
-    if (!hasSource(sourceId)) return;
-    try {
-      _sourceUpdateCalls += 1;
-      await _controller.setGeoJsonSource(sourceId, featureCollection);
-    } catch (_) {
-      // Best-effort.
-    }
   }
 
   /// Size, step and fade of the animals. The layer is added once; everything
@@ -1576,30 +1465,6 @@ class MapLayersManager {
     await safeSetLayerVisibility(_ids.markerLayerId, !show3d);
   }
 
-  Future<void> setVisibility({
-    bool? markers2d,
-    bool? markers3d,
-    bool? userLocation,
-    bool? pendingMarker,
-  }) async {
-    if (markers2d != null) {
-      await safeSetLayerVisibility(_ids.markerLayerId, markers2d);
-    }
-    if (markers3d != null) {
-      await safeSetLayerVisibility(_ids.cubeLayerId, false);
-      await safeSetLayerVisibility(_ids.cubeIconLayerId, markers3d);
-    }
-    if (userLocation != null) {
-      await safeSetLayerVisibility(_ids.locationLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationAccuracyLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationPulseLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationHeadingLayerId, userLocation);
-    }
-    if (pendingMarker != null && _ids.pendingLayerId != null) {
-      await safeSetLayerVisibility(_ids.pendingLayerId!, pendingMarker);
-    }
-  }
-
   Future<void> safeSetLayerVisibility(String layerId, bool visible) async {
     if (!hasLayer(layerId)) return;
     try {
@@ -1620,21 +1485,6 @@ class MapLayersManager {
       await _controller.setLayerProperties(layerId, properties);
     } catch (_) {
       // Best-effort.
-    }
-  }
-
-  /// Best-effort paint property setter. Uses dynamic invocation so it works
-  /// across maplibre_gl plugin versions.
-  Future<void> safeSetPaintProperty(
-    String layerId,
-    String name,
-    Object value,
-  ) async {
-    if (!hasLayer(layerId)) return;
-    try {
-      await _controller.setPaintProperty(layerId, name, value);
-    } catch (_) {
-      // If the plugin doesn't support paint property mutation, ignore.
     }
   }
 
@@ -1854,11 +1704,7 @@ class MapLayersManager {
         iconImage: _isometricPedestalImageId,
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1921,11 +1767,7 @@ class MapLayersManager {
         iconImage: const <Object>['get', 'icon'],
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           rasterPixelRatio: symbolRasterPixelRatio,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1948,11 +1790,7 @@ class MapLayersManager {
         iconSize: MapMarkerStyleConfig.iconSizeExpression(
           constantScale: MapMarkerStyleConfig.pitchedSymbolScale,
           rasterPixelRatio: symbolRasterPixelRatio,
-          multiplier: <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
         iconOpacity: _lodMarkerOpacity(),
         iconAllowOverlap: true,
@@ -1982,27 +1820,9 @@ class MapLayersManager {
           rasterPixelRatio: MapMarkerStyleConfig.coverRasterPixelRatio(
               symbolRasterPixelRatio),
           largeImageScaleProperty: 'coverRasterScale',
-          multiplier: const <Object>[
-            'coalesce',
-            <Object>['get', 'entryScale'],
-            1.0,
-          ],
+          multiplier: _markerEntryScaleMultiplier,
         ),
-        iconOpacity: KubusMarkerLod.markerOpacityExpression(
-          entryOpacity: const <Object>[
-            '*',
-            <Object>[
-              'coalesce',
-              <Object>['get', 'entryOpacity'],
-              1.0,
-            ],
-            <Object>[
-              'coalesce',
-              <Object>['get', 'coverReveal'],
-              0.0,
-            ],
-          ],
-        ),
+        iconOpacity: _coverOpacity(),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
         iconAnchor: KubusMarkerLod.hitboxAnchor,
@@ -2511,3 +2331,20 @@ class MapLayersManager {
       ..addAll(_registeredImages);
   }
 }
+
+// A cover fades in on its own reveal, on top of the marker's entry.
+Object _coverOpacity() => KubusMarkerLod.markerOpacityExpression(
+      entryOpacity: const <Object>[
+        '*',
+        <Object>[
+          'coalesce',
+          <Object>['get', 'entryOpacity'],
+          1.0,
+        ],
+        <Object>[
+          'coalesce',
+          <Object>['get', 'coverReveal'],
+          0.0,
+        ],
+      ],
+    );

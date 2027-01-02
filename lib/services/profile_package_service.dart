@@ -5,13 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
 import '../community/community_interactions.dart';
-import '../models/achievement_progress.dart' as legacy;
+import '../models/achievement_progress.dart';
 import '../models/achievements.dart' as backend;
 import '../models/profile_artworks_page.dart';
 import '../models/profile_package.dart';
 import '../models/user.dart';
 import '../models/user_profile.dart';
 import '../utils/profile_showcase_normalizer.dart';
+import '../utils/public_record.dart';
 import '../utils/wallet_utils.dart';
 import 'backend_api_service.dart';
 import 'account_cache_store.dart';
@@ -19,14 +20,7 @@ import 'account_identity.dart';
 import 'public_entity_load_outcome.dart';
 import 'stats_api_service.dart';
 import 'user_service.dart';
-
-enum ProfilePackageCacheStatus {
-  none,
-  profileShellOnly,
-  complete,
-  staleComplete,
-  failed,
-}
+import '../utils/uuid.dart';
 
 @immutable
 class ProfilePostAuthorFilter {
@@ -235,7 +229,7 @@ class ProfilePackageService {
   /// profile has overtaken. It is dropped, which says nothing about the
   /// profile: whoever still shows the page asks again.
   static const PublicEntityLoadOutcome<ProfileCriticalPackage> overtaken =
-      PublicEntityTransientFailure<ProfileCriticalPackage>(reason: 'overtaken');
+      PublicEntityTransientFailure<ProfileCriticalPackage>.overtaken();
 
   /// Public-entry variant of [loadPublicProfileCriticalPackage]: a failed
   /// lookup is a [PublicEntityTransientFailure], never a missing profile.
@@ -428,36 +422,6 @@ class ProfilePackageService {
     );
   }
 
-  static Future<ProfilePackage?> loadPublicProfilePackage(
-    String walletAddress, {
-    bool forceRefresh = false,
-    bool includePosts = true,
-    bool includeShowcase = true,
-    String? username,
-  }) async {
-    final critical = await loadPublicProfileCriticalPackage(
-      walletAddress,
-      forceRefresh: forceRefresh,
-      username: username,
-    );
-    if (critical == null || !critical.isComplete) return null;
-
-    final extended = (includePosts || includeShowcase)
-        ? await loadPublicProfileExtendedPackage(
-            critical.user.id,
-            forceRefresh: forceRefresh,
-            includePosts: includePosts,
-            includeShowcase: includeShowcase,
-            user: critical.user,
-          )
-        : getCachedExtendedPackage(critical.user.id, allowStale: true);
-
-    return ProfilePackage.fromParts(
-      critical: critical,
-      extended: extended,
-    );
-  }
-
   static ProfileCriticalPackage? getCachedCriticalPackage(
     String walletAddress, {
     bool allowStale = true,
@@ -487,18 +451,15 @@ class ProfilePackageService {
         _extendedCache[WalletUtils.normalize(wallet)];
   }
 
-  static ProfilePackage? getCachedPackage(
-    String walletAddress, {
-    bool allowStale = true,
-  }) {
+  static ProfilePackage? getCachedPackage(String walletAddress) {
     final critical = getCachedCriticalPackage(
       walletAddress,
-      allowStale: allowStale,
+      allowStale: true,
     );
     if (critical == null) return null;
     return ProfilePackage.fromParts(
       critical: critical,
-      extended: getCachedExtendedPackage(walletAddress, allowStale: allowStale),
+      extended: getCachedExtendedPackage(walletAddress, allowStale: true),
     );
   }
 
@@ -532,85 +493,26 @@ class ProfilePackageService {
   static Future<ProfileExtendedPackage?> prefetchPublicProfileExtendedPackage(
     String walletAddress, {
     bool forceRefresh = false,
-    bool includePosts = true,
-    bool includeShowcase = true,
     User? user,
   }) {
     return loadPublicProfileExtendedPackage(
       walletAddress,
       forceRefresh: forceRefresh,
-      includePosts: includePosts,
-      includeShowcase: includeShowcase,
       user: user,
     );
-  }
-
-  static Future<ProfilePackage?> prefetchPublicProfilePackage(
-    String walletAddress, {
-    bool forceRefresh = false,
-    String? username,
-  }) {
-    return loadPublicProfilePackage(
-      walletAddress,
-      forceRefresh: forceRefresh,
-      includePosts: true,
-      includeShowcase: true,
-      username: username,
-    );
-  }
-
-  static ProfilePackageCacheStatus cacheStatus(String walletAddress) {
-    _syncCacheScope();
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return ProfilePackageCacheStatus.none;
-    final critical = _criticalCache[wallet];
-    if (critical != null && critical.isComplete) {
-      return critical.isFresh(cacheTtl)
-          ? ProfilePackageCacheStatus.complete
-          : ProfilePackageCacheStatus.staleComplete;
-    }
-    if (_failedAt.containsKey(wallet)) return ProfilePackageCacheStatus.failed;
-    if (UserService.getCachedUser(wallet) != null) {
-      return ProfilePackageCacheStatus.profileShellOnly;
-    }
-    return ProfilePackageCacheStatus.none;
   }
 
   static void invalidate(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: true, extended: true);
+    _removeKeys(wallet, critical: true);
     unawaited(_persistCriticalCache());
   }
 
-  static void invalidateMany(Iterable<String> walletAddresses) {
-    var changed = false;
-    for (final walletAddress in walletAddresses) {
-      final wallet = WalletUtils.canonical(walletAddress);
-      if (wallet.isEmpty) continue;
-      _removeKeys(wallet, critical: true, extended: true);
-      changed = true;
-    }
-    if (changed) unawaited(_persistCriticalCache());
-  }
-
-  static void invalidateAchievements(String walletAddress) {
+  static void invalidateExtended(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: true, extended: false);
-    unawaited(_persistCriticalCache());
-  }
-
-  static void invalidatePosts(String walletAddress) {
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: false, extended: true);
-  }
-
-  static void invalidateShowcase(String walletAddress) {
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: false, extended: true);
+    _removeKeys(wallet, critical: false);
   }
 
   static void patchUser(
@@ -622,8 +524,7 @@ class ProfilePackageService {
     if (wallet.isEmpty) return;
     final critical = _criticalCache[wallet];
     if (critical == null) return;
-    final nextUser = patch(critical.user);
-    _storeCriticalPackage(critical.copyWith(user: nextUser));
+    _storeCriticalPackage(critical.patched(user: patch(critical.user)));
   }
 
   static void patchStats(String walletAddress, Map<String, int> patch) {
@@ -632,19 +533,7 @@ class ProfilePackageService {
     if (wallet.isEmpty || patch.isEmpty) return;
     final critical = _criticalCache[wallet];
     if (critical == null) return;
-    final updatedStats = <String, int>{...critical.publicStats, ...patch};
-    _storeCriticalPackage(
-      critical.copyWith(
-        publicStats: updatedStats,
-        user: critical.user.copyWith(
-          postsCount: updatedStats['posts'] ?? critical.user.postsCount,
-          followersCount:
-              updatedStats['followers'] ?? critical.user.followersCount,
-          followingCount:
-              updatedStats['following'] ?? critical.user.followingCount,
-        ),
-      ),
-    );
+    _storeCriticalPackage(critical.patched(stats: patch));
   }
 
   /// Patches every cached critical package of an account known by identity
@@ -657,26 +546,14 @@ class ProfilePackageService {
   ) {
     _patchByIdentity(
       identity,
-      (critical) => critical.copyWith(user: patch(critical.user)),
+      (critical) => critical.patched(user: patch(critical.user)),
     );
   }
 
   /// Identity-keyed variant of [patchStats]; see [patchUserByIdentity].
   static void patchStatsByIdentity(String identity, Map<String, int> patch) {
     if (patch.isEmpty) return;
-    _patchByIdentity(identity, (critical) {
-      final updatedStats = <String, int>{...critical.publicStats, ...patch};
-      return critical.copyWith(
-        publicStats: updatedStats,
-        user: critical.user.copyWith(
-          postsCount: updatedStats['posts'] ?? critical.user.postsCount,
-          followersCount:
-              updatedStats['followers'] ?? critical.user.followersCount,
-          followingCount:
-              updatedStats['following'] ?? critical.user.followingCount,
-        ),
-      );
-    });
+    _patchByIdentity(identity, (critical) => critical.patched(stats: patch));
   }
 
   static void _patchByIdentity(
@@ -703,25 +580,21 @@ class ProfilePackageService {
     unawaited(_persistCriticalCache());
   }
 
-  static void patchPosts(
-    String walletAddress,
-    List<CommunityPost> posts, {
-    bool updateCount = true,
-  }) {
+  /// Puts the rows read so far into a stored package. Their number is not the
+  /// total, and a package of posts alone would report a person without works.
+  static void patchPosts(String walletAddress, List<CommunityPost> posts) {
     _syncCacheScope();
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
     final current = _extendedCache[wallet];
+    if (current == null) return;
     _storeExtendedPackage(
       wallet,
-      (current ?? ProfileExtendedPackage(fetchedAt: DateTime.now())).copyWith(
+      current.copyWith(
         initialPosts: List<CommunityPost>.from(posts),
         fetchedAt: DateTime.now(),
       ),
     );
-    if (updateCount) {
-      patchStats(wallet, <String, int>{'posts': posts.length});
-    }
   }
 
   static void patchAchievementResult(
@@ -734,24 +607,24 @@ class ProfilePackageService {
     final critical = _criticalCache[wallet];
     if (critical == null) return;
 
-    final progressById = <String, legacy.AchievementProgress>{
+    final progressById = <String, AchievementProgress>{
       for (final item in critical.achievementProgress) item.achievementId: item,
     };
     for (final progress in result.progress) {
-      final code = progress.achievementCode.trim();
+      final code = progress.achievementId.trim();
       if (code.isEmpty) continue;
-      progressById[code] = legacy.AchievementProgress(
+      progressById[code] = AchievementProgress(
         achievementId: code,
         currentProgress: progress.currentProgress,
         isCompleted: progress.isCompleted,
-        completedDate: progress.completedAt,
+        completedDate: progress.completedDate,
       );
     }
     for (final unlocked in result.unlocked) {
       final code = unlocked.code.trim();
       if (code.isEmpty) continue;
       final current = progressById[code];
-      progressById[code] = legacy.AchievementProgress(
+      progressById[code] = AchievementProgress(
         achievementId: code,
         currentProgress: current?.currentProgress ?? 1,
         isCompleted: true,
@@ -1014,79 +887,9 @@ class ProfilePackageService {
     Iterable<Map<String, dynamic>> records,
   ) =>
       records
-          .where(_isPublicProfileRecord)
+          .where(isPublicRecord)
           .map((record) => Map<String, dynamic>.from(record))
           .toList(growable: false);
-
-  static bool _isPublicProfileRecord(Map<String, dynamic> record) {
-    for (final key in const <String>[
-      'isPublic',
-      'is_public',
-      'public',
-      'published',
-      'isPublished',
-      'is_published',
-      'isActive',
-      'is_active',
-    ]) {
-      if (record.containsKey(key) && _explicitFalse(record[key])) return false;
-    }
-    for (final key in const <String>[
-      'isPrivate',
-      'is_private',
-      'private',
-      'isDraft',
-      'is_draft',
-      'draft',
-      'isHidden',
-      'is_hidden',
-      'deleted',
-      'isDeleted',
-      'is_deleted',
-    ]) {
-      if (record.containsKey(key) && _explicitTrue(record[key])) return false;
-    }
-    final visibility = (record['visibility'] ?? record['privacy'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    if (visibility.isNotEmpty &&
-        visibility != 'public' &&
-        visibility != 'published') {
-      return false;
-    }
-    final status = (record['status'] ??
-            record['publicationStatus'] ??
-            record['publication_status'] ??
-            record['moderationStatus'] ??
-            record['moderation_status'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    return !const <String>{
-      'draft',
-      'private',
-      'unpublished',
-      'pending',
-      'rejected',
-      'hidden',
-      'deleted',
-      'inactive',
-    }.contains(status);
-  }
-
-  static bool _explicitFalse(dynamic value) {
-    if (value == false || value == 0) return true;
-    final normalized = value?.toString().trim().toLowerCase();
-    return normalized == 'false' || normalized == '0' || normalized == 'no';
-  }
-
-  static bool _explicitTrue(dynamic value) {
-    if (value == true || value == 1) return true;
-    final normalized = value?.toString().trim().toLowerCase();
-    return normalized == 'true' || normalized == '1' || normalized == 'yes';
-  }
 
   /// Authored and documented artwork sections of a profile. Older backends
   /// ignore `relationship` and answer with the legacy mixed list; that list is
@@ -1121,7 +924,9 @@ class ProfilePackageService {
           limit: limit,
           includeAuth: asOwner,
         );
-      } catch (_) {}
+      } catch (_) {
+        // Documented work is a supplemental read; authored work remains usable.
+      }
       final rawItems = authored
           .take(200)
           .map((artwork) => artwork.toMap())
@@ -1337,7 +1142,6 @@ class ProfilePackageService {
   static void _removeKeys(
     String wallet, {
     required bool critical,
-    required bool extended,
   }) {
     final normalized = WalletUtils.normalize(wallet);
     final keys = <String>{wallet, normalized};
@@ -1351,15 +1155,13 @@ class ProfilePackageService {
         (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
       );
     }
-    if (extended) {
-      _bumpEpoch(_extendedInvalidationEpoch, keys);
-      for (final key in keys) {
-        _extendedCache.remove(key);
-      }
-      _extendedInFlight.removeWhere(
-        (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
-      );
+    _bumpEpoch(_extendedInvalidationEpoch, keys);
+    for (final key in keys) {
+      _extendedCache.remove(key);
     }
+    _extendedInFlight.removeWhere(
+      (key, _) => keys.contains(key) || key.startsWith('$wallet|'),
+    );
   }
 
   static void _bumpEpoch(Map<String, int> epochs, Set<String> keys) {
@@ -1405,7 +1207,9 @@ class ProfilePackageService {
             return;
           }
           _storeCriticalPackage(critical, persist: false);
-        } catch (_) {}
+        } catch (_) {
+          // One malformed persisted entry does not block the rest of the cache.
+        }
       }
     } catch (e) {
       if (kDebugMode) {
@@ -1465,10 +1269,7 @@ class _ProfileLookup {
   final String wallet;
   final String? username;
 
-  bool get isUuid => RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-        caseSensitive: false,
-      ).hasMatch(wallet);
+  bool get isUuid => looksLikeRfcUuid(wallet);
 
   bool get hasLookup =>
       wallet.isNotEmpty || (username != null && username!.isNotEmpty);

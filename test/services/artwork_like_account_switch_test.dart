@@ -115,7 +115,6 @@ class _ServerApi implements ArtworkBackendApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -198,10 +197,6 @@ class _ServerApi implements ArtworkBackendApi {
       title: title ?? base.title,
     );
   }
-
-  @override
-  Future<int?> discoverArtworkWithCount(String artworkId) =>
-      throw UnimplementedError();
 
   @override
   Future<ArtworkComment> createArtworkComment({
@@ -365,51 +360,6 @@ void main() {
       expect(result.artwork, isNull);
       expect(artworks.getArtworkById('art-1')!.title, 'Harbour Light');
     });
-
-    test(
-        'a created artwork whose cover upload lands after the switch is not '
-        'cached for the next account', () async {
-      final backend = BackendApiService();
-      final uploadStarted = Completer<void>();
-      final gate = Completer<void>();
-      backend.setHttpClient(MockClient((request) async {
-        if (!uploadStarted.isCompleted) uploadStarted.complete();
-        await gate.future;
-        return http.Response(
-          jsonEncode(<String, Object?>{
-            'data': <String, Object?>{
-              'url': 'https://cdn.example.test/cover.png',
-            },
-          }),
-          200,
-          headers: const <String, String>{'content-type': 'application/json'},
-        );
-      }));
-      addTearDown(() => backend.setHttpClient(createPlatformHttpClient()));
-      final artworks = ArtworkProvider(backendApi: _server());
-
-      final create = artworks.createArtwork(
-        title: 'Created by the previous account',
-        description: 'Description',
-        position: const LatLng(46.0511, 14.5051),
-        artistName: 'Artist',
-        rewards: 0,
-        coverImageBytes: Uint8List.fromList(<int>[1, 2, 3]),
-        coverImageFilename: 'cover.png',
-        arEnabled: false,
-      );
-      await uploadStarted.future;
-      await _logout(artworks);
-      gate.complete();
-
-      expect(await create, isNull);
-      expect(
-        artworks.artworks.where(
-          (artwork) => artwork.title == 'Created by the previous account',
-        ),
-        isEmpty,
-      );
-    });
   });
 
   setUp(() async {
@@ -418,7 +368,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_secureStorageChannel, (call) async => null);
     // Every test starts as a guest with an empty block list in memory.
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
   });
 
   tearDown(() {
@@ -1054,7 +1008,8 @@ void main() {
       'collectible_series_v1',
       InstitutionStorage.legacyInstitutionsKey,
       InstitutionStorage.institutionsKey,
-      'institution_events_v1',
+      InstitutionStorage.legacyEventsKey,
+      InstitutionStorage.eventsKey,
       'event_registrations_v1_event-1',
     ];
 
@@ -1066,12 +1021,17 @@ void main() {
         'collectible_series_v1': '[]',
         InstitutionStorage.legacyInstitutionsKey: '[]',
         InstitutionStorage.institutionsKey: '[]',
-        'institution_events_v1': '[]',
+        InstitutionStorage.legacyEventsKey: '[]',
+        InstitutionStorage.eventsKey: '[]',
         'event_registrations_v1_event-1': '[]',
         'theme_mode': 'dark',
       });
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
+      await AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        AccountIdentity.purgeChangedAccount,
+      );
 
       final prefs = await SharedPreferences.getInstance();
       for (final key in purgedKeys) {
@@ -1126,13 +1086,13 @@ void main() {
       final blocks = BlockListService();
       await api.setAuthToken(tokenA);
       await blocks.blockWallet(walletX);
-      expect(await blocks.isWalletBlocked(walletX), isTrue);
+      expect(await blocks.readBlockedWallets(), contains(walletX));
 
       await api.setAuthToken(tokenB);
-      expect(await blocks.isWalletBlocked(walletX), isFalse);
+      expect(await blocks.readBlockedWallets(), isNot(contains(walletX)));
 
       await api.setAuthToken(tokenA);
-      expect(await blocks.isWalletBlocked(walletX), isTrue);
+      expect(await blocks.readBlockedWallets(), contains(walletX));
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('blocked_wallets_v1.user-a'), contains(walletX));
@@ -1148,10 +1108,10 @@ void main() {
       await blocks.blockWallet(walletX);
 
       await api.clearAuth();
-      expect(await blocks.isWalletBlocked(walletX), isFalse);
+      expect(await blocks.readBlockedWallets(), isNot(contains(walletX)));
 
       await api.setAuthToken(tokenA);
-      expect(await blocks.isWalletBlocked(walletX), isTrue);
+      expect(await blocks.readBlockedWallets(), contains(walletX));
     });
 
     test("a guest's blocks last for the session and never reach an account",
@@ -1160,7 +1120,7 @@ void main() {
       final blocks = BlockListService();
       await api.clearAuth();
       await blocks.blockWallet(walletX);
-      expect(await blocks.isWalletBlocked(walletX), isTrue);
+      expect(await blocks.readBlockedWallets(), contains(walletX));
 
       final prefs = await SharedPreferences.getInstance();
       expect(
@@ -1169,7 +1129,7 @@ void main() {
       );
 
       await api.setAuthToken(tokenA);
-      expect(await blocks.isWalletBlocked(walletX), isFalse);
+      expect(await blocks.readBlockedWallets(), isNot(contains(walletX)));
     });
 
     test(
@@ -1182,10 +1142,10 @@ void main() {
       final blocks = BlockListService();
 
       await api.setAuthToken(tokenA);
-      expect(await blocks.isWalletBlocked(walletX), isFalse);
+      expect(await blocks.readBlockedWallets(), isNot(contains(walletX)));
 
       await api.setAuthToken(tokenB);
-      expect(await blocks.isWalletBlocked(walletX), isFalse);
+      expect(await blocks.readBlockedWallets(), isNot(contains(walletX)));
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.containsKey('blocked_wallets_v1'), isFalse);

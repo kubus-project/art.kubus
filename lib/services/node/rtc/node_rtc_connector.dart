@@ -33,16 +33,12 @@ class NodeRtcConnector {
     required Uint8List? Function() pairedPublicKey,
     String? Function()? credential,
     this.authorizeVerifiedChannel,
-    Duration connectTimeout = const Duration(seconds: 30),
     Duration proofTimeout = const Duration(seconds: 10),
-    Duration relayStatsTimeout = NodeRelayClassifier.defaultSettleTimeout,
   })  : _signaling = signaling,
         _iceConfiguration = iceConfiguration,
         _pairedPublicKey = pairedPublicKey,
         _credential = credential ?? _noCredential,
-        _connectTimeout = connectTimeout,
-        _proofTimeout = proofTimeout,
-        _relayStatsTimeout = relayStatsTimeout;
+        _proofTimeout = proofTimeout;
 
   /// Request id reserved for the identity challenge.
   ///
@@ -59,12 +55,7 @@ class NodeRtcConnector {
       authorizeVerifiedChannel;
 
   static String? _noCredential() => null;
-  final Duration _connectTimeout;
   final Duration _proofTimeout;
-
-  /// How long the transport kind waits on ICE stats before being named
-  /// pessimistically. See [NodeRelayClassifier.settle].
-  final Duration _relayStatsTimeout;
 
   /// Negotiates a connection to [nodeId] and returns a verified transport.
   ///
@@ -80,8 +71,6 @@ class NodeRtcConnector {
     try {
       final activePeer = KubusRtcPeer(
         iceConfiguration: ice,
-        connectTimeout: _connectTimeout,
-        relayStatsTimeout: _relayStatsTimeout,
         onLocalDescription: (sdp, type) => _signaling.sendOffer(
           session.sessionId,
           sdp,

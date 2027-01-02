@@ -13,13 +13,11 @@ class MapMarkerLoadResult {
     required this.markers,
     required this.center,
     required this.fetchedAt,
-    this.bounds,
   });
 
   final List<ArtMarker> markers;
   final LatLng center;
   final DateTime fetchedAt;
-  final GeoBounds? bounds;
 }
 
 class MapMarkerHelper {
@@ -75,7 +73,6 @@ class MapMarkerHelper {
     int? zoomBucket,
     String? filtersKey,
     void Function()? onFailure,
-    int maxArtworkHydration = 70,
   }) async {
     final markers = await mapMarkerService.loadMarkers(
       center: center,
@@ -87,21 +84,11 @@ class MapMarkerHelper {
       onFailure: onFailure,
     );
 
-    final filteredMarkers =
-        markers.where((marker) => marker.hasValidPosition).toList();
-    unawaited(
-      hydrateMarkersWithArtworks(
-        artworkProvider,
-        filteredMarkers,
-        maxPrefetch: maxArtworkHydration,
-      ),
-    );
-
-    return MapMarkerLoadResult(
-      markers: filteredMarkers,
-      center: center,
-      fetchedAt: DateTime.now(),
-      bounds: null,
+    return finishLoad(
+      markers,
+      artworkProvider,
+      center,
+      maxPrefetch: 70,
     );
   }
 
@@ -117,7 +104,6 @@ class MapMarkerHelper {
     int? zoomBucket,
     String? filtersKey,
     void Function()? onFailure,
-    int maxArtworkHydration = 90,
   }) async {
     final markers = await mapMarkerService.loadMarkersInBounds(
       center: center,
@@ -129,21 +115,31 @@ class MapMarkerHelper {
       onFailure: onFailure,
     );
 
-    final filteredMarkers =
-        markers.where((marker) => marker.hasValidPosition).toList();
-    unawaited(
-      hydrateMarkersWithArtworks(
-        artworkProvider,
-        filteredMarkers,
-        maxPrefetch: maxArtworkHydration,
-      ),
+    return finishLoad(
+      markers,
+      artworkProvider,
+      center,
+      maxPrefetch: 90,
     );
+  }
 
+  static MapMarkerLoadResult finishLoad(
+    List<ArtMarker> markers,
+    ArtworkProvider provider,
+    LatLng center, {
+    required int maxPrefetch,
+  }) {
+    final filtered =
+        markers.where((marker) => marker.hasValidPosition).toList();
+    unawaited(hydrateMarkersWithArtworks(
+      provider,
+      filtered,
+      maxPrefetch: maxPrefetch,
+    ));
     return MapMarkerLoadResult(
-      markers: filteredMarkers,
+      markers: filtered,
       center: center,
       fetchedAt: DateTime.now(),
-      bounds: bounds,
     );
   }
 
@@ -157,7 +153,6 @@ class MapMarkerHelper {
     double refreshDistanceMeters = defaultRefreshDistanceMeters,
     bool hasMarkers = false,
     bool force = false,
-    Duration emptyFallbackInterval = defaultEmptyFallbackInterval,
   }) {
     if (force) return true;
 
@@ -169,7 +164,7 @@ class MapMarkerHelper {
             refreshDistanceMeters;
     final noMarkersYet = !hasMarkers &&
         (lastFetchTime == null ||
-            now.difference(lastFetchTime) >= emptyFallbackInterval);
+            now.difference(lastFetchTime) >= defaultEmptyFallbackInterval);
 
     return (movedEnough && timeElapsed) || noMarkersYet;
   }

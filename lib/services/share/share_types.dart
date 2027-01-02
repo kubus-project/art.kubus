@@ -22,38 +22,29 @@ enum ShareAction {
 }
 
 extension ShareEntityTypeX on ShareEntityType {
-  /// Stable string sent to backend/analytics.
-  String get analyticsTargetType {
-    switch (this) {
-      case ShareEntityType.post:
-        return 'post';
-      case ShareEntityType.artwork:
-        return 'artwork';
-      case ShareEntityType.marker:
-        return 'marker';
-      case ShareEntityType.event:
-        return 'event';
-      case ShareEntityType.exhibition:
-        return 'exhibition';
-      case ShareEntityType.profile:
-        return 'profile';
-      case ShareEntityType.nft:
-        return 'nft';
-      case ShareEntityType.collection:
-        return 'collection';
-      case ShareEntityType.institution:
-        return 'institution';
-    }
+  /// The word for this kind in a public address, in English and in Slovene.
+  (String, String) get publicWords => switch (this) {
+        ShareEntityType.artwork => ('artworks', 'umetnine'),
+        ShareEntityType.profile => ('profiles', 'profili'),
+        ShareEntityType.event => ('events', 'dogodki'),
+        ShareEntityType.exhibition => ('exhibitions', 'razstave'),
+        ShareEntityType.post => ('posts', 'objave'),
+        ShareEntityType.collection => ('collections', 'zbirke'),
+        ShareEntityType.nft => ('collectibles', 'zbirateljski-predmeti'),
+        ShareEntityType.marker => ('map', 'zemljevid'),
+        ShareEntityType.institution => ('institutions', 'institucije'),
+      };
+
+  /// The path of the public page (`/en/artworks/{id}`, `/sl/umetnine/{id}`);
+  /// any language other than `sl` is English.
+  String publicPath(String id, String languageCode) {
+    final (en, sl) = publicWords;
+    final head = languageCode == 'sl' ? 'sl/$sl' : 'en/$en';
+    return '/$head/${Uri.encodeComponent(id.trim())}';
   }
 
-  static ShareEntityType? tryParse(String? raw) {
-    final value = (raw ?? '').trim().toLowerCase();
-    if (value.isEmpty) return null;
-    for (final type in ShareEntityType.values) {
-      if (type.analyticsTargetType == value) return type;
-    }
-    return null;
-  }
+  /// Stable string sent to backend/analytics.
+  String get analyticsTargetType => name;
 }
 
 /// Minimal description of what is being shared.

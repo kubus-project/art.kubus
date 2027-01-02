@@ -84,12 +84,8 @@ extension _Visit on _ArtworkDetailState {
           uri != null &&
           uri.host.isNotEmpty &&
           ['https', 'http'].contains(uri.scheme))
-        _action(
-            context,
-            'attendance-record',
-            KubusGlyph.external,
-            l10n.workRecordOpen,
-            () => launchUrl(uri, mode: LaunchMode.externalApplication),
+        _action(context, 'attendance-record', KubusGlyph.external,
+            l10n.workRecordOpen, () => openExternalLink(context, uri),
             text: l10n.workRecordOpen)
     ]);
   }
@@ -253,7 +249,6 @@ extension _Visit on _ArtworkDetailState {
       context,
       page: page,
       title: AppLocalizations.of(context)!.foundTitle,
-      phonePageOwnsIsland: true,
     ));
   }
 
@@ -264,7 +259,6 @@ extension _Visit on _ArtworkDetailState {
     if (_pendingAttendanceTokens.containsKey(markerId)) return;
     final session = _capturePageSession();
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
     final route = ModalRoute.of(context);
     final shell = DesktopShellScope.of(context);
@@ -313,6 +307,8 @@ extension _Visit on _ArtworkDetailState {
         final wasIdempotent = replayed ||
             result.attendanceRecorded != true && result.viewedAdded != true;
         final claim = rewards.claim;
+        // The notice may outlive this page, so its link asks the app.
+        final app = Navigator.of(context, rootNavigator: true).context;
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text([
@@ -323,8 +319,7 @@ extension _Visit on _ArtworkDetailState {
                 ? null
                 : SnackBarAction(
                     label: l10n.exhibitionDetailPoapClaimAction,
-                    onPressed: () => unawaited(
-                        launchUrl(claim, mode: LaunchMode.externalApplication)),
+                    onPressed: () => unawaited(openExternalLink(app, claim)),
                   ),
             duration: const Duration(seconds: 4),
           ),
@@ -372,23 +367,7 @@ extension _Visit on _ArtworkDetailState {
           content: Text(
             authRequired ? l10n.workVisitSignIn : l10n.workVisitFailed,
           ),
-          action: authRequired
-              ? SnackBarAction(
-                  label: l10n.commonSignIn,
-                  onPressed: () {
-                    navigator.pushNamed(
-                      '/sign-in',
-                      arguments: {
-                        'redirectRoute': _publicReturnRoute(context),
-                        'redirectArguments': {
-                          'artworkId': artwork.id,
-                          'attendanceMarkerId': markerId,
-                        },
-                      },
-                    );
-                  },
-                )
-              : null,
+          action: authRequired ? _signInToReturn(artwork.id, markerId) : null,
         ),
         tone:
             authRequired ? KubusSnackBarTone.warning : KubusSnackBarTone.error,

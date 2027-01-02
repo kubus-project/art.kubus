@@ -74,7 +74,6 @@ class _OfferFormState extends State<_OfferForm> {
         ),
         const SizedBox(height: KubusSpace.s21),
         KubusFormTextField(
-          flat: true,
           label: l10n.marketplacePriceKub8Label,
           controller: _price,
           errorText: _error,

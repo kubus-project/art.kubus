@@ -8,9 +8,9 @@ import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/achievement_service.dart';
 import '../services/map_marker_service.dart';
-import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
-import '../services/telemetry/telemetry_uuid.dart';
+import '../utils/map_viewport_utils.dart';
+import '../utils/uuid.dart';
 
 class MarkerManagementProvider extends ChangeNotifier {
   MarkerManagementProvider({
@@ -319,18 +319,7 @@ class MarkerManagementProvider extends ChangeNotifier {
         updates['latitude'] ?? updates['lat'] ?? updates['position']?['lat'];
     final lngRaw =
         updates['longitude'] ?? updates['lng'] ?? updates['position']?['lng'];
-    final expectedLat = latRaw is num
-        ? latRaw.toDouble()
-        : double.tryParse(latRaw?.toString() ?? '');
-    final expectedLng = lngRaw is num
-        ? lngRaw.toDouble()
-        : double.tryParse(lngRaw?.toString() ?? '');
-    if (expectedLat != null &&
-        (marker.position.latitude - expectedLat).abs() > 0.000001) {
-      return false;
-    }
-    if (expectedLng != null &&
-        (marker.position.longitude - expectedLng).abs() > 0.000001) {
+    if (!MapViewportUtils.matchesPosition(marker.position, latRaw, lngRaw)) {
       return false;
     }
 
@@ -358,7 +347,7 @@ class MarkerManagementProvider extends ChangeNotifier {
 
       clientNonce = meta['clientNonce']?.toString().trim();
       if (clientNonce != null && clientNonce.isEmpty) clientNonce = null;
-      clientNonce ??= TelemetryUuid.v4();
+      clientNonce ??= randomUuid();
 
       meta['clientNonce'] = clientNonce;
       meta.putIfAbsent(
@@ -392,7 +381,7 @@ class MarkerManagementProvider extends ChangeNotifier {
     String? clientNonce,
   ) async {
     final epoch = _identityEpoch;
-    _noteContributionStarted();
+    MapMarkerService.noteContributionStarted(_telemetry);
     try {
       final created = await _api
           .createArtMarkerRecord(normalizedPayload)
@@ -400,7 +389,9 @@ class MarkerManagementProvider extends ChangeNotifier {
       if (epoch != _identityEpoch) {
         // Submitted under a previous account: the marker stays out of the
         // current account's list and map. The publish is still counted.
-        if (created != null) _noteContributionPublished();
+        if (created != null) {
+          MapMarkerService.noteContributionPublished(_telemetry);
+        }
         return created;
       }
       if (created == null) {
@@ -411,7 +402,7 @@ class MarkerManagementProvider extends ChangeNotifier {
             if ((marker.metadata?['clientNonce'] ?? '').toString() ==
                 clientNonce) {
               _mapMarkerService.notifyMarkerUpserted(marker);
-              _noteContributionPublished();
+              MapMarkerService.noteContributionPublished(_telemetry);
               return marker;
             }
           }
@@ -424,7 +415,7 @@ class MarkerManagementProvider extends ChangeNotifier {
       ];
       _mapMarkerService.notifyMarkerUpserted(created);
       _trackStreetArtAchievements(created);
-      _noteContributionPublished();
+      MapMarkerService.noteContributionPublished(_telemetry);
       notifyListeners();
       return created;
     } catch (e) {
@@ -442,7 +433,7 @@ class MarkerManagementProvider extends ChangeNotifier {
                 clientNonce) {
               _mapMarkerService.notifyMarkerUpserted(marker);
               _trackStreetArtAchievements(marker);
-              _noteContributionPublished();
+              MapMarkerService.noteContributionPublished(_telemetry);
               return marker;
             }
           }
@@ -468,33 +459,6 @@ class MarkerManagementProvider extends ChangeNotifier {
   /// ones, which would otherwise be the submissions missing from activation
   /// reporting.
   ///
-  /// This provider owns its own telemetry because it is a real production entry
-  /// point in its own right: `marker_editor_view` calls it directly and it
-  /// talks to `BackendApiService` itself rather than delegating to
-  /// [MapMarkerService]. The map screens use the other path. Since neither
-  /// wraps the other, one submission can only ever traverse one of them, so
-  /// both instrumenting themselves produces one event per marker rather than
-  /// two.
-  ///
-  /// The recovery branches are guarded per submission by [_createInFlightByNonce]
-  /// and are mutually exclusive with the direct-success branch, so a recovered
-  /// creation emits exactly one submitted event, never zero and never two.
-  void _noteContributionStarted() {
-    unawaited(
-      _telemetry
-          .trackContributionStarted(type: ContributionType.marker)
-          .catchError((_) {}),
-    );
-  }
-
-  void _noteContributionPublished() {
-    unawaited(
-      _telemetry
-          .trackSuccessfulContribution(ContributionType.marker)
-          .catchError((_) {}),
-    );
-  }
-
   Future<ArtMarker?> updateMarker(
     String markerId,
     Map<String, dynamic> updates,
@@ -613,7 +577,9 @@ class MarkerManagementProvider extends ChangeNotifier {
         _mapMarkerService.notifyMarkerUpserted(
           before.firstWhere((m) => m.id == id),
         );
-      } catch (_) {}
+      } catch (_) {
+        // The provider still restores its marker list and reports the failure.
+      }
       notifyListeners();
       return false;
     }

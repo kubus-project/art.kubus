@@ -95,7 +95,8 @@ Future<String> _httpGetUtf8(String url) async {
 List<String> _extractPathData(String svgText) {
   // Very small, forgiving parser: capture all path d="..." attributes.
   final reg = RegExp(r'<path[^>]*d="([^"]+)"', multiLine: true);
-  final allPaths = reg.allMatches(svgText).map((m) => m.group(1)!).toList(growable: false);
+  final allPaths =
+      reg.allMatches(svgText).map((m) => m.group(1)!).toList(growable: false);
 
   // Filter out common background/viewBox rectangles that render as white squares:
   // - Paths that match the 24x24 viewBox boundary (M0 0... h24 v24 H0 Z variations)
@@ -103,9 +104,12 @@ List<String> _extractPathData(String svgText) {
     final trimmed = p.replaceAll(RegExp(r'\s+'), ' ').toLowerCase().trim();
     // Skip empty, whitespace-only, or viewBox background paths
     if (trimmed.isEmpty) return false;
-    if (trimmed == 'm0 0h24v24h0z' || trimmed == 'm0 0h24v24h0v0z') return false;
+    if (trimmed == 'm0 0h24v24h0z' || trimmed == 'm0 0h24v24h0v0z') {
+      return false;
+    }
     // Also skip paths that are just the viewBox frame (start at origin, match 24x24)
-    if (RegExp(r'^m0\s*0[^m]*[hv]\s*24[^m]*[hv]\s*24[^m]*[hv]\s*0').hasMatch(trimmed)) {
+    if (RegExp(r'^m0\s*0[^m]*[hv]\s*24[^m]*[hv]\s*24[^m]*[hv]\s*0')
+        .hasMatch(trimmed)) {
       return false;
     }
     return true;

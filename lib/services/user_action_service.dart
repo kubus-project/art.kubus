@@ -8,7 +8,7 @@ import 'account_identity.dart';
 class UserActionService {
   static const _prefsKey = 'user_action_history';
   static const _maxEntries = 120;
-  static Future<void> _writeTail = Future<void>.value();
+  static Future<void>? _writeTail;
 
   Future<void> recordAction(
     UserActionEntry entry, {
@@ -18,10 +18,14 @@ class UserActionService {
     if (!requestScope.isCurrent) {
       return Future<void>.value();
     }
-    final operation =
-        _writeTail.then((_) => _recordAction(entry, requestScope));
-    _writeTail =
-        operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    final operation = (_writeTail ?? Future<void>.value())
+        .then((_) => _recordAction(entry, requestScope));
+    late final Future<void> tail;
+    void done() {
+      if (identical(_writeTail, tail)) _writeTail = null;
+    }
+
+    _writeTail = tail = operation.then((_) => done(), onError: (_) => done());
     return operation;
   }
 
@@ -48,7 +52,6 @@ class UserActionService {
   /// another account's actions are never returned.
   Future<List<Map<String, dynamic>>> getRecentActions({
     String? accountId,
-    int limit = 50,
   }) async {
     if (accountId != null &&
         accountId.trim() != AccountIdentity.accountKey.trim()) {
@@ -68,7 +71,7 @@ class UserActionService {
       } catch (_) {
         continue;
       }
-      if (entries.length >= limit) break;
+      if (entries.length >= 30) break;
     }
     return entries;
   }
@@ -81,7 +84,6 @@ class UserActionEntry {
   final String? description;
   final DateTime timestamp;
   final Map<String, dynamic>? metadata;
-  final bool isRead;
 
   const UserActionEntry({
     required this.id,
@@ -90,7 +92,6 @@ class UserActionEntry {
     this.description,
     required this.timestamp,
     this.metadata,
-    this.isRead = true,
   });
 
   Map<String, dynamic> toJson() {
@@ -103,25 +104,9 @@ class UserActionEntry {
       'title': title,
       if (description != null) 'description': description,
       'timestamp': timestamp.toIso8601String(),
-      'isRead': isRead,
+      'isRead': true,
       'actorName': 'You',
       if (metadata != null && metadata!.isNotEmpty) 'metadata': metadata,
     };
-  }
-
-  factory UserActionEntry.fromJson(Map<String, dynamic> json) {
-    return UserActionEntry(
-      id: json['id']?.toString() ??
-          'user_action_${DateTime.now().microsecondsSinceEpoch}',
-      type: json['type']?.toString() ?? 'system',
-      title: json['title']?.toString() ?? 'You performed an action',
-      description: json['description']?.toString(),
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
-          DateTime.now(),
-      metadata: json['metadata'] is Map<String, dynamic>
-          ? Map<String, dynamic>.from(json['metadata'] as Map<String, dynamic>)
-          : null,
-      isRead: json['isRead'] == true,
-    );
   }
 }

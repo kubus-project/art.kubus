@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../l10n/app_localizations.dart';
 import '../services/backend_api_service.dart';
+import 'community_composer_media.dart';
 
 /// Composer copy for a failed publish.
 ///
@@ -43,7 +44,8 @@ String communityComposerFailureMessage(
           return l10n.communityComposerContentRange(
               l10n.localeName == 'en' ? '2,200' : '2200');
         case 'Media URLs must be an array of up to 10':
-          return l10n.communityComposerMediaLimitReached(10);
+          return l10n.communityComposerMediaLimitReached(
+              kCommunityComposerMaxMediaItems);
         case 'File too large':
           return l10n.communityComposerFileTooLarge;
       }

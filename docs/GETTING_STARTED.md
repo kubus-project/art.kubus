@@ -109,8 +109,8 @@ flutter build web
 # With custom base href
 flutter build web --base-href=/
 
-# Using the helper script (recommended)
-./scripts/build_web_release.ps1 -BaseHref '/'
+# Release build with the CanvasKit files served from your own host
+flutter build web --release --base-href=/ --no-web-resources-cdn
 ```
 
 ## Backend

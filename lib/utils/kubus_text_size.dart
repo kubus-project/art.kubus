@@ -18,3 +18,16 @@ Size kubusTextSize(
   painter.dispose();
   return size;
 }
+
+/// The width of [text] set in one line, not rounded.
+double kubusLineWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}

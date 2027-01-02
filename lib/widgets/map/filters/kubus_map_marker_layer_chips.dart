@@ -45,7 +45,7 @@ class MapFilterCheck extends StatelessWidget {
   }
 }
 
-/// What a marker's kind is called, in Filters and in the Near list.
+/// What a marker's kind is called.
 String mapMarkerKindLabel(AppLocalizations l10n, ArtMarkerType type) =>
     switch (type) {
       ArtMarkerType.artwork => l10n.mapMarkerLayerArtwork,

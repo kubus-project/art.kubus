@@ -56,7 +56,6 @@ class MarkerOverlayCardComposition {
     required this.contentHeight,
     required this.compact,
     this.coverOverhang = false,
-    this.previewTop = 0,
   });
 
   /// Reserved height of the cover media area. `0` hides the media entirely.
@@ -80,7 +79,6 @@ class MarkerOverlayCardComposition {
   /// True when the card renders in a narrow (phone-width) slot.
   final bool compact;
   final bool coverOverhang;
-  final double previewTop;
 
   bool get showMedia => mediaHeight > 0;
 
@@ -655,7 +653,6 @@ class MarkerOverlayCardMetrics {
           contentHeight: height,
           compact: false,
           coverOverhang: true,
-          previewTop: previewTop,
         );
       }
     }
@@ -792,16 +789,14 @@ class MarkerOverlayCardMetrics {
     double textScale = 1,
     String locale = 'en',
     String? venueFactText,
-    MapMarkerOverlayPresentation? presentation,
   }) {
-    final resolved = presentation ??
-        resolveMarkerOverlayPresentation(
-          marker: marker,
-          locale: locale,
-          artwork: artwork,
-          event: event,
-          exhibition: exhibition,
-        );
+    final resolved = resolveMarkerOverlayPresentation(
+      marker: marker,
+      locale: locale,
+      artwork: artwork,
+      event: event,
+      exhibition: exhibition,
+    );
 
     final rawDescription = resolved.description.trim().isNotEmpty
         ? resolved.description

@@ -83,7 +83,6 @@ void main() {
       );
       expect(decision?.internalRoutePath, entry.value);
       expect(decision?.browserRoutePath, entry.value);
-      expect(ShellRoutes.isInternalShellAlias(entry.value), isFalse);
     }
   });
 

@@ -43,13 +43,10 @@ class MarkerOverlayActionSpec {
     required this.icon,
     required this.label,
     required this.isActive,
-    required this.activeColor,
     this.id,
     this.onTap,
     this.tooltip,
     this.semanticsLabel,
-    this.flex = 1,
-    this.iconOnly = false,
     this.showLabelWhenCompact = false,
     this.semanticsContainer = false,
   });
@@ -60,12 +57,9 @@ class MarkerOverlayActionSpec {
   final IconData icon;
   final String label;
   final bool isActive;
-  final Color activeColor;
   final VoidCallback? onTap;
   final String? tooltip;
   final String? semanticsLabel;
-  final int flex;
-  final bool iconOnly;
   final bool showLabelWhenCompact;
   final bool semanticsContainer;
 }
@@ -99,8 +93,6 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     this.linkedSubjectTitle,
     this.linkedSubjectSubtitle,
     this.placeText,
-    this.maxPreviewChars = MarkerOverlayCardMetrics.maxPreviewChars,
-    this.maxPreviewWords = MarkerOverlayCardMetrics.maxPreviewWords,
     this.actions = const <MarkerOverlayActionSpec>[],
     this.stackCount = 1,
     this.stackIndex = 0,
@@ -108,7 +100,6 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     this.onPreviousStacked,
     this.onSelectStackIndex,
     this.onHorizontalDragEnd,
-    this.maxWidth,
     this.maxHeight,
     this.offsetBlockExtent = 6,
     this.fallbackFocusNode,
@@ -134,9 +125,6 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   /// One-line "where" shown under the byline, when the linked subject context
   /// does not already carry a place.
   final String? placeText;
-
-  final int maxPreviewChars;
-  final int maxPreviewWords;
 
   final VoidCallback onClose;
 
@@ -166,7 +154,6 @@ class KubusMarkerOverlayCard extends StatelessWidget {
   final ValueChanged<DragEndDetails>? onHorizontalDragEnd;
 
   /// Optional sizing hints.
-  final double? maxWidth;
   final double? maxHeight;
   final double offsetBlockExtent;
 
@@ -191,12 +178,12 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     return MarkerOverlayCardMetrics.resolveComposition(
       spec: contentSpec(
           isCompactWidth: isCompactWidth,
-          cardWidth: cardWidth ?? maxWidth,
+          cardWidth: cardWidth,
           textScale: textScale),
       availableHeight: availableHeight,
       isCompactWidth: isCompactWidth,
       textScale: textScale,
-      cardWidth: cardWidth ?? maxWidth,
+      cardWidth: cardWidth,
     );
   }
 
@@ -221,8 +208,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
     return MarkerOverlayCardContentSpec(
       description: truncateMarkerOverlayDescription(
         normalizeMarkerOverlayDescription(rawDescription),
-        maxWords: maxPreviewWords,
-        maxChars: maxPreviewChars,
+        maxWords: MarkerOverlayCardMetrics.maxPreviewWords,
+        maxChars: MarkerOverlayCardMetrics.maxPreviewChars,
       ),
       badgeCount: _badgeCount(),
       attributionRows: attributionValues.length,
@@ -600,8 +587,8 @@ class KubusMarkerOverlayCard extends StatelessWidget {
 
     Widget wrapped = LayoutBuilder(
       builder: (context, constraints) {
-        final double? resolvedMaxWidth = maxWidth ??
-            (constraints.maxWidth.isFinite ? constraints.maxWidth : null);
+        final double? resolvedMaxWidth =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : null;
         final double? resolvedMaxHeight = maxHeight ??
             (constraints.maxHeight.isFinite ? constraints.maxHeight : null);
         final isCompactWidth = MarkerOverlayCardMetrics.isCompactCard(

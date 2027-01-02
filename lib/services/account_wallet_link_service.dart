@@ -11,6 +11,7 @@ import '../utils/wallet_utils.dart';
 import 'auth/two_factor_required.dart';
 import 'backend_api_service.dart';
 import 'wallet_session_sync_dependencies.dart';
+import 'stored_wallet_address.dart';
 
 /// Raised when the account-wallet link transaction cannot start because the
 /// caller is missing required authenticated-account state.
@@ -52,7 +53,6 @@ class AccountWalletLinkResult {
   const AccountWalletLinkResult({
     required this.userId,
     required this.walletAddress,
-    required this.profilePayload,
     required this.bindPayload,
     required this.committedEpoch,
     required this.attemptNumber,
@@ -65,9 +65,6 @@ class AccountWalletLinkResult {
 
   /// The wallet now linked to [userId].
   final String walletAddress;
-
-  /// Raw `/api/profiles/me` payload used for verification.
-  final Map<String, dynamic> profilePayload;
 
   /// Raw `/api/auth/bind-wallet` response payload.
   final Map<String, dynamic> bindPayload;
@@ -154,10 +151,7 @@ class AccountWalletLinkService {
   /// Account-scoped preference keys written by the verified commit. They are
   /// written and rolled back only inside the auth-session lease.
   static const List<String> _accountPrefKeys = <String>[
-    'wallet_address',
-    'walletAddress',
-    'wallet',
-    'has_wallet',
+    ...StoredWalletAddress.identityKeys,
     'user_id',
   ];
 
@@ -165,9 +159,7 @@ class AccountWalletLinkService {
     required String walletAddress,
     required String expectedUserId,
     required String originalAuthToken,
-    String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
-    bool deferSettlement = false,
   }) async {
     if (!AppConfig.web3Enabled) {
       throw const AccountWalletLinkStateException(
@@ -181,11 +173,9 @@ class AccountWalletLinkService {
         walletAddress: walletAddress,
         expectedUserId: expectedUserId,
         originalAuthToken: originalAuthToken,
-        originalRefreshToken: originalRefreshToken,
         providers: providers,
         linkGeneration: generation,
       );
-      if (!deferSettlement) settle(result);
       if (generation != null) {
         walletProvider?.completeAccountWalletLink(generation);
       }
@@ -208,7 +198,6 @@ class AccountWalletLinkService {
     required String walletAddress,
     required String expectedUserId,
     required String originalAuthToken,
-    String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
     required int? linkGeneration,
   }) async {
@@ -316,12 +305,6 @@ class AccountWalletLinkService {
       rethrow;
     }
     ensureCurrent();
-    final refreshToken = (originalRefreshToken ?? '').trim();
-    if (pending == null && refreshToken.isNotEmpty) {
-      await _backendApi.setRefreshToken(refreshToken,
-          forAccessToken: normalizedToken);
-      ensureCurrent();
-    }
 
     Future<Map<String, dynamic>> readProfile() =>
         (_fetchMyProfileOverride ?? _backendApi.getMyProfile)()
@@ -392,7 +375,6 @@ class AccountWalletLinkService {
         attemptNumber: number,
         userId: normalizedUserId,
         walletAddress: wallet,
-        profilePayload: profile,
         bindPayload: bind,
         committedEpoch: sessionEpoch,
       );
@@ -422,7 +404,7 @@ class AccountWalletLinkService {
         ensureCurrent();
         if (!_backendApi.browserSessionBearerActive &&
             _backendApi.getAuthToken() != normalizedToken) {
-          await _restoreOriginalToken(normalizedToken, refreshToken,
+          await _restoreOriginalToken(normalizedToken,
               expectedEpoch: sessionEpoch);
         }
         rethrow;
@@ -471,7 +453,7 @@ class AccountWalletLinkService {
       if (isCurrent() &&
           !_backendApi.browserSessionBearerActive &&
           _backendApi.getAuthToken() != normalizedToken) {
-        await _restoreOriginalToken(normalizedToken, refreshToken,
+        await _restoreOriginalToken(normalizedToken,
             expectedEpoch: sessionEpoch);
       }
       // Refused before anything was linked: the caller asks for a new sign-in.
@@ -500,7 +482,7 @@ class AccountWalletLinkService {
           // A failed token commit clears the session, so this is unverified
           // whether or not the session moved on its own.
           if (isCurrent()) {
-            await _restoreOriginalToken(normalizedToken, refreshToken,
+            await _restoreOriginalToken(normalizedToken,
                 expectedEpoch: sessionEpoch);
           }
           throw unverifiedBindOutcome(null);
@@ -522,7 +504,7 @@ class AccountWalletLinkService {
     } catch (error) {
       if (isCurrent() && _backendApi.authAccountKey != normalizedUserId) {
         if (ownsRecord()) _needsCheck.remove(normalizedUserId);
-        await _restoreOriginalToken(normalizedToken, refreshToken,
+        await _restoreOriginalToken(normalizedToken,
             expectedEpoch: sessionEpoch);
       }
       throw unverifiedBindOutcome(error.runtimeType.toString());
@@ -553,13 +535,12 @@ class AccountWalletLinkService {
     return walletProvider.signMessage(challenge.message);
   }
 
-  Future<void> _restoreOriginalToken(String token, String refreshToken,
+  Future<void> _restoreOriginalToken(String token,
       {required int expectedEpoch}) async {
     if (_backendApi.authSessionEpoch != expectedEpoch) return;
     try {
       await _backendApi.persistAuthTokensFromResponseCommitted({
         'token': token,
-        if (refreshToken.isNotEmpty) 'refreshToken': refreshToken,
       }, sessionEpoch: expectedEpoch);
     } catch (_) {
       AppConfig.debugPrint(

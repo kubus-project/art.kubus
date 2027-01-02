@@ -143,17 +143,6 @@ void main() {
       expect(plan, MapMarkerChromeOcclusionPlan.visible(revision: 11));
     });
 
-    test('revision helper rejects stale plans', () {
-      final plan = MapMarkerChromeOcclusionPlan.resolve(
-        revision: 12,
-        cardRect: card,
-        searchRect: const Rect.fromLTWH(80, 180, 240, 56),
-      );
-
-      expect(plan.isCurrentRevision(12), isTrue);
-      expect(plan.isCurrentRevision(13), isFalse);
-    });
-
     test('fresh geometry restores each component independently', () {
       final occluded = MapMarkerChromeOcclusionPlan.resolve(
         revision: 13,
@@ -168,7 +157,6 @@ void main() {
 
       expect(occluded.searchOccluded, isTrue);
       expect(restored.searchOccluded, isFalse);
-      expect(restored.isCurrentRevision(14), isTrue);
     });
   });
 }

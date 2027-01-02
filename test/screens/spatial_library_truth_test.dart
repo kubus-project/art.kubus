@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -20,7 +19,6 @@ import 'package:art_kubus/services/kubus_node_service.dart';
 import 'package:art_kubus/services/spatial_library_store.dart';
 import 'package:art_kubus/widgets/kubus_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -168,63 +166,6 @@ void main() {
     expect(find.text(others), findsOneWidget);
   });
 
-  // Opt-in frames of the states above, for the eye.
-  testWidgets('frames', (tester) async {
-    final path = Platform.environment['QA_LIBRARY_SHOTS']!;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await save(tester);
-
-    Future<void> shot(
-      String name,
-      SpatialLibraryProvider library, {
-      Widget? screen,
-    }) async {
-      for (final width in <double>[390, 1440]) {
-        tester.view.physicalSize = Size(width, 844);
-        for (final language in <String>['en', 'sl']) {
-          for (final brightness in Brightness.values) {
-            await tester.pumpWidget(const SizedBox.shrink());
-            await pump(
-              tester,
-              library,
-              screen: screen,
-              locale: Locale(language),
-              brightness: brightness,
-            );
-            await tester.pump(const Duration(milliseconds: 600));
-            final root = tester.binding.rootElement!.renderObject!;
-            final layer = root.debugLayer! as OffsetLayer;
-            await tester.runAsync(() async {
-              final image = await layer.toImage(root.paintBounds);
-              final data =
-                  await image.toByteData(format: ui.ImageByteFormat.png);
-              image.dispose();
-              final file = File(
-                '$path/$name-${width.toInt()}-$language-${brightness.name}.png',
-              );
-              file.parent.createSync(recursive: true);
-              file.writeAsBytesSync(data!.buffer.asUint8List());
-            });
-          }
-        }
-      }
-    }
-
-    store.fail = true;
-    await shot('failed', await load(tester));
-    store.fail = false;
-    final library = await load(tester);
-    store.fail = true;
-    await tester.runAsync(library.reload);
-    await shot('failed-later', library);
-    store.fail = false;
-    await tester.runAsync(library.reload);
-    signOutSpatialAccount();
-    await shot('signed-out', library);
-    await shot('web', library, screen: const SpatialLibraryScreen(web: true));
-  }, skip: Platform.environment['QA_LIBRARY_SHOTS'] == null);
-
   testWidgets('a failed read says so and Retry reads again', (tester) async {
     await save(tester);
     store.fail = true;
@@ -237,7 +178,6 @@ void main() {
     expect(find.textContaining('0 B'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(EmptyStateCard), findsNothing);
-    expect(find.byType(KubusGlassChip), findsNothing);
 
     store.fail = false;
     await tester.runAsync(() async {
@@ -267,7 +207,6 @@ void main() {
     expect(find.text('North wall'), findsNothing);
     expect(find.byType(EmptyStateCard), findsNothing);
     expect(find.textContaining('recorded,'), findsNothing);
-    expect(find.byType(KubusGlassChip), findsNothing);
   });
 
   testWidgets('a record page whose record is hidden does not call it empty',
@@ -341,61 +280,6 @@ void main() {
     });
     expect(counted.passes, 1);
   });
-
-  // Opt-in frames of the loading state and the hidden record page.
-  testWidgets('frames of loading and the hidden record page', (tester) async {
-    final path = Platform.environment['QA_LIBRARY_SHOTS2']!;
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
-    addTearDown(tester.view.reset);
-    await save(tester);
-
-    Future<void> shots(
-      String name,
-      SpatialLibraryProvider library, {
-      Widget? screen,
-    }) async {
-      for (final (language, brightness) in <(String, Brightness)>[
-        ('en', Brightness.light),
-        ('sl', Brightness.dark),
-      ]) {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await pump(
-          tester,
-          library,
-          screen: screen,
-          locale: Locale(language),
-          brightness: brightness,
-        );
-        await tester.pump(const Duration(milliseconds: 600));
-        final view = tester.binding.rootElement!.renderObject!;
-        final layer = view.debugLayer! as OffsetLayer;
-        await tester.runAsync(() async {
-          final image = await layer.toImage(view.paintBounds);
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          final file = File('$path/$name-390-$language-${brightness.name}.png');
-          file.parent.createSync(recursive: true);
-          file.writeAsBytesSync(data!.buffer.asUint8List());
-        });
-      }
-    }
-
-    final waiting = SpatialLibraryProvider(
-      store: _NeverRead(root),
-      legacyCaptureRoot: Directory('${root.path}_none'),
-    );
-    addTearDown(waiting.dispose);
-    await shots('loading', waiting);
-    final library = await load(tester);
-    signOutSpatialAccount();
-    await shots(
-      'record-signed-out',
-      library,
-      screen: const SpatialLibraryDetailScreen(localSpatialId: 'rec-a'),
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: Platform.environment['QA_LIBRARY_SHOTS2'] == null);
 
   testWidgets('an account change takes the records off the open page',
       (tester) async {

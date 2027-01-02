@@ -247,11 +247,7 @@ void main() {
     'updateFieldFocus keeps activeFieldLink when focus is lost but overlay should remain visible',
     (tester) async {
       final controller = KubusSearchController(
-        config: const KubusSearchConfig(
-          scope: KubusSearchScope.home,
-          // Keep minChars high so we do not trigger any remote fetch in this test.
-          minChars: 99,
-        ),
+        config: const KubusSearchConfig(scope: KubusSearchScope.home),
       );
       addTearDown(controller.dispose);
 
@@ -269,7 +265,8 @@ void main() {
 
       final link = LayerLink();
       controller.updateFieldFocus(link, true);
-      controller.onQueryChanged(ctx, 'hello');
+      // One letter is under the minimum, so nothing is fetched here.
+      controller.onQueryChanged(ctx, 'h');
 
       expect(controller.state.isOverlayVisible, isTrue);
       expect(controller.activeFieldLink, same(link));

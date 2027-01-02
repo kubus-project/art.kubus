@@ -9,8 +9,10 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
@@ -296,7 +298,6 @@ void main() {
             radiusKm: 5,
             useGrid: false,
             sort: KubusNearbyArtSort.nearest,
-            accentColor: Colors.blue,
             onClose: () {},
             onRadiusTap: () {},
             onExpand: null,
@@ -397,8 +398,6 @@ void main() {
           scope: KubusMapScope.nearMe,
           nearMeRadiusKm: 5,
         ),
-        minNearMeRadiusKm: 2,
-        maxNearMeRadiusKm: 20,
         onStateChanged: (value) => latest = value,
       ),
     );
@@ -407,8 +406,8 @@ void main() {
     final slider = tester.widget<Slider>(
       find.byKey(const ValueKey<String>('map_filter_radius_slider')),
     );
-    expect(slider.min, 2);
-    expect(slider.max, 20);
+    expect(slider.min, KubusMapFilterState.minNearMeRadiusKm);
+    expect(slider.max, KubusMapFilterState.maxNearMeRadiusKm);
     slider.onChanged!(12.5);
     await tester.pump();
 
@@ -421,23 +420,6 @@ void main() {
       find.byKey(const ValueKey<String>('map_filter_radius_slider')),
       findsNothing,
     );
-  });
-
-  testWidgets('disabled radius preserves context but cannot update', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _FilterHarness(
-        initialState: KubusMapFilterState(scope: KubusMapScope.nearMe),
-        nearMeRadiusEnabled: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final slider = tester.widget<Slider>(
-      find.byKey(const ValueKey<String>('map_filter_radius_slider')),
-    );
-    expect(slider.onChanged, isNull);
   });
 
   testWidgets('content layers report count and preserve one visible layer', (
@@ -512,6 +494,37 @@ void main() {
     );
   });
 
+  testWidgets('the filter panel lays no blur or backdrop region over the map',
+      (tester) async {
+    final controller = KubusMapBackdropHostController();
+    addTearDown(controller.dispose);
+
+    // The map screens' own composition: a flat plate holding the choices.
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: KubusMapBackdropScope(
+          controller: controller,
+          child: KubusOffsetBlock(
+            child: SingleChildScrollView(
+              child: KubusMapFilterContent(
+                state: KubusMapFilterState.defaults(),
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusMapFilterContent), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(KubusMapBackdropRegionTracker), findsNothing);
+    expect(controller.regionCount, 0);
+  });
+
   testWidgets('360px layout scrolls without horizontal overflow', (
     tester,
   ) async {
@@ -537,17 +550,11 @@ class _FilterHarness extends StatefulWidget {
   const _FilterHarness({
     required this.initialState,
     this.onStateChanged,
-    this.nearMeRadiusEnabled = true,
-    this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
-    this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
     this.width,
   });
 
   final KubusMapFilterState? initialState;
   final ValueChanged<KubusMapFilterState>? onStateChanged;
-  final bool nearMeRadiusEnabled;
-  final double minNearMeRadiusKm;
-  final double maxNearMeRadiusKm;
   final double? width;
 
   @override
@@ -577,9 +584,6 @@ class _FilterHarnessState extends State<_FilterHarness> {
               padding: const EdgeInsets.all(16),
               child: KubusMapFilterContent(
                 state: state,
-                nearMeRadiusEnabled: widget.nearMeRadiusEnabled,
-                minNearMeRadiusKm: widget.minNearMeRadiusKm,
-                maxNearMeRadiusKm: widget.maxNearMeRadiusKm,
                 onChanged: (value) {
                   setState(() => state = value);
                   widget.onStateChanged?.call(value);

@@ -7,7 +7,6 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/widgets/account_data_export_dialog.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/security/recent_sign_in_sheet.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/secure_storage_absent.dart';
 import '../support/account_session_fixture.dart';
 import '../support/two_factor_answers.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 class _FakeExport extends AccountDataExportService {
   _FakeExport(this.outcome, {this.gate}) : super(fetch: () async => [1]);
@@ -178,7 +178,7 @@ void main() {
       expect(
           find.ancestor(
               of: find.text(entry.value(en)),
-              matching: find.byType(CreatorProblem)),
+              matching: find.byType(KubusProblemLine)),
           findsOneWidget,
           reason: '${entry.key}');
       // The user can try again.
@@ -247,7 +247,7 @@ void main() {
       expect(reads, 1);
       expect(delivered, 0);
       // Ready to try again, with no false alarm.
-      expect(find.byType(CreatorProblem), findsNothing);
+      expect(find.byType(KubusProblemLine), findsNothing);
       expect(find.byType(InlineLoading), findsNothing);
     });
   }

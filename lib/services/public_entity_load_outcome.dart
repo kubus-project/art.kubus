@@ -47,10 +47,15 @@ final class PublicEntityNotFound<T extends Object>
 /// The entity may well exist, so it must never be reported as not found.
 final class PublicEntityTransientFailure<T extends Object>
     extends PublicEntityLoadOutcome<T> {
-  const PublicEntityTransientFailure({required this.reason, this.statusCode});
+  const PublicEntityTransientFailure({this.statusCode}) : overtaken = false;
 
-  final String reason;
+  /// The answer came for a question that is no longer the current one.
+  const PublicEntityTransientFailure.overtaken()
+      : statusCode = null,
+        overtaken = true;
+
   final int? statusCode;
+  final bool overtaken;
 }
 
 /// Classifies an error thrown by a public-entity read.
@@ -63,19 +68,15 @@ PublicEntityLoadOutcome<T> classifyPublicEntityLoadError<T extends Object>(
   }
   if (status != null) {
     return PublicEntityTransientFailure<T>(
-      reason: 'HTTP $status',
       statusCode: status,
     );
   }
   if (_isRateLimited(error)) {
     return const PublicEntityTransientFailure(
-      reason: 'rate limited',
       statusCode: 429,
     );
   }
-  return PublicEntityTransientFailure<T>(
-    reason: 'request failed: ${error.runtimeType}',
-  );
+  return PublicEntityTransientFailure<T>();
 }
 
 /// Whether [error] is the API's own answer that the entity does not exist

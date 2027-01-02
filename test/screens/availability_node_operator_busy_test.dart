@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/kubus_node_models.dart';
@@ -14,23 +15,29 @@ import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/settings/availability_node_operator_screen.dart';
+import 'package:art_kubus/services/account_identity.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/node/node_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/account_session_fixture.dart';
 import '../support/node_fixtures.dart';
 
 const _walletAddress = 'wallet123wallet123wallet123wallet123';
 
 class _Wallet extends WalletProvider {
-  _Wallet({required this.accountWallet}) : super(deferInit: true);
+  _Wallet({required this.accountWallet, this.signer}) : super(deferInit: true);
 
   final Future<String?> Function() accountWallet;
+  final Future<bool>? signer;
   int accountWalletReads = 0;
   int sessionChecks = 0;
 
@@ -50,33 +57,64 @@ class _Wallet extends WalletProvider {
     bool allowUnauthenticatedSignIn = false,
   }) async {
     sessionChecks++;
-    return true;
+    return await signer ?? true;
   }
 }
 
 class _Profile extends ProfileProvider {
-  final UserProfile _user = UserProfile(
-    id: 'owner',
-    userId: 'owner',
-    walletAddress: _walletAddress,
-    username: 'owner',
-    displayName: 'Owner',
-    bio: '',
-    avatar: '',
-    createdAt: DateTime(2026),
-    updatedAt: DateTime(2026),
-  );
+  UserProfile _user = _named('owner', _walletAddress);
+
+  static UserProfile _named(String id, String wallet) => UserProfile(
+        id: id,
+        userId: id,
+        walletAddress: wallet,
+        username: id,
+        displayName: id,
+        bio: '',
+        avatar: '',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+
+  bool _signedOut = false;
+
+  void becomeAnother() {
+    _user = _named('next', 'next456next456next456next456next456');
+    _signedOut = false;
+    notifyListeners();
+  }
+
+  void leave() {
+    _signedOut = true;
+    notifyListeners();
+  }
+
+  void comeBack() {
+    _signedOut = false;
+    notifyListeners();
+  }
 
   @override
-  UserProfile? get currentUser => _user;
+  UserProfile? get currentUser => _signedOut ? null : _user;
 
   @override
-  bool get isSignedIn => true;
+  bool get isSignedIn => !_signedOut;
 }
 
 class _Operator extends AvailabilityOperatorProvider {
-  _Operator({this.kept = const <AvailabilityOperatorTokenRecord>[]});
+  _Operator({
+    this.kept = const <AvailabilityOperatorTokenRecord>[],
+    this.held,
+    this.refusesHeld = false,
+    this.heldRevoke,
+  });
 
+  /// Holds every revoke until it is answered.
+  final Future<void>? heldRevoke;
+
+  /// Holds every create until it is answered.
+  final Future<void>? held;
+  final bool refusesHeld;
   final List<AvailabilityOperatorTokenRecord> kept;
   int creates = 0;
   int revokes = 0;
@@ -90,6 +128,7 @@ class _Operator extends AvailabilityOperatorProvider {
     required String walletAddress,
   }) async {
     revokes++;
+    await heldRevoke;
     throw StateError('refused');
   }
 
@@ -103,7 +142,10 @@ class _Operator extends AvailabilityOperatorProvider {
     required int expiresInDays,
   }) async {
     creates++;
-    if (creates == 1) throw StateError('first request refused');
+    if (held != null) await held;
+    if (held == null ? creates == 1 : refusesHeld) {
+      throw StateError('request refused');
+    }
     return const CreatedAvailabilityOperatorToken(
       token: 'kubus_node_test_token',
       record: AvailabilityOperatorTokenRecord(
@@ -111,7 +153,6 @@ class _Operator extends AvailabilityOperatorProvider {
         label: 'Operator token',
         walletAddress: _walletAddress,
         tokenPrefix: 'kubus_node_test',
-        scopes: <String>['node:read'],
         status: 'active',
       ),
     );
@@ -122,15 +163,16 @@ class _Operator extends AvailabilityOperatorProvider {
 Future<AppLocalizations> _openTokens(
   WidgetTester tester,
   _Wallet wallet,
-  _Operator operator, {
+  AvailabilityOperatorProvider operator, {
   KubusNodeProvider? node,
+  _Profile? account,
 }) async {
   tester.view.physicalSize = const Size(1400, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   SharedPreferences.setMockInitialValues(const <String, Object>{});
-  final profile = _Profile();
+  final profile = account ?? _Profile();
   addTearDown(wallet.dispose);
   addTearDown(operator.dispose);
   addTearDown(profile.dispose);
@@ -217,6 +259,10 @@ void main() {
 
   testWidgets('one submit at a time through the result dialog and retry',
       (tester) async {
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
     final lookupStarted = Completer<void>();
     final releaseLookup = Completer<String?>();
     final wallet = _Wallet(accountWallet: () {
@@ -272,6 +318,232 @@ void main() {
     expect(tester.widget<NodeButton>(createNodeButton).onPressed, isNotNull);
   });
 
+  for (final wait in ['signer', 'token', 'refusal']) {
+    testWidgets('nothing of the person before is said after the $wait wait',
+        (tester) async {
+      final signer = Completer<bool>();
+      final held = Completer<void>();
+      final account = _Profile();
+      final operator =
+          _Operator(held: held.future, refusesHeld: wait == 'refusal');
+      final l10n = await _openTokens(
+        tester,
+        _Wallet(
+          accountWallet: () async => _walletAddress,
+          signer: wait == 'signer' ? signer.future : null,
+        ),
+        operator,
+        account: account,
+      );
+      final create = find.descendant(
+        of: find.byKey(const ValueKey<String>('availability-node-create')),
+        matching: find.byType(TextButton),
+      );
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pump();
+
+      account.becomeAnother();
+      await tester.pump();
+      if (wait == 'signer') signer.complete(true);
+      held.complete();
+      await tester.pumpAndSettle();
+
+      expect(operator.creates, wait == 'signer' ? 0 : 1);
+      expect(find.text(l10n.availabilityNodeCreatedTitle), findsNothing);
+      expect(find.text(l10n.availabilityNodeCopyTokenButton), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  }
+
+  for (final leaves in [false, true]) {
+    testWidgets(
+        'a copied snippet is told to the one who pressed Copy, '
+        'leaves: $leaves', (tester) async {
+      final clipboard = Completer<void>();
+      var writes = 0;
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          writes++;
+          await clipboard.future;
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      final account = _Profile();
+      final l10n = await _openTokens(
+        tester,
+        _Wallet(accountWallet: () async => _walletAddress),
+        _Operator(held: Future<void>.value()),
+        account: account,
+      );
+      final create = find.descendant(
+        of: find.byKey(const ValueKey<String>('availability-node-create')),
+        matching: find.byType(TextButton),
+      );
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text(l10n.availabilityNodeCopySnippetButton));
+      await tester.pump();
+      if (leaves) account.becomeAnother();
+      await tester.pump();
+      clipboard.complete();
+      await tester.pumpAndSettle();
+
+      expect(writes, 1);
+      expect(find.text(l10n.availabilityNodeSnippetCopiedToast),
+          leaves ? findsNothing : findsOneWidget);
+    });
+  }
+
+  testWidgets('a refused clipboard keeps the token on the screen',
+      (tester) async {
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        throw PlatformException(code: 'refused');
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    final l10n = await _openTokens(
+      tester,
+      _Wallet(accountWallet: () async => _walletAddress),
+      _Operator(held: Future<void>.value()),
+    );
+    final create = find.descendant(
+      of: find.byKey(const ValueKey<String>('availability-node-create')),
+      matching: find.byType(TextButton),
+    );
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text(l10n.availabilityNodeCopySnippetButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text(l10n.availabilityNodeCreatedTitle), findsOneWidget);
+    expect(find.text(l10n.walletCopyUnavailableToast), findsOneWidget);
+    expect(find.text(l10n.availabilityNodeSnippetCopiedToast), findsNothing);
+  });
+
+  testWidgets('a late refused revoke is not told to the next account',
+      (tester) async {
+    final held = Completer<void>();
+    final account = _Profile();
+    final operator = _Operator(
+      heldRevoke: held.future,
+      kept: const [
+        AvailabilityOperatorTokenRecord(
+          id: 'token-1',
+          label: 'Studio node',
+          walletAddress: _walletAddress,
+          tokenPrefix: 'kubus_node_test',
+          status: 'active',
+        ),
+      ],
+    );
+    final l10n = await _openTokens(
+      tester,
+      _Wallet(accountWallet: () async => _walletAddress),
+      operator,
+      account: account,
+    );
+    final revoke = find.text(l10n.commonDelete);
+    await tester.ensureVisible(revoke);
+    await tester.tap(revoke);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.commonDelete).last);
+    await tester.pumpAndSettle();
+
+    account.becomeAnother();
+    await tester.pump();
+    held.complete();
+    await tester.pumpAndSettle();
+
+    expect(operator.revokes, 1);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  for (final (ended, returning) in [
+    ('POST operator-tokens', 'owner'),
+    ('GET operator-tokens', 'owner'),
+    ('GET operator-dashboard', 'owner'),
+    ('POST operator-tokens', 'next'),
+  ]) {
+    testWidgets('a session that ends during $ended, then $returning signs in',
+        (tester) async {
+      var lists = 0;
+      String? holding;
+      final release = Completer<void>();
+      http.Response json(Object body) => http.Response(jsonEncode(body), 200,
+          headers: const {'content-type': 'application/json'});
+      AccountSessionFixture.start(accountId: 'owner');
+      addTearDown(AccountSessionFixture.end);
+      BackendApiService().setHttpClient(MockClient((request) async {
+        final name = '${request.method} ${request.url.pathSegments.last}';
+        if (name == 'GET operator-tokens') lists++;
+        if (name == holding) {
+          holding = null;
+          await release.future;
+        }
+        if (name == 'POST operator-tokens') {
+          return json({
+            'data': {
+              'token': 'kubus_node_unseen',
+              'record': <String, Object>{}
+            },
+          });
+        }
+        return json({'data': <String, Object>{}});
+      }));
+      final account = _Profile();
+      final l10n = await _openTokens(
+        tester,
+        _Wallet(accountWallet: () async => _walletAddress),
+        AvailabilityOperatorProvider(),
+        account: account,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.availabilityNodeUnseenTokenHint), findsNothing);
+      final create = find.descendant(
+        of: find.byKey(const ValueKey<String>('availability-node-create')),
+        matching: find.byType(TextButton),
+      );
+      await tester.ensureVisible(create);
+      holding = ended;
+      await tester.tap(create);
+      await tester.pump();
+      await tester.pump();
+
+      // As a forced sign-out does it: no credential, and the owners are told.
+      AccountSessionFixture.end();
+      AccountIdentity.notifyListenersChanged();
+      account.leave();
+      await tester.pump();
+      release.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('kubus_node_unseen'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      final read = lists;
+
+      AccountSessionFixture.start(accountId: returning);
+      returning == 'owner' ? account.comeBack() : account.becomeAnother();
+      await tester.pumpAndSettle();
+
+      expect(lists, greaterThan(read));
+      expect(find.text(l10n.availabilityNodeUnseenTokenHint),
+          returning == 'owner' ? findsOneWidget : findsNothing);
+      expect(find.text('kubus_node_unseen'), findsNothing);
+    });
+  }
+
   testWidgets('a Node that cannot be reached is not said to contribute',
       (tester) async {
     for (final reached in [true, false]) {
@@ -300,7 +572,6 @@ void main() {
         label: 'Studio node',
         walletAddress: _walletAddress,
         tokenPrefix: 'kubus_node_test',
-        scopes: <String>['node:read'],
         status: 'active',
       ),
     ]);
@@ -336,7 +607,6 @@ void main() {
           label: 'Record $id',
           walletAddress: _walletAddress,
           tokenPrefix: 'prefix-$id',
-          scopes: const <String>['node:read'],
           status: status,
           expiresAt: expires,
         ),

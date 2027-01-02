@@ -29,6 +29,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/auth/two_factor_required.dart';
 import '../security/recent_sign_in_sheet.dart';
+import '../../services/stored_wallet_address.dart';
 
 enum OnboardingWalletConnectAction {
   create,
@@ -84,9 +85,7 @@ class OnboardingWalletConnectStep extends StatefulWidget {
 class _OnboardingWalletConnectStepState
     extends State<OnboardingWalletConnectStep> {
   static const List<String> _snapshotStringKeys = <String>[
-    'wallet_address',
-    'walletAddress',
-    'wallet',
+    ...StoredWalletAddress.aliases,
     'user_id',
   ];
   static const List<String> _snapshotBoolKeys = <String>['has_wallet'];
@@ -124,7 +123,9 @@ class _OnboardingWalletConnectStepState
     if (token.isEmpty) {
       try {
         await backendApi.loadAuthToken();
-      } catch (_) {}
+      } catch (_) {
+        // Without a loaded token the session snapshot below is unavailable.
+      }
       token = (backendApi.getAuthToken() ?? '').trim();
     }
     if ((userId ?? '').isEmpty || token.isEmpty) {
@@ -176,7 +177,9 @@ class _OnboardingWalletConnectStepState
           await prefs.setBool(entry.key, value);
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A partial snapshot restore can leave account preferences stale.
+    }
     // The link service owns guarded credential rollback. A UI snapshot must
     // never resurrect a token after logout or another account's sign-in.
   }
@@ -255,7 +258,9 @@ class _OnboardingWalletConnectStepState
         final prefs = await SharedPreferences.getInstance();
         if (!mounted || !attempt.current) return;
         await prefs.setString('user_id', snapshot.userId);
-      } catch (_) {}
+      } catch (_) {
+        // Backend account linking owns the user identity if this cache write fails.
+      }
 
       if (!mounted || !attempt.current) return;
       setState(() {
@@ -266,7 +271,6 @@ class _OnboardingWalletConnectStepState
       final service = widget.linkService ?? AccountWalletLinkService();
       Future<AccountWalletLinkResult> link() =>
           service.linkWalletToCurrentAccount(
-            deferSettlement: true,
             walletAddress: address,
             expectedUserId: snapshot.userId,
             originalAuthToken: BackendApiService().getAuthToken() ?? '',
@@ -365,7 +369,9 @@ class _OnboardingWalletConnectStepState
           await attempt
               .run(() => profile.loadAuthenticatedProfile())
               .timeout(const Duration(seconds: 5));
-        } catch (_) {}
+        } catch (_) {
+          // The successful link can still finish without a refreshed profile.
+        }
       }
       if (!mounted || !attempt.current) return;
       setState(() {
@@ -585,7 +591,6 @@ class _OnboardingWalletConnectStepState
                           KubusFieldLabel(
                             label: l10n.walletSetupRecoveryPhraseLabel,
                             enabled: !busy,
-                            flat: true,
                           ),
                           const SizedBox(height: KubusSpace.s8),
                           Text(l10n.walletSetupImportBody, style: type.body),

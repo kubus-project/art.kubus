@@ -80,13 +80,9 @@ class DesktopBreakpoints {
   static const double compact = 600;
   static const double medium = KubusIslandMetrics.uprightFrom;
   static const double expanded = 1200;
-  static const double large = 1600;
 
   static bool isCompact(BuildContext context) =>
       MediaQuery.of(context).size.width < compact;
-  static bool isMedium(BuildContext context) =>
-      MediaQuery.of(context).size.width >= compact &&
-      MediaQuery.of(context).size.width < medium;
   static bool isExpanded(BuildContext context) =>
       MediaQuery.of(context).size.width >= medium &&
       MediaQuery.of(context).size.width < expanded;
@@ -146,14 +142,6 @@ class DesktopShellFrame extends StatelessWidget {
     final page = hostedPage(screen);
     return page is DesktopMapScreen ||
         page is KubusIslandAware && page is DesktopPageHead && page.fillsWindow;
-  }
-
-  /// The rail's square is this page's Back.
-  static bool usesRailBack(Widget? screen) {
-    final page = hostedPage(screen);
-    return page is KubusIslandAware &&
-        page is DesktopPageHead &&
-        page.ownsDesktopBack;
   }
 
   /// A hosted page without a head of its own takes the whole frame: its title
@@ -224,6 +212,19 @@ class DesktopShellFrame extends StatelessWidget {
 /// Main desktop shell: the upright island over the page, and the contextual
 /// panel on the right.
 class DesktopShell extends StatefulWidget {
+  /// What [DesktopShell.initialIndex] counts.
+  static const List<String> initialRoutes = [
+    '/home',
+    '/explore',
+    '/community',
+    '/artist-studio',
+    '/institution',
+    '/governance',
+    '/marketplace',
+    // The in-shell kubus Node dashboard.
+    '/kubus-node',
+  ];
+
   final int initialIndex;
   final MapEntryCamera? initialMapCamera;
   final Widget? initialScreen;
@@ -647,18 +648,6 @@ class _DesktopShellState extends State<DesktopShell> {
   bool? _lastNotificationsViewActive;
   bool? _lastProfileViewActive;
 
-  /// What [DesktopShell.initialIndex] counts.
-  static const List<String> _initialRoutes = [
-    '/home',
-    '/explore',
-    '/community',
-    '/artist-studio',
-    '/institution',
-    '/governance',
-    '/marketplace',
-    _nodeRoute,
-  ];
-
   /// In-shell route for the kubus Node dashboard.
   static const String _nodeRoute = '/kubus-node';
 
@@ -667,8 +656,8 @@ class _DesktopShellState extends State<DesktopShell> {
     super.initState();
     AccountIdentity.addAnotherAccountListener(_onAnotherAccount);
     _tutorialOverlayController = TutorialOverlayController();
-    final initialRoute =
-        _initialRoutes[widget.initialIndex.clamp(0, _initialRoutes.length - 1)];
+    final initialRoute = DesktopShell.initialRoutes[
+        widget.initialIndex.clamp(0, DesktopShell.initialRoutes.length - 1)];
     _activeRoute = AppConfig.allowsDestination(initialRoute) &&
             Web3EntryGate.canOpenRoute(initialRoute)
         ? initialRoute
@@ -1114,7 +1103,9 @@ class _DesktopShellState extends State<DesktopShell> {
       notificationProvider.handleViewVisibilityChanged();
       presenceProvider.handleViewVisibilityChanged();
       collabProvider.handleViewVisibilityChanged();
-    } catch (_) {}
+    } catch (_) {
+      // A visibility failure must not block the shell transition.
+    }
   }
 
   void _deactivateExploreTutorial({required String reason}) {
@@ -1258,6 +1249,7 @@ class _DesktopShellState extends State<DesktopShell> {
             await profileProvider.loadAuthenticatedProfile();
           }
         } catch (_) {
+          // The shell only releases its in-flight hydration guard here.
         } finally {
           _pendingProfileHydration = false;
         }
@@ -1730,10 +1722,8 @@ class _DesktopShellState extends State<DesktopShell> {
         route?.isCurrent == false;
     if (route?.isCurrent == false && !handoffNeedsRouteRemoval) return false;
 
-    final signature = const ShareDeepLinkCodec().canonicalPathForTarget(
-      pending,
-      includeProofTokens: false,
-    );
+    final signature =
+        const ShareDeepLinkCodec().canonicalPathForTarget(pending);
     final now = DateTime.now();
     final lastAt = _lastDeepLinkHandledAt;
     if (_lastDeepLinkSignature == signature &&
@@ -1851,7 +1841,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Canonical guest entry into Web3/Infrastructure/wallet capability.
   ///
-  /// This used to push an informational `Web3OnboardingScreen` straight into
+  /// This used to push an informational Web3 onboarding page straight into
   /// `SignInScreen(openWalletFlowOnStart: true)` — a parallel acquisition
   /// path that bypassed the contextual account/role/profile/wallet gate the
   /// rest of the app uses. The gate now owns capability acquisition; it opens

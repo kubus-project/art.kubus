@@ -125,12 +125,10 @@ class _RecordingPushNotificationService implements PushNotificationService {
   Future<void> showAchievementNotification({
     required String achievementId,
     required int? rewardTokens,
-    String? badgeIcon,
   }) async {
     _record('achievement', <String, Object?>{
       'achievementId': achievementId,
       'rewardTokens': rewardTokens,
-      'badgeIcon': badgeIcon,
     });
   }
 
@@ -684,7 +682,6 @@ void main() {
     expect(harness.service.calls.single.arguments, <String, Object?>{
       'achievementId': 'nested-achievement',
       'rewardTokens': 5,
-      'badgeIcon': null,
     });
   });
 
@@ -775,8 +772,8 @@ void main() {
       switch (scenario.method) {
         case 'community':
           expect(call.arguments['postId'], '');
-          expect(call.arguments['userName'], isA<String>());
-          expect(call.arguments['userName'], isNotEmpty);
+          // The service names an absent actor in the language of display.
+          expect(call.arguments['userName'], '');
           expect(call.arguments['comment'], isNull);
           break;
         case 'reward':

@@ -17,10 +17,9 @@ void main() {
               : {'wallet', 'marketplace', 'dao_hub'}),
     );
 
-    final provider = NavigationProvider();
     for (final key in NavigationProvider.screenDefinitions.keys) {
       expect(
-          provider.isKnownQuickActionKey(key),
+          HomeQuickActionRegistry.contains(key),
           AppConfig.enableWeb3 ||
               !{'wallet', 'marketplace', 'dao_hub'}.contains(key));
     }
@@ -119,8 +118,5 @@ void main() {
       '/a/a1',
     );
     expect(ShellRoutes.internalShellEntryForTarget(target), ShellRoutes.main);
-    expect(ShellRoutes.isInternalShellAlias('/main'), isTrue);
-    expect(ShellRoutes.isInternalShellAlias('/map'), isTrue);
-    expect(ShellRoutes.isInternalShellAlias('/a/a1'), isFalse);
   });
 }

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
@@ -9,23 +9,26 @@ import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
+import 'package:art_kubus/screens/community/profile_cover_placement_screen.dart';
 import 'package:art_kubus/screens/community/profile_edit_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_edit_screen.dart'
     as desktop;
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_view.dart';
 
 class _FakeProfileApi implements ProfileBackendApi {
   Map<String, dynamic>? nextSaveResponse;
   Map<String, dynamic>? lastSavedProfile;
-
-  @override
-  String get baseUrl => 'https://api.kubus.site';
 
   @override
   Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async {
@@ -84,15 +87,6 @@ class _FakeProfileApi implements ProfileBackendApi {
   }
 
   @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<bool> isFollowing(String walletAddress) async => false;
 }
 
@@ -106,6 +100,42 @@ class _HeldProfileReadApi extends _FakeProfileApi {
     if (!readStarted.isCompleted) readStarted.complete();
     return heldRead.future;
   }
+}
+
+class _ThrowThenPickPlatform extends ImagePickerPlatform {
+  _ThrowThenPickPlatform(this.bytes);
+
+  final Uint8List bytes;
+  int imageCalls = 0;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async {
+    imageCalls++;
+    if (imageCalls == 1) throw StateError('gallery unavailable');
+    return XFile.fromData(
+      bytes,
+      // On the VM a file made from bytes takes its name from the path.
+      path: 'retry.png',
+      name: 'retry.png',
+      mimeType: 'image/png',
+    );
+  }
+}
+
+class _SingleImagePlatform extends ImagePickerPlatform {
+  _SingleImagePlatform(this.bytes);
+
+  final Uint8List bytes;
+
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async =>
+      XFile.fromData(bytes, name: 'selected-cover.png', mimeType: 'image/png');
 }
 
 const Object _useInitialProfileAvatar = Object();
@@ -143,9 +173,12 @@ class _ProfileEditTestProvider extends ProfileProvider {
 
   Object? avatarUploadError;
   ProfileRequestFailure? avatarUploadFailure;
+  Completer<String>? heldAvatarUpload;
   final List<String> avatarUploadWallets = <String>[];
   Object? coverUploadError;
   final List<String> coverUploadWallets = <String>[];
+  Completer<void>? coverUploadStarted;
+  Completer<Map<String, dynamic>>? heldCoverUpload;
   int loadAuthenticatedProfileCalls = 0;
   bool saveShouldTimeout = false;
   bool privacyUpdateSucceeds = true;
@@ -154,7 +187,9 @@ class _ProfileEditTestProvider extends ProfileProvider {
   String? savedAvatar;
   String? savedCover;
   Map<String, Object?>? lastProfileSaveFields;
+  final List<bool> reloadStatsCalls = <bool>[];
   int loadProfileCalls = 0;
+  int profileSaveCalls = 0;
 
   @override
   String? get error => lastError;
@@ -167,6 +202,8 @@ class _ProfileEditTestProvider extends ProfileProvider {
     String? mimeType,
   }) async {
     avatarUploadWallets.add(walletAddress);
+    final held = heldAvatarUpload;
+    if (held != null) return held.future;
     final failure = avatarUploadFailure;
     if (failure != null) throw failure;
     final error = avatarUploadError;
@@ -184,6 +221,12 @@ class _ProfileEditTestProvider extends ProfileProvider {
     required String walletAddress,
   }) async {
     coverUploadWallets.add(walletAddress);
+    final held = heldCoverUpload;
+    if (held != null) {
+      final started = coverUploadStarted;
+      if (started != null && !started.isCompleted) started.complete();
+      return held.future;
+    }
     final error = coverUploadError;
     if (error != null) {
       if (error is TimeoutException) throw error;
@@ -210,6 +253,8 @@ class _ProfileEditTestProvider extends ProfileProvider {
     ProfilePreferences? preferences,
     bool reloadStats = true,
   }) async {
+    profileSaveCalls++;
+    reloadStatsCalls.add(reloadStats);
     if (saveShouldTimeout) {
       lastError =
           'Profile save timed out. Your connection may be slow. Please retry.';
@@ -327,6 +372,15 @@ Future<void> _pumpEditScreen(
   await tester.pump();
 }
 
+Future<void> _settleProfileCoverPlacement(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+}
+
 void main() {
   // A signed-in surface has a live session behind its held profile.
   setUp(() => AccountSessionFixture.start(
@@ -339,6 +393,205 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  for (final (name, screen) in <(String, Widget)>[
+    ('mobile', const mobile.ProfileEditScreen()),
+    ('desktop', const desktop.ProfileEditScreen()),
+  ]) {
+    testWidgets('$name profile avatar picker can retry after a gallery error',
+        (tester) async {
+      final provider = _ProfileEditTestProvider();
+      final previousPicker = ImagePickerPlatform.instance;
+      final picker = _ThrowThenPickPlatform(
+        File('test/fixtures/community/photo-0.png').readAsBytesSync(),
+      );
+      ImagePickerPlatform.instance = picker;
+      addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+      await _pumpEditScreen(tester, provider, screen);
+
+      final button = find.byKey(const Key('profile_edit_upload_avatar'));
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump();
+      final l10n = AppLocalizations.of(tester.element(button))!;
+      expect(find.text(l10n.profileEditPickImageFailedToast), findsOneWidget);
+
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(picker.imageCalls, 2);
+      expect(provider.savedAvatar, '/uploads/profiles/avatars/retry.png');
+    });
+  }
+
+  for (final (name, screen) in <(String, Widget)>[
+    ('mobile', const mobile.ProfileEditScreen()),
+    ('desktop', const desktop.ProfileEditScreen()),
+  ]) {
+    for (final cover in <bool>[false, true]) {
+      for (final accepted in <bool>[true, false]) {
+        final picture = cover ? 'cover' : 'avatar';
+        final answer = accepted ? 'accepted' : 'refused';
+        testWidgets('$name: a $picture upload is sent once and $answer',
+            (tester) async {
+          final heldAvatar = Completer<String>();
+          final heldCover = Completer<Map<String, dynamic>>();
+          final provider = _ProfileEditTestProvider()
+            ..heldAvatarUpload = heldAvatar
+            ..heldCoverUpload = heldCover;
+          final previousPicker = ImagePickerPlatform.instance;
+          ImagePickerPlatform.instance = _SingleImagePlatform(
+              File('test/fixtures/community/photo-0.png').readAsBytesSync());
+          addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+          await _pumpEditScreen(tester, provider, screen);
+          final dynamic state = tester.state(find.byType(ProfileEditView));
+
+          final button = find.byKey(Key('profile_edit_upload_$picture'));
+          await tester.ensureVisible(button);
+          await tester.pump();
+          await tester.tap(button);
+          await _settleProfileCoverPlacement(tester);
+          if (cover) {
+            final use = find.byKey(const Key('profile_cover_use'));
+            await tester.ensureVisible(use);
+            await tester.pump();
+            await tester.tap(use);
+            await _settleProfileCoverPlacement(tester);
+          }
+          final attempts = cover
+              ? provider.coverUploadWallets
+              : provider.avatarUploadWallets;
+          expect(attempts, hasLength(1));
+
+          await state.debugControllerForTesting.saveProfile();
+          expect(provider.profileSaveCalls, 0);
+
+          if (!accepted) {
+            cover
+                ? heldCover.completeError(StateError('refused'))
+                : heldAvatar.completeError(StateError('refused'));
+          } else if (cover) {
+            heldCover.complete(<String, dynamic>{
+              'uploadedUrl': '/uploads/profiles/cover/new.png',
+            });
+          } else {
+            heldAvatar.complete('/uploads/profiles/avatars/new.png');
+          }
+          await _settleProfileCoverPlacement(tester);
+          expect(provider.profileSaveCalls, accepted ? 1 : 0);
+
+          state.debugControllerForTesting.controllers.bio.text = 'New text';
+          await state.debugControllerForTesting.saveProfile();
+          await tester.pump();
+
+          expect(attempts, hasLength(1));
+          expect(provider.profileSaveCalls, accepted ? 2 : 1);
+          expect(provider.lastProfileSaveFields,
+              <String, Object?>{'bio': 'New text'});
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 10));
+        });
+      }
+    }
+  }
+
+  testWidgets('cover button retries a refused placement with its crop kept',
+      (tester) async {
+    final provider = _ProfileEditTestProvider()
+      ..coverUploadError = StateError('cover refused');
+    final previousPicker = ImagePickerPlatform.instance;
+    ImagePickerPlatform.instance = _SingleImagePlatform(
+        File('test/fixtures/community/photo-0.png').readAsBytesSync());
+    addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+    await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
+
+    final coverButton = find.byKey(const Key('profile_edit_upload_cover'));
+    await tester.ensureVisible(coverButton);
+    await tester.pump();
+    await tester.tap(coverButton);
+    await _settleProfileCoverPlacement(tester);
+    expect(find.byType(ProfileCoverPlacementScreen), findsOneWidget);
+
+    final zoom = find.byKey(const Key('profile_cover_zoom'));
+    await tester.ensureVisible(zoom);
+    await tester.pump();
+    final zoomRect = tester.getRect(zoom);
+    await tester.tapAt(Offset(zoomRect.right - 8, zoomRect.center.dy));
+    await _settleProfileCoverPlacement(tester);
+    final placement =
+        tester.state(find.byType(ProfileCoverPlacementScreen)) as dynamic;
+    final selectedFocus = placement.debugFocus;
+    final selectedZoom = placement.debugZoom;
+    expect(selectedZoom, greaterThan(1));
+
+    await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('profile_cover_use')));
+    await _settleProfileCoverPlacement(tester);
+    expect(
+      find.text('Cover image upload failed. Please try again.'),
+      findsOneWidget,
+    );
+    expect(placement.debugFocus, selectedFocus);
+    expect(placement.debugZoom, selectedZoom);
+    expect(provider.profileSaveCalls, 0);
+
+    provider.coverUploadError = null;
+    await tester.tap(find.byKey(const Key('profile_cover_retry')));
+    await _settleProfileCoverPlacement(tester);
+
+    expect(find.byType(ProfileCoverPlacementScreen), findsNothing);
+    expect(provider.coverUploadWallets, hasLength(2));
+    expect(provider.profileSaveCalls, 1);
+    expect(provider.savedCover, startsWith('/uploads/profiles/cover/'));
+    expect(provider.savedCover, isNot('/uploads/profiles/cover/current.png'));
+  });
+
+  testWidgets('cover answer after an account switch is discarded',
+      (tester) async {
+    final provider = _ProfileEditTestProvider()
+      ..coverUploadStarted = Completer<void>()
+      ..heldCoverUpload = Completer<Map<String, dynamic>>();
+    final previousPicker = ImagePickerPlatform.instance;
+    ImagePickerPlatform.instance = _SingleImagePlatform(
+        File('test/fixtures/community/photo-0.png').readAsBytesSync());
+    addTearDown(() => ImagePickerPlatform.instance = previousPicker);
+    await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
+
+    final coverButton = find.byKey(const Key('profile_edit_upload_cover'));
+    await tester.ensureVisible(coverButton);
+    await tester.pump();
+    await tester.tap(coverButton);
+    await _settleProfileCoverPlacement(tester);
+    await tester.ensureVisible(find.byKey(const Key('profile_cover_use')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('profile_cover_use')));
+    await tester.pump();
+    await _settleProfileCoverPlacement(tester);
+    await provider.coverUploadStarted!.future;
+
+    AccountCacheStore.bindAccount('profile-next');
+    AccountSessionFixture.start(
+      accountId: 'profile-next',
+      wallet: 'OtherWallet11111111111111111111111111111111',
+    );
+    provider.setCurrentUser(
+      _ProfileEditTestProvider._initialProfile.copyWith(
+        walletAddress: 'OtherWallet11111111111111111111111111111111',
+      ),
+    );
+    provider.heldCoverUpload!.complete(<String, dynamic>{
+      'uploadedUrl': '/uploads/profiles/cover/stale.png',
+    });
+    await _settleProfileCoverPlacement(tester);
+
+    expect(provider.profileSaveCalls, 0);
+    expect(provider.savedCover, isNull);
+    expect(find.byType(ProfileCoverPlacementScreen), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   test('an accepted profile save supersedes an older held profile read',
@@ -402,14 +655,13 @@ void main() {
     final provider = await _seedProfile(api);
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
     expect(
-      state.debugAvatarUrl,
+      state.debugControllerForTesting.avatarUrl,
       'https://api.kubus.site/uploads/profiles/avatars/current.png',
     );
     expect(
-      state.debugCoverImageUrl,
+      state.debugControllerForTesting.coverImageUrl,
       'https://api.kubus.site/uploads/profiles/cover/current.png',
     );
 
@@ -432,8 +684,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(state.debugAvatarUrl, isNull);
-    expect(state.debugCoverImageUrl, isNull);
+    expect(state.debugControllerForTesting.avatarUrl, isNull);
+    expect(state.debugControllerForTesting.coverImageUrl, isNull);
     final portrait =
         tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
     expect(portrait.isInstitution, isFalse);
@@ -528,9 +780,8 @@ void main() {
     final provider = _ProfileEditTestProvider();
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugSaveProfileForTesting();
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.saveProfile();
 
     expect(provider.lastProfileSaveFields, isEmpty);
   });
@@ -540,9 +791,8 @@ void main() {
     final provider = _ProfileEditTestProvider();
     await _pumpEditScreen(tester, provider, const desktop.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(desktop.ProfileEditScreen)) as dynamic;
-    await state.debugSaveProfileForTesting();
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.saveProfile();
 
     expect(provider.lastProfileSaveFields, isEmpty);
   });
@@ -553,14 +803,13 @@ void main() {
     final provider = await _seedProfile(api);
     await _pumpEditScreen(tester, provider, const desktop.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(desktop.ProfileEditScreen)) as dynamic;
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
     expect(
-      state.debugAvatarUrl,
+      state.debugControllerForTesting.avatarUrl,
       'https://api.kubus.site/uploads/profiles/avatars/current.png',
     );
     expect(
-      state.debugCoverImageUrl,
+      state.debugControllerForTesting.coverImageUrl,
       'https://api.kubus.site/uploads/profiles/cover/current.png',
     );
 
@@ -583,8 +832,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(state.debugAvatarUrl, isNull);
-    expect(state.debugCoverImageUrl, isNull);
+    expect(state.debugControllerForTesting.avatarUrl, isNull);
+    expect(state.debugControllerForTesting.coverImageUrl, isNull);
     final portrait =
         tester.widget<DefaultPortrait>(find.byType(DefaultPortrait));
     expect(portrait.isInstitution, isFalse);
@@ -598,9 +847,8 @@ void main() {
     final provider = await _seedProfile(api);
     await _pumpEditScreen(tester, provider, const desktop.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(desktop.ProfileEditScreen)) as dynamic;
-    state.debugSetMediaSyncState(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    state.debugControllerForTesting.debugSetMediaSyncState(
       isUploadingAvatar: true,
       isUploadingCover: true,
     );
@@ -628,11 +876,11 @@ void main() {
     await tester.pump();
 
     expect(
-      state.debugAvatarUrl,
+      state.debugControllerForTesting.avatarUrl,
       'https://api.kubus.site/uploads/profiles/avatars/current.png',
     );
     expect(
-      state.debugCoverImageUrl,
+      state.debugControllerForTesting.coverImageUrl,
       'https://api.kubus.site/uploads/profiles/cover/current.png',
     );
   });
@@ -643,9 +891,8 @@ void main() {
       ..avatarUploadError = TimeoutException('avatar slow');
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadAvatarBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadAvatarBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'avatar.png',
       mimeType: 'image/png',
@@ -658,9 +905,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(state.debugIsUploadingAvatar, isFalse);
-    expect(state.debugAvatarChanged, isFalse);
-    expect(state.debugHasLocalAvatarBytes, isFalse);
+    expect(state.debugControllerForTesting.isUploadingAvatar, isFalse);
+    expect(state.debugControllerForTesting.hasLocalAvatarBytes, isFalse);
     expect(
         provider.currentUser?.avatar, '/uploads/profiles/avatars/current.png');
   });
@@ -671,9 +917,8 @@ void main() {
       ..coverUploadError = TimeoutException('cover slow');
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadCoverBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadCoverBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'cover.png',
     );
@@ -685,9 +930,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(state.debugIsUploadingCover, isFalse);
-    expect(state.debugCoverChanged, isFalse);
-    expect(state.debugHasLocalCoverBytes, isFalse);
+    expect(state.debugControllerForTesting.isUploadingCover, isFalse);
+    expect(state.debugControllerForTesting.hasLocalCoverBytes, isFalse);
     expect(provider.currentUser?.coverImage,
         '/uploads/profiles/cover/current.png');
   });
@@ -697,9 +941,8 @@ void main() {
     final provider = _ProfileEditTestProvider()..saveShouldTimeout = true;
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugSaveProfileForTesting();
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.saveProfile();
     await tester.pump();
 
     expect(
@@ -708,7 +951,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(state.debugIsSavingProfile, isFalse);
+    expect(state.debugControllerForTesting.isSavingProfile, isFalse);
     expect(provider.currentUser?.displayName, 'Artist User');
     expect(provider.currentUser?.bio, 'Existing bio');
     expect(
@@ -717,22 +960,19 @@ void main() {
         '/uploads/profiles/cover/current.png');
   });
 
-  for (final (name, screen, stateFinder, switchKey) in <(
+  for (final (name, screen, switchKey) in <(
     String,
     Widget,
-    Finder,
     Key,
   )>[
     (
       'mobile',
       const mobile.ProfileEditScreen(),
-      find.byType(mobile.ProfileEditScreen),
       const Key('profile_edit_privacy_private_profile'),
     ),
     (
       'desktop',
       const desktop.ProfileEditScreen(),
-      find.byType(desktop.ProfileEditScreen),
       const Key('desktop_profile_edit_privacy_private_profile'),
     ),
   ]) {
@@ -769,8 +1009,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(privacySwitch);
         await tester.pump();
-        final state = tester.state(stateFinder) as dynamic;
-        await state.debugSaveProfileForTesting();
+        final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+        await state.debugControllerForTesting.saveProfile();
         await tester.pump();
 
         expect(provider.lastPrivateProfileRequested, isTrue);
@@ -803,9 +1043,8 @@ void main() {
     );
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadAvatarBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadAvatarBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'email-avatar.png',
       mimeType: 'image/png',
@@ -814,9 +1053,8 @@ void main() {
 
     expect(provider.avatarUploadWallets, <String>['']);
     expect(provider.savedAvatar, '/uploads/profiles/avatars/email-avatar.png');
-    expect(state.debugIsUploadingAvatar, isFalse);
-    expect(state.debugAvatarChanged, isFalse);
-    expect(state.debugHasLocalAvatarBytes, isFalse);
+    expect(state.debugControllerForTesting.isUploadingAvatar, isFalse);
+    expect(state.debugControllerForTesting.hasLocalAvatarBytes, isFalse);
     expect(find.textContaining('Sign in first'), findsNothing);
   });
 
@@ -829,9 +1067,8 @@ void main() {
       );
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadAvatarBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadAvatarBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'huge.png',
       mimeType: 'image/png',
@@ -844,26 +1081,23 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(state.debugIsUploadingAvatar, isFalse);
+    expect(state.debugControllerForTesting.isUploadingAvatar, isFalse);
     expect(provider.savedAvatar, isNull);
     expect(
         provider.currentUser?.avatar, '/uploads/profiles/avatars/current.png');
   });
 
-  for (final (name, pump, stateOf) in <(
+  for (final (name, pump) in <(
     String,
     Widget,
-    Finder,
   )>[
     (
       'mobile',
       const mobile.ProfileEditScreen(),
-      find.byType(mobile.ProfileEditScreen)
     ),
     (
       'desktop',
       const desktop.ProfileEditScreen(),
-      find.byType(desktop.ProfileEditScreen)
     ),
   ]) {
     testWidgets('$name: a walletless session uploads and saves its cover',
@@ -874,8 +1108,8 @@ void main() {
       );
       await _pumpEditScreen(tester, provider, pump);
 
-      final state = tester.state(stateOf) as dynamic;
-      await state.debugUploadCoverBytesForTesting(
+      final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+      await state.debugControllerForTesting.uploadCoverBytes(
         bytes: Uint8List.fromList(<int>[1, 2, 3]),
         fileName: 'email-cover.png',
       );
@@ -886,9 +1120,8 @@ void main() {
       // No wallet to reload by: the authenticated account is reloaded.
       expect(provider.loadProfileCalls, 0);
       expect(provider.loadAuthenticatedProfileCalls, 1);
-      expect(state.debugIsUploadingCover, isFalse);
-      expect(state.debugCoverChanged, isFalse);
-      expect(state.debugHasLocalCoverBytes, isFalse);
+      expect(state.debugControllerForTesting.isUploadingCover, isFalse);
+      expect(state.debugControllerForTesting.hasLocalCoverBytes, isFalse);
       expect(find.textContaining('Sign in first'), findsNothing);
     });
   }
@@ -899,17 +1132,15 @@ void main() {
     final provider = ProfileProvider(apiService: _FakeProfileApi());
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadCoverBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadCoverBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'cover.png',
     );
     await tester.pump();
 
-    expect(state.debugIsUploadingCover, isFalse);
-    expect(state.debugCoverChanged, isFalse);
-    expect(state.debugHasLocalCoverBytes, isFalse);
+    expect(state.debugControllerForTesting.isUploadingCover, isFalse);
+    expect(state.debugControllerForTesting.hasLocalCoverBytes, isFalse);
     expect(find.textContaining('Sign in first'), findsOneWidget);
   });
 
@@ -918,9 +1149,8 @@ void main() {
     final provider = _ProfileEditTestProvider();
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadAvatarBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadAvatarBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'fresh.png',
       mimeType: 'image/png',
@@ -930,13 +1160,13 @@ void main() {
     expect(provider.savedAvatar, '/uploads/profiles/avatars/fresh.png');
     expect(provider.savedCover, isNull);
     expect(provider.loadProfileCalls, 1);
+    expect(provider.reloadStatsCalls, <bool>[false]);
     expect(
-      state.debugAvatarUrl,
+      state.debugControllerForTesting.avatarUrl,
       '/uploads/profiles/avatars/fresh.png',
     );
-    expect(state.debugIsUploadingAvatar, isFalse);
-    expect(state.debugAvatarChanged, isFalse);
-    expect(state.debugHasLocalAvatarBytes, isFalse);
+    expect(state.debugControllerForTesting.isUploadingAvatar, isFalse);
+    expect(state.debugControllerForTesting.hasLocalAvatarBytes, isFalse);
   });
 
   testWidgets('successful cover upload saves cover and reloads profile',
@@ -944,9 +1174,8 @@ void main() {
     final provider = _ProfileEditTestProvider();
     await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
 
-    final state =
-        tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-    await state.debugUploadCoverBytesForTesting(
+    final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+    await state.debugControllerForTesting.uploadCoverBytes(
       bytes: Uint8List.fromList(<int>[1, 2, 3]),
       fileName: 'fresh-cover.png',
     );
@@ -955,9 +1184,9 @@ void main() {
     expect(provider.savedCover, '/uploads/profiles/cover/fresh-cover.png');
     expect(provider.savedAvatar, isNull);
     expect(provider.loadProfileCalls, 1);
-    expect(state.debugIsUploadingCover, isFalse);
-    expect(state.debugCoverChanged, isFalse);
-    expect(state.debugHasLocalCoverBytes, isFalse);
+    expect(provider.reloadStatsCalls, <bool>[false]);
+    expect(state.debugControllerForTesting.isUploadingCover, isFalse);
+    expect(state.debugControllerForTesting.hasLocalCoverBytes, isFalse);
   });
 
   testWidgets(
@@ -971,9 +1200,8 @@ void main() {
     ]) {
       final provider = _ProfileEditTestProvider(avatar: avatar);
       await _pumpEditScreen(tester, provider, const mobile.ProfileEditScreen());
-      final state =
-          tester.state(find.byType(mobile.ProfileEditScreen)) as dynamic;
-      expect(state.debugAvatarUrl, isNull);
+      final state = tester.state(find.byType(ProfileEditView)) as dynamic;
+      expect(state.debugControllerForTesting.avatarUrl, isNull);
     }
   });
 }

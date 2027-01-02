@@ -130,10 +130,8 @@ class DialogCoverObserver extends NavigatorObserver {
   }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _routes.remove(route);
-    _tell();
-  }
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      didPop(route, previousRoute);
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {

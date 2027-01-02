@@ -166,17 +166,6 @@ void main() {
         isEmpty,
         reason: 'the open gallery has one reviewed position',
       );
-      expect(
-        gangAnimalsForVenue(
-          venueName: 'Galerija',
-          venueId: 'museum-1',
-          localDay: DateTime(2026, 12, 25),
-          recordedKind: 'museum',
-          markerModelKey: 'museum-1',
-          hasPhotoCover: true,
-        ),
-        isEmpty,
-      );
     });
 
     test('MapLibre step offsets account for icon-size scaling', () {
@@ -336,8 +325,7 @@ void main() {
           isNot(gangSpriteFootCell(GangAnimal.rolli)));
     });
 
-    test('turning the gang off removes animals and tips, not the venue fact',
-        () {
+    test('turning the gang off removes the animals, not the venue fact', () {
       final plainFact = gangPlainFactForVisitorAccess(
         admission: 'free',
         openingHoursText: null,
@@ -358,16 +346,6 @@ void main() {
           showGang: false,
         ),
         isEmpty,
-      );
-      expect(
-        gangTipContentFor(
-          animals: const <GangAnimal>[GangAnimal.rolli],
-          fact: GangVenueFact.freeEntry,
-          plainFact: plainFact,
-          l10n: lookupAppLocalizations(const Locale('en')),
-          showGang: false,
-        ),
-        isNull,
       );
       expect(plainFact, 'Brezplačno');
 

@@ -13,14 +13,6 @@ void main() {
       expect(cap.confirmedWalletRecovery, isFalse);
     });
 
-    test('accountSignInSupported allows sign-in but not recovery', () {
-      const cap = PasskeyCapability.accountSignInSupported;
-      expect(cap.supportsAccountSignIn, isTrue);
-      // PRF was confirmed missing -> wallet recovery must not be marked ready.
-      expect(cap.maySupportWalletRecovery, isFalse);
-      expect(cap.confirmedWalletRecovery, isFalse);
-    });
-
     test('unknownUntilRegistration permits attempting recovery, not confirmed',
         () {
       const cap = PasskeyCapability.walletRecoveryPrfUnknownUntilRegistration;
@@ -98,29 +90,6 @@ void main() {
       final status = AccountPasskeyStatus.fromJson(<String, dynamic>{});
       expect(status.passkeys, isEmpty);
       expect(status.accountSignInReady, isFalse);
-    });
-  });
-
-  group('PasskeyProtectionResult', () {
-    test('account-only result reports sign-in success without recovery', () {
-      const result = PasskeyProtectionResult(
-        accountSignInRegistered: true,
-        walletRecoveryRegistered: false,
-        walletRecoveryAttempted: false,
-      );
-      expect(result.anySucceeded, isTrue);
-      expect(result.walletRecoveryRegistered, isFalse);
-    });
-
-    test('failed wallet recovery keeps account passkey and surfaces error', () {
-      final result = PasskeyProtectionResult(
-        accountSignInRegistered: true,
-        walletRecoveryRegistered: false,
-        walletRecoveryAttempted: true,
-        walletRecoveryError: StateError('PRF not available'),
-      );
-      expect(result.accountSignInRegistered, isTrue);
-      expect(result.walletRecoveryError, isNotNull);
     });
   });
 

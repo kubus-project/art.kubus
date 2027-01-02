@@ -93,15 +93,6 @@ class CubeFaceVisibility {
       right: lookX < -epsilon, // right faces east (+X)
     );
   }
-
-  /// Returns the visible face count (for debugging).
-  int get visibleCount =>
-      (top ? 1 : 0) +
-      (bottom ? 1 : 0) +
-      (front ? 1 : 0) +
-      (back ? 1 : 0) +
-      (left ? 1 : 0) +
-      (right ? 1 : 0);
 }
 
 /// Identifies each face of the cube.
@@ -145,21 +136,18 @@ class RotatableCubePalette {
   final Color topAccent;
   final Color edge;
 
-  /// Creates a palette from a base color with lighting-aware shading.
-  ///
-  /// [lightBearing]: Direction the light comes from (degrees, 0 = north).
-  /// Defaults to 315 (northwest, standard 3D lighting convention).
+  /// Creates a palette from a base color with lighting-aware shading, lit from
+  /// the northwest (the usual 3D lighting convention).
   factory RotatableCubePalette.fromBase(
     Color baseColor, {
     required Color edgeColor,
-    double lightBearing = 315.0,
   }) {
     final hsl = HSLColor.fromColor(baseColor);
     final vibrant =
         hsl.withSaturation((hsl.saturation * 1.15).clamp(0.0, 1.0)).toColor();
 
     // Light direction affects which faces are bright vs shadowed
-    final lightRad = lightBearing * (math.pi / 180);
+    const lightRad = 315.0 * (math.pi / 180);
     final lightX = math.sin(lightRad);
     final lightY = math.cos(lightRad);
 
@@ -186,7 +174,7 @@ class RotatableCubePalette {
       left: applyLight(leftLight, 0.08),
       right: applyLight(rightLight, 0.15),
       // Accent for icon on top
-      topAccent: _saturate(_adjustLightness(vibrant, 0.12), 0.1),
+      topAccent: _saturate(_adjustLightness(vibrant, 0.12)),
       // Edge color
       edge: edgeColor.withValues(alpha: 0.35),
     );
@@ -198,9 +186,9 @@ class RotatableCubePalette {
     return hsl.withLightness(lightness).toColor();
   }
 
-  static Color _saturate(Color color, double amount) {
+  static Color _saturate(Color color) {
     final hsl = HSLColor.fromColor(color);
-    final saturation = (hsl.saturation + amount).clamp(0.0, 1.0);
+    final saturation = (hsl.saturation + 0.1).clamp(0.0, 1.0);
     return hsl.withSaturation(saturation).toColor();
   }
 }
@@ -360,16 +348,12 @@ class RotatableCubeStyle {
     required this.iconBackgroundColor,
     required this.iconShadowColor,
     required this.highlightColor,
-    this.edgeWidth = 0.018,
-    this.highlightWidth = 0.012,
   });
 
   final Color shadowColor;
   final Color iconBackgroundColor;
   final Color iconShadowColor;
   final Color highlightColor;
-  final double edgeWidth;
-  final double highlightWidth;
 
   factory RotatableCubeStyle.fromScheme({
     required ColorScheme scheme,
@@ -405,8 +389,6 @@ class RotatableCubePainter extends CustomPainter {
     required this.pitch,
     this.topFaceImage,
     this.icon,
-    this.label,
-    this.labelStyle,
   });
 
   final RotatableCubePalette palette;
@@ -423,12 +405,6 @@ class RotatableCubePainter extends CustomPainter {
 
   /// Icon to display on top face.
   final IconData? icon;
-
-  /// Label text (for clusters).
-  final String? label;
-
-  /// Style for label text.
-  final TextStyle? labelStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -477,8 +453,7 @@ class RotatableCubePainter extends CustomPainter {
     _drawEdges(canvas, projector, visibleFaces);
 
     // Draw top-face content (texture or icon/label) if visible
-    if (visibility.top &&
-        (topFaceImage != null || icon != null || label != null)) {
+    if (visibility.top && (topFaceImage != null || icon != null)) {
       _drawTopFaceContent(canvas, size, projector);
     }
   }
@@ -563,7 +538,7 @@ class RotatableCubePainter extends CustomPainter {
   ) {
     final edgePaint = Paint()
       ..color = palette.edge
-      ..strokeWidth = projector.size * style.edgeWidth
+      ..strokeWidth = projector.size * 0.018
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
@@ -587,7 +562,7 @@ class RotatableCubePainter extends CustomPainter {
     if (visibleFaces.any((f) => f.face == CubeFace.top)) {
       final highlightPaint = Paint()
         ..color = style.highlightColor
-        ..strokeWidth = projector.size * style.highlightWidth
+        ..strokeWidth = projector.size * 0.012
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
 
@@ -687,36 +662,25 @@ class RotatableCubePainter extends CustomPainter {
       borderPaint,
     );
 
-    // Draw icon or label
-    final TextPainter glyphPainter;
-    if (icon != null && icon!.codePoint != 0) {
-      final fontFamily = icon!.fontFamily ?? 'MaterialIcons';
-      glyphPainter = TextPainter(
-        text: TextSpan(
-          text: String.fromCharCode(icon!.codePoint),
-          style: TextStyle(
-            fontSize: faceWidth * 0.4,
-            fontFamily: fontFamily,
-            fontFamilyFallback: const <String>[
-              'MaterialIcons',
-              'Material Symbols Outlined',
-            ],
-            package: icon!.fontPackage,
-            color: palette.topAccent,
-          ),
+    // Draw the icon
+    final glyph = icon;
+    if (glyph == null || glyph.codePoint == 0) return;
+    final glyphPainter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(glyph.codePoint),
+        style: TextStyle(
+          fontSize: faceWidth * 0.4,
+          fontFamily: glyph.fontFamily ?? 'MaterialIcons',
+          fontFamilyFallback: const <String>[
+            'MaterialIcons',
+            'Material Symbols Outlined',
+          ],
+          package: glyph.fontPackage,
+          color: palette.topAccent,
         ),
-        textDirection: TextDirection.ltr,
-      );
-    } else {
-      glyphPainter = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: labelStyle?.copyWith(fontSize: faceWidth * 0.35),
-        ),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-      );
-    }
+      ),
+      textDirection: TextDirection.ltr,
+    );
     glyphPainter.layout();
 
     final glyphOffset = Offset(
@@ -733,8 +697,7 @@ class RotatableCubePainter extends CustomPainter {
         oldDelegate.palette != palette ||
         oldDelegate.style != style ||
         oldDelegate.topFaceImage != topFaceImage ||
-        oldDelegate.icon != icon ||
-        oldDelegate.label != label;
+        oldDelegate.icon != icon;
   }
 }
 
@@ -825,13 +788,4 @@ class RotatableCubeMarker extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Extension for computing camera-relative transforms.
-extension CameraRotationUtils on double {
-  /// Converts degrees to radians.
-  double get toRadians => this * (math.pi / 180);
-
-  /// Normalizes bearing to 0-360 range.
-  double get normalizedBearing => (this % 360 + 360) % 360;
 }

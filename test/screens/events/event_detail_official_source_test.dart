@@ -104,7 +104,7 @@ class _RecordingCalendarShare extends SharePlatform {
 }
 
 const _programme = Scaffold(
-  body: InstitutionProgramme(institutionId: 'venue-1'),
+  body: VenueProgramme(institutionId: 'venue-1', shows: false),
 );
 final _detail = find.byType(EventDetailScreen);
 final _programmeRow =
@@ -311,7 +311,10 @@ void main() {
   test('ordinary event decoder preserves supplied metadata through copying',
       () {
     final event = KubusEvent.fromJson(_event);
-    final copied = KubusEvent.fromJson(event.copyWith(title: 'New').toJson());
+    final copied = KubusEvent.fromJson(<String, dynamic>{
+      ...event.toJson(),
+      'title': 'New',
+    });
     expect(copied.sourceAttribution?.sourceUrl, Uri.parse(_sourceUrl));
     expect(copied.timeZone, 'Europe/Ljubljana');
     expect(copied.scheduleStatus, 'scheduled');
@@ -712,7 +715,7 @@ void main() {
             disableAnimations: true,
           ),
           child: Scaffold(
-            body: InstitutionProgramme(institutionId: 'venue-1'),
+            body: VenueProgramme(institutionId: 'venue-1', shows: false),
           ),
         ),
       );
@@ -756,7 +759,6 @@ void main() {
         requests.where((path) => path == '/api/events/event-1'), hasLength(1));
     expect(find.byType(KubusPage), findsOneWidget);
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
-    expect(find.byType(AnimatedGradientBackground), findsNothing);
     expect(find.byType(CustomScrollView), findsWidgets);
     final l10n = AppLocalizations.of(tester.element(detailScreen))!;
     await _pumpUntil(tester, () {
@@ -896,7 +898,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(EventDetailScreen), findsNothing);
-    expect(find.byType(InstitutionProgramme), findsOneWidget);
+    expect(find.byType(VenueProgramme), findsOneWidget);
     expect(find.text('Odpovedan'), findsOneWidget);
     expect(find.text('Prestavljen'), findsNothing);
   });
@@ -1259,7 +1261,6 @@ void main() {
             uri.path == '/api/exhibitions' &&
             uri.queryParameters['mine'] == 'true'),
         isTrue);
-    expect(tester.widget<KubusAlertDialog>(dialog).opaque, isTrue);
     // R55.2: every dialog is one solid panel.
     final panel = tester.widget<Material>(find
         .descendant(

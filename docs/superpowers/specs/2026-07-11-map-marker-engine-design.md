@@ -6,7 +6,7 @@ Status: Executing under the standing UI-overhaul mandate (roadmap item 3,
 
 ## Measurement (2026-07-11, master @ slice-2 merge)
 
-The 2026-02 unification audit (docs/refactor/unification_audit.md) is mostly
+The 2026-02 unification audit (in the Git history) is mostly
 executed — search system, glass buttons/chips, map prefs controller, marker
 feature building (`kubusBuildMarkerFeatureList`, `kubusMarkerFeatureFor`,
 `kubusClusterFeatureFor`), collision/filtering/overlay planning all live in

@@ -27,7 +27,6 @@ import '../providers/saved_items_provider.dart';
 import '../providers/stats_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/wallet_provider.dart';
-import '../providers/web3provider.dart';
 import '../core/startup_trace.dart';
 import '../utils/home_activity_cards.dart';
 import 'backend_api_service.dart';
@@ -87,8 +86,6 @@ class AppBootstrapService {
     final artworkProvider = context.read<ArtworkProvider>();
     final navigationProvider = context.read<NavigationProvider>();
     final walletProvider = context.read<WalletProvider>();
-    final web3Provider =
-        AppConfig.web3Enabled ? context.read<Web3Provider>() : null;
     final cacheProvider = context.read<CacheProvider>();
     final savedItemsProvider = context.read<SavedItemsProvider>();
     final homeFollowingProvider = context.read<HomeFollowingProvider>();
@@ -120,7 +117,6 @@ class AppBootstrapService {
       hasAuth = await backend.restoreExistingSession();
       if (hasAuth) {
         await walletProvider.restoreAccountShellFromBackend(
-          allowRefresh: false,
           loadWalletData: false,
         );
         // The account's own wallet, not the one the device started with.
@@ -170,9 +166,7 @@ class AppBootstrapService {
       preloadList('artworks', () => artworkProvider.loadArtworks()),
       preloadList(
         'collectibles',
-        () => collectiblesProvider.initialize(
-          loadMockIfEmpty: AppConfig.isDevelopment,
-        ),
+        () => collectiblesProvider.initialize(),
       ),
       preloadList(
         'institutions',
@@ -180,7 +174,10 @@ class AppBootstrapService {
           seedMockIfEmpty: AppConfig.isDevelopment,
         ),
       ),
-      preloadList('events', () => eventsProvider.initialize(refresh: true)),
+      preloadList('events', () async {
+        await eventsProvider.initialize(refresh: true);
+        await eventsProvider.ensureSearchableLoaded();
+      }),
     ];
 
     // A restored session needs its notification state (authoritative unread
@@ -210,11 +207,11 @@ class AppBootstrapService {
       }
     }
 
-    if (shouldLoadWeb3 && web3Provider != null) {
+    if (shouldLoadWeb3) {
       p1.add(
         _runTask(
           'web3_provider',
-          () => web3Provider.initialize(attemptRestore: true),
+          walletProvider.initialize,
         ),
       );
       if (resolvedWallet != null && resolvedWallet.isNotEmpty) {
@@ -316,7 +313,6 @@ class AppBootstrapService {
     await _runTask('account_wallet', () async {
       await walletProvider.initialize();
       await walletProvider.restoreAccountShellFromBackend(
-        allowRefresh: false,
         loadWalletData: false,
       );
     });

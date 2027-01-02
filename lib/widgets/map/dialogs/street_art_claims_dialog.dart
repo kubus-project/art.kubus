@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
+import '../../../features/map/shared/map_screen_shared_helpers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/street_art_claim.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/street_art_claims_provider.dart';
+import '../../../services/map_data_controller.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_family_brand.dart';
@@ -26,20 +28,43 @@ class StreetArtClaimsDialog extends StatefulWidget {
     super.key,
     required this.marker,
     required this.isMarkerOwner,
-    this.canUseDaoReviewActions = false,
   });
 
   final ArtMarker marker;
   final bool isMarkerOwner;
-  final bool canUseDaoReviewActions;
+
+  /// Reads the marker first, for a page that knows only its id.
+  static Future<void> showForId({
+    required BuildContext context,
+    required String markerId,
+    bool Function()? stillWanted,
+    void Function(Route<dynamic>?)? onRouteOpened,
+  }) async {
+    if (!AppConfig.isFeatureEnabled('streetArtClaims')) return;
+    final unavailable = AppLocalizations.of(context)!.commonNotAvailable;
+    final messenger = ScaffoldMessenger.of(context);
+    final marker = await MapDataController().getArtMarkerById(markerId);
+    if (!context.mounted || stillWanted?.call() == false) return;
+    if (marker == null ||
+        !KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker)) {
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(unavailable)),
+        tone: KubusSnackBarTone.warning,
+      );
+      return;
+    }
+    await show(context: context, marker: marker, onRouteOpened: onRouteOpened);
+  }
 
   static Future<void> show({
     required BuildContext context,
     required ArtMarker marker,
-    required bool isMarkerOwner,
-    bool canUseDaoReviewActions = false,
     void Function(Route<dynamic>?)? onRouteOpened,
   }) {
+    final isMarkerOwner = KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
+      marker: marker,
+      profile: context.read<ProfileProvider>(),
+    );
     return showKubusDialog<void>(
       context: context,
       closesWithAccount: true,
@@ -51,7 +76,6 @@ class StreetArtClaimsDialog extends StatefulWidget {
         return StreetArtClaimsDialog(
           marker: marker,
           isMarkerOwner: isMarkerOwner,
-          canUseDaoReviewActions: canUseDaoReviewActions,
         );
       },
     );
@@ -66,8 +90,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
   final TextEditingController _evidenceController = TextEditingController();
   final TextEditingController _profileNameController = TextEditingController();
 
-  bool _didRequestInitialLoad = false;
-
   @override
   void initState() {
     super.initState();
@@ -81,7 +103,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _loadClaims(force: true);
+      _loadClaims();
     });
   }
 
@@ -93,12 +115,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     super.dispose();
   }
 
-  Future<void> _loadClaims({bool force = false}) async {
-    if (_didRequestInitialLoad && !force) return;
-    _didRequestInitialLoad = true;
-
+  Future<void> _loadClaims() async {
     final provider = context.read<StreetArtClaimsProvider>();
-    await provider.loadClaims(widget.marker.id, force: force);
+    await provider.loadClaims(widget.marker.id, force: true);
   }
 
   Future<void> _submitClaim() async {
@@ -121,7 +140,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       reason: reason,
       evidenceUrl: _emptyToNull(_evidenceController.text),
       claimantProfileName: _emptyToNull(_profileNameController.text),
-      refresh: true,
     );
 
     if (!mounted || mutationEpoch != provider.accountEpoch) return;
@@ -177,7 +195,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       claimId: claim.id,
       action: action,
       note: note.isEmpty ? null : note,
-      refresh: true,
     );
 
     if (!mounted || mutationEpoch != provider.accountEpoch) return;
@@ -208,10 +225,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
           return l10n.mapMarkerClaimActionReject;
         case StreetArtClaimReviewAction.escalate:
           return l10n.mapMarkerClaimActionEscalate;
-        case StreetArtClaimReviewAction.approveDao:
-          return l10n.mapMarkerClaimActionApproveDao;
-        case StreetArtClaimReviewAction.rejectDao:
-          return l10n.mapMarkerClaimActionRejectDao;
       }
     }
 
@@ -287,18 +300,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       case StreetArtClaimStage.unknown:
         return l10n.commonUnknown;
     }
-  }
-
-  bool _canOwnerReview(StreetArtClaim claim) {
-    return widget.isMarkerOwner &&
-        claim.reviewStage == StreetArtClaimStage.ownerReview &&
-        claim.isOpen;
-  }
-
-  bool _canDaoReview(StreetArtClaim claim) {
-    return widget.canUseDaoReviewActions &&
-        claim.reviewStage == StreetArtClaimStage.daoReview &&
-        claim.isOpen;
   }
 
   @override
@@ -406,9 +407,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                                     ? _shortWallet(claim.claimantWallet)
                                     : l10n.commonUnknown;
 
-                        final canOwnerReview = _canOwnerReview(claim);
-                        final canDaoReview = _canDaoReview(claim);
-
                         return Padding(
                           padding: const EdgeInsets.symmetric(
                               vertical: KubusSpace.s8),
@@ -418,27 +416,13 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                               KubusFamilyBrandText(claimant,
                                   style: type.rowTitle),
                               const SizedBox(height: KubusSpace.s8),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                        top: KubusKindSquare.topBeside(
-                                            context, type.small)),
-                                    child: ColoredBox(
-                                      color: stateColor(claim.status),
-                                      child: const SizedBox.square(
-                                          dimension: KubusSpace.s13),
-                                    ),
-                                  ),
-                                  const SizedBox(width: KubusSpace.s8),
-                                  Expanded(
-                                    child: Text(
-                                      '${_statusLabel(l10n, claim.status)} · ${_stageLabel(l10n, claim.reviewStage)}',
-                                      style: type.small,
-                                    ),
-                                  ),
-                                ],
+                              KubusSquareLine(
+                                color: stateColor(claim.status),
+                                style: type.small,
+                                child: Text(
+                                  '${_statusLabel(l10n, claim.status)} · ${_stageLabel(l10n, claim.reviewStage)}',
+                                  style: type.small,
+                                ),
                               ),
                               const SizedBox(height: KubusSpace.s8),
                               KubusFamilyBrandText(claim.reason,
@@ -453,7 +437,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                                         .copyWith(color: colors.secondary),
                                   ),
                                 ),
-                              if (canOwnerReview)
+                              if (widget.isMarkerOwner && claim.isOpen)
                                 Wrap(
                                   spacing: KubusSpace.s13,
                                   children: [
@@ -465,24 +449,14 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
                                         claim,
                                         StreetArtClaimReviewAction.reject,
                                         l10n.mapMarkerClaimActionReject),
-                                    review(
-                                        claim,
-                                        StreetArtClaimReviewAction.escalate,
-                                        l10n.mapMarkerClaimActionEscalate),
-                                  ],
-                                ),
-                              if (canDaoReview)
-                                Wrap(
-                                  spacing: KubusSpace.s13,
-                                  children: [
-                                    review(
-                                        claim,
-                                        StreetArtClaimReviewAction.approveDao,
-                                        l10n.mapMarkerClaimActionApproveDao),
-                                    review(
-                                        claim,
-                                        StreetArtClaimReviewAction.rejectDao,
-                                        l10n.mapMarkerClaimActionRejectDao),
+                                    // A claim passed on waits for nobody who could
+                                    // answer it in the app, so its owner still can.
+                                    if (claim.reviewStage ==
+                                        StreetArtClaimStage.ownerReview)
+                                      review(
+                                          claim,
+                                          StreetArtClaimReviewAction.escalate,
+                                          l10n.mapMarkerClaimActionEscalate),
                                   ],
                                 ),
                             ],

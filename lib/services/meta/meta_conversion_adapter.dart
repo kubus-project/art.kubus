@@ -3,9 +3,9 @@ import 'dart:async';
 import '../telemetry/optional_analytics_consent.dart';
 
 import '../../config/config.dart';
-import '../telemetry/telemetry_uuid.dart';
 import 'meta_pixel_bridge_stub.dart'
     if (dart.library.js_interop) 'meta_pixel_bridge_web.dart';
+import '../../utils/uuid.dart';
 
 /// Feature-flagged bridge to Meta's browser pixel.
 ///
@@ -26,9 +26,6 @@ class MetaConversionAdapter {
 
   bool _initialized = false;
   bool _active = false;
-
-  /// True when the pixel is configured, permitted and loaded.
-  bool get isActive => _active;
 
   /// Configured at build time: `--dart-define=META_PIXEL_ID=<id>`.
   static String get pixelId => AppConfig.metaPixelId;
@@ -52,13 +49,12 @@ class MetaConversionAdapter {
 
   /// Public content view. Carries only a coarse content type and id.
   Future<void> trackViewContent({
-    required String contentType,
     required String contentId,
   }) async {
     await ensureInitialized();
     if (!_active) return;
     await _emit('ViewContent', <String, Object?>{
-      'content_type': contentType,
+      'content_type': 'artwork',
       'content_ids': <String>[contentId],
     });
   }
@@ -85,7 +81,7 @@ class MetaConversionAdapter {
     try {
       await MetaPixelBridge.track(
         eventName: eventName,
-        eventId: TelemetryUuid.v4(),
+        eventId: randomUuid(),
         parameters: parameters,
       );
     } catch (e) {

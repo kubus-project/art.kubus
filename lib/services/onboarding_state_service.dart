@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,21 +7,7 @@ import '../models/protected_action_requirements.dart';
 import '../utils/wallet_utils.dart';
 import 'account_identity.dart';
 import 'guest_session_service.dart';
-
-class OnboardingState {
-  final bool isFirstLaunch;
-  final bool hasSeenWelcome;
-  final bool hasCompletedOnboarding;
-
-  const OnboardingState({
-    required this.isFirstLaunch,
-    required this.hasSeenWelcome,
-    required this.hasCompletedOnboarding,
-  });
-
-  bool get isReturningUser =>
-      !isFirstLaunch || hasSeenWelcome || hasCompletedOnboarding;
-}
+import '../utils/secure_bytes.dart';
 
 class OnboardingFlowProgress {
   final int lastSeenVersion;
@@ -185,6 +170,25 @@ class OnboardingStateService {
     String? priorStoredAccountScopeKey,
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
+    Future<bool> moveLegacyDraftToGuestScope(String legacyKey) async {
+      if (!p.containsKey(legacyKey)) return true;
+      final guestKey = AccountIdentity.scopedKey(
+        legacyKey,
+        accountKey: guestDraftScopeKey,
+      )!;
+      if (!p.containsKey(guestKey)) {
+        final value = p.get(legacyKey);
+        if (value is String) {
+          await p.setString(guestKey, value);
+        } else if (value is bool) {
+          await p.setBool(guestKey, value);
+        }
+      }
+      if (isCurrent?.call() == false) return false;
+      await p.remove(legacyKey);
+      return true;
+    }
+
     if (isCurrent?.call() == false) return;
     final accountKey = AccountIdentity.accountKey.trim();
     final migrationOwner = p.getString(legacyDraftMigrationOwnerKey);
@@ -223,21 +227,7 @@ class OnboardingStateService {
                 legacyKey == pendingAccountCreationForVerificationKey)) {
           continue;
         }
-        if (!p.containsKey(legacyKey)) continue;
-        final guestKey = AccountIdentity.scopedKey(
-          legacyKey,
-          accountKey: guestDraftScopeKey,
-        )!;
-        if (!p.containsKey(guestKey)) {
-          final value = p.get(legacyKey);
-          if (value is String) {
-            await p.setString(guestKey, value);
-          } else if (value is bool) {
-            await p.setBool(guestKey, value);
-          }
-        }
-        if (isCurrent?.call() == false) return;
-        await p.remove(legacyKey);
+        if (!await moveLegacyDraftToGuestScope(legacyKey)) return;
       }
       if (legacyEmail.isNotEmpty) {
         await markAuthOnboardingPending(prefs: p, isCurrent: isCurrent);
@@ -376,21 +366,7 @@ class OnboardingStateService {
         // so only a new account created from that flow can adopt them.
         for (final legacyKey in legacyLocalDraftPreferenceKeys) {
           if (isCurrent?.call() == false) return;
-          if (!p.containsKey(legacyKey)) continue;
-          final guestKey = AccountIdentity.scopedKey(
-            legacyKey,
-            accountKey: guestDraftScopeKey,
-          )!;
-          if (!p.containsKey(guestKey)) {
-            final value = p.get(legacyKey);
-            if (value is String) {
-              await p.setString(guestKey, value);
-            } else if (value is bool) {
-              await p.setBool(guestKey, value);
-            }
-          }
-          if (isCurrent?.call() == false) return;
-          await p.remove(legacyKey);
+          if (!await moveLegacyDraftToGuestScope(legacyKey)) return;
         }
         if (isCurrent?.call() == false) return;
         await p.setString(legacyDraftEmailOnlyOwnerKey, accountKey);
@@ -590,8 +566,7 @@ class OnboardingStateService {
   static const _registrationPrefix = 'onboarding_registration_v1.';
 
   static String registrationKey({DateTime? now}) {
-    final random = Random.secure();
-    final id = base64Url.encode(List.generate(18, (_) => random.nextInt(256)));
+    final id = encodeBase64Url(secureRandomBytes(18));
     return '$_registrationPrefix${(now ?? DateTime.now()).millisecondsSinceEpoch}.$id';
   }
 
@@ -843,21 +818,6 @@ class OnboardingStateService {
     return null;
   }
 
-  static Future<OnboardingState> load({SharedPreferences? prefs}) async {
-    final p = prefs ?? await SharedPreferences.getInstance();
-
-    final isFirstLaunch = p.getBool(PreferenceKeys.isFirstLaunch) ?? true;
-    final hasSeenWelcome = p.getBool(PreferenceKeys.hasSeenWelcome) ?? false;
-    final hasCompletedOnboarding =
-        p.getBool(PreferenceKeys.hasCompletedOnboarding) ?? false;
-
-    return OnboardingState(
-      isFirstLaunch: isFirstLaunch,
-      hasSeenWelcome: hasSeenWelcome,
-      hasCompletedOnboarding: hasCompletedOnboarding,
-    );
-  }
-
   /// Mark onboarding completed and move the app into a stable "returning" state.
   static Future<void> markCompleted({
     bool Function()? isCurrent,
@@ -883,13 +843,6 @@ class OnboardingStateService {
     // guest; subsequent launches use the normal returning-user flow.
     if (isCurrent?.call() == false) return;
     await GuestSessionService.clearGuestMode(prefs: p);
-  }
-
-  /// Mark that the welcome has been seen (without necessarily completing the full onboarding flow).
-  static Future<void> markWelcomeSeen({SharedPreferences? prefs}) async {
-    final p = prefs ?? await SharedPreferences.getInstance();
-    await p.setBool(PreferenceKeys.hasSeenWelcome, true);
-    await p.setBool(PreferenceKeys.isFirstLaunch, false);
   }
 
   /// Reset onboarding-related flags so the app starts from a clean first-launch state.
@@ -1126,14 +1079,6 @@ class OnboardingStateService {
     return prefs.getBool(baseKey) ?? false;
   }
 
-  static Future<bool> hasPendingAuthOnboarding({
-    SharedPreferences? prefs,
-    String? scopeKey,
-  }) async {
-    final p = prefs ?? await SharedPreferences.getInstance();
-    return hasPendingAuthOnboardingSync(p, scopeKey: scopeKey);
-  }
-
   static Future<void> markAuthOnboardingPending({
     bool Function()? isCurrent,
     SharedPreferences? prefs,
@@ -1261,18 +1206,9 @@ class OnboardingStateService {
         elapsed <= googleRegistrationGuardTimeout;
   }
 
-  static Future<bool> hasActiveGoogleOnboardingRegistrationGuard({
-    SharedPreferences? prefs,
-    DateTime? now,
-  }) async {
-    final p = prefs ?? await SharedPreferences.getInstance();
-    return hasActiveGoogleOnboardingRegistrationGuardSync(p, now: now);
-  }
-
   static Future<void> markGoogleOnboardingRegistrationStarted({
     bool Function()? isCurrent,
     SharedPreferences? prefs,
-    String mode = 'create',
   }) async {
     final p = prefs ?? await SharedPreferences.getInstance();
     if (isCurrent?.call() == false) return;
@@ -1283,7 +1219,7 @@ class OnboardingStateService {
       DateTime.now().millisecondsSinceEpoch,
     );
     if (isCurrent?.call() == false) return;
-    await p.setString(onboardingGoogleRegistrationModeKey, mode);
+    await p.setString(onboardingGoogleRegistrationModeKey, 'create');
     await markAuthOnboardingPending(prefs: p, isCurrent: isCurrent);
   }
 
@@ -1316,14 +1252,6 @@ class OnboardingStateService {
     final startedAt = DateTime.fromMillisecondsSinceEpoch(startedAtMs);
     final elapsed = (now ?? DateTime.now()).difference(startedAt);
     return elapsed >= Duration.zero && elapsed <= accountLinkGuardTimeout;
-  }
-
-  static Future<bool> hasActiveAccountLinkGuard({
-    SharedPreferences? prefs,
-    DateTime? now,
-  }) async {
-    final p = prefs ?? await SharedPreferences.getInstance();
-    return hasActiveAccountLinkGuardSync(p, now: now);
   }
 
   static String? accountLinkGuardUserIdSync(SharedPreferences prefs) {

@@ -209,7 +209,9 @@ void main() {
     BackendApiService().setHttpClient(MockClient((request) async {
       requests.add(request.url.path);
       pageNumbers.add(request.url.queryParameters['page']);
-      expect(request.url.queryParameters['limit'], '4');
+      // The art feed takes the caller's size, a group's posts the default.
+      expect(request.url.queryParameters['limit'],
+          request.url.path == '/api/community/art-feed' ? '4' : '30');
       return _jsonResponse(<String, Object?>{
         'data': <Object?>[
           missingId,
@@ -224,21 +226,18 @@ void main() {
       latitude: 46.05,
       longitude: 14.5,
       limit: 4,
-      page: 3,
-      onRawPageCount: rawPageCounts.add,
     );
     final groupPosts = await BackendApiService().getGroupPosts(
       'group-1',
-      limit: 4,
       page: 7,
       onRawPageCount: rawPageCounts.add,
     );
 
     expect(requests, ['/api/community/art-feed', '/api/groups/group-1/posts']);
-    expect(pageNumbers, ['3', '7']);
+    expect(pageNumbers, [null, '7']);
     expect(artPosts.map((post) => post.id), ['valid-post']);
     expect(groupPosts.map((post) => post.id), ['valid-post']);
-    expect(rawPageCounts, [4, 4]);
+    expect(rawPageCounts, [4]);
   });
 
   test('profile posts use the same raw-ID transport filter', () async {

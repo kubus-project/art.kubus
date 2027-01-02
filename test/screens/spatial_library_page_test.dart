@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/features/spatial/spatial_marker_directory.dart';
 import 'package:art_kubus/features/spatial/spatial_process_sheet.dart';
@@ -27,16 +26,12 @@ import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:art_kubus/widgets/spatial/spatial_library_parts.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../spatial/spatial_test_fixtures.dart';
 import '../support/qa_font_loader.dart';
-
-/// Set to a folder to write the frames there as PNG.
-final String? _frames = Platform.environment['QA_LIBRARY_PAGE_SHOTS'];
 
 class _Memory extends SpatialLibraryStore {
   _Memory(this.records);
@@ -250,7 +245,7 @@ void main() {
               screen: record, width: width, language: language, scale: scale);
           expect(tester.takeException(), isNull);
           expect(find.byType(KubusSquareTitle), findsNothing);
-          expect(find.byType(LiquidGlassCard), findsNothing);
+          expect(find.byType(LiquidGlassPanel), findsNothing);
           expect(find.byType(AppBar), findsNothing);
         }
       }
@@ -548,104 +543,4 @@ void main() {
     expect(find.text(l10n.spatialLibraryEmptyNoAr), findsOneWidget);
     expect(find.text(l10n.commonRefresh), findsNothing);
   });
-
-  testWidgets('frames', (tester) async {
-    Future<void> shot(
-      String name,
-      SpatialLibraryProvider library, {
-      Widget? screen,
-      Brightness brightness = Brightness.light,
-      Future<void> Function()? open,
-    }) async {
-      for (final width in <double>[390, 1440]) {
-        for (final (language, scale) in <(String, double)>[
-          ('en', 1),
-          ('sl', 1.3),
-        ]) {
-          if (open != null && language != 'en') continue;
-          await pump(tester, library,
-              screen: screen,
-              width: width,
-              language: language,
-              scale: scale,
-              brightness: brightness);
-          await open?.call();
-          // The drawings are read from the bundle.
-          for (var i = 0; i < 6; i++) {
-            await tester.runAsync(
-                () => Future<void>.delayed(const Duration(milliseconds: 60)));
-            await tester.pump(const Duration(milliseconds: 100));
-          }
-          final view = tester.binding.rootElement!.renderObject!;
-          final layer = view.debugLayer! as OffsetLayer;
-          await tester.runAsync(() async {
-            final image = await layer.toImage(view.paintBounds);
-            final data = await image.toByteData(format: ui.ImageByteFormat.png);
-            image.dispose();
-            final file = File('$_frames/$name-${width.toInt()}-$language.png');
-            file.parent.createSync(recursive: true);
-            file.writeAsBytesSync(data!.buffer.asUint8List());
-          });
-        }
-      }
-    }
-
-    await shot('list-one', await load(tester, _Memory([_record(1)])));
-    await shot('list-six', await load(tester, _Memory(six())));
-    await shot('empty', await load(tester, _Memory([])));
-    await shot('failed', await load(tester, _Memory([])..fail = true));
-    for (final (name, one) in <(String, SpatialLibraryRecord)>[
-      (
-        'record-ready',
-        _record(1,
-            state: SpatialLibraryProcessingState.readyPrivate, result: true)
-      ),
-      (
-        'record-processing',
-        _record(1, state: SpatialLibraryProcessingState.uploading)
-      ),
-      (
-        'record-failed',
-        _record(1, state: SpatialLibraryProcessingState.failedRetryable)
-      ),
-      (
-        'record-published',
-        _record(1,
-            state: SpatialLibraryProcessingState.published, published: true)
-      ),
-    ]) {
-      await shot(name, await load(tester, _Memory([one])), screen: record);
-    }
-    final ready = _record(1,
-        state: SpatialLibraryProcessingState.readyPrivate, result: true);
-    await shot('dark-record', await load(tester, _Memory([ready])),
-        screen: record, brightness: Brightness.dark);
-    await shot('dark-list', await load(tester, _Memory(six())),
-        brightness: Brightness.dark);
-    await shot(
-      'sheet-process',
-      await load(tester, _Memory([_record(1)])),
-      screen: record,
-      open: () async {
-        await tester.tap(find.byType(KubusButton));
-        await wait(tester);
-      },
-    );
-    await shot(
-      'sheet-metadata',
-      await load(tester, _Memory([ready])),
-      screen: record,
-      open: () => ask(tester, 'Rename or add a note'),
-    );
-    await shot(
-      'question-delete',
-      await load(tester, _Memory([ready])),
-      screen: record,
-      open: () => ask(tester, 'Delete local record'),
-    );
-    final library = await load(tester, _Memory(six()));
-    signOutSpatialAccount();
-    await shot('sign-in', library);
-    await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: _frames == null);
 }

@@ -67,11 +67,11 @@ class HomeSearchService extends SearchService {
       }
       final output = <KubusSearchResult>[];
       for (final kind in config.effectiveKinds) {
-        final rows = results['${kind.wireName}s'];
+        final rows = results['${kind.name}s'];
         if (rows is! List) continue;
         for (final row in rows.whereType<Map>()) {
           final item = KubusSearchResult.tryFromMap(
-              {...Map<String, dynamic>.from(row), 'type': kind.wireName});
+              {...Map<String, dynamic>.from(row), 'type': kind.name});
           if (item == null ||
               item.label.isEmpty ||
               ((item.id ?? '').isEmpty &&

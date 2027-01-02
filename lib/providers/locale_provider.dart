@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
+import '../utils/app_language.dart';
 
 class LocaleProvider extends ChangeNotifier {
   static const Locale defaultLocale = Locale('en');
@@ -84,7 +85,7 @@ class LocaleProvider extends ChangeNotifier {
       }
     }
 
-    _locale = _fromCode(override ?? stored);
+    _show(_fromCode(override ?? stored));
     _initialized = true;
 
     if (override != null) {
@@ -104,7 +105,7 @@ class LocaleProvider extends ChangeNotifier {
     final next = _fromCode(languageCode);
     if (_locale.languageCode == next.languageCode) return;
     if (!mustStore) {
-      _locale = next;
+      _show(next);
       notifyListeners();
       await _persist(next.languageCode);
       return;
@@ -120,8 +121,13 @@ class LocaleProvider extends ChangeNotifier {
       await prefs.reload();
       rethrow;
     }
-    _locale = next;
+    _show(next);
     notifyListeners();
+  }
+
+  void _show(Locale next) {
+    _locale = next;
+    AppLanguage.code = next.languageCode;
   }
 
   Future<void> _persist(String languageCode) async {

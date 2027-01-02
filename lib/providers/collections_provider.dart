@@ -244,70 +244,13 @@ class CollectionsProvider extends ChangeNotifier {
   }) async {
     // CollectionsProvider is per-collection loading, but uploads are a single request.
     // We don't have a collectionId yet (creator flow) so we do not mark an id as loading.
-    try {
-      final result = await _api.uploadFile(
-        fileBytes: bytes,
-        fileName: fileName,
-        fileType: 'collection_cover',
-        metadata: const <String, String>{'folder': 'collections/covers'},
-      );
-      return _extractUploadedUrl(result);
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  /// Extract uploaded URL from common backend response shapes.
-  /// Supports: uploadedUrl, url, fileUrl, mediaUrl at various nesting levels.
-  String? _extractUploadedUrl(Map<String, dynamic> response) {
-    if (response.isEmpty) return null;
-
-    // Direct keys first
-    for (final key in const <String>[
-      'uploadedUrl',
-      'url',
-      'fileUrl',
-      'mediaUrl',
-    ]) {
-      final value = response[key]?.toString().trim();
-      if (value != null && value.isNotEmpty) {
-        return value;
-      }
-    }
-
-    // Nested under 'data'
-    final data = response['data'];
-    if (data is Map<String, dynamic>) {
-      for (final key in const <String>[
-        'uploadedUrl',
-        'url',
-        'fileUrl',
-        'mediaUrl',
-      ]) {
-        final value = data[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-    }
-
-    // Nested under 'result'
-    final result = response['result'];
-    if (result is Map<String, dynamic>) {
-      for (final key in const <String>[
-        'uploadedUrl',
-        'url',
-        'fileUrl',
-        'mediaUrl',
-      ]) {
-        final value = result[key]?.toString().trim();
-        if (value != null && value.isNotEmpty) {
-          return value;
-        }
-      }
-    }
-
-    return null;
+    final result = await _api.uploadFile(
+      fileBytes: bytes,
+      fileName: fileName,
+      fileType: 'collection_cover',
+      metadata: const <String, String>{'folder': 'collections/covers'},
+    );
+    return result['uploadedUrl'] as String?;
   }
 
   /// Create a collection with false-failure fallback handling.
@@ -597,38 +540,6 @@ class CollectionsProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<CollectionRecord?> addArtwork({
-    required String collectionId,
-    required String artworkId,
-    String? notes,
-  }) async {
-    final id = collectionId.trim();
-    if (id.isEmpty || artworkId.trim().isEmpty) return null;
-
-    final epoch = _accountEpoch;
-    _setLoading(id, true);
-    _errorsById.remove(id);
-    try {
-      await _api.addArtworkToCollection(
-        collectionId: id,
-        artworkId: artworkId,
-        notes: notes,
-      );
-      if (epoch != _accountEpoch) return null;
-      final record = await _loadCollection(id);
-      if (epoch != _accountEpoch || record == null) return null;
-      notifyListeners();
-      return record;
-    } catch (e) {
-      if (epoch != _accountEpoch) return null;
-      _errorsById[id] = e;
-      notifyListeners();
-      rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setLoading(id, false);
-    }
-  }
-
   Future<CollectionRecord?> addArtworks({
     required String collectionId,
     required List<String> artworkIds,
@@ -639,41 +550,64 @@ class CollectionsProvider extends ChangeNotifier {
         .where((e) => e.isNotEmpty)
         .toSet()
         .toList();
-    if (id.isEmpty || unique.isEmpty) return null;
+    if (unique.isEmpty) return null;
+    return _changeMembership(
+      id,
+      writes: [
+        for (final artworkId in unique)
+          () => _api.addArtworkToCollection(
+                collectionId: id,
+                artworkId: artworkId,
+              ),
+      ],
+      offline: (previous) => _bumpArtworkCount(previous, unique.length),
+    );
+  }
 
+  Future<CollectionRecord?> removeArtwork({
+    required String collectionId,
+    required String artworkId,
+  }) async {
+    final id = collectionId.trim();
+    if (artworkId.trim().isEmpty) return null;
+    return _changeMembership(
+      id,
+      writes: [
+        () => _api.removeArtworkFromCollection(
+              collectionId: id,
+              artworkId: artworkId,
+            ),
+      ],
+      offline: (previous) => _removeArtworkLocally(previous, artworkId),
+    );
+  }
+
+  /// Sends [writes] one after the other and reads the collection again;
+  /// [offline] answers when that read fails.
+  Future<CollectionRecord?> _changeMembership(
+    String id, {
+    required List<Future<void> Function()> writes,
+    required CollectionRecord Function(CollectionRecord? previous) offline,
+  }) async {
+    if (id.isEmpty) return null;
     final epoch = _accountEpoch;
     final previous = _byId[id];
     _setLoading(id, true);
     _errorsById.remove(id);
     try {
-      for (final artworkId in unique) {
-        if (epoch != _accountEpoch) return null;
-        await _api.addArtworkToCollection(
-          collectionId: id,
-          artworkId: artworkId,
-        );
+      for (final write in writes) {
+        await write();
         if (epoch != _accountEpoch) return null;
       }
       CollectionRecord? record;
       try {
-        if (epoch != _accountEpoch) return null;
-        final loaded = await _loadCollection(id);
-        if (epoch != _accountEpoch || loaded == null) return null;
-        record = loaded;
+        record = await _loadCollection(id);
+        if (record == null) return null;
       } catch (_) {
         if (epoch != _accountEpoch) return null;
-        record = _bumpArtworkCount(previous, unique.length);
+        record = offline(previous);
       }
-      if (epoch != _accountEpoch) return null;
-      _upsertCollection(record);
-      if (record.walletAddress.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.collectionChanged(
-          record,
-          kind: ProfilePackageMutationKind.collectionMembershipChanged,
-        );
-      }
-      notifyListeners();
-      return record;
+      return _publishMembershipMutation(epoch, record);
     } catch (e) {
       if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
@@ -684,51 +618,20 @@ class CollectionsProvider extends ChangeNotifier {
     }
   }
 
-  Future<CollectionRecord?> removeArtwork({
-    required String collectionId,
-    required String artworkId,
-  }) async {
-    final id = collectionId.trim();
-    if (id.isEmpty || artworkId.trim().isEmpty) return null;
-
-    final epoch = _accountEpoch;
-    final previous = _byId[id];
-    _setLoading(id, true);
-    _errorsById.remove(id);
-    try {
-      await _api.removeArtworkFromCollection(
-        collectionId: id,
-        artworkId: artworkId,
+  CollectionRecord? _publishMembershipMutation(
+    int epoch,
+    CollectionRecord record,
+  ) {
+    if (epoch != _accountEpoch) return null;
+    _upsertCollection(record);
+    if (record.walletAddress.trim().isNotEmpty) {
+      ProfilePackageMutationTracker.collectionChanged(
+        record,
+        kind: ProfilePackageMutationKind.collectionMembershipChanged,
       );
-      if (epoch != _accountEpoch) return null;
-      CollectionRecord? record;
-      try {
-        if (epoch != _accountEpoch) return null;
-        final loaded = await _loadCollection(id);
-        if (epoch != _accountEpoch || loaded == null) return null;
-        record = loaded;
-      } catch (_) {
-        if (epoch != _accountEpoch) return null;
-        record = _removeArtworkLocally(previous, artworkId);
-      }
-      if (epoch != _accountEpoch) return null;
-      _upsertCollection(record);
-      if (record.walletAddress.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.collectionChanged(
-          record,
-          kind: ProfilePackageMutationKind.collectionMembershipChanged,
-        );
-      }
-      notifyListeners();
-      return record;
-    } catch (e) {
-      if (epoch != _accountEpoch) return null;
-      _errorsById[id] = e;
-      notifyListeners();
-      rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setLoading(id, false);
     }
+    notifyListeners();
+    return record;
   }
 
   Future<void> deleteCollection(String collectionId) async {

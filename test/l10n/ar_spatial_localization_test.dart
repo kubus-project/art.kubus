@@ -55,7 +55,6 @@ String placementString(AppLocalizations l10n, ArPlacementState state) {
     case ArPlacementState.adjusting:
       return l10n.arPlacementAdjustHint;
     case ArPlacementState.confirmed:
-    case ArPlacementState.error:
       return l10n.arPlacementTrackingLost;
   }
 }

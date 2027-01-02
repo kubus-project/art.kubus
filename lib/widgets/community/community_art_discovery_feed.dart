@@ -21,6 +21,7 @@ import '../common/programme_cover_fallback.dart';
 import '../common/programme_relation_row.dart';
 import '../home/home_parts.dart' show HomeLink, HomeMessage;
 import '../inline_loading.dart';
+import '../../utils/kubus_date_format.dart';
 
 /// The Community Art tab: ranked artworks lead in the shared family wall,
 /// followed by the remaining exhibitions and posts in their ranked order.
@@ -32,7 +33,6 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     required this.onUseMyLocation,
     this.matches,
     this.padding = const EdgeInsets.all(KubusSpace.s21),
-    this.maxContentWidth,
     this.columnInset = 0,
   });
 
@@ -49,9 +49,6 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
   final bool Function(ArtDiscoveryItem item)? matches;
 
   final EdgeInsets padding;
-
-  /// Reading column cap for wide layouts.
-  final double? maxContentWidth;
 
   /// Steps everything but the posts in from the left, for a host whose post
   /// row hangs its actions that far outside the column of its words.
@@ -156,22 +153,14 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
       }
     }
 
-    Widget list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: padding,
-      children: children,
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        children: children,
+      ),
     );
-    final cap = maxContentWidth;
-    if (cap != null) {
-      list = Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: cap),
-          child: list,
-        ),
-      );
-    }
-    return RefreshIndicator(onRefresh: onRefresh, child: list);
   }
 
   void _addResults(
@@ -391,13 +380,12 @@ class _ExhibitionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final exhibition = item.exhibition!;
-    final material = MaterialLocalizations.of(context);
-    final dates = [
-      exhibition.startWall,
-      exhibition.endWall,
-    ].nonNulls.map(material.formatMediumDate).join(' \u2013 ');
+    final dates = KubusDateFormat.range(
+        exhibition.startWall, exhibition.endWall,
+        locale: AppLocalizations.of(context)!.localeName,
+        separator: ' \u2013 ');
     final place = (exhibition.locationName ?? '').trim();
-    final lines = [if (dates.isNotEmpty) dates, if (place.isNotEmpty) place];
+    final lines = [if (dates != null) dates, if (place.isNotEmpty) place];
     return ProgrammeRelationRow(
       leading: _ExhibitionCover(exhibition: exhibition),
       title: exhibition.title,

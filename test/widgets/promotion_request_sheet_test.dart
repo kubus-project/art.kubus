@@ -23,8 +23,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import '../helpers/secure_storage_absent.dart';
-import '../support/badge_fixtures.dart';
 import '../support/qa_font_loader.dart';
+import '../support/frames.dart';
 
 const String kKub8Mint = ApiKeys.kub8MintAddress;
 const String kTreasuryOwner = 'F81jSXoiB15kcEERt8nxYabm5kgZ37jGbC9fmAQZMSws';
@@ -63,7 +63,6 @@ Token buildToken({
     type: TokenType.erc20,
     balance: balance,
     value: 0,
-    changePercentage: 0,
     contractAddress: mint,
     decimals: decimals,
     network: 'Solana',
@@ -351,7 +350,7 @@ void main() {
 
     if (requestsOnly) {
       AccountIdentity.setAccountKey('test-account');
-      await provider.loadMyRequests(force: true);
+      await provider.loadMyRequests();
     }
 
     await tester.tap(find.text('Open sheet'));
@@ -470,7 +469,7 @@ void main() {
         api: api, walletProvider: _FakeWalletProvider(<Token>[]));
 
     expect(find.bySemanticsLabel('Step 1 of 3'), findsOneWidget);
-    await writeFrame(tester, 'promotion-step1');
+    await saveFrame(tester, 'promotion-step1');
     expect(find.byType(Slider), findsNothing);
     expect(
       find.byKey(const Key('promotionBuilderSubmitButton')),
@@ -478,9 +477,9 @@ void main() {
     );
     await goToStep(tester, 2);
     expect(find.byType(Slider), findsOneWidget);
-    await writeFrame(tester, 'promotion-step2');
+    await saveFrame(tester, 'promotion-step2');
     await scrollToSubmitButton(tester);
-    await writeFrame(tester, 'promotion-step3');
+    await saveFrame(tester, 'promotion-step3');
 
     final back = find.byKey(const Key('promotionBuilderBackButton'));
     await scrollSheetUntilVisible(tester, back);

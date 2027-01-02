@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../models/pending_action_intent.dart';
+import '../../providers/community_interactions_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
 
@@ -33,6 +36,33 @@ void applyOptimisticPostLike(CommunityPost post) {
   post.likeCount = post.likeCount + 1;
 }
 
+Iterable<CommunityPost> feedCopiesOf(
+  String id,
+  Iterable<List<CommunityPost>> feeds,
+) sync* {
+  final seen = Set<CommunityPost>.identity();
+  for (final feed in feeds) {
+    for (final post in feed) {
+      if (post.id == id && seen.add(post)) yield post;
+    }
+  }
+}
+
+void applyFeedLike(
+  Iterable<CommunityPost> copies,
+  PostLikeSnapshot? confirmed,
+  ValueChanged<CommunityPost> publish,
+) {
+  for (final post in copies) {
+    if (confirmed == null) {
+      applyOptimisticPostLike(post);
+    } else {
+      applyConfirmedPostLike(post, confirmed);
+    }
+    publish(post);
+  }
+}
+
 /// Reports each like a continuation applies, once, to a feed or post screen.
 ///
 /// Attaching starts from the provider's current revision, so settlements that
@@ -46,6 +76,27 @@ class PostLikeSettlementWatcher {
     this.onLikeAttemptEnded,
     this.onFollowSettled,
   });
+
+  /// For a page of feeds: shows the like on every copy of the post in [feeds],
+  /// from the moment it starts. Nothing is reloaded; an attempt that failed
+  /// gives the server's state back.
+  factory PostLikeSettlementWatcher.forFeeds({
+    required List<List<CommunityPost>> Function() feeds,
+    required CommunityInteractionsProvider Function() interactions,
+    required void Function(VoidCallback change) repaint,
+    void Function(String targetId)? onFollowSettled,
+  }) {
+    void show(String postId, PostLikeSnapshot? confirmed) =>
+        repaint(() => applyFeedLike(feedCopiesOf(postId, feeds()), confirmed,
+            interactions().applyServerPostState));
+    return PostLikeSettlementWatcher(
+      show,
+      onLikeStarted: (postId) => show(postId, null),
+      onLikeAttemptEnded: (postId) => unawaited(
+          interactions().refreshPostStates(feedCopiesOf(postId, feeds()))),
+      onFollowSettled: onFollowSettled,
+    );
+  }
 
   final void Function(String postId, PostLikeSnapshot snapshot) onLikeSettled;
 

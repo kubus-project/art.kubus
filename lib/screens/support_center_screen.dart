@@ -161,9 +161,10 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
   String get _ownerKey {
     final owner = _owner ?? '';
     if (owner.isNotEmpty) return owner;
-    return SupportCenterProvider.accountKeyOf(
-            BackendApiService().getAuthToken()) ??
-        '';
+    // A session without its profile keeps its text apart from the account's:
+    // while accounts change it may be the one that is leaving.
+    final session = SupportCenterProvider.currentKey();
+    return session == null ? '' : 'session:$session';
   }
 
   SupportDraft _wholeDraft() {
@@ -407,9 +408,7 @@ class _SupportCenterScreenState extends State<SupportCenterScreen>
       // different account signing in next never receives it. A draft with no
       // readable account id is bound to the session identity instead, which
       // no other account matches.
-      final owner = _currentUserId() ??
-          SupportCenterProvider.accountKeyOf(
-              BackendApiService().getAuthToken());
+      final owner = _currentUserId() ?? SupportCenterProvider.currentKey();
       if (!mounted) return;
       _support.stashDraft(draft, ownerUserId: owner);
     }

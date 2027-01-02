@@ -2,7 +2,6 @@ import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/services/user_service.dart';
-import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,7 +22,6 @@ void main() {
     expect(ChatProvider.storedWalletFromPrefs(prefs), isEmpty);
     expect(await notifications.resolveWalletForTesting(null), isNull);
     expect(await UserService.activeWalletAddressFromPrefsForTesting(), 'camel');
-    expect(await readCommunityPostingWallet(), 'camel');
   });
 
   test('messages and notifications read the short alias second', () async {
@@ -33,15 +31,6 @@ void main() {
 
     expect(ChatProvider.storedWalletFromPrefs(prefs), 'short');
     expect(await notifications.resolveWalletForTesting(null), 'short');
-  });
-
-  test('posting prefers the short alias and skips an empty one', () async {
-    await stored(
-        <String, Object>{'wallet': 'short', 'wallet_address': 'snake'});
-    expect(await readCommunityPostingWallet(), 'short');
-
-    await stored(<String, Object>{'wallet': '', 'wallet_address': 'snake'});
-    expect(await readCommunityPostingWallet(), 'snake');
   });
 
   test('elsewhere the first stored alias decides, also when it is empty',
@@ -62,5 +51,20 @@ void main() {
         'mine');
     expect(await StoredWalletAddress.forProfileStartup(null, prefs: prefs),
         'snake');
+  });
+
+  test('a write stops as soon as the session that asked has ended', () async {
+    final prefs = await stored(<String, Object>{});
+    var asked = 0;
+    await StoredWalletAddress.write(prefs, 'mine',
+        stillCurrent: () => ++asked < 4);
+
+    expect(prefs.getString('wallet_address'), 'mine');
+    expect(prefs.getString('walletAddress'), 'mine');
+    expect(prefs.getString('wallet'), 'mine');
+    expect(prefs.containsKey('has_wallet'), isFalse);
+
+    await StoredWalletAddress.write(prefs, 'mine', stillCurrent: () => true);
+    expect(StoredWalletAddress.identityKeys.every(prefs.containsKey), isTrue);
   });
 }

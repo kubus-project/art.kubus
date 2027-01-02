@@ -13,14 +13,12 @@ import 'common/kubus_cached_image.dart' show decodedImageSize;
 import 'common/kubus_stock_icon.dart';
 
 /// Displays an authenticated, in-memory draft artwork preview. Public artwork
-/// remains on its existing URL-based media path.
+/// is shown by its URL, not by this widget.
 class ArtworkPrivatePreviewImage extends StatefulWidget {
   const ArtworkPrivatePreviewImage({
     super.key,
     required this.artworkId,
-    required this.isPublic,
     required this.slot,
-    required this.publicFallback,
     this.descriptor,
     this.descriptorProvided = false,
     this.fit = BoxFit.cover,
@@ -39,11 +37,9 @@ class ArtworkPrivatePreviewImage extends StatefulWidget {
   /// their own semantics outside the control.
   final Widget Function(Widget image)? authorizedBuilder;
   final String artworkId;
-  final bool isPublic;
   final String slot;
   final ArtworkMediaPreviewDescriptor? descriptor;
   final bool descriptorProvided;
-  final Widget publicFallback;
   final BoxFit fit;
   final ValueChanged<Size>? onImageDimensions;
   final ArtworkPrivatePreviewClient? client;
@@ -65,8 +61,6 @@ class _ArtworkPrivatePreviewImageState
   ArtworkPrivatePreviewClient get _client =>
       widget.client ?? ArtworkPrivatePreviewClient.shared;
 
-  bool get _usesPrivatePreview => !widget.isPublic || widget.descriptor != null;
-
   @override
   void initState() {
     super.initState();
@@ -79,7 +73,6 @@ class _ArtworkPrivatePreviewImageState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artworkId != widget.artworkId ||
         oldWidget.slot != widget.slot ||
-        oldWidget.isPublic != widget.isPublic ||
         oldWidget.descriptor != widget.descriptor ||
         oldWidget.descriptorProvided != widget.descriptorProvided) {
       _evictImage();
@@ -111,10 +104,6 @@ class _ArtworkPrivatePreviewImageState
     final generation = ++_generation;
     _bytes = null;
     _failure = null;
-    if (!_usesPrivatePreview) {
-      _loading = false;
-      return;
-    }
     _loading = true;
     _load(generation);
   }
@@ -124,7 +113,7 @@ class _ArtworkPrivatePreviewImageState
       final bytes = await _client.loadBytes(
         artworkId: widget.artworkId,
         slot: widget.slot,
-        isPublic: !_usesPrivatePreview,
+        isPublic: false,
         knownDescriptor: widget.descriptor,
         descriptorProvided: widget.descriptorProvided,
       );
@@ -189,7 +178,6 @@ class _ArtworkPrivatePreviewImageState
 
   @override
   Widget build(BuildContext context) {
-    if (!_usesPrivatePreview) return widget.publicFallback;
     final l10n = AppLocalizations.of(context)!;
     final provider = _imageProvider;
     if (_bytes != null && provider != null) {

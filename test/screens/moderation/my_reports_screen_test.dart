@@ -4,10 +4,10 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/screens/moderation/my_reports_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/content_report_service.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 class _FakeService extends ContentReportService {
   _FakeService({
@@ -66,8 +66,6 @@ ReporterReport _report({
 }) =>
     ReporterReport(
       id: id,
-      targetType: 'post',
-      reasonCode: 'spam',
       status: status,
       outcome: outcome,
       outcomeReason: reason,
@@ -86,7 +84,6 @@ DecisionAboutMe _decision({
 }) =>
     DecisionAboutMe(
       id: id,
-      targetType: 'post',
       outcome: 'content_removed',
       statementOfReasons: 'Your post broke the posting rules.',
       decidedAt: decidedAt,
@@ -583,7 +580,7 @@ void main() {
     expect(
         find.ancestor(
             of: find.text(en.commonActionFailedToast),
-            matching: find.byType(CreatorProblem)),
+            matching: find.byType(KubusProblemLine)),
         findsOneWidget);
   });
 

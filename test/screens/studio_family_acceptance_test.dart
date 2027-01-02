@@ -1,12 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/common/kubus_empty_state.dart';
-import 'package:flutter/rendering.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
@@ -35,7 +31,6 @@ import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/portfolio_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/artist/artist_portfolio_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -52,8 +47,8 @@ import '../helpers/secure_storage_absent.dart';
 import '../support/verification_fixtures.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
+import '../support/frames.dart';
 
-final GlobalKey _studioEvidenceKey = GlobalKey();
 const _longArtworkTitle =
     'River notes from an archive of weather, water and places that keep changing';
 
@@ -249,20 +244,23 @@ class _SwitchedStats extends StatsProvider {
   }
 
   @override
-  StatsSnapshot? getSnapshot({
+  StatsRead<StatsSnapshot> snapshot({
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
     String scope = 'public',
-    String? groupBy,
   }) =>
-      StatsSnapshot.fromJson(<String, Object?>{
-        'entityType': entityType,
-        'entityId': entityId,
-        'scope': scope,
-        'metrics': metrics,
-        'counters': <String, Object?>{'viewsReceived': 4321},
-      });
+      (
+        value: StatsSnapshot.fromJson(<String, Object?>{
+          'entityType': entityType,
+          'entityId': entityId,
+          'scope': scope,
+          'metrics': metrics,
+          'counters': <String, Object?>{'viewsReceived': 4321},
+        }),
+        isLoading: false,
+        error: null,
+      );
 }
 
 Future<void> _pumpArtistStudio(
@@ -313,12 +311,9 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<PortfolioProvider>(
           create: (_) => PortfolioProvider(),
         ),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<ExhibitionsProvider>(
             create: (_) => ExhibitionsProvider()),
-        ChangeNotifierProvider<DesktopDashboardStateProvider>(
-            create: (_) => DesktopDashboardStateProvider()),
         ChangeNotifierProvider<StatsProvider>(
             create: (_) => stats ?? StatsProvider()),
         ChangeNotifierProvider<AnalyticsFiltersProvider>(
@@ -359,18 +354,15 @@ Future<void> _pumpArtistStudio(
             ),
             child: child!,
           ),
-          home: RepaintBoundary(
-            key: _studioEvidenceKey,
-            child: ColoredBox(
-              color: themeMode == ThemeMode.dark
-                  ? KubusProductPalette.groundDark
-                  : KubusProductPalette.groundLight,
-              child: outerShell
-                  ? const DesktopShell(initialIndex: 3)
-                  : desktopEntry
-                      ? const DesktopArtistStudioScreen()
-                      : const ArtistStudio(),
-            ),
+          home: ColoredBox(
+            color: themeMode == ThemeMode.dark
+                ? KubusProductPalette.groundDark
+                : KubusProductPalette.groundLight,
+            child: outerShell
+                ? const DesktopShell(initialIndex: 3)
+                : desktopEntry
+                    ? const DesktopArtistStudioScreen()
+                    : const ArtistStudio(),
           ),
         ),
       ),
@@ -394,21 +386,6 @@ Future<ProfileImageHttpFixture> _installStudioImageFixture(
   PaintingBinding.instance.imageCache.clear();
   PaintingBinding.instance.imageCache.clearLiveImages();
   return fixture;
-}
-
-Future<void> capture(WidgetTester tester, String name) async {
-  final directory = Platform.environment['STUDIO_EVIDENCE_DIR'];
-  if (directory == null) return;
-  Directory(directory).createSync(recursive: true);
-  final frame = tester
-      .renderObject<RenderRepaintBoundary>(find.byKey(_studioEvidenceKey));
-  final bytes = await tester.runAsync(() async {
-    final image = await frame.toImage();
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    return data!.buffer.asUint8List();
-  });
-  File('$directory/$name.png').writeAsBytesSync(bytes!);
 }
 
 Finder _pageTitle(String title) => find.byWidgetPredicate(
@@ -526,7 +503,7 @@ void main() {
           // The hosted Studio leaves the only Back on the upright rail.
           expect(find.byKey(const Key('page_back')), findsOneWidget);
         }
-        await capture(tester, '$label-${locale.languageCode}');
+        await saveFrame(tester, '$label-${locale.languageCode}');
         expect(tester.takeException(), isNull);
         debugNetworkImageHttpClientProvider = previousHttpClientProvider;
       });
@@ -646,13 +623,6 @@ void main() {
         )),
       ),
       findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: riverCard,
-        matching: find.byKey(const ValueKey<String>('kubus_entity_card_field')),
-      ),
-      findsNothing,
     );
     debugNetworkImageHttpClientProvider = null;
     expect(tester.takeException(), isNull);

@@ -1,12 +1,14 @@
 /// Decision logic for embedded auth success within onboarding.
-/// 
+///
 /// This service ensures that embedded auth success during onboarding never
 /// allows escape to /main or /sign-in before completion.
 enum EmbeddedOnboardingAuthDecisionType {
   /// Email validation passed; can proceed with auth step completion.
   proceed,
+
   /// Email mismatch with pending verification; block and show warning.
   blockedEmailMismatch,
+
   /// Signed-in email is empty but pending email exists; cannot proceed.
   blockedMissingEmail,
 }
@@ -42,13 +44,15 @@ class OnboardingEmbeddedAuthService {
     required String? pendingVerificationEmail,
   }) {
     final normalizedSignedIn = (signedInEmail ?? '').trim().toLowerCase();
-    final normalizedPending = (pendingVerificationEmail ?? '').trim().toLowerCase();
+    final normalizedPending =
+        (pendingVerificationEmail ?? '').trim().toLowerCase();
 
     // No pending verification email → can proceed
     if (normalizedPending.isEmpty) {
       return EmbeddedOnboardingAuthDecision(
         type: EmbeddedOnboardingAuthDecisionType.proceed,
-        normalizedSignedInEmail: normalizedSignedIn.isEmpty ? null : normalizedSignedIn,
+        normalizedSignedInEmail:
+            normalizedSignedIn.isEmpty ? null : normalizedSignedIn,
         normalizedPendingEmail: null,
       );
     }
@@ -79,4 +83,3 @@ class OnboardingEmbeddedAuthService {
     );
   }
 }
-

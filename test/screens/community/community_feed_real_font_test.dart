@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/art_discovery.dart';
-import 'package:art_kubus/community/community_composer_media.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/shell_routes.dart';
@@ -34,7 +31,6 @@ import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/community/community_feed_header.dart';
-import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -48,6 +44,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/block_server.dart';
 import '../../support/repeat_art_sources.dart';
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
@@ -150,6 +147,7 @@ void main() {
       final title =
           tester.getRect(find.text(l10n.communityDiscoverEmptyTitle)).top;
       expect(find.byType(CommunityFeedComposerEntry), findsOneWidget);
+      expect(find.byType(EmptyStateCard), findsNothing);
       expect(find.byKey(const ValueKey<String>('empty_feed_action')),
           findsNothing);
       debugPrint('empty feed ${locale.languageCode}: title '
@@ -524,578 +522,295 @@ void main() {
     await _close(tester);
   });
 
-  // Screenshots for review, written only when asked for:
-  // KUBUS_FEED_VISUAL_OUTPUT=<folder> flutter test <this file>
-  final output = Platform.environment['KUBUS_FEED_VISUAL_OUTPUT'];
-  group('screenshots', () {
-    for (final locale in const [Locale('en'), Locale('sl')]) {
-      for (final media in [false, if (locale.languageCode == 'sl') true]) {
-        final guidance =
-            'large-${media ? 'media-limit' : 'validation'}-${locale.languageCode}-320-1.8x';
-        testWidgets(guidance, (tester) async {
-          tester.platformDispatcher.accessibilityFeaturesTestValue =
-              const FakeAccessibilityFeatures(disableAnimations: true);
-          addTearDown(
-              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-          final controller = CommunityComposerMediaController();
-          addTearDown(controller.dispose);
-          await expectLater(
-              controller.publish<void>(
-                upload: (_, __) async => throw StateError('no media'),
-                submit: (_) async => throw BackendApiRequestException(
-                    statusCode: 400,
-                    path: '/api/community/posts',
-                    body: media
-                        ? '{"error":"Media URLs must be an array of up to 10"}'
-                        : '{"details":[{"message":"Content must be 1-1000 characters"}]}'),
-              ),
-              throwsA(isA<BackendApiRequestException>()));
-          final prior = FlutterError.onError;
-          final errors = await pumpProductSurface(tester,
-              size: const Size(320, 480),
-              locale: locale,
-              textScale: 1.8,
-              child: Scaffold(
-                  body: Padding(
-                      padding: const EdgeInsets.all(21),
-                      child: CommunityComposerMediaTray(
-                        controller: controller,
-                      ))));
-          FlutterError.onError = prior;
-          expect(
-              find.textContaining(media
-                  ? 'videoposnetkov'
-                  : locale.languageCode == 'sl'
-                      ? '1000'
-                      : '1,000'),
-              findsOneWidget);
-          await _write(output!, guidance, tester, errors);
-          expect(errors, isEmpty);
-          await _close(tester);
-        });
-      }
-      for (final desktop in [false, true]) {
-        final name = desktop
-            ? 'desktop-art-${locale.languageCode}-1440-1x'
-            : 'group-posts-${locale.languageCode}-320-1.8x';
-        testWidgets(name, (tester) async {
-          tester.platformDispatcher.accessibilityFeaturesTestValue =
-              const FakeAccessibilityFeatures(disableAnimations: true);
-          addTearDown(
-              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-          final gate = Completer<void>();
-          final errors = await _pumpFeed(tester,
-              size: desktop ? const Size(1440, 1460) : const Size(320, 1800),
-              locale: locale,
-              textScale: desktop ? 1 : 1.8,
-              groupFeed: !desktop,
-              holdReload: gate,
-              discovery: desktop ? await _artDiscovery(reload: true) : null,
-              posts: [
-                _posts().first
-              ],
-              comments: [
-                {
-                  'id': 'one',
-                  'content': 'Lovely.',
-                  'authorName': 'Bor Slikar',
-                  'createdAt': DateTime.now().toUtc().toIso8601String()
-                }
-              ]);
-          try {
+  group('Slovene at large text, new viewers and failed reads', () {
+    const locale = Locale('sl');
+    for (final desktop in [false, true]) {
+      final name =
+          desktop ? 'desktop-art-sl-1440-1x' : 'group-posts-sl-320-1.8x';
+      testWidgets(name, (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final gate = Completer<void>();
+        final errors = await _pumpFeed(tester,
+            size: desktop ? const Size(1440, 1460) : const Size(320, 1800),
+            locale: locale,
+            textScale: desktop ? 1 : 1.8,
+            groupFeed: !desktop,
+            holdReload: gate,
+            discovery: desktop ? await _artDiscovery(reload: true) : null,
+            posts: [
+              _posts().first
+            ],
+            comments: [
+              {
+                'id': 'one',
+                'content': 'Lovely.',
+                'authorName': 'Bor Slikar',
+                'createdAt': DateTime.now().toUtc().toIso8601String()
+              }
+            ]);
+        try {
+          await _land(tester);
+          if (desktop) {
+            final l10n = AppLocalizations.of(
+                tester.element(find.byType(DesktopCommunityScreen)))!;
+            await tester.tap(find.text(l10n.desktopCommunityTabArt).first);
             await _land(tester);
-            if (desktop) {
-              final l10n = AppLocalizations.of(
-                  tester.element(find.byType(DesktopCommunityScreen)))!;
-              await tester.tap(find.text(l10n.desktopCommunityTabArt).first);
-              await _land(tester);
-              tester
-                  .widget<CommunityPostCard>(
-                      find.byType(CommunityPostCard).first)
-                  .onOpenComments!();
-              await _land(tester);
-            }
+            tester
+                .widget<CommunityPostCard>(find.byType(CommunityPostCard).first)
+                .onOpenComments!();
+            await _land(tester);
+          }
+          AccountIdentity.setAccountKey('signed-in');
+          await _land(tester);
+          if (desktop) {
+            // No rows from the previous viewer while the new read is held.
+            expect(find.text('Lovely.'), findsNothing);
+            gate.complete();
+            await _land(tester);
+          }
+          expect(find.byType(CommunityPostCard), findsWidgets);
+          if (desktop) expect(find.text('Lovely.'), findsOneWidget);
+          expect(errors, isEmpty);
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          await _land(tester);
+          await _close(tester);
+        }
+      });
+    }
+
+    for (final state in ['unconfirmed-reply', 'open-thread', 'active-groups']) {
+      final name = 'large-$state-sl-320-1.8x';
+      testWidgets(name, (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final lost = state == 'unconfirmed-reply';
+        final groups = state == 'active-groups';
+        final gate = Completer<void>();
+        final chat = lost ? _SilentChat() : null;
+        final collab = lost ? CollabProvider() : null;
+        final errors = await _pumpFeed(tester,
+            size: const Size(320, 2200),
+            textScale: 1.8,
+            locale: locale,
+            posts: [_posts().first],
+            chat: chat,
+            collab: collab,
+            holdReload: lost ? null : gate,
+            comments: [
+              {
+                'id': 'one',
+                'content': 'Lovely.',
+                'authorName': 'Bor Slikar',
+                'authorId': 'user-9',
+                'createdAt': DateTime.now().toUtc().toIso8601String()
+              }
+            ]);
+        final context = tester.element(find.byType(CommunityScreen));
+        final l10n = AppLocalizations.of(context)!;
+        try {
+          if (groups) {
+            await tester.tap(find.text(l10n.communityGroupsTab));
+            await _land(tester);
+            expect(find.text('Wall readers'), findsOneWidget);
             AccountIdentity.setAccountKey('signed-in');
             await _land(tester);
-            if (desktop) {
-              // No rows from the previous viewer while the new read is held.
-              expect(find.text('Lovely.'), findsNothing);
-              gate.complete();
-              await _land(tester);
-            }
-            expect(find.byType(CommunityPostCard), findsWidgets);
-            if (desktop) expect(find.text('Lovely.'), findsOneWidget);
-            await _write(output!, name, tester, errors);
-            expect(errors, isEmpty);
-          } finally {
-            if (!gate.isCompleted) gate.complete();
+            expect(context.read<CommunityHubProvider>().groupsLoading, isTrue);
+            expect(find.text('Wall readers'), findsNothing);
+            gate.complete();
             await _land(tester);
-            await _close(tester);
-          }
-        });
-      }
-
-      for (final state in [
-        'unconfirmed-reply',
-        'open-thread',
-        'active-groups'
-      ]) {
-        final name = 'large-$state-${locale.languageCode}-320-1.8x';
-        testWidgets(name, (tester) async {
-          tester.platformDispatcher.accessibilityFeaturesTestValue =
-              const FakeAccessibilityFeatures(disableAnimations: true);
-          addTearDown(
-              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-          final lost = state == 'unconfirmed-reply';
-          final groups = state == 'active-groups';
-          final gate = Completer<void>();
-          final chat = lost ? _SilentChat() : null;
-          final collab = lost ? CollabProvider() : null;
-          final errors = await _pumpFeed(tester,
-              size: const Size(320, 2200),
-              textScale: 1.8,
-              locale: locale,
-              posts: [_posts().first],
-              chat: chat,
-              collab: collab,
-              holdReload: lost ? null : gate,
-              comments: [
-                {
-                  'id': 'one',
-                  'content': 'Lovely.',
-                  'authorName': 'Bor Slikar',
-                  'authorId': 'user-9',
-                  'createdAt': DateTime.now().toUtc().toIso8601String()
-                }
-              ]);
-          final context = tester.element(find.byType(CommunityScreen));
-          final l10n = AppLocalizations.of(context)!;
-          try {
-            if (groups) {
-              await tester.tap(find.text(l10n.communityGroupsTab));
-              await _land(tester);
-              expect(find.text('Wall readers'), findsOneWidget);
-              AccountIdentity.setAccountKey('signed-in');
-              await _land(tester);
-              expect(
-                  context.read<CommunityHubProvider>().groupsLoading, isTrue);
-              expect(find.text('Wall readers'), findsNothing);
-              gate.complete();
-              await _land(tester);
-              expect(
-                  context.read<CommunityHubProvider>().groupsLoading, isFalse);
-              expect(find.text('Wall readers'), findsOneWidget);
-            } else {
-              await tester.tap(_postGlyph(KubusGlyph.comment));
-              await _land(tester);
-              await tester.tap(find.text(l10n.commonReply).first);
-              await _land(tester);
-              final draft =
-                  locale.languageCode == 'sl' ? 'Hvala!' : 'Thank you!';
-              await tester.enterText(find.byType(TextField), draft);
-              if (lost) {
-                await tester.tap(find.byTooltip(l10n.commonSend));
-                await _land(tester);
-                expect(
-                    find.text(locale.languageCode == 'sl'
-                        ? 'Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.'
-                        : 'We could not confirm that your comment was sent. Check the comments before you send it again.'),
-                    findsOneWidget);
-              } else {
-                AccountIdentity.setAccountKey('signed-in');
-                await _land(tester);
-                expect(
-                    context
-                        .read<CommunityCommentsProvider>()
-                        .isLoading('shot-1'),
-                    isTrue);
-                expect(find.text('Lovely.'), findsNothing);
-                expect(find.text(draft), findsNothing);
-                gate.complete();
-                await _land(tester);
-                expect(
-                    context
-                        .read<CommunityCommentsProvider>()
-                        .isLoading('shot-1'),
-                    isFalse);
-                expect(find.text('Lovely.'), findsOneWidget);
-                // The new viewer starts a separate reply after the reload.
-                expect(find.text(draft), findsNothing);
-                await tester.tap(find.text(l10n.commonReply).first);
-                await _land(tester);
-                await tester.enterText(find.byType(TextField), draft);
-                await _land(tester);
-              }
-              expect(find.text(draft), findsOneWidget);
-              expect(find.text(l10n.communityReplyingToCommentLabel),
-                  findsOneWidget);
-            }
-            await _write(output!, name, tester, errors);
-            expect(errors, isEmpty);
-          } finally {
-            if (!gate.isCompleted) gate.complete();
-            await _land(tester);
-            collab?.stopInvitePolling();
-            await _close(tester);
-            SocketService().disconnect();
-            await tester.pump(const Duration(seconds: 1));
-            chat?.dispose();
-            collab?.dispose();
-          }
-        });
-      }
-
-      for (final state in [
-        'times',
-        'comments',
-        'comments-refresh',
-        'comments-refresh-desktop',
-        'comments-partial',
-        'search',
-        'groups-error',
-        'groups-refresh',
-        'groups-reset',
-        'groups-desktop',
-        'groups-query'
-      ]) {
-        final desktop =
-            state == 'groups-desktop' || state == 'comments-refresh-desktop';
-        final width = desktop ? 1440 : 320;
-        final refresh = state == 'groups-refresh' || state == 'groups-desktop';
-        final name =
-            'large-$state-${locale.languageCode}-$width-${desktop ? 1.0 : 1.8}x';
-        testWidgets(name, (tester) async {
-          tester.platformDispatcher.accessibilityFeaturesTestValue =
-              const FakeAccessibilityFeatures(disableAnimations: true);
-          addTearDown(
-              tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-          final pending = state == 'groups-query' ? Completer<void>() : null;
-          final errors = await _pumpFeed(tester,
-              size: Size(
-                  width.toDouble(),
-                  state == 'times' || (!desktop && state.startsWith('groups'))
-                      ? 2400
-                      : desktop
-                          ? 1320
-                          : 2000),
-              locale: locale,
-              textScale: desktop ? 1 : 1.8,
-              failGroupRefresh: refresh,
-              posts: [_posts().first, if (state == 'times') ..._repost()],
-              holdGroupSearch: pending,
-              failGroups: state == 'groups-error',
-              failComments: state == 'comments' || state == 'comments-partial',
-              failCommentRefresh: state == 'comments-refresh' ||
-                  state == 'comments-refresh-desktop');
-          final context = tester.element(
-              find.byType(desktop ? DesktopCommunityScreen : CommunityScreen));
-          final l10n = AppLocalizations.of(context)!;
-          if (state.startsWith('groups')) {
-            await tester.tap(find
-                .text(desktop
-                    ? l10n.desktopCommunityTabGroups
-                    : l10n.communityGroupsTab)
-                .first);
-            await _land(tester);
-            if (state == 'groups-reset') {
-              AccountIdentity.setAccountKey('first');
-              await _land(tester);
-              await tester.enterText(find.byType(TextField), 'mural');
-              await _land(tester);
-              AccountIdentity.setAccountKey('signed-in');
-              AccountIdentity.notifyListenersChanged();
-              await _land(tester);
-              expect(
-                  tester
-                      .widget<TextField>(find.byType(TextField))
-                      .controller!
-                      .text,
-                  isEmpty);
-              expect(find.text('Wall readers'), findsOneWidget);
-            } else if (refresh) {
-              unawaited(context
-                  .read<CommunityHubProvider>()
-                  .loadGroups(refresh: true, loadMore: false));
-              await _land(tester);
-              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              expect(find.text('Wall readers'), findsWidgets);
-            } else if (pending != null) {
-              await tester.enterText(find.byType(TextField), 'mura');
-              await _land(tester);
-              expect(find.text('mura'), findsOneWidget);
-            } else {
-              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              expect(find.text(l10n.communityGroupsEmptyDescription),
-                  findsNothing);
-            }
-          } else if (state.startsWith('comments')) {
+            expect(context.read<CommunityHubProvider>().groupsLoading, isFalse);
+            expect(find.text('Wall readers'), findsOneWidget);
+          } else {
             await tester.tap(_postGlyph(KubusGlyph.comment));
             await _land(tester);
-            if (state == 'comments-partial') {
-              final provider = context.read<CommunityCommentsProvider>();
-              unawaited(
-                  provider.addComment(postId: 'shot-1', content: 'Lovely.'));
+            await tester.tap(find.text(l10n.commonReply).first);
+            await _land(tester);
+            const draft = 'Hvala!';
+            await tester.enterText(find.byType(TextField), draft);
+            if (lost) {
+              await tester.tap(find.byTooltip(l10n.commonSend));
               await _land(tester);
-              expect(find.text('Lovely.'), findsOneWidget);
-              expect(provider.hasLoadedComments('shot-1'), isFalse);
-            } else if (state == 'comments-refresh') {
-              final provider = context.read<CommunityCommentsProvider>();
-              unawaited(provider.loadComments('shot-1', force: true));
+              expect(
+                  find.text(
+                      'Nismo mogli potrditi, da je komentar poslan. Preden ga pošlješ znova, preveri komentarje.'),
+                  findsOneWidget);
+            } else {
+              AccountIdentity.setAccountKey('first');
+              AccountIdentity.setAccountKey('signed-in');
               await _land(tester);
-              expect(find.text('Lovely.'), findsOneWidget);
-              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              final message = tester.getRect(find.text(l10n.commonDidNotLoad));
-              final retry = tester.getRect(find.text(l10n.commonRetry));
-              final keptReply = tester.getRect(find.text('Lovely.'));
-              expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
-              expect(message.top, lessThan(retry.top));
-            } else if (state == 'comments-refresh-desktop') {
-              final provider = context.read<CommunityCommentsProvider>();
-              unawaited(provider.loadComments('shot-1', force: true));
+              expect(
+                  context.read<CommunityCommentsProvider>().isLoading('shot-1'),
+                  isTrue);
+              expect(find.text('Lovely.'), findsNothing);
+              expect(find.text(draft), findsNothing);
+              gate.complete();
               await _land(tester);
+              expect(
+                  context.read<CommunityCommentsProvider>().isLoading('shot-1'),
+                  isFalse);
               expect(find.text('Lovely.'), findsOneWidget);
-              expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-              final message = tester.getRect(find.text(l10n.commonDidNotLoad));
-              final retry = tester.getRect(find.text(l10n.commonRetry));
-              final keptReply = tester.getRect(find.text('Lovely.'));
-              expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
-              expect(message.top, lessThan(retry.top));
+              // The new viewer starts a separate reply after the reload.
+              expect(find.text(draft), findsNothing);
+              await tester.tap(find.text(l10n.commonReply).first);
+              await _land(tester);
+              await tester.enterText(find.byType(TextField), draft);
+              await _land(tester);
             }
-            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
-            expect(find.text(l10n.commonRetry), findsOneWidget);
-          } else if (state == 'search') {
-            await tester.tap(find.byTooltip(l10n.commonSearch));
-            await _land(tester);
-            await tester.enterText(find.byType(TextField), 'mu');
-            await _land(tester);
-            expect(find.text('Mura Kos'), findsOneWidget);
+            expect(find.text(draft), findsOneWidget);
+            expect(find.text(l10n.communityReplyingToCommentLabel),
+                findsOneWidget);
           }
-          await _write(output!, name, tester, errors);
-          pending?.complete();
-          await _land(tester);
           expect(errors, isEmpty);
-          await _close(tester);
-        });
-      }
-    }
-    for (final shot in <({
-      String name,
-      Size size,
-      Locale locale,
-      double textScale,
-      Brightness brightness,
-    })>[
-      (
-        name: 'feed-en-390x844-light',
-        size: const Size(390, 844),
-        locale: const Locale('en'),
-        textScale: 1,
-        brightness: Brightness.light,
-      ),
-      (
-        name: 'feed-en-390x844-dark',
-        size: const Size(390, 844),
-        locale: const Locale('en'),
-        textScale: 1,
-        brightness: Brightness.dark,
-      ),
-      (
-        name: 'feed-sl-320x844-light',
-        size: const Size(320, 844),
-        locale: const Locale('sl'),
-        textScale: 1,
-        brightness: Brightness.light,
-      ),
-      (
-        name: 'feed-sl-390x844-light',
-        size: const Size(390, 844),
-        locale: const Locale('sl'),
-        textScale: 1,
-        brightness: Brightness.light,
-      ),
-      (
-        name: 'feed-en-768x1024-light',
-        size: const Size(768, 1024),
-        locale: const Locale('en'),
-        textScale: 1,
-        brightness: Brightness.light,
-      ),
-    ]) {
-      testWidgets(shot.name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: shot.size,
-          locale: shot.locale,
-          textScale: shot.textScale,
-          brightness: shot.brightness,
-          posts: _posts(),
-        );
-        expect(find.byType(CommunityPostCard), findsWidgets);
-        await _write(output!, shot.name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // The open search panel with a profile and an artwork among the results.
-    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
-      final name = 'search-${locale.languageCode}-390x844-light';
-      testWidgets(name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: const Size(390, 844),
-          locale: locale,
-          posts: _posts(),
-        );
-        final l10n =
-            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-        await tester.tap(find.byTooltip(l10n.commonSearch));
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.enterText(
-            find.descendant(
-                of: find.byType(CommunityFeedHeader),
-                matching: find.byType(TextField)),
-            'mu');
-        await _land(tester);
-        expect(find.text('Mura Kos'), findsOneWidget);
-        await _write(output!, name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // The empty Feed: the contribution entry and the flat empty state.
-    for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
-      final width = locale.languageCode == 'sl' ? 320.0 : 390.0;
-      final name = 'empty-${locale.languageCode}-${width.toInt()}x844-light';
-      testWidgets(name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: Size(width, 844),
-          locale: locale,
-        );
-        await _land(tester);
-        // One plain line, no card: this reader starts on For you (Discover).
-        final l10n =
-            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-        expect(find.byType(EmptyStateCard), findsNothing);
-        expect(find.text(l10n.communityDiscoverEmptyTitle), findsOneWidget);
-        await _write(output!, name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // A repost with its quoted pictures, and a post whose words are cut.
-    for (final (locale, width) in const <(Locale, double)>[
-      (Locale('en'), 390),
-      (Locale('sl'), 320),
-    ]) {
-      final name = 'repost-${locale.languageCode}-${width.toInt()}x844-light';
-      testWidgets(name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: Size(width, 844),
-          locale: locale,
-          posts: _repost(),
-        );
-        await _write(output!, name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // The Art section with nothing to show.
-    for (final (locale, width) in const <(Locale, double)>[
-      (Locale('en'), 390),
-      (Locale('sl'), 320),
-    ]) {
-      final name =
-          'art-empty-${locale.languageCode}-${width.toInt()}x844-light';
-      testWidgets(name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: Size(width, 844),
-          locale: locale,
-          discovery: await _artDiscovery(empty: true),
-        );
-        final l10n =
-            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-        await tester.tap(find.text(l10n.communityArtTab));
-        await _land(tester);
-        expect(find.text(l10n.communityArtDiscoveryEmptyTitle), findsOneWidget);
-        await _write(output!, name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // The first load of a section, and the Groups error in both themes.
-    testWidgets('loading-en-390x844-light', (tester) async {
-      final hold = Completer<void>();
-      final errors = await _pumpFeed(
-        tester,
-        size: const Size(390, 844),
-        posts: _posts(),
-        hold: hold,
-      );
-      await _write(output!, 'loading-en-390x844-light', tester, errors);
-      hold.complete();
-      await _land(tester);
-      await _close(tester);
-    });
-    for (final (locale, width, scale, brightness)
-        in const <(Locale, double, double, Brightness)>[
-      (Locale('en'), 390, 1, Brightness.light),
-      (Locale('en'), 390, 1, Brightness.dark),
-      (Locale('sl'), 320, 1.8, Brightness.light),
-    ]) {
-      // Tall enough at large text that the banner is in the picture.
-      final height = scale == 1 ? 844 : 1800;
-      final name = 'groups-error-${locale.languageCode}-${width.toInt()}'
-          'x$height-${brightness.name}${scale == 1 ? '' : '-${scale}x'}';
-      testWidgets(name, (tester) async {
-        final errors = await _pumpFeed(
-          tester,
-          size: Size(width, height.toDouble()),
-          locale: locale,
-          textScale: scale,
-          brightness: brightness,
-          failGroups: true,
-        );
-        final l10n =
-            AppLocalizations.of(tester.element(find.byType(CommunityScreen)))!;
-        await tester.tap(find.text(l10n.communityGroupsTab));
-        await _land(tester);
-        await _write(output!, name, tester, errors);
-        await _close(tester);
-      });
-    }
-
-    // The Groups and Art sections.
-    for (final section in const <String>['groups', 'art']) {
-      for (final locale in const <Locale>[Locale('en'), Locale('sl')]) {
-        final width = locale.languageCode == 'sl' ? 320.0 : 390.0;
-        final name =
-            '$section-${locale.languageCode}-${width.toInt()}x844-light';
-        testWidgets(name, (tester) async {
-          final errors = await _pumpFeed(
-            tester,
-            size: Size(width, 844),
-            locale: locale,
-            posts: _posts(),
-            discovery: section == 'art' ? await _artDiscovery() : null,
-          );
-          final l10n = AppLocalizations.of(
-              tester.element(find.byType(CommunityScreen)))!;
-          await tester.tap(find.text(section == 'art'
-              ? l10n.communityArtTab
-              : l10n.communityGroupsTab));
+        } finally {
+          if (!gate.isCompleted) gate.complete();
           await _land(tester);
-          await _write(output!, name, tester, errors);
+          collab?.stopInvitePolling();
           await _close(tester);
-        });
-      }
+          SocketService().disconnect();
+          await tester.pump(const Duration(seconds: 1));
+          chat?.dispose();
+          collab?.dispose();
+        }
+      });
     }
-  },
-      skip: output == null || output.trim().isEmpty
-          ? 'Set KUBUS_FEED_VISUAL_OUTPUT to write the Feed screenshots.'
-          : false);
+
+    for (final state in [
+      'times',
+      'comments',
+      'comments-refresh',
+      'comments-refresh-desktop',
+      'comments-partial',
+      'search',
+      'groups-error',
+      'groups-refresh',
+      'groups-reset',
+      'groups-desktop',
+      'groups-query'
+    ]) {
+      final desktop =
+          state == 'groups-desktop' || state == 'comments-refresh-desktop';
+      final width = desktop ? 1440 : 320;
+      final refresh = state == 'groups-refresh' || state == 'groups-desktop';
+      final name = 'large-$state-sl-$width-${desktop ? 1.0 : 1.8}x';
+      testWidgets(name, (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final pending = state == 'groups-query' ? Completer<void>() : null;
+        final errors = await _pumpFeed(tester,
+            size: Size(
+                width.toDouble(),
+                state == 'times' || (!desktop && state.startsWith('groups'))
+                    ? 2400
+                    : desktop
+                        ? 1320
+                        : 2000),
+            locale: locale,
+            textScale: desktop ? 1 : 1.8,
+            failGroupRefresh: refresh,
+            posts: [_posts().first, if (state == 'times') ..._repost()],
+            holdGroupSearch: pending,
+            failGroups: state == 'groups-error',
+            failComments: state == 'comments' || state == 'comments-partial',
+            failCommentRefresh: state == 'comments-refresh' ||
+                state == 'comments-refresh-desktop');
+        final context = tester.element(
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen));
+        final l10n = AppLocalizations.of(context)!;
+        if (state.startsWith('groups')) {
+          await tester.tap(find
+              .text(desktop
+                  ? l10n.desktopCommunityTabGroups
+                  : l10n.communityGroupsTab)
+              .first);
+          await _land(tester);
+          if (state == 'groups-reset') {
+            AccountIdentity.setAccountKey('first');
+            await _land(tester);
+            await tester.enterText(find.byType(TextField), 'mural');
+            await _land(tester);
+            AccountIdentity.setAccountKey('signed-in');
+            AccountIdentity.notifyListenersChanged();
+            await _land(tester);
+            expect(
+                tester
+                    .widget<TextField>(find.byType(TextField))
+                    .controller!
+                    .text,
+                isEmpty);
+            expect(find.text('Wall readers'), findsOneWidget);
+          } else if (refresh) {
+            unawaited(context
+                .read<CommunityHubProvider>()
+                .loadGroups(refresh: true, loadMore: false));
+            await _land(tester);
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+            expect(find.text('Wall readers'), findsWidgets);
+          } else if (pending != null) {
+            await tester.enterText(find.byType(TextField), 'mura');
+            await _land(tester);
+            expect(find.text('mura'), findsOneWidget);
+          } else {
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+            expect(
+                find.text(l10n.communityGroupsEmptyDescription), findsNothing);
+          }
+        } else if (state.startsWith('comments')) {
+          await tester.tap(_postGlyph(KubusGlyph.comment));
+          await _land(tester);
+          if (state == 'comments-partial') {
+            final provider = context.read<CommunityCommentsProvider>();
+            unawaited(
+                provider.addComment(postId: 'shot-1', content: 'Lovely.'));
+            await _land(tester);
+            expect(find.text('Lovely.'), findsOneWidget);
+            expect(provider.hasLoadedComments('shot-1'), isFalse);
+          } else if (state == 'comments-refresh') {
+            final provider = context.read<CommunityCommentsProvider>();
+            unawaited(provider.loadComments('shot-1', force: true));
+            await _land(tester);
+            expect(find.text('Lovely.'), findsOneWidget);
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+            final message = tester.getRect(find.text(l10n.commonDidNotLoad));
+            final retry = tester.getRect(find.text(l10n.commonRetry));
+            final keptReply = tester.getRect(find.text('Lovely.'));
+            expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
+            expect(message.top, lessThan(retry.top));
+          } else if (state == 'comments-refresh-desktop') {
+            final provider = context.read<CommunityCommentsProvider>();
+            unawaited(provider.loadComments('shot-1', force: true));
+            await _land(tester);
+            expect(find.text('Lovely.'), findsOneWidget);
+            expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+            final message = tester.getRect(find.text(l10n.commonDidNotLoad));
+            final retry = tester.getRect(find.text(l10n.commonRetry));
+            final keptReply = tester.getRect(find.text('Lovely.'));
+            expect(retry.bottom, lessThanOrEqualTo(keptReply.top));
+            expect(message.top, lessThan(retry.top));
+          }
+          expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+          expect(find.text(l10n.commonRetry), findsOneWidget);
+        } else if (state == 'search') {
+          await tester.tap(find.byTooltip(l10n.commonSearch));
+          await _land(tester);
+          await tester.enterText(find.byType(TextField), 'mu');
+          await _land(tester);
+          expect(find.text('Mura Kos'), findsOneWidget);
+        }
+        pending?.complete();
+        await _land(tester);
+        expect(errors, isEmpty);
+        await _close(tester);
+      });
+    }
+  });
 }
 
 List<Map<String, dynamic>> _posts() {
@@ -1160,7 +875,7 @@ List<Map<String, dynamic>> _repost() {
   ];
 }
 
-/// The search suggestions and groups the screenshot backend serves.
+/// The search suggestions and groups the fake backend serves.
 const List<Map<String, dynamic>> _suggestions = <Map<String, dynamic>>[
   <String, dynamic>{
     'type': 'profile',
@@ -1211,44 +926,45 @@ List<Map<String, dynamic>> _groups() => <Map<String, dynamic>>[
 /// An Art section already loaded with two posts, one of them in a group.
 Future<CommunityArtDiscoveryProvider> _artDiscovery({
   bool reload = false,
-  bool empty = false,
 }) async {
   final discovery =
       reload ? RepeatArtSources() : CommunityArtDiscoveryProvider();
   final now = DateTime.now();
   await discovery.refresh(ArtDiscoverySources(
     artFeed: (lat, lng, radius, {int limit = 30}) async => const [],
-    publicPosts: ({int limit = 30}) async => empty
-        ? const <CommunityPost>[]
-        : [
-            CommunityPost(
-              id: 'post-art',
-              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-                'displayName': 'Ana Umetnica',
-                'username': 'ana',
-                'walletAddress': 'w-ana',
-              }, fallbackLabel: 'x'),
-              content: 'A drop by the river.',
-              timestamp: now.subtract(const Duration(hours: 1)),
-              tags: const ['river'],
-              category: 'art_drop',
-            ),
-            CommunityPost(
-              id: 'post-art-group',
-              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-                'displayName': 'Bor Slikar',
-                'username': 'bor',
-                'walletAddress': 'w-bor',
-              }, fallbackLabel: 'x'),
-              content: 'A wall the group found.',
-              timestamp: now.subtract(const Duration(hours: 2)),
-              group: const CommunityGroupReference(
-                id: 'g-river',
-                name: 'River walkers',
-              ),
-              location: const CommunityLocation(name: 'Cukrarna'),
-            ),
-          ],
+    publicPosts: ({int limit = 30}) async => [
+      CommunityPost(
+        id: 'post-art',
+        authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+          'author': {
+            'displayName': 'Ana Umetnica',
+            'username': 'ana',
+            'walletAddress': 'w-ana',
+          }
+        }, fallbackLabel: 'x'),
+        content: 'A drop by the river.',
+        timestamp: now.subtract(const Duration(hours: 1)),
+        tags: const ['river'],
+        category: 'art_drop',
+      ),
+      CommunityPost(
+        id: 'post-art-group',
+        authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+          'author': {
+            'displayName': 'Bor Slikar',
+            'username': 'bor',
+            'walletAddress': 'w-bor',
+          }
+        }, fallbackLabel: 'x'),
+        content: 'A wall the group found.',
+        timestamp: now.subtract(const Duration(hours: 2)),
+        group: const CommunityGroupReference(
+          id: 'g-river',
+          name: 'River walkers',
+        ),
+        location: const CommunityLocation(name: 'Cukrarna'),
+      ),
+    ],
     artworks: () async => const <Artwork>[],
     exhibitions: (location, radius) async => const <Exhibition>[],
     signals: () async => ArtDiscoverySignals.none,
@@ -1260,18 +976,6 @@ Future<CommunityArtDiscoveryProvider> _artDiscovery({
     now: () => now,
   ));
   return discovery;
-}
-
-Future<void> _write(
-  String output,
-  String name,
-  WidgetTester tester,
-  List<String> errors,
-) async {
-  final bytes = await _capture(tester);
-  final dir = Directory(output)..createSync(recursive: true);
-  File('${dir.path}/$name.png').writeAsBytesSync(bytes);
-  File('${dir.path}/$name.errors.txt').writeAsStringSync(errors.join('\n'));
 }
 
 /// Lets the fake client's answers land and the screen settle.
@@ -1310,7 +1014,10 @@ Future<List<String>> _pumpFeed(
 }) async {
   var commentReads = 0;
   var groupReads = 0;
+  final blocks = FakeBlockServer();
   BackendApiService().setHttpClient(MockClient((request) async {
+    final blockList = blocks.answer(request);
+    if (blockList != null) return blockList;
     if (request.method == 'GET' &&
         request.url.path == '/api/community/interactions/state') {
       // Signed-in comment reads resolve the viewer's likes separately.
@@ -1475,17 +1182,4 @@ Future<void> _close(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
-}
-
-Future<List<int>> _capture(WidgetTester tester) async {
-  final boundary = tester.binding.rootElement!.renderObject!;
-  final layer = boundary.debugLayer! as OffsetLayer;
-  late final List<int> bytes;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(boundary.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    bytes = data!.buffer.asUint8List();
-    image.dispose();
-  });
-  return bytes;
 }

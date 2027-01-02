@@ -8,7 +8,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../models/ar_config.dart';
 import '../../../models/artwork.dart';
@@ -16,14 +15,12 @@ import '../../../providers/artwork_ar_config_provider.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/image_dimensions.dart';
 import '../../../utils/maplibre_style_utils.dart';
 import '../../../utils/media_url_resolver.dart';
 import '../../../utils/artwork_media_resolver.dart';
-import '../../../utils/wallet_utils.dart';
+import '../../../utils/collab_role.dart';
 import '../../../services/public_entity_load_outcome.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/artwork_cover_fallback.dart';
@@ -39,6 +36,9 @@ import '../../../widgets/public_entity_not_found_body.dart';
 import '../../../widgets/spatial/spatial_account_rebuild.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/navigation/kubus_island.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../utils/external_link_opener.dart';
+import '../../../utils/wallet_action_guard.dart';
 
 const int _kMinMarkerPx = 512;
 const int _kMaxMarkerPx = 4096;
@@ -136,6 +136,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
 
   Future<void> _loadArtwork() async {
     final provider = context.read<ArtworkProvider>();
+    final profile = context.read<ProfileProvider>();
     final collabs = AppConfig.isFeatureEnabled('collabInvites')
         ? context.read<CollabProvider>()
         : null;
@@ -165,7 +166,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
           return;
         }
       }
-      if (collabs != null && !_ownsArtwork(artwork)) {
+      if (collabs != null && !profile.ownsArtwork(artwork)) {
         try {
           await collabs.loadCollaborators(
             'artwork',
@@ -238,78 +239,31 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     await _loadArConfig(id, keepDraft: true);
   }
 
-  bool _ownsArtwork(Artwork artwork) {
-    if (artwork.viewerIsOwner == true) return true;
-    final viewerWallet = WalletUtils.canonical(
-      context.read<ProfileProvider>().currentUser?.walletAddress,
-    );
-    return viewerWallet.isNotEmpty &&
-        WalletUtils.equals(viewerWallet, artwork.walletAddress);
-  }
-
-  int? _roleRank(String? role) => switch ((role ?? '').trim().toLowerCase()) {
-        'owner' || 'creator' || 'author' => 5,
-        'admin' => 4,
-        'publisher' => 3,
-        'editor' => 2,
-        'curator' => 1,
-        'viewer' => 0,
-        _ => null,
-      };
-
   bool _canEditArtwork(Artwork artwork) {
-    if (_ownsArtwork(artwork)) return true;
-    if (!AppConfig.isFeatureEnabled('collabInvites')) return false;
     final profile = context.read<ProfileProvider>();
-    final userId = profile.currentUser?.id.trim() ?? '';
-    final viewerWallet = WalletUtils.canonical(
-      profile.currentUser?.walletAddress,
-    );
-    final members = context.read<CollabProvider>().collaboratorsFor(
-          'artwork',
-          artwork.id,
-        );
-    for (final member in members) {
-      final matchesId = userId.isNotEmpty && member.userId == userId;
-      final memberWallet = WalletUtils.canonical(member.user?.walletAddress);
-      final matchesWallet = viewerWallet.isNotEmpty &&
-          ((memberWallet.isNotEmpty &&
-                  WalletUtils.equals(memberWallet, viewerWallet)) ||
-              WalletUtils.equals(member.userId, viewerWallet));
-      if ((matchesId || matchesWallet) && (_roleRank(member.role) ?? -1) >= 2) {
-        return true;
-      }
-    }
-    return false;
+    if (profile.ownsArtwork(artwork)) return true;
+    if (!AppConfig.isFeatureEnabled('collabInvites')) return false;
+    final members =
+        context.read<CollabProvider>().collaboratorsFor('artwork', artwork.id);
+    return collabRoleAtLeast(
+        collabRoleOf(members, profile.isCurrentAccount), 'editor');
   }
 
   Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
       readImageDimensions(bytes);
-
-  String _resolveWalletAddress(BuildContext context) {
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider?>();
-    final web3Provider = context.read<Web3Provider?>();
-    return WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: walletProvider?.currentWalletAddress ??
-          web3Provider?.walletAddress ??
-          '',
-    );
-  }
 
   bool _canManageArConfiguration(BuildContext context) {
     final artwork =
         context.read<ArtworkProvider>().getArtworkById(widget.artworkId);
     if (artwork == null || !_canEditArtwork(artwork)) return false;
     if (AppConfig.web3Enabled) {
-      return _resolveWalletAddress(context).isNotEmpty;
+      return actingWalletAddress(context).isNotEmpty;
     }
     return context.read<ProfileProvider>().isSignedIn;
   }
 
   String? _resolveArAuthWallet(BuildContext context) =>
-      AppConfig.web3Enabled ? _resolveWalletAddress(context) : null;
+      AppConfig.web3Enabled ? actingWalletAddress(context) : null;
 
   void _showArAuthorizationMessage(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -477,14 +431,6 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     }
   }
 
-  Future<void> _openExternalUrl(String url) async {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return;
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -522,13 +468,11 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
     } else {
       final coverUrl = ArtworkMediaResolver.resolveCover(artwork: artwork);
       final fallback = ArtworkCoverFallback(recordId: artwork.id, small: true);
-      final Widget cover = coverUrl == null || coverUrl.trim().isEmpty
-          ? fallback
-          : KubusCachedImage(
-              imageUrl: coverUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => fallback,
-            );
+      final Widget cover = KubusCachedImage(
+        imageUrl: coverUrl,
+        fit: BoxFit.cover,
+        placeholderBuilder: (_) => fallback,
+      );
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -659,7 +603,7 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
           ],
           if (_problem != null) ...[
             const SizedBox(height: KubusSpace.s13),
-            CreatorProblem(_problem!),
+            KubusProblemLine(_problem!),
           ],
           if (resolvedMarkerUrl != null &&
               resolvedMarkerUrl.trim().isNotEmpty) ...[
@@ -669,12 +613,13 @@ class _ArtworkArManagerScreenState extends State<ArtworkArManagerScreen>
               thumb: KubusCachedImage(
                 imageUrl: resolvedMarkerUrl,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => fallback,
+                placeholderBuilder: (_) => fallback,
               ),
               trailing: [
                 CreatorLink(
                   label: l10n.arMarkerManagerDownloadButton,
-                  onPressed: () => _openExternalUrl(resolvedMarkerUrl),
+                  onPressed: () => openExternalLink(
+                      context, Uri.tryParse(resolvedMarkerUrl.trim())),
                 ),
               ],
             ),

@@ -1,3 +1,5 @@
+import '../utils/auth_password_policy.dart';
+
 import 'backend_api_service.dart';
 
 /// Categories a report can be filed under. [wire] is the value the backend
@@ -41,10 +43,6 @@ class ContentReportDraft {
   final bool goodFaithStatement;
   final String? contactEmail;
 
-  static final RegExp _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
-  static bool isValidEmail(String value) => _email.hasMatch(value.trim());
-
   /// The draft is complete when the backend would accept it: notice-type reports
   /// need the statement and an explanation, and a contact address must parse.
   bool get isComplete {
@@ -53,15 +51,13 @@ class ContentReportDraft {
       if ((details ?? '').trim().isEmpty) return false;
     }
     final email = (contactEmail ?? '').trim();
-    return email.isEmpty || isValidEmail(email);
+    return email.isEmpty || AuthPasswordPolicy.isValidEmail(email);
   }
 }
 
 class ReporterReport {
   const ReporterReport({
     required this.id,
-    required this.targetType,
-    required this.reasonCode,
     required this.status,
     required this.outcome,
     required this.outcomeReason,
@@ -72,8 +68,6 @@ class ReporterReport {
 
   factory ReporterReport.fromJson(Map<String, dynamic> json) => ReporterReport(
         id: (json['id'] ?? '').toString(),
-        targetType: (json['targetType'] ?? '').toString(),
-        reasonCode: json['reasonCode']?.toString(),
         status: (json['status'] ?? '').toString(),
         outcome: json['outcome']?.toString(),
         outcomeReason: json['outcomeReason']?.toString(),
@@ -83,8 +77,6 @@ class ReporterReport {
       );
 
   final String id;
-  final String targetType;
-  final String? reasonCode;
   final String status;
   final String? outcome;
   final String? outcomeReason;
@@ -99,7 +91,6 @@ class ReporterReport {
 class DecisionAboutMe {
   const DecisionAboutMe({
     required this.id,
-    required this.targetType,
     required this.outcome,
     required this.statementOfReasons,
     required this.decidedAt,
@@ -113,7 +104,6 @@ class DecisionAboutMe {
   factory DecisionAboutMe.fromJson(Map<String, dynamic> json) =>
       DecisionAboutMe(
         id: (json['id'] ?? '').toString(),
-        targetType: (json['targetType'] ?? '').toString(),
         outcome: (json['outcome'] ?? '').toString(),
         statementOfReasons: json['statementOfReasons']?.toString(),
         decidedAt: DateTime.tryParse((json['decidedAt'] ?? '').toString()),
@@ -125,7 +115,6 @@ class DecisionAboutMe {
       );
 
   final String id;
-  final String targetType;
   final String outcome;
   final String? statementOfReasons;
   final DateTime? decidedAt;

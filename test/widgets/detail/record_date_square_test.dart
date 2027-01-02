@@ -21,8 +21,7 @@ ProgrammeScheduleProjection _eventSchedule({
           id: 'date-event', title: 'Date event', startsAt: start, endsAt: end),
       locale: locale,
       now: DateTime(2026, 12, 26),
-      use24HourFormat: true,
-      formatTime: (_, {required use24HourFormat}) => '18:00',
+      formatTime: (_) => '18:00',
       words: ProgrammeRangeWords(
         fromDay: (day) => locale == 'sl' ? 'Od $day' : 'From $day',
         untilDay: (day) => locale == 'sl' ? 'Do $day' : 'Until $day',
@@ -44,8 +43,7 @@ ProgrammeScheduleProjection _exhibitionSchedule({
       ),
       locale: locale,
       now: DateTime(2026, 12, 26),
-      use24HourFormat: true,
-      formatTime: (_, {required use24HourFormat}) => '18:00',
+      formatTime: (_) => '18:00',
       words: ProgrammeRangeWords(
         fromDay: (day) => locale == 'sl' ? 'Od $day' : 'From $day',
         untilDay: (day) => locale == 'sl' ? 'Do $day' : 'Until $day',

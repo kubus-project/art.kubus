@@ -5,6 +5,8 @@ part of '../desktop_community_screen.dart';
 // the State's _applyState shim.
 extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   Widget _buildPostCard(CommunityPost post, ThemeProvider themeProvider) {
+    post.commentCount = Provider.of<CommunityCommentsProvider>(context)
+        .displayCountForPost(post.id, knownCount: post.commentCount);
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
@@ -17,10 +19,18 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       onOpenComments: () => _toggleInlineComments(post),
       onRepost: () => _handleRepostTap(post),
       onShare: () => _showShareDialog(post),
-      onToggleBookmark: () => _toggleBookmark(post),
+      onToggleBookmark: () => CommunityPostNavigation.bookmark(
+        context,
+        post,
+        sourceScreen: 'desktop_community_feed',
+      ),
       onMoreOptions: () => _showPostOptionsForPost(post),
-      onShowLikes: () => _showPostLikes(post.id),
-      onShowReposts: () => _viewRepostsList(post),
+      onShowLikes: () => CommunityPostNavigation.showLikes(
+        context,
+        post.id,
+        loader: () => BackendApiService().getPostLikes(post.id),
+      ),
+      onShowReposts: () => CommunityPostNavigation.reposts(context, post),
       onTagTap: (tag) => unawaited(_openTagFeed(tag)),
       onMentionTap: (mention) => unawaited(
         _openUserProfile(
@@ -28,7 +38,8 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
           username: mention,
         ),
       ),
-      onOpenLocation: _openLocationOnMap,
+      onOpenLocation: (location) =>
+          CommunityPostNavigation.openLocation(context, location),
       onOpenGroup: _openGroupFromPost,
       onOpenSubject: (preview) => CommunitySubjectNavigation.open(
         context,
@@ -44,145 +55,20 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
     );
   }
 
-  /// Every copy of the post in the feed's lists, once each.
-  Iterable<CommunityPost> _feedCopiesOf(String postId) sync* {
-    final seen = Set<CommunityPost>.identity();
-    for (final list in <List<CommunityPost>>[
-      _followingPosts,
-      _discoverPosts,
-    ]) {
-      for (final post in list) {
-        if (post.id == postId && seen.add(post)) yield post;
-      }
-    }
-  }
-
-  /// Shows a like the continuation confirmed for a post in this feed. Every
-  /// copy of the post in the feed's lists is updated; nothing is reloaded.
-  void _applySettledPostLike(String postId, PostLikeSnapshot snapshot) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyConfirmedPostLike(post, snapshot);
-        interactions.applyServerPostState(post);
-      }
-    });
-  }
-
-  /// A confirmed like on a post in this feed is in flight: the card shows it
-  /// liked at once instead of after the server answers.
-  void _applyStartedPostLike(String postId) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyOptimisticPostLike(post);
-        interactions.applyServerPostState(post);
-      }
-    });
-  }
-
-  /// The like attempt ended without a confirmed like: the card shows the
-  /// server's state, not the optimistic one.
-  void _applyEndedPostLike(String postId) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    final copies = _feedCopiesOf(postId).toList(growable: false);
-    if (copies.isEmpty) return;
-    unawaited(interactions.refreshPostStates(copies, force: true).then((_) {
-      if (mounted) _applyState(() {});
-    }));
-  }
-
   Future<void> _togglePostLike(CommunityPost post) async {
-    // A confirmed like on this post is still in flight: a tap now would take it
-    // back while the server is recording it.
+    // A like kept through a sign-in is still on its way.
     if (_likeSettlements.isInFlight(post.id)) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
-    final interactions = context.read<CommunityInteractionsProvider>();
-    final fence = CommunitySessionFence(interactions);
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+    await CommunityPostNavigation.like(
       context,
-      actionLabel: l10n.commonLikes.toLowerCase(),
-      // Back to the feed the like was tapped on, as on mobile (the card shows
-      // the confirmed like there).
+      post,
+      // Back to the feed the like was tapped on; the card shows the confirmed
+      // like there.
       returnRoute: '/community',
-      actionType: PendingActionType.like,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
       sourceScreen: 'desktop_community_feed',
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
     );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
-    final wasLiked = post.isLiked;
-    try {
-      final confirmedLike = await interactions.togglePostLike(post);
-      if (!mounted || !fence.isCurrent || (!wasLiked && !confirmedLike)) {
-        return;
-      }
-      _applyState(() {});
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            wasLiked
-                ? l10n.postDetailPostUnlikedToast
-                : l10n.postDetailPostLikedToast,
-          ),
-          duration: const Duration(milliseconds: 1300),
-        ),
-      );
-    } catch (e) {
-      if (!mounted || !fence.isCurrent) return;
-      _applyState(() {});
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.communityToggleLikeFailedToast),
-        ),
-      );
-    }
-  }
-
-  Future<void> _toggleBookmark(CommunityPost post) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      context,
-      actionLabel: l10n.commonSave.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-      actionType: PendingActionType.save,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
-      sourceScreen: 'desktop_community_feed',
-    );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
-    try {
-      final saved = await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || !fence.isCurrent || post.isBookmarked != saved) return;
-      _applyState(() {});
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(saved
-              ? l10n.communityBookmarkAddedToast
-              : l10n.communityBookmarkRemovedToast),
-          duration: const Duration(milliseconds: 1500),
-        ),
-      );
-    } catch (e) {
-      if (!mounted || !fence.isCurrent) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityBookmarkUpdateFailedToast)),
-      );
-    }
   }
 
   void _toggleInlineComments(CommunityPost post) {
@@ -201,120 +87,27 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   }
 
   Widget _buildInlineComments(CommunityPost post) {
-    final l10n = AppLocalizations.of(context)!;
     final controller = _inlineCommentControllers.putIfAbsent(
       post.id,
       () => TextEditingController(),
     );
-
-    Future<void> submitInlineComment() async {
-      final commentsProvider = context.read<CommunityCommentsProvider>();
-      final session = commentsProvider.session;
-      final text = controller.text.trim();
-      if (text.isEmpty) return;
-      final parentId = _inlineReplyToCommentIds[post.id];
-      final parent = parentId == null
-          ? null
-          : commentsProvider.commentById(post.id, parentId);
-      final hub = context.read<CommunityHubProvider>();
-      // Guests meet the account gate before a comment is sent. The text stays
-      // in the field, so it is still there when they come back from sign-in.
-      final authenticated =
-          await const ContextualAuthGate().ensureAuthenticated(
-        context,
-        actionLabel: l10n.commonComments.toLowerCase(),
-        returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-        actionType: PendingActionType.comment,
-        targetType: PendingActionTargetType.post,
-        targetId: post.id,
-        draftText: text,
-        replyToCommentId: parentId,
-        replyToAuthorName: parent?.authorName,
-        sourceScreen: 'desktop_community_feed',
-        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
-          post.id,
-          controller.text,
-          replyToCommentId: parentId,
-          replyToAuthorName: parent?.authorName,
-        ),
-      );
-      if (!authenticated || !mounted || commentsProvider.session != session) {
-        return;
-      }
-      final messenger = ScaffoldMessenger.of(context);
-      try {
-        await commentsProvider.addComment(
-          postId: post.id,
-          content: text,
-          parentCommentId:
-              parentId != null && parentId.isNotEmpty ? parentId : null,
-        );
-        if (!mounted ||
-            commentsProvider.session != session ||
-            _inlineCommentControllers[post.id] != controller) {
-          return;
-        }
-        post.commentCount = commentsProvider.displayCountForPost(post.id,
-            knownCount: post.commentCount);
-        ProfilePackageMutationTracker.postUpdated(post: post);
-        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
-        if (controller.text.trim() != text ||
-            _inlineReplyToCommentIds[post.id] != parentId) {
-          return;
-        }
-        controller.clear();
-        _applyState(() {
-          _inlineReplyToCommentIds.remove(post.id);
-        });
-      } on CommentWriteCancelled {
-        return;
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('DesktopCommunityScreen: inline comment failed: $e');
-        }
-        if (!mounted || commentsProvider.session != session) return;
-        messenger.showKubusSnackBar(
-          SnackBar(
-              content: Text(e is CommentSendUnconfirmed
-                  ? l10n.postDetailCommentSendUnconfirmed
-                  : l10n.postDetailAddCommentFailedToast)),
-        );
-      }
-    }
-
-    return CommunityInlineComments(
-      post: post,
+    return CommunityInlineComments.forPost(
+      context,
+      post,
+      sourceScreen: 'desktop_community_feed',
       controller: controller,
-      replyTargetId: _inlineReplyToCommentIds[post.id],
-      onSubmit: submitInlineComment,
-      onReply: (comment) {
-        final previousId = _inlineReplyToCommentIds[post.id];
-        final previous = previousId == null
-            ? null
-            : context
-                .read<CommunityCommentsProvider>()
-                .commentById(post.id, previousId);
-        final mention = '@${comment.authorName} ';
-        final nextText = communityReplyDraftText(
-          currentText: controller.text,
-          previousMention: previous == null ? null : '@${previous.authorName} ',
-          nextMention: mention,
-        );
-        _applyState(() {
-          _inlineReplyToCommentIds[post.id] = comment.id;
-          controller.text = nextText;
-          controller.selection = TextSelection.collapsed(
-            offset: controller.text.length,
-          );
-        });
+      replyId: () => _inlineReplyToCommentIds[post.id],
+      setReplyId: (replyId) {
+        if (replyId == null) {
+          _inlineReplyToCommentIds.remove(post.id);
+        } else {
+          _inlineReplyToCommentIds[post.id] = replyId;
+        }
       },
-      onCancelReply: () => _applyState(() {
-        _inlineReplyToCommentIds.remove(post.id);
-        controller.clear();
-      }),
-      onLikeChanged: () {
+      onToggle: () {
         if (mounted) _applyState(() {});
       },
+      isCurrent: () => _inlineCommentControllers[post.id] == controller,
     );
   }
 
@@ -408,8 +201,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   Future<bool> _createRepost(
     CommunityPost post, {
     required CommunitySessionFence fence,
-    String? comment,
-    bool showFailureToast = true,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -418,9 +209,6 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       final createdRepost =
           await context.read<CommunityInteractionsProvider>().createRepost(
                 originalPost: post,
-                content: comment != null && comment.trim().isNotEmpty
-                    ? comment.trim()
-                    : null,
               );
       if (!mounted || !fence.isCurrent) return false;
       _applyState(() {
@@ -429,28 +217,18 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       });
       messenger.showKubusSnackBar(
         SnackBar(
-          content: Text(comment != null && comment.trim().isNotEmpty
-              ? l10n.communityRepostedWithCommentToast
-              : l10n.communityRepostedToast),
+          content: Text(l10n.communityRepostedToast),
         ),
       );
       return true;
     } catch (e) {
       if (!fence.isCurrent || e is CommunitySessionChanged) return false;
       if (!mounted) return false;
-      if (showFailureToast) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
-        );
-      }
+      messenger.showKubusSnackBar(
+        SnackBar(content: Text(l10n.postDetailRepostFailedToast)),
+      );
       return false;
     }
-  }
-
-  void _openLocationOnMap(CommunityLocation location) {
-    final target = communityLocationToLatLng(location);
-    if (target == null) return;
-    MapNavigation.open(context, center: target, zoom: 15);
   }
 
   void _openGroupFromPost(CommunityGroupReference group) {
@@ -463,17 +241,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
           : l10n.commonGroup,
       page: GroupFeedScreen.inShell(context, summary),
       phonePage: GroupFeedScreen(group: summary),
-      phonePageOwnsIsland: true,
     ));
   }
 
   void _handleRepostTap(CommunityPost post) {
     if (post.postType == 'repost' &&
-        Provider.of<ProfileProvider>(context, listen: false)
-            .isCurrentAccountActor(
-          accountId: post.authorUserId,
-          wallet: post.authorWallet,
-        )) {
+        context.read<ProfileProvider>().wrotePost(post)) {
       unawaited(_showUnrepostOptions(post));
       return;
     }
@@ -513,108 +286,10 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       },
     );
     if (!mounted || !fence.isCurrent || shouldUnrepost != true) return;
-    await _unrepostPost(post);
-  }
-
-  Future<void> _unrepostPost(CommunityPost post) async {
-    if (!mounted) return;
-    final interactions = context.read<CommunityInteractionsProvider>();
-    final discovery = context.read<CommunityArtDiscoveryProvider>();
-    final hub = context.read<CommunityHubProvider>();
-    final appRefresh = _appRefreshProvider;
-    final fence = CommunitySessionFence(interactions);
-    final actionKey = '${fence.session}:${post.id}';
-    if (_deleteDialogOpenPostIds.contains(actionKey) ||
-        _deleteInFlightPostIds.contains(actionKey)) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenPostIds.add(actionKey);
-
-    final confirmed = await showKubusDialog<bool>(
+    await confirmAndRemoveCommunityRepost(
       context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.communityUnrepostTitle),
-        content: Text(l10n.communityUnrepostConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.communityUnrepostAction),
-          ),
-        ],
-      ),
-    ).whenComplete(() {
-      _deleteDialogOpenPostIds.remove(actionKey);
-    });
-
-    if (confirmed != true || !mounted || !fence.isCurrent) return;
-    if (_deleteInFlightPostIds.contains(actionKey)) return;
-    _deleteInFlightPostIds.add(actionKey);
-
-    try {
-      await interactions.deleteRepost(post);
-
-      if (!applyCommunityRepostRemoval(
-        fence: fence,
-        discovery: discovery,
-        hub: hub,
-        postId: post.id,
-        groupId: post.groupId,
-        appRefresh: appRefresh,
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      _applyState(() => _removePostFromLocalFeeds(post.id));
-      messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.communityRepostRemovedToast)));
-    } catch (e) {
-      if (!fence.isCurrent || e is CommunitySessionChanged) return;
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.communityUnrepostFailedToast)));
-    } finally {
-      if (fence.isCurrent) _deleteInFlightPostIds.remove(actionKey);
-    }
-  }
-
-  void _showPostLikes(String postId) {
-    final l10n = AppLocalizations.of(context)!;
-    _showLikesDialog(
-      title: l10n.communityPostLikesTitle,
-      loader: () => BackendApiService().getPostLikes(postId),
-    );
-  }
-
-  void _showLikesDialog({
-    required String title,
-    required Future<List<CommunityLikeUser>> Function() loader,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    showCommunityLikesSheet(
-      context: context,
-      title: title,
-      loader: loader,
-      formatTimeAgo: (likedAt) => _formatTimeAgo(likedAt),
-      unnamedUserLabel: l10n.commonUnnamed,
-    );
-  }
-
-  void _viewRepostsList(CommunityPost post) {
-    if (!mounted) return;
-    unawaited(
-      showCommunityRepostsSheet(
-        context: context,
-        loader: () => BackendApiService().getPostReposts(postId: post.id),
-        formatTimeAgo: (at) => _formatTimeAgo(at),
-      ),
+      post: post,
+      onRemoved: () => _applyState(() => _removePostFromLocalFeeds(post.id)),
     );
   }
 

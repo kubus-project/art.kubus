@@ -77,7 +77,6 @@ class MapMarkerDialog extends StatelessWidget {
   final LatLng initialPosition;
   final bool allowManualPosition;
   final LatLng? mapCenter;
-  final VoidCallback? onUseMapCenter;
   final MarkerSubjectType initialSubjectType;
   final Set<MarkerSubjectType>? allowedSubjectTypes;
   final Set<String> blockedArtworkIds;
@@ -100,7 +99,6 @@ class MapMarkerDialog extends StatelessWidget {
     required this.initialPosition,
     this.allowManualPosition = false,
     this.mapCenter,
-    this.onUseMapCenter,
     this.initialSubjectType = MarkerSubjectType.artwork,
     this.allowedSubjectTypes,
     this.blockedArtworkIds = const {},
@@ -118,7 +116,6 @@ class MapMarkerDialog extends StatelessWidget {
     required LatLng initialPosition,
     bool allowManualPosition = false,
     LatLng? mapCenter,
-    VoidCallback? onUseMapCenter,
     MarkerSubjectType initialSubjectType = MarkerSubjectType.artwork,
     Set<MarkerSubjectType>? allowedSubjectTypes,
     Set<String> blockedArtworkIds = const {},
@@ -159,7 +156,6 @@ class MapMarkerDialog extends StatelessWidget {
                 initialPosition: initialPosition,
                 allowManualPosition: allowManualPosition,
                 mapCenter: mapCenter,
-                onUseMapCenter: onUseMapCenter,
                 initialSubjectType: initialSubjectType,
                 allowedSubjectTypes: allowedSubjectTypes,
                 blockedArtworkIds: blockedArtworkIds,
@@ -192,7 +188,6 @@ class MapMarkerDialog extends StatelessWidget {
         initialPosition: initialPosition,
         allowManualPosition: allowManualPosition,
         mapCenter: mapCenter,
-        onUseMapCenter: onUseMapCenter,
         initialSubjectType: initialSubjectType,
         allowedSubjectTypes: allowedSubjectTypes,
         blockedArtworkIds: blockedArtworkIds,

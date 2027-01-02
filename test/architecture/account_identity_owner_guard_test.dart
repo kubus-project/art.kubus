@@ -58,7 +58,6 @@ void main() {
       'lib/screens/auth/secure_account_screen.dart',
       'lib/screens/onboarding/onboarding_flow_screen.dart',
       'lib/screens/web3/wallet/connectwallet_screen.dart',
-      'lib/services/auth_redirect_controller.dart',
       'lib/services/post_auth_coordinator.dart',
       'lib/widgets/onboarding/onboarding_wallet_connect_step.dart',
     };
@@ -75,7 +74,6 @@ void main() {
       'lib/screens/account_closure_status_screen.dart',
       'lib/screens/auth/email_verification_success_screen.dart',
       'lib/screens/auth/sign_in_screen.dart',
-      'lib/screens/community/community_screen_parts/community_screen_p4.dart',
       'lib/screens/desktop/desktop_shell.dart',
       'lib/screens/onboarding/onboarding_flow_screen.dart',
       // Whether "sign out everywhere" left a session on this device.
@@ -345,9 +343,8 @@ void main() {
       // Private recent-action history is stored under the session account key.
       'lib/services/user_action_service.dart',
       'lib/services/telemetry/telemetry_service.dart',
-      // Staleness tokens of an in-flight artist-data load.
-      'lib/screens/community/profile_screen.dart',
-      'lib/screens/desktop/community/desktop_profile_screen.dart',
+      // The shared owner binding scopes posts and drops an old account's reply.
+      'lib/screens/community/profile_screen_methods.dart',
       // Which badges this account has already been shown, and the change of
       // account that starts that record again.
       'lib/screens/web3/achievements/achievements_page.dart',
@@ -358,8 +355,7 @@ void main() {
       // Closes the open marker card when the account changes.
       'lib/features/map/controller/kubus_map_controller.dart',
       // A place or claim whose signature was refused goes with its account.
-      'lib/screens/map_screen.dart',
-      'lib/screens/desktop/desktop_map_screen.dart',
+      'lib/screens/map_core/map_screen_targets.dart',
       // An unfinished introduction and a waiting e-mail check are kept for the
       // account that started them, and never shown to the next one.
       'lib/screens/onboarding/onboarding_flow_screen.dart',
@@ -373,8 +369,7 @@ void main() {
       'lib/core/record_page_memory.dart',
       // An open profile form belongs to the account that opened it: what was
       // typed is never saved into another account's profile.
-      'lib/screens/community/profile_edit_screen.dart',
-      'lib/screens/desktop/community/desktop_profile_edit_screen.dart',
+      'lib/widgets/profile/profile_edit_controller.dart',
       // The block list the story rows wait for belongs to one account.
       'lib/widgets/home/home_stories.dart',
       // Drops the answer of a nearby read the account before asked for.

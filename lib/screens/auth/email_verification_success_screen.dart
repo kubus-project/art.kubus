@@ -12,7 +12,6 @@ import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/app_bootstrap_service.dart';
 import 'package:art_kubus/services/auth_gating_service.dart';
@@ -147,33 +146,15 @@ class _EmailVerificationSuccessScreenState
     super.dispose();
   }
 
-  Future<bool> _hasValidSession(
-    SharedPreferences prefs, {
+  Future<bool> _hasValidSession({
     required bool Function() isSessionCurrent,
   }) async {
     await BackendApiService().loadAuthToken();
     if (!isSessionCurrent()) return false;
     final inMemoryToken = BackendApiService().getAuthToken();
-    if (inMemoryToken != null &&
+    return inMemoryToken != null &&
         inMemoryToken.trim().isNotEmpty &&
-        AuthGatingService.isAccessTokenValid(inMemoryToken)) {
-      return true;
-    }
-    final status = AuthGatingService.evaluateStoredSession(prefs: prefs);
-    if (status == StoredSessionStatus.valid) return true;
-    if (status == StoredSessionStatus.refreshRequired) {
-      try {
-        final restored = await BackendApiService().restoreExistingSession(
-          allowRefresh: false,
-        );
-        if (!isSessionCurrent()) return false;
-        return restored;
-      } catch (_) {
-        if (!isSessionCurrent()) return false;
-        return false;
-      }
-    }
-    return false;
+        AuthGatingService.isAccessTokenValid(inMemoryToken);
   }
 
   Future<void> _continue({bool acceptVerificationResponse = false}) async {
@@ -190,7 +171,6 @@ class _EmailVerificationSuccessScreenState
 
     try {
       final navigator = Navigator.of(context);
-      final isDesktop = DesktopBreakpoints.isDesktop(context);
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       if (acceptVerificationResponse) {
@@ -261,7 +241,7 @@ class _EmailVerificationSuccessScreenState
       // When the verification response already persisted a backend session,
       // continuation is authenticated and must never fall back to /sign-in.
       final hasSession = widget.sessionEstablished ||
-          await _hasValidSession(prefs,
+          await _hasValidSession(
               isSessionCurrent:
                   beforeStoredSession ? () => true : isSessionCurrent);
       if (!mounted || !isOwnRouteCurrent()) return;
@@ -484,7 +464,6 @@ class _EmailVerificationSuccessScreenState
         navigator.pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (_) => OnboardingFlowScreen(
-              forceDesktop: isDesktop,
               initialStepId: initialStepId,
               requiresWalletSetup:
                   accountLinkGuardActive && walletAddress.isEmpty,

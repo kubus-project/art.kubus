@@ -5,11 +5,11 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../creator/flat/creator_fields.dart'
-    show CreatorProblem, CreatorTextBox;
+import '../creator/flat/creator_fields.dart' show CreatorTextBox;
 import '../glass_components.dart';
 import 'kubus_icon.dart';
 import 'kubus_pressable.dart';
+import 'kubus_problem_line.dart';
 
 /// Asks for a day in the family's own window: a month at a time, the year
 /// behind the month's name. Null when the window was left without a choice.
@@ -527,7 +527,7 @@ class _TimeWindowState extends State<KubusTimeWindow> {
           ),
           if (_wrong) ...[
             const SizedBox(height: KubusSpace.s13),
-            CreatorProblem(words.invalidTimeLabel),
+            KubusProblemLine(words.invalidTimeLabel),
           ],
         ],
       ),

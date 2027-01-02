@@ -9,7 +9,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_failure.dart';
 import '../detail/record_columns.dart';
 import '../navigation/kubus_page.dart';
-import '../common/kubus_square_button.dart';
 
 export '../../utils/kubus_failure.dart'
     show KubusFailureKind, classifyKubusFailure;
@@ -32,15 +31,14 @@ double kubusStateScrollBottomClearance(
 ///
 /// * page initial load → [KubusPageLoading] (compact indicator, stable slot)
 /// * section load → [KubusSectionLoading] (static layout blocks, no shimmer)
-/// * pagination → [KubusPaginationLoading] (one 48 px row at the list end)
 /// * button/action → `KubusButton(isLoading: true)` (keeps its width)
 /// * media → the image widget's own placeholder (`KubusCachedImage`)
 ///
 /// Failures are classified with [classifyKubusFailure] and rendered by
 /// [KubusStateView] (page or section) with a recovery action matching the
-/// kind: retry for network/server, sign in for authentication, an
-/// explanation for permission, a way back for not found, reconnect for
-/// wallet. Field validation stays inline on the field; transient
+/// kind: retry for network/server and wallet, sign in for authentication, an
+/// explanation alone for permission and not found. Field validation stays
+/// inline on the field; transient
 /// confirmations stay in snackbars.
 
 /// Localized title/description for a failure kind.
@@ -80,127 +78,80 @@ class KubusFailureCopy {
 
 /// Page-level or section-level failure with a kind-specific recovery.
 ///
-/// Only actions whose callbacks are supplied are shown, so a screen never
-/// offers a recovery it cannot perform. The primary action is chosen by kind:
-/// retry (network, offline, server, rate limit, unknown), sign in
-/// (authentication), reconnect (wallet). Permission, validation and
-/// unsupported explain the restriction; not found offers the way back.
+/// An action is shown only when its callback is supplied, so a screen never
+/// offers a recovery it cannot perform. The action is chosen by kind: retry
+/// (network, offline, server, rate limit, wallet, unknown) or sign in
+/// (authentication). Not found, permission, validation and unsupported only
+/// explain.
 class KubusStateView extends StatelessWidget {
   const KubusStateView({
     super.key,
     required this.kind,
     this.onRetry,
     this.onSignIn,
-    this.onBack,
-    this.onReconnect,
     this.title,
-    this.description,
     this.compact = false,
     this.scrolls = true,
-  }) : reading = false;
+  });
 
-  /// The family's state in a page's reading column (see
-  /// [KubusReadingColumn]): a sentence in 21 px bold that says what happened,
-  /// one line that says what to do, then one square action. No icon, no box.
-  /// Without a [description] the sentence and its action stand alone (R69).
-  const KubusStateView.reading({
-    super.key,
-    required this.kind,
-    required String this.title,
-    this.description,
-    this.onRetry,
-    this.onBack,
-    this.scrolls = true,
-  })  : compact = false,
-        reading = true,
-        onSignIn = null,
-        onReconnect = null;
-
-  /// Convenience constructor that classifies a caught error.
+  /// Convenience constructor that classifies a caught error, for a state that
+  /// stands inside a scroll view.
   factory KubusStateView.fromError(
     Object? error, {
     Key? key,
     VoidCallback? onRetry,
     VoidCallback? onSignIn,
-    VoidCallback? onBack,
-    VoidCallback? onReconnect,
     bool compact = false,
-    bool scrolls = true,
   }) {
     return KubusStateView(
       key: key,
       kind: classifyKubusFailure(error),
       onRetry: onRetry,
       onSignIn: onSignIn,
-      onBack: onBack,
-      onReconnect: onReconnect,
       compact: compact,
-      scrolls: scrolls,
+      scrolls: false,
     );
   }
 
   final KubusFailureKind kind;
   final VoidCallback? onRetry;
   final VoidCallback? onSignIn;
-  final VoidCallback? onBack;
-  final VoidCallback? onReconnect;
 
   /// Overrides for a screen that can be more specific than the kind copy.
   final String? title;
-  final String? description;
 
   /// Section variant: a smaller heading, fits inside a list.
   final bool compact;
   final bool scrolls;
-  final bool reading;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // The rail's Back already leaves the page (R65).
-    final onBack = KubusIslandScope.railHasBackOf(context) ? null : this.onBack;
-    if (reading) return _buildReading(context, l10n);
     final copy = KubusFailureCopy.of(l10n, kind);
-    final resolvedTitle = title ?? copy.title;
-    final resolvedDescription = description ?? copy.description;
 
-    final actions = <({String label, VoidCallback onPressed})>[];
-    void add(String label, VoidCallback? onPressed) {
-      if (onPressed != null) actions.add((label: label, onPressed: onPressed));
-    }
-
-    switch (kind) {
-      case KubusFailureKind.authentication:
-        add(l10n.commonSignIn, onSignIn);
-        add(l10n.commonBack, onBack);
-      case KubusFailureKind.wallet:
-        add(l10n.commonReconnect, onReconnect);
-        add(l10n.commonRetry, onRetry);
-      case KubusFailureKind.notFound:
-      case KubusFailureKind.permission:
-      case KubusFailureKind.unsupported:
-      case KubusFailureKind.validation:
-        add(l10n.commonBack, onBack);
-      case KubusFailureKind.network:
-      case KubusFailureKind.offline:
-      case KubusFailureKind.server:
-      case KubusFailureKind.rateLimit:
-      case KubusFailureKind.unknown:
-        add(l10n.commonRetry, onRetry);
-        add(l10n.commonBack, onBack);
-    }
+    final (String, VoidCallback?)? action = switch (kind) {
+      KubusFailureKind.authentication => (l10n.commonSignIn, onSignIn),
+      KubusFailureKind.network ||
+      KubusFailureKind.offline ||
+      KubusFailureKind.server ||
+      KubusFailureKind.rateLimit ||
+      KubusFailureKind.wallet ||
+      KubusFailureKind.unknown =>
+        (l10n.commonRetry, onRetry),
+      KubusFailureKind.notFound ||
+      KubusFailureKind.permission ||
+      KubusFailureKind.unsupported ||
+      KubusFailureKind.validation =>
+        null,
+    };
 
     final body = KubusStateBody(
-      title: resolvedTitle,
-      description: resolvedDescription,
+      title: title ?? copy.title,
+      description: copy.description,
       compact: compact,
       actions: [
-        for (final (index, action) in actions.indexed)
-          KubusStateAction(
-            label: action.label,
-            onPressed: action.onPressed,
-            primary: index == 0,
-          ),
+        if (action case (final label, final onPressed?))
+          KubusStateAction(label: label, onPressed: onPressed),
       ],
     );
 
@@ -211,50 +162,6 @@ class KubusStateView extends StatelessWidget {
         compact: compact,
         scrolls: scrolls,
         child: body,
-      ),
-    );
-  }
-
-  Widget _buildReading(BuildContext context, AppLocalizations l10n) {
-    final colors = KubusFamilyColors.of(context);
-    final type = KubusFamilyType.of(context);
-    final action =
-        onRetry ?? (KubusIslandScope.railHasBackOf(context) ? null : onBack);
-    return KubusReadingColumn(
-      scrolls: scrolls,
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        liveRegion: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title!,
-                style: KubusTypography.content(
-                  fontSize: 21,
-                  height: 26 / 21,
-                  fontWeight: FontWeight.w800,
-                  color: colors.ink,
-                ),
-              ),
-            ),
-            if (description != null) ...[
-              const SizedBox(height: KubusSpace.s13),
-              Text(description!, style: type.body),
-            ],
-            if (action != null) ...[
-              const SizedBox(height: KubusSpace.s21),
-              KubusSquareButton(
-                label: onRetry != null ? l10n.commonRetry : l10n.commonBack,
-                onPressed: action,
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
@@ -269,7 +176,6 @@ class KubusStateBody extends StatelessWidget {
     required this.description,
     this.actions = const <Widget>[],
     this.compact = false,
-    this.titleSemanticsLabel,
   });
 
   final String title;
@@ -280,9 +186,6 @@ class KubusStateBody extends StatelessWidget {
 
   /// A section inside a page: the heading is one step smaller.
   final bool compact;
-
-  /// Set to `''` when the parent already speaks the words.
-  final String? titleSemanticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -297,16 +200,11 @@ class KubusStateBody extends StatelessWidget {
           child: Text.rich(
             KubusFamilyBrandText.span(title,
                 style: compact ? type.rowTitle : type.heading),
-            semanticsLabel: titleSemanticsLabel,
           ),
         ),
         if (description != null) ...[
           const SizedBox(height: KubusSpace.s8),
-          Text(
-            description!,
-            semanticsLabel: titleSemanticsLabel,
-            style: type.body,
-          ),
+          Text(description!, style: type.body),
         ],
         if (actions.isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s21),
@@ -443,11 +341,9 @@ class KubusReadingColumn extends StatelessWidget {
   const KubusReadingColumn({
     super.key,
     required this.child,
-    this.scrolls = true,
   });
 
   final Widget child;
-  final bool scrolls;
 
   static const double maxWidth = 640;
 
@@ -486,7 +382,6 @@ class KubusReadingColumn extends StatelessWidget {
               ),
             ),
           );
-          if (!scrolls) return content;
           return SingleChildScrollView(
             padding: EdgeInsets.only(
               top: KubusSpace.s34,
@@ -507,8 +402,9 @@ class KubusPageLoading extends StatelessWidget {
 
   /// The mark at the head of the [KubusReadingColumn], at full strength, so
   /// it is readable on dark and the content arrives where it stood.
-  const KubusPageLoading.reading({super.key, this.label})
-      : reading = true,
+  const KubusPageLoading.reading({super.key})
+      : label = null,
+        reading = true,
         placed = false;
 
   /// The same mark for a page that puts it on its own edge.
@@ -606,47 +502,6 @@ class KubusSectionLoading extends StatelessWidget {
                 color: colors.panel,
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Pagination / infinite-list tail: one 48 px row, announced once.
-class KubusPaginationLoading extends StatelessWidget {
-  const KubusPaginationLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final roles = KubusColorRoles.of(context);
-    return Semantics(
-      liveRegion: true,
-      label: l10n.stateLoadingMore,
-      child: ExcludeSemantics(
-        child: SizedBox(
-          height: 48,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: InlineLoading(
-                  expand: true,
-                  shape: BoxShape.circle,
-                  tileSize: 3,
-                ),
-              ),
-              const SizedBox(width: KubusSpacing.sm),
-              Text(
-                l10n.stateLoadingMore,
-                style: KubusTextStyles.detailCaption.copyWith(
-                  color: roles.foregroundMuted,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

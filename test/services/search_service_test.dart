@@ -1,5 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations_en.dart';
-import 'package:art_kubus/models/institution.dart';
+import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/widgets/search/kubus_search_config.dart';
@@ -68,7 +68,8 @@ void main() {
     await initializeDateFormatting('en');
     final now = DateTime.now();
     final noon = DateTime(now.year, now.month, now.day, 12);
-    Event event(String id, String title, int? days) => Event.fromBackendJson({
+    KubusEvent event(String id, String title, int? days) =>
+        KubusEvent.fromJson({
           'id': id,
           'title': title,
           'locationName': 'Villa',
@@ -111,8 +112,9 @@ void main() {
         .toIso8601String()
         .split('T')
         .first;
-    Event event(String id, String title, String startsAt, {String? zone}) =>
-        Event.fromBackendJson({
+    KubusEvent event(String id, String title, String startsAt,
+            {String? zone}) =>
+        KubusEvent.fromJson({
           'id': id,
           'title': title,
           'locationName': 'Villa',
@@ -126,7 +128,7 @@ void main() {
     ];
     for (final held in [
       events,
-      [for (final e in events) Event.fromJson(e.toJson())],
+      [for (final e in events) KubusEvent.fromJson(e.toJson())],
     ]) {
       final results = await SearchService(
         backendApi: _FakeBackendApiService(const []),
@@ -144,6 +146,34 @@ void main() {
               .eventDetailText(AppLocalizationsEn()),
           '2 May 2027 · Villa');
     }
+  });
+
+  test('an event stands at its city without a place, only with a safe picture',
+      () async {
+    final results = await SearchService(
+      backendApi: _FakeBackendApiService(const []),
+    ).fetchResults(
+      snapshot: SearchContextSnapshot(events: [
+        for (final (id, cover) in [
+          ('safe', '/uploads/events/cover.png'),
+          ('unsafe', 'javascript:alert(1)'),
+        ])
+          KubusEvent.fromJson({
+            'id': id,
+            'title': 'Walk $id',
+            'locationName': ' ',
+            'city': 'Ljubljana',
+            'country': 'Slovenia',
+            'coverUrl': cover,
+          }),
+      ]),
+      query: 'ljubljana',
+      config: const KubusSearchConfig(scope: KubusSearchScope.map),
+    );
+    expect(results.map((r) => (r.id, r.detail, r.previewImageUrl)), [
+      ('safe', 'Ljubljana, Slovenia', '/uploads/events/cover.png'),
+      ('unsafe', 'Ljubljana, Slovenia', null),
+    ]);
   });
 
   test('search propagates request failure and accepts an empty success',
@@ -202,10 +232,7 @@ void main() {
       final results = await SearchService(backendApi: backend).fetchResults(
         snapshot: const SearchContextSnapshot(),
         query: 'cl',
-        config: const KubusSearchConfig(
-          scope: KubusSearchScope.community,
-          allowedKinds: <KubusSearchResultKind>{KubusSearchResultKind.post},
-        ),
+        config: const KubusSearchConfig(scope: KubusSearchScope.community),
       );
       return results.single.data;
     }
@@ -232,6 +259,16 @@ void main() {
         'mediaUrls': <String>[hinted],
       });
       expect(data['imageUrl'], 'https://cdn.kubus.site/uploads/one.jpg');
+    });
+
+    test('a post keeps its first available author avatar', () async {
+      final data = await rowData(<String, dynamic>{
+        'avatarUrl': 'https://cdn.kubus.site/uploads/author.jpg',
+        'author': <String, dynamic>{
+          'avatarUrl': 'https://cdn.kubus.site/uploads/profile.jpg',
+        },
+      });
+      expect(data['avatarUrl'], 'https://cdn.kubus.site/uploads/author.jpg');
     });
   });
 
@@ -319,21 +356,6 @@ void main() {
         expect(collection.collectionArtworkCount, 4);
       });
     }
-
-    test('a client that does not list collections never asks for them',
-        () async {
-      final backend = _FakeBackendApiService(payload);
-      await SearchService(backendApi: backend).fetchResults(
-        snapshot: const SearchContextSnapshot(),
-        query: 'fo',
-        config: const KubusSearchConfig(
-          scope: KubusSearchScope.home,
-          allowedKinds: <KubusSearchResultKind>{KubusSearchResultKind.artwork},
-        ),
-      );
-
-      expect(backend.lastIncludeCollections, isFalse);
-    });
 
     test('a result type this client does not know is dropped, not an artwork',
         () async {

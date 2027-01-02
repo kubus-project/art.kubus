@@ -22,6 +22,8 @@ import '../desktop/desktop_shell_scope.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../utils/collab_role.dart';
+import '../../utils/community_screen_utils.dart';
 
 /// Collaboration inbox: pending invitations to help manage an event,
 /// exhibition, artwork or collection.
@@ -96,10 +98,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     Widget failure({required bool compact}) =>
         classifyKubusFailure(loadError) == KubusFailureKind.authentication
             ? KubusStateView.fromError(loadError,
-                compact: compact,
-                scrolls: false,
-                onRetry: _refresh,
-                onSignIn: _signIn)
+                compact: compact, onRetry: _refresh, onSignIn: _signIn)
             : HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
 
     final children = <Widget>[
@@ -284,41 +283,6 @@ class InviteRow extends StatelessWidget {
   final VoidCallback onOpen;
   final bool isBusy;
 
-  static String entityLabel(AppLocalizations l10n, String raw) {
-    switch (raw.trim().toLowerCase()) {
-      case 'events':
-      case 'event':
-        return l10n.collabEntityEvent;
-      case 'exhibitions':
-      case 'exhibition':
-        return l10n.collabEntityExhibition;
-      case 'artworks':
-      case 'artwork':
-        return l10n.collabEntityArtwork;
-      case 'collections':
-      case 'collection':
-        return l10n.collabEntityCollection;
-      default:
-        return l10n.collabEntityItem;
-    }
-  }
-
-  static String roleLabel(AppLocalizations l10n, String raw) {
-    switch (raw.trim().toLowerCase()) {
-      case 'admin':
-        return l10n.collabRoleAdmin;
-      case 'publisher':
-        return l10n.collabRolePublisher;
-      case 'editor':
-        return l10n.collabRoleEditor;
-      case 'curator':
-        return l10n.collabRoleCurator;
-      case 'viewer':
-      default:
-        return l10n.collabRoleViewer;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -337,8 +301,13 @@ class InviteRow extends StatelessWidget {
             invitedBy?.id ??
             senderName)
         .toString();
-    final entity = entityLabel(l10n, invite.entityType);
-    final role = roleLabel(l10n, invite.role);
+    // The server names the kind in the singular or the plural.
+    final entity = communitySubjectTypeLabel(
+      l10n,
+      invite.entityType.trim().replaceFirst(RegExp(r's$'), ''),
+      fallback: l10n.collabEntityItem,
+    );
+    final role = collabRoleLabel(l10n, invite.role);
 
     final dates = <String>[
       if (invite.createdAt != null)

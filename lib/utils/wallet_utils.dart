@@ -1,3 +1,5 @@
+import 'uuid.dart';
+
 class WalletUtils {
   static const List<int> recoveryPhraseWordCounts = <int>[12, 24];
 
@@ -8,14 +10,6 @@ class WalletUtils {
     final normalized = normalizeRecoveryPhrase(phrase);
     return normalized.isEmpty ? 0 : normalized.split(' ').length;
   }
-
-  static bool hasSupportedRecoveryPhraseWordCount(String phrase) =>
-      recoveryPhraseWordCounts.contains(recoveryPhraseWordCount(phrase));
-
-  /// Returns a canonical room key for the given wallet address.
-  /// Wallet addresses are case-sensitive, so we preserve the original casing
-  /// and only trim surrounding whitespace.
-  static String roomKey(String? wallet) => canonical(wallet);
 
   /// Returns a canonical identicon key for a wallet (case preserved).
   static String identiconKey(String? wallet) => canonical(wallet);
@@ -80,9 +74,11 @@ class WalletUtils {
   }
 
   /// An address short enough for a sentence, still told apart from another.
-  static String shortAddress(String address) => address.length <= 14
-      ? address
-      : '${address.substring(0, 8)}...${address.substring(address.length - 6)}';
+  static String shortAddress(String address, {int start = 8, int end = 6}) =>
+      address.length <= start + end
+          ? address
+          : '${address.substring(0, start)}...'
+              '${address.substring(address.length - end)}';
 
   /// Returns a canonical representation for comparisons (case preserved).
   static String canonical(String? wallet) => normalize(wallet);
@@ -90,15 +86,10 @@ class WalletUtils {
   /// Returns true when both wallets resolve to the same canonical identifier.
   static bool equals(String? a, String? b) => canonical(a) == canonical(b);
 
-  static final RegExp _accountUuidPattern = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   /// Whether [value] is a canonical account UUID. An account id is never a
   /// wallet, although [looksLikeWallet] accepts a long hyphenated hex string.
   static bool isAccountUuid(String? value) =>
-      _accountUuidPattern.hasMatch((value ?? '').trim());
+      looksLikeUuid((value ?? '').trim());
 
   /// Whether two identifiers name the same identity. An empty or null side
   /// never matches. Account UUIDs and 0x wallets compare case-insensitively;
@@ -140,12 +131,8 @@ class WalletUtils {
   }
 
   /// Picks the first non-empty identifier from the provided candidates and normalizes it.
-  static String coalesce(
-      {String? walletAddress,
-      String? wallet,
-      String? userId,
-      String? fallback}) {
-    for (final candidate in [walletAddress, wallet, userId, fallback]) {
+  static String coalesce({String? walletAddress, String? wallet}) {
+    for (final candidate in [walletAddress, wallet]) {
       final normalized = normalize(candidate);
       if (normalized.isNotEmpty) return normalized;
     }

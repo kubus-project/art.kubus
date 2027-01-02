@@ -210,7 +210,6 @@ class ProfileIdentityData {
 
   ProfileIdentityData copyWith({
     String? label,
-    String? handle,
     String? username,
     String? userId,
     String? walletSeed,
@@ -221,7 +220,7 @@ class ProfileIdentityData {
   }) {
     return ProfileIdentityData(
       label: label ?? this.label,
-      handle: handle ?? this.handle,
+      handle: handle,
       username: username ?? this.username,
       userId: userId ?? this.userId,
       walletSeed: walletSeed ?? this.walletSeed,
@@ -317,10 +316,9 @@ class ProfileIdentityData {
 
   factory ProfileIdentityData.fromIdentityPayload(
     Map<String, dynamic> json, {
-    String nestedKey = 'author',
     required String fallbackLabel,
   }) {
-    final nestedRaw = json[nestedKey];
+    final nestedRaw = json['author'];
     final nested = nestedRaw is Map
         ? Map<String, dynamic>.from(nestedRaw)
         : const <String, dynamic>{};
@@ -392,23 +390,9 @@ class ProfileIdentityData {
     );
   }
 
-  factory ProfileIdentityData.fromCompactAuthor(
-    Map<String, dynamic> author, {
-    required String fallbackLabel,
-  }) {
-    return ProfileIdentityData.fromIdentityPayload(
-      {'author': author},
-      fallbackLabel: fallbackLabel,
-    );
-  }
-
-  /// [cachedRoles] are the roles already known for this entity (for example
-  /// from the user cache). A rail payload that does not state a role keeps the
-  /// cached value; a stated one, including an explicit false, wins.
   factory ProfileIdentityData.fromHomeRailItem(
     HomeRailItem item, {
     required String fallbackLabel,
-    ProfileIdentityRoles? cachedRoles,
   }) {
     final raw = item.raw;
     // `imageUrl` is the rail's single "best image": the avatar or logo, but
@@ -452,10 +436,7 @@ class ProfileIdentityData {
         avatarUrl: AvatarMedia.generated(raw)
             ? null
             : _pickAvatarUrl(raw) ?? profileImageAsMark,
-        roles: _resolveRailRoles(
-          ProfileIdentityRoles.fromProfileMap(raw),
-          cachedRoles,
-        ),
+        roles: ProfileIdentityRoles.fromProfileMap(raw),
       );
     }
 
@@ -469,11 +450,8 @@ class ProfileIdentityData {
         wallet: profileTargetId ?? item.id,
         avatarUrl: AvatarMedia.managerPicture(raw),
         // The rail item *is* an institution entity: its type states the role.
-        roles: _resolveRailRoles(
-          ProfileIdentityRoles.fromProfileMap(raw)
-              .merge(const ProfileIdentityRoles(isInstitution: true)),
-          cachedRoles,
-        ),
+        roles: ProfileIdentityRoles.fromProfileMap(raw)
+            .merge(const ProfileIdentityRoles(isInstitution: true)),
       );
     }
 
@@ -487,12 +465,6 @@ class ProfileIdentityData {
     );
   }
 }
-
-ProfileIdentityRoles _resolveRailRoles(
-  ProfileIdentityRoles fromPayload,
-  ProfileIdentityRoles? cached,
-) =>
-    cached == null ? fromPayload : cached.merge(fromPayload);
 
 String? _pickAvatarUrl(Map<String, dynamic> raw) {
   if (AvatarMedia.generated(raw)) return null;

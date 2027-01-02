@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
+import 'package:art_kubus/features/analytics/widgets/analytics_period.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 
 import 'figures_support.dart';
 
@@ -87,6 +89,17 @@ class _PeakFiguresApi extends FiguresApi {
 }
 
 void main() {
+  test('a change has its sign as the language writes it', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    final sl = lookupAppLocalizations(const Locale('sl'));
+    expect(analyticsChangeLabel(en, 12.5), '+12.5%');
+    expect(analyticsChangeLabel(en, -12.5), '-12.5%');
+    expect(analyticsChangeLabel(sl, -12.5), startsWith('\u221212,5'));
+    expect(analyticsChangeLabel(en, 0), '0.0%');
+    expect(analyticsChangeLabel(en, null), en.commonNotAvailableShort);
+    expect(analyticsChangeLabel(en, null, missing: 'no figure'), 'no figure');
+  });
+
   testWidgets('a row, and the sheet of every figure, choose the figure',
       (tester) async {
     await pumpFigures(tester, api: FiguresApi(filled: true));
@@ -223,6 +236,36 @@ void main() {
       findsOneWidget,
     );
     handle.dispose();
+  });
+
+  testWidgets(
+      'the dates under the chart end on the newest day, none overlapping',
+      (tester) async {
+    for (final size in const <Size>[
+      Size(320, 844),
+      Size(390, 844),
+      Size(1440, 900),
+    ]) {
+      await pumpFigures(tester, api: FiguresApi(filled: true), size: size);
+      await settleFigures(tester);
+      final bars =
+          tester.widget<AnalyticsPeriodBars>(find.byType(AnalyticsPeriodBars));
+      expect(bars.axisLabels, hasLength(3));
+      expect(
+        bars.readout(bars.values.length - 1),
+        startsWith(bars.axisLabels.last),
+      );
+      final dates = <Rect>[
+        for (final label in bars.axisLabels)
+          tester.getRect(find.descendant(
+            of: find.byType(AnalyticsPeriodBars),
+            matching: find.text(label),
+          )),
+      ];
+      expect(dates[0].right, lessThanOrEqualTo(dates[1].left), reason: '$size');
+      expect(dates[1].right, lessThanOrEqualTo(dates[2].left), reason: '$size');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('shared peaks name both days and trim five to the latest three',

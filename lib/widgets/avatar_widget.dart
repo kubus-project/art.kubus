@@ -48,8 +48,6 @@ class AvatarWidget extends StatefulWidget {
   final bool enableProfileNavigation;
   final String? heroTag;
   final bool showStatusIndicator;
-  final bool? isOnline;
-  final Color? statusColor;
 
   /// Called when this avatar resolves a profile or receives an authoritative
   /// profile update. It lets a parent re-read cached identity data without a
@@ -78,8 +76,6 @@ class AvatarWidget extends StatefulWidget {
     this.enableProfileNavigation = true,
     this.heroTag,
     this.showStatusIndicator = true,
-    this.isOnline,
-    this.statusColor,
     this.onProfileResolved,
     this.speakInitials = true,
   });
@@ -96,7 +92,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
   late AnimationController _shimmerController;
   String? _currentHeroTag;
   int _setupGeneration = 0;
-  StreamSubscription<Map<String, dynamic>>? _profileUpdatedSub;
+  StreamSubscription<User>? _profileUpdatedSub;
   String? _presencePrefetchKey;
   DateTime? _presenceLastTouchAt;
   bool _presenceTouchScheduled = false;
@@ -108,7 +104,7 @@ class _AvatarWidgetState extends State<AvatarWidget>
         vsync: this, duration: const Duration(milliseconds: 1000));
     _syncShimmerController();
     _profileUpdatedSub =
-        EventBus().on('profile_updated').listen(_handleProfileUpdated);
+        EventBus().profileUpdated.listen(_handleProfileUpdated);
     _setup();
   }
 
@@ -239,28 +235,8 @@ class _AvatarWidgetState extends State<AvatarWidget>
     }
   }
 
-  void _handleProfileUpdated(Map<String, dynamic> event) {
-    final payload = event['payload'];
-    String? updatedWallet;
-    try {
-      if (payload is User) {
-        updatedWallet = payload.id;
-      } else if (payload is Map) {
-        updatedWallet = (payload['walletAddress'] ??
-                payload['wallet_address'] ??
-                payload['id'])
-            ?.toString();
-      } else {
-        final dynamic value = payload;
-        updatedWallet =
-            (value?.walletAddress ?? value?.wallet_address ?? value?.id)
-                ?.toString();
-      }
-    } catch (_) {
-      updatedWallet = null;
-    }
-
-    final wallet = (updatedWallet ?? '').trim();
+  void _handleProfileUpdated(User person) {
+    final wallet = person.id.trim();
     final matchesIdentity = wallet.isNotEmpty &&
         <String>[widget.wallet, ...widget.walletAliases].any((candidate) {
           final id = candidate.trim();
@@ -346,7 +322,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
     _profileUpdatedSub?.cancel();
     try {
       _shimmerController.dispose();
-    } catch (_) {}
+    } catch (_) {
+      // Teardown continues if the animation controller was already disposed.
+    }
     super.dispose();
   }
 
@@ -498,16 +476,12 @@ class _AvatarWidgetState extends State<AvatarWidget>
     }
     final bool presenceVisible = presence?.visible == true;
     final bool presenceFreshOnline = presence?.isFreshOnline() == true;
-    final bool? effectiveOnline = presence == null
-        ? widget.isOnline
-        : (presenceFreshOnline ? true : false);
     final photoOnShow = ProfilePortraitPhotoVisibility.photoOnShowOf(context);
     final bool shouldShowPresence = AppConfig.isFeatureEnabled('presence') &&
         widget.showStatusIndicator &&
         (photoOnShow == null || photoOnShow) &&
-        ((presenceVisible &&
-                (presenceFreshOnline || presence?.isOnline == false)) ||
-            (presence == null && widget.isOnline == false));
+        presenceVisible &&
+        (presenceFreshOnline || presence?.isOnline == false);
 
     // Keep presence watch alive on long-lived surfaces.
     // PresenceProvider prunes watched wallets after a short TTL unless they are re-requested.
@@ -515,10 +489,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
 
     if (shouldShowPresence) {
       final indicatorSize = (radius * 0.36).clamp(8.0, 11.0).toDouble();
-      final indicatorColor = widget.statusColor ??
-          (effectiveOnline == true
-              ? colorScheme.tertiary
-              : colorScheme.outlineVariant);
+      final indicatorColor = presenceFreshOnline
+          ? colorScheme.tertiary
+          : colorScheme.outlineVariant;
       final indicatorInset = (size * 0.03).clamp(1.0, 2.0).toDouble();
       base = Stack(
         clipBehavior: Clip.none,
@@ -667,16 +640,6 @@ class _AvatarWidgetState extends State<AvatarWidget>
     try {
       if (UserService.isPlaceholderAvatarUrl(candidate)) return null;
 
-      final lower = candidate.toLowerCase();
-      if (lower.contains('dicebear') &&
-          (lower.contains('/svg') ||
-              lower.endsWith('.svg') ||
-              lower.contains('format=svg'))) {
-        candidate = MediaUrlResolver.svgAsPngReference(
-          candidate.replaceAll('/svg', '/png'),
-        );
-      }
-
       if (candidate.startsWith('//')) {
         candidate = 'https:$candidate';
       }
@@ -723,61 +686,5 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final wallet = widget.wallet.trim();
     if (wallet.isEmpty) return;
     ProfilePackagePrefetcher.prefetchHighIntent(wallet);
-  }
-}
-
-/// A square-cornered stand-in for [AvatarWidget] where there is no profile to
-/// resolve: group icons, conversation initials and a just-picked image.
-///
-/// Same box and corner radius as [AvatarWidget] for the same [radius], so a
-/// conversation list or header never mixes round and square avatars.
-class KubusMonogramAvatar extends StatelessWidget {
-  const KubusMonogramAvatar({
-    super.key,
-    required this.radius,
-    this.child,
-    this.image,
-    this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
-  });
-
-  /// Half the edge length, as for [AvatarWidget.radius].
-  final double radius;
-  final Widget? child;
-  final ImageProvider? image;
-  final double cornerRadiusFactor;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final shape = BorderRadius.circular(
-      AvatarWidget.shapeRadiusFor(
-        radius: radius,
-        cornerRadiusFactor: cornerRadiusFactor,
-      ),
-    );
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: shape,
-        image: image == null
-            ? null
-            : DecorationImage(image: image!, fit: BoxFit.cover),
-      ),
-      child: child == null
-          ? null
-          : DefaultTextStyle.merge(
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: (radius * 0.7).clamp(10.0, 16.0).toDouble(),
-              ),
-              child: IconTheme.merge(
-                data: IconThemeData(color: scheme.onSurfaceVariant),
-                child: child!,
-              ),
-            ),
-    );
   }
 }

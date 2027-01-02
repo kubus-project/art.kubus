@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:art_kubus/screens/desktop/desktop_home_screen.dart';
+import 'package:art_kubus/screens/home_metrics.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
@@ -41,7 +42,7 @@ class _PlatformStats extends StatsProvider {
 
   final Map<String, int> counters;
 
-  StatsSnapshot snapshot() => StatsSnapshot(
+  StatsSnapshot _snapshot() => StatsSnapshot(
         entityType: 'platform',
         entityId: 'global',
         scope: 'public',
@@ -56,34 +57,13 @@ class _PlatformStats extends StatsProvider {
       );
 
   @override
-  StatsSnapshot? getSnapshot({
+  StatsRead<StatsSnapshot> snapshot({
     required String entityType,
     required String entityId,
     List<String> metrics = const <String>[],
     String scope = 'public',
-    String? groupBy,
   }) =>
-      snapshot();
-
-  @override
-  bool isSnapshotLoading({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const <String>[],
-    String scope = 'public',
-    String? groupBy,
-  }) =>
-      false;
-
-  @override
-  Object? snapshotError({
-    required String entityType,
-    required String entityId,
-    List<String> metrics = const <String>[],
-    String scope = 'public',
-    String? groupBy,
-  }) =>
-      null;
+      (value: _snapshot(), isLoading: false, error: null);
 
   @override
   Future<StatsSnapshot?> ensureSnapshot({
@@ -94,54 +74,35 @@ class _PlatformStats extends StatsProvider {
     String? groupBy,
     bool forceRefresh = false,
   }) async =>
-      snapshot();
+      _snapshot();
 }
 
 void main() {
   group('resolveArtworksDiscoveredCount', () {
-    test('prefers higher remote count (profile > stats)', () {
-      expect(
-        resolveArtworksDiscoveredCount(
-          statsCounterValue: 4,
-          profileCounterValue: 9,
-          localFallbackValue: 100,
-        ),
-        9,
-      );
-    });
-
-    test('prefers higher remote count (stats > profile)', () {
-      expect(
-        resolveArtworksDiscoveredCount(
-          statsCounterValue: 12,
-          profileCounterValue: 3,
-          localFallbackValue: 100,
-        ),
-        12,
-      );
-    });
-
-    test('uses local fallback only when both remotes are zero', () {
-      expect(
-        resolveArtworksDiscoveredCount(
-          statsCounterValue: 0,
-          profileCounterValue: 0,
-          localFallbackValue: 7,
-        ),
-        7,
-      );
-    });
-
-    test('does not override non-zero remote with local', () {
-      expect(
-        resolveArtworksDiscoveredCount(
-          statsCounterValue: 2,
-          profileCounterValue: 0,
-          localFallbackValue: 9,
-        ),
-        2,
-      );
-    });
+    // profile, stats, local count, result, times the local count is taken
+    for (final (name, profile, stats, local, result, calls) in const [
+      ('prefers higher remote count (profile > stats)', 9, 4, 100, 9, 0),
+      ('prefers higher remote count (stats > profile)', 3, 12, 100, 12, 0),
+      ('uses local fallback only when both remotes are zero', 0, 0, 7, 7, 1),
+      ('does not count locally when only stats is above zero', 0, 2, 9, 2, 0),
+      ('does not count locally when only profile is above zero', 2, 0, 9, 2, 0),
+    ]) {
+      test(name, () {
+        var counted = 0;
+        expect(
+          resolveArtworksDiscoveredCount(
+            statsCounterValue: stats,
+            profileCounterValue: profile,
+            localFallback: () {
+              counted++;
+              return local;
+            },
+          ),
+          result,
+        );
+        expect(counted, calls);
+      });
+    }
   });
 
   testWidgets('platform Home omits counters whose answer is zero',

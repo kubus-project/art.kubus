@@ -28,7 +28,7 @@ Cropped screenshot of Elisa Capdevila’s mural *Fi de funció*. Photograph by E
 
 ## Try a map test in Flutter
 
-The map is drawn by MapLibre inside Flutter, and every marker is a small isometric model. The fountain in Ljubljana’s Mestni trg is a copy. The original is inside the [National Gallery of Slovenia](https://www.ng-slo.si/si/qr/robba-vod).
+MapLibre draws the map in Flutter. Zoom in to see individual places and works as illustrated models. The fountain in Ljubljana’s Mestni trg is a copy. The original is inside the [National Gallery of Slovenia](https://www.ng-slo.si/si/qr/robba-vod).
 
 Cropped map screenshots. The selected Robba Fountain photograph is by Kaktus999, public domain, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Robbafountain.jpg#Licensing). Other artwork photographs keep their record credits. Map tiles are from [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), with data from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 

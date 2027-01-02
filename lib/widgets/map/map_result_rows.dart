@@ -66,17 +66,13 @@ class MapResultRow extends StatelessWidget {
             leading: identity != null &&
                     (identity.kind == KubusSearchResultKind.profile ||
                         identity.kind == KubusSearchResultKind.institution)
-                ? KubusSearchResultPortrait(
-                    result: identity, size: size, flat: true)
-                : url == null
-                    ? thumb
-                    : KubusCachedImage(
-                        imageUrl: url,
-                        width: size,
-                        height: size,
-                        fit: BoxFit.cover,
-                        placeholderBuilder: (_) => thumb,
-                        errorBuilder: (_, __, ___) => thumb)));
+                ? KubusSearchResultPortrait(result: identity, size: size)
+                : KubusCachedImage(
+                    imageUrl: url,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    placeholderBuilder: (_) => thumb)));
   }
 }
 

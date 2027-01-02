@@ -5,7 +5,6 @@ import 'package:provider/single_child_widget.dart';
 
 import '../providers/dao_provider.dart';
 import '../providers/wallet_provider.dart';
-import '../providers/web3provider.dart';
 import '../services/public_action_outbox_service.dart';
 import '../services/solana_wallet_service.dart';
 
@@ -54,19 +53,6 @@ class Web3ProviderComposition {
               );
               unawaited(service.initialize());
               return service;
-            },
-          ),
-          ChangeNotifierProxyProvider<WalletProvider, Web3Provider>(
-            create: (context) => Web3Provider(
-              solanaWalletService: context.read<SolanaWalletService>(),
-            ),
-            update: (context, walletProvider, web3Provider) {
-              final provider = web3Provider ??
-                  Web3Provider(
-                    solanaWalletService: context.read<SolanaWalletService>(),
-                  );
-              provider.bindWalletProvider(walletProvider);
-              return provider;
             },
           ),
         ]

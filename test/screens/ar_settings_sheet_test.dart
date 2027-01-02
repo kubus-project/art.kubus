@@ -5,13 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('flash state uses the family check square', (tester) async {
+  testWidgets('the flash square follows the light while the sheet is open',
+      (tester) async {
+    final flash = ValueNotifier<bool>(false);
+    addTearDown(flash.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Material(
           child: ArSettingsSheet(
             flashLabel: 'Flash',
-            flashEnabled: true,
+            flash: flash,
             onToggleFlash: () {},
             clearAllLabel: 'Clear all',
             onClearAll: () {},
@@ -22,6 +25,13 @@ void main() {
       ),
     );
 
+    expect(
+      tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value,
+      isFalse,
+    );
+
+    flash.value = true;
+    await tester.pump();
     expect(
       tester.widget<KubusCheckSquare>(find.byType(KubusCheckSquare)).value,
       isTrue,
@@ -47,7 +57,7 @@ void main() {
         home: Material(
           child: ArSettingsSheet(
             flashLabel: 'Flash',
-            flashEnabled: false,
+            flash: ValueNotifier<bool>(false),
             onToggleFlash: toggleFlash,
             clearAllLabel: 'Clear all',
             onClearAll: () => clears++,

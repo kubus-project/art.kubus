@@ -257,9 +257,6 @@ class _HeldProfileBackendApi implements ProfileBackendApi {
       Completer<Map<String, dynamic>>();
 
   @override
-  String get baseUrl => 'https://api.kubus.test';
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() {
     if (!started.isCompleted) started.complete();
     return response.future;
@@ -364,13 +361,16 @@ void main() {
       } else {
         cookie.restoreScript = () => restored(renewed);
       }
-      expect((await link()).walletAddress, kWallet);
+      final linkedResult = await link();
+      expect(linkedResult.walletAddress, kWallet);
       expect(
           authorizations.single, 'Bearer ${refusal == null ? renewed : proof}');
       expect(cookie.restoreCalls, 3);
       expect(api.getAuthToken(), linked);
       expect(api.browserSessionBearerActive, isTrue);
       expect(api.getCurrentAuthWalletAddress(), kWallet);
+      expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+      AccountWalletLinkService.settle(linkedResult);
       expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
       expect(binds, 1);
       expect(signatures, 1);
@@ -415,7 +415,10 @@ void main() {
         link(), throwsA(isA<AccountWalletLinkVerificationException>()));
     expect(api.getAuthToken(), replacement);
     expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
-    expect((await link()).walletAddress, kWallet);
+    final linkedResult = await link();
+    expect(linkedResult.walletAddress, kWallet);
+    expect(AccountWalletLinkService.walletToCheck(kUserId), kWallet);
+    AccountWalletLinkService.settle(linkedResult);
     expect(AccountWalletLinkService.walletToCheck(kUserId), isNull);
     expect(api.getAuthToken(), replacement);
     expect(binds, 1);
@@ -529,7 +532,7 @@ void main() {
     final staleGeneration = walletProvider.beginAccountWalletLink();
     expect(walletProvider.accountLinkPhase, WalletAccountLinkPhase.inProgress);
 
-    await walletProvider.clearAccountShell();
+    await walletProvider.clearAccountSessionKeepWallet();
     walletProvider.failAccountWalletLink(staleGeneration);
 
     expect(walletProvider.accountLinkPhase, WalletAccountLinkPhase.unknown);

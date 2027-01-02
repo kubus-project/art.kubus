@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
+import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import '../support/account_session_fixture.dart';
@@ -30,9 +31,6 @@ Map<String, dynamic> _account() => <String, dynamic>{
 /// Answers the account at once; subclasses hold one call open so a test can end
 /// the session while it is still in flight.
 class _HeldApi implements ProfileBackendApi {
-  @override
-  String get baseUrl => 'https://api.kubus.site';
-
   @override
   Future<Map<String, dynamic>> getMyProfile() async => _account();
 
@@ -67,15 +65,6 @@ class _HeldApi implements ProfileBackendApi {
     Map<String, String>? metadata,
   }) async =>
       <String, dynamic>{};
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;
@@ -352,5 +341,35 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('wallet_address'), 'WalletAddr111');
     expect(prefs.getString('username'), 'person');
+  });
+
+  test('a notification switch for a new category is stored like the others',
+      () async {
+    AccountSessionFixture.start(
+      accountId: 'user-person',
+      wallet: 'WalletAddr111',
+    );
+    addTearDown(AccountSessionFixture.end);
+    final provider = ProfileProvider(apiService: _HeldApi());
+    await provider.saveProfile(
+      walletAddress: 'WalletAddr111',
+      username: 'person',
+      reloadStats: false,
+    );
+    final allOff = NotificationPreferenceSettings.fromJson({
+      for (final key in const NotificationPreferenceSettings().toJson().keys)
+        key: false,
+    });
+
+    await provider.updatePreferences(
+      notificationsEnabled: false,
+      notificationPreferences: allOff,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect({
+      for (final key in allOff.toJson().keys)
+        key: prefs.getBool('notification_preference_${key}_WalletAddr111'),
+    }, allOff.toJson());
   });
 }

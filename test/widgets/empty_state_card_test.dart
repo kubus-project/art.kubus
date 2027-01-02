@@ -83,32 +83,6 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('the family state action is square and responds', (tester) async {
-    var taps = 0;
-    await tester.pumpWidget(host(Center(
-      child: EmptyStateCard(
-        title: 'No art nearby',
-        description: 'Try again later.',
-        showAction: true,
-        actionLabel: 'Refresh',
-        onAction: () => taps++,
-      ),
-    )));
-    final button = find.widgetWithText(TextButton, 'Refresh');
-    expect(button, findsOneWidget);
-    expect(tester.getSize(button).height, 48);
-    expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
-    expect(
-        tester
-            .widget<TextButton>(button)
-            .style!
-            .shape!
-            .resolve(<WidgetState>{}),
-        const RoundedRectangleBorder());
-    await tester.tap(button);
-    expect(taps, 1);
-  });
-
   testWidgets('the family empty state fits a fixed-height slot',
       (tester) async {
     await tester.pumpWidget(host(const Align(

@@ -1,13 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/config.dart';
 import '../models/protected_action_requirements.dart';
-import '../models/user_persona.dart';
-import '../providers/profile_provider.dart';
-import '../providers/wallet_provider.dart';
-import '../screens/desktop/desktop_shell.dart';
-import '../screens/onboarding/onboarding_flow_screen.dart';
 import 'auth_onboarding_service.dart';
 import 'introduction_journey.dart';
 import 'onboarding_state_service.dart';
@@ -18,17 +11,11 @@ enum AuthOrigin {
   googleOnboarding,
   wallet,
   passkey,
-  restoredSession,
-}
+  restoredSession;
 
-enum AuthRedirectStage {
-  authenticating,
-  storingSession,
-  ensuringWalletIdentity,
-  hydratingProfile,
-  checkingOnboarding,
-  ready,
-  failed,
+  /// A Google sign-in, by the page it was started on.
+  static AuthOrigin googleFrom(String page) =>
+      page == 'onboarding' ? googleOnboarding : google;
 }
 
 enum PostAuthRouteState {
@@ -47,7 +34,6 @@ class PostAuthRedirectResult {
   const PostAuthRedirectResult({
     required this.state,
     required this.routeName,
-    this.removeAuthStack = true,
     this.arguments,
     this.onboardingStepId,
     this.isNewAccountJourney = false,
@@ -55,12 +41,10 @@ class PostAuthRedirectResult {
     this.requiresWalletSetup = false,
     this.completionRoute,
     this.requirements,
-    this.error,
   });
 
   final PostAuthRouteState state;
   final String routeName;
-  final bool removeAuthStack;
   final Object? arguments;
   final String? onboardingStepId;
   final bool isNewAccountJourney;
@@ -70,7 +54,6 @@ class PostAuthRedirectResult {
 
   /// The capability scope the onboarding step (if any) belongs to.
   final ProtectedActionRequirements? requirements;
-  final String? error;
 }
 
 class AuthRedirectController {
@@ -89,7 +72,6 @@ class AuthRedirectController {
     Object? redirectArguments,
     String? heuristicNextStepId,
     String? persona,
-    bool removeAuthStack = true,
     AuthOrigin origin = AuthOrigin.emailPassword,
     bool requiresWalletSetup = false,
     bool hasKeptAction = false,
@@ -174,7 +156,6 @@ class AuthRedirectController {
       return PostAuthRedirectResult(
         state: PostAuthRouteState.onboardingRequired,
         routeName: '/onboarding',
-        removeAuthStack: removeAuthStack,
         arguments: redirectArguments,
         onboardingStepId: nextStepId,
         isNewAccountJourney: resumeState.isNewAccountJourney,
@@ -192,7 +173,6 @@ class AuthRedirectController {
       routeName: (redirectRoute ?? '').trim().isEmpty
           ? '/main'
           : redirectRoute!.trim(),
-      removeAuthStack: removeAuthStack,
       arguments: redirectArguments,
       completionRoute: (redirectRoute ?? '').trim().isEmpty
           ? '/main'
@@ -217,97 +197,5 @@ class AuthRedirectController {
         data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     return readBool(payload, 'requiresWalletSetup') ||
         readBool(envelope, 'requiresWalletSetup');
-  }
-
-  Future<bool> routeAfterAuth({
-    required BuildContext context,
-    required SharedPreferences prefs,
-    required ProfileProvider profileProvider,
-    required WalletProvider walletProvider,
-    required Map<String, dynamic> payload,
-    String? walletAddress,
-    String? userId,
-    String? redirectRoute,
-    Object? redirectArguments,
-    bool replaceStack = true,
-    AuthOrigin origin = AuthOrigin.emailPassword,
-  }) async {
-    final navigator = Navigator.of(context);
-    final isDesktop = DesktopBreakpoints.isDesktop(context);
-    final targetWallet = (walletAddress ?? walletProvider.currentWalletAddress)
-        ?.toString()
-        .trim();
-    final flowScopeKey = OnboardingStateService.buildAuthOnboardingScopeKey(
-      walletAddress: targetWallet,
-      userId: userId,
-    );
-
-    final requiresWalletBackup =
-        AppConfig.isFeatureEnabled('walletBackupOnboarding') &&
-            (targetWallet ?? '').isNotEmpty &&
-            walletProvider.authority.mnemonicBackupRequired;
-    final result = await resolvePostAuthRedirect(
-      prefs: prefs,
-      payload: payload,
-      hasHydratedProfile: profileProvider.heldProfile != null,
-      hasUsableProfile: profileProvider.hasUsablePublicProfile,
-      accountUnknown: profileProvider.isAccountUnknown,
-      requiresWalletBackup: requiresWalletBackup,
-      walletAddress: targetWallet,
-      userId: userId,
-      redirectRoute: redirectRoute,
-      redirectArguments: redirectArguments,
-      heuristicNextStepId: profileProvider.nextStructuredOnboardingStepId,
-      persona: profileProvider.userPersona?.storageValue,
-      removeAuthStack: replaceStack,
-      origin: origin,
-    );
-
-    if (result.state == PostAuthRouteState.onboardingRequired &&
-        (result.onboardingStepId ?? '').isNotEmpty) {
-      await OnboardingStateService.markAuthOnboardingPending(
-        prefs: prefs,
-        scopeKey: flowScopeKey,
-      );
-      if (!context.mounted) return true;
-      final route = MaterialPageRoute(
-        builder: (_) => OnboardingFlowScreen(
-          forceDesktop: isDesktop,
-          initialStepId: result.onboardingStepId,
-          completionRoute: result.completionRoute,
-          completionArguments: result.arguments,
-          requiresWalletSetup: result.requiresWalletSetup,
-          requirements: result.requirements,
-          isNewAccountJourney: result.isNewAccountJourney,
-          hasKeptAction: result.hasKeptAction,
-        ),
-        settings: const RouteSettings(name: '/onboarding'),
-      );
-      if (result.removeAuthStack) {
-        navigator.pushAndRemoveUntil(route, (_) => false);
-      } else {
-        navigator.pushReplacement(route);
-      }
-      return true;
-    }
-
-    await OnboardingStateService.clearPendingAuthOnboarding(
-      prefs: prefs,
-      scopeKey: flowScopeKey,
-    );
-    if (!context.mounted) return true;
-    if (result.removeAuthStack) {
-      navigator.pushNamedAndRemoveUntil(
-        result.routeName,
-        (_) => false,
-        arguments: result.arguments,
-      );
-    } else {
-      navigator.pushReplacementNamed(
-        result.routeName,
-        arguments: result.arguments,
-      );
-    }
-    return true;
   }
 }

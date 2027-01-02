@@ -756,7 +756,7 @@ void main() {
       await tester.pump();
       expect(held.started, isTrue);
       AccountSessionFixture.start(accountId: b);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       profile.setCurrentUser(walletless(b));
       verification.bindAccount(accountId: b, isSignedIn: true);
       await _pumpOnboardingReady(tester);
@@ -1078,7 +1078,7 @@ void main() {
     expect(held.started, isTrue);
     Future<void> switchTo(String id) async {
       AccountSessionFixture.start(accountId: id);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await _pumpOnboardingReady(tester);
       expect(flow.debugLocalProfileDraftDisplayName, id);
     }
@@ -1151,7 +1151,7 @@ void main() {
     // Signing out clears A's in-memory draft immediately; signing in as A
     // reloads the account-scoped value from storage.
     AccountSessionFixture.end();
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     expect(accountAState.debugLocalProfileDraftDisplayName, isNull);
 
     final returningProfileA = _FakeAvatarProfileProvider(
@@ -1181,7 +1181,7 @@ void main() {
 
     // The old global key made this exact value visible after B signed in.
     AccountSessionFixture.end();
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     final profileB = _FakeAvatarProfileProvider(
       UserProfile(
         id: 'profile_intro_draft_b',
@@ -1318,7 +1318,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     AccountSessionFixture.end();
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     const newAccountId = 'intro-draft-created-account';
     final newAccountProfile = _FakeAvatarProfileProvider(
       UserProfile(
@@ -3704,7 +3704,7 @@ void main() {
 
     AccountSessionFixture.end();
     AccountSessionFixture.start(accountId: 'account_intro_b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     provider.setCurrentUser(
       UserProfile(
         id: 'profile_intro_account_b',

@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../config/config.dart';
 import '../backend_api_service.dart';
 import '../telemetry/kubus_client_context.dart';
-import '../telemetry/telemetry_uuid.dart';
+import '../../utils/uuid.dart';
 
 class DiagnosticsClient {
   DiagnosticsClient._();
@@ -44,7 +44,7 @@ class DiagnosticsClient {
     _lastSentBySignature[signature] = now;
 
     await _send({
-      'eventId': TelemetryUuid.v4(),
+      'eventId': randomUuid(),
       'source': source,
       'severity': normalizedSeverity,
       'message': message,
@@ -52,35 +52,6 @@ class DiagnosticsClient {
       'clientVersion': AppInfo.fullVersion,
       'platform': defaultTargetPlatform.name,
       'metadata': _sanitizeMetadata(metadata ?? const <String, dynamic>{}),
-    });
-  }
-
-  Future<void> captureHttpFailure({
-    required String method,
-    required Uri uri,
-    required int statusCode,
-    required String responseBody,
-    String? requestId,
-  }) async {
-    if (!_enabled) return;
-    if (uri.path == '/api/diagnostics/error') return;
-    if (statusCode < 500 && statusCode != 401 && statusCode != 403) return;
-
-    await _send({
-      'eventId': TelemetryUuid.v4(),
-      'source': 'flutter_http',
-      'severity': statusCode >= 500 ? 'error' : 'warning',
-      'message': 'HTTP $statusCode $method ${uri.path}',
-      'screenRoute': uri.path,
-      'clientVersion': AppInfo.fullVersion,
-      'platform': defaultTargetPlatform.name,
-      'requestId': requestId,
-      'metadata': _sanitizeMetadata({
-        'method': method,
-        'path': uri.path,
-        'status_code': statusCode,
-        // Response bodies can contain private content; status and request ID suffice.
-      }),
     });
   }
 

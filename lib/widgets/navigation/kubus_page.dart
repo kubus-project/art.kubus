@@ -59,10 +59,8 @@ class KubusPage extends StatefulWidget {
     this.onRefresh,
     this.cover,
     this.coverHasPhoto = true,
-    this.coverBeside = false,
     this.coverFullWidth = false,
     this.embedded = false,
-    this.appBar,
     this.holdSide = false,
     this.contentReach = 0,
     this.island = true,
@@ -137,14 +135,9 @@ class KubusPage extends StatefulWidget {
   /// Unlike the older picture-and-side-panel frame, it spans the page width.
   final bool coverFullWidth;
 
-  /// The cover is a drawing, not a photograph: on a tablet it stands beside the
-  /// head in the left third, as on the desktop.
-  final bool coverBeside;
-
   /// An enclosing panel supplies its own navigation and, unless it hands over
   /// [onBack], its own Back.
   final bool embedded;
-  final PreferredSizeWidget? appBar;
 
   /// On desktop the title and [side] keep their place while the content
   /// scrolls: for a page that shows the chosen item beside its list.
@@ -264,7 +257,6 @@ class KubusPage extends StatefulWidget {
         !isTab &&
         !shellMenu &&
         !KubusIslandScope.railHasBackOf(context) &&
-        appBar == null &&
         uprightInset == 0 &&
         (onBack != null ||
             !embedded && (cover == null || Navigator.canPop(context)));
@@ -302,9 +294,7 @@ class KubusPage extends StatefulWidget {
                       const AlwaysStoppedAnimation<bool>(false),
                   builder: (context, pictureFailed, _) => KubusBackSquare(
                     onPressed: back,
-                    block: coverHasPhoto &&
-                        !pictureFailed &&
-                        !(coverBeside && grid.isPhone),
+                    block: coverHasPhoto && !pictureFailed,
                     size: Size(grid.isDesktop ? 56 : 48, 48),
                   ),
                 )
@@ -350,7 +340,6 @@ class KubusPage extends StatefulWidget {
         size: Size(constraints.maxWidth - left, media.size.height),
       ),
       child: Scaffold(
-        appBar: appBar,
         backgroundColor: KubusFamilyColors.of(context).ground,
         extendBody: true,
         body: Padding(
@@ -379,8 +368,7 @@ class KubusPage extends StatefulWidget {
     required Widget? back,
   }) {
     if (cover case final media?) {
-      final beside =
-          !coverFullWidth && (grid.isDesktop || coverBeside && !grid.isPhone);
+      final beside = !coverFullWidth && grid.isDesktop;
       // One place for Back on every page that opens with a picture.
       final narrowRecord =
           coverFullWidth && grid.width < RecordOpeningGeometry.desktopFrom;
@@ -408,10 +396,7 @@ class KubusPage extends StatefulWidget {
               PositionedDirectional(
                 end: toolX,
                 top: toolY,
-                // Over a drawing on the phone the control has no block.
-                child: coverBeside && grid.isPhone
-                    ? actions!
-                    : KubusOffsetBlock(child: actions!),
+                child: KubusOffsetBlock(child: actions!),
               ),
           ],
         ),
@@ -652,9 +637,7 @@ class _KubusPageState extends State<KubusPage> {
 
   Widget _page(BuildContext context, ScrollController? controller) =>
       KubusOverShell(
-        enabled: !widget.embedded &&
-            widget.appBar == null &&
-            (widget.island || widget.shellMenu),
+        enabled: !widget.embedded && (widget.island || widget.shellMenu),
         place: widget.place,
         onBack: !widget.showBack || widget.isTab
             ? null

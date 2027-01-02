@@ -28,12 +28,10 @@ class WebRtcNodeTransport implements KubusNodeTransport {
     required KubusDataChannel channel,
     required this.kind,
     String? credential,
-    KubusFrameSplitter? splitter,
     int maxResponseBytes = defaultMaxResponseBytes,
   })  : assert(maxResponseBytes > 0),
         _channel = channel,
         _credential = credential,
-        _splitter = splitter ?? const KubusFrameSplitter(),
         _maxResponseBytes = maxResponseBytes {
     _subscription = _channel.messages.listen(
       _onMessage,
@@ -72,7 +70,7 @@ class WebRtcNodeTransport implements KubusNodeTransport {
     _credential = credential;
   }
 
-  final KubusFrameSplitter _splitter;
+  final KubusFrameSplitter _splitter = const KubusFrameSplitter();
   final int _maxResponseBytes;
 
   @override
@@ -156,12 +154,9 @@ class WebRtcNodeTransport implements KubusNodeTransport {
               'method': request.method,
               'path': request.path,
               if (request.query.isNotEmpty) 'query': request.query,
-              if (request.headers.isNotEmpty ||
-                  (_credential ?? '').startsWith('kubus_local_'))
+              if ((_credential ?? '').startsWith('kubus_local_'))
                 'headers': <String, String>{
-                  ...request.headers,
-                  if ((_credential ?? '').startsWith('kubus_local_'))
-                    'Authorization': 'Bearer $_credential',
+                  'Authorization': 'Bearer $_credential',
                 },
               if (contentType != null) 'contentType': contentType,
               if (request.idempotencyKey != null)

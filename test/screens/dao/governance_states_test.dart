@@ -54,7 +54,6 @@ Proposal _proposal() => Proposal(
       description: 'Allocate a small budget to restore two public murals.',
       type: ProposalType.community,
       status: ProposalStatus.voting,
-      proposer: 'wallet-proposer',
       createdAt: DateTime.utc(2026, 9, 1),
       votingEndDate: DateTime.utc(2099, 1, 10),
       yesVotes: 30,

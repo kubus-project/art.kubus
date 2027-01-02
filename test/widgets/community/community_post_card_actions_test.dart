@@ -63,7 +63,7 @@ Future<void> _pump(
         home: Scaffold(
           body: SingleChildScrollView(
             child: CommunityPostCard(
-              homePanel: true,
+              profileRow: true,
               post: post,
               accentColor: KubusColorRoles.light.active,
               onOpenPostDetail: (_) {},
@@ -246,6 +246,7 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: CommunityPostCard(
+                  flatFeed: true,
                   post: _post(),
                   accentColor: KubusColorRoles.light.active,
                   onOpenPostDetail: (_) {},
@@ -291,6 +292,7 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: CommunityPostCard(
+                  flatFeed: true,
                   post: _post(),
                   accentColor: KubusColorRoles.light.active,
                   onOpenPostDetail: (_) {},

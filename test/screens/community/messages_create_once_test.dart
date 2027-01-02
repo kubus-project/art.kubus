@@ -36,12 +36,12 @@ class _CreateOnceChat extends ChatProvider {
   final Completer<ConversationCreateOutcome> createGate =
       Completer<ConversationCreateOutcome>();
   int createOutcomeCalls = 0;
-  int legacyCreateCalls = 0;
   int avatarUploadCalls = 0;
   final List<String> avatarConversationIds = <String>[];
   final List<String> createdTitles = <String>[];
   final List<List<String>> createdMembers = <List<String>>[];
   final List<List<int>> uploadedAvatarBytes = <List<int>>[];
+  final List<String> uploadedAvatarFiles = <String>[];
   bool failFirstAvatarUpload = true;
 
   final Conversation created =
@@ -61,16 +61,6 @@ class _CreateOnceChat extends ChatProvider {
   }
 
   @override
-  Future<Conversation?> createConversation(
-    String title,
-    bool isGroup,
-    List<String> members,
-  ) async {
-    legacyCreateCalls++;
-    return created;
-  }
-
-  @override
   Future<Map<String, dynamic>> uploadConversationAvatar(
     String conversationId,
     List<int> bytes,
@@ -80,6 +70,7 @@ class _CreateOnceChat extends ChatProvider {
     avatarUploadCalls++;
     avatarConversationIds.add(conversationId);
     uploadedAvatarBytes.add(List<int>.from(bytes));
+    uploadedAvatarFiles.add('$filename $contentType');
     if (failFirstAvatarUpload && avatarUploadCalls == 1) {
       throw StateError('temporary upload failure');
     }
@@ -185,7 +176,6 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    expect(chat.legacyCreateCalls, 0);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -240,7 +230,7 @@ void main() {
       Future<FilePickerResult?>.value(
         FilePickerResult(<PlatformFile>[
           PlatformFile(
-            name: 'first.png',
+            name: 'first.jpg',
             size: _picture.length,
             bytes: _picture,
           ),
@@ -284,7 +274,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(picker.calls, 1);
-    expect(find.text('first.png'), findsOneWidget);
+    expect(find.text('first.jpg'), findsOneWidget);
 
     // This picker started before Create and answers only after its route closes.
     await tester.tap(avatar);
@@ -324,6 +314,7 @@ void main() {
     expect(chat.createdTitles.single, 'First group title');
     expect(chat.createdMembers.single, <String>['first-member']);
     expect(chat.uploadedAvatarBytes, <List<int>>[_picture]);
+    expect(chat.uploadedAvatarFiles, <String>['first.jpg image/jpeg']);
 
     latePicture.complete(
       FilePickerResult(<PlatformFile>[
@@ -362,6 +353,5 @@ void main() {
       chat.created.id,
     ]);
     expect(chat.createOutcomeCalls, 0);
-    expect(chat.legacyCreateCalls, 0);
   });
 }

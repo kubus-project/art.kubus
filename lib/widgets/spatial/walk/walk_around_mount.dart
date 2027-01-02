@@ -23,7 +23,6 @@ class WalkAroundHost extends StatefulWidget {
     required this.child,
     this.words = EdgeInsets.zero,
     this.rail = 0,
-    this.beside = 0,
     super.key,
   });
 
@@ -32,9 +31,6 @@ class WalkAroundHost extends StatefulWidget {
   /// See [WalkStageFrame.words] and [WalkStageFrame.rail].
   final EdgeInsets words;
   final double rail;
-
-  /// See [WalkStageFrame.beside].
-  final double beside;
 
   /// The picture.
   final Widget child;
@@ -145,7 +141,6 @@ class _WalkAroundHostState extends State<WalkAroundHost> {
       picture: widget.child,
       words: widget.words,
       rail: widget.rail,
-      beside: widget.beside,
       history: open ? history : null,
       title: widget.artwork.title,
       onClose: _close,

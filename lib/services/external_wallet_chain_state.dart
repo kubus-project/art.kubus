@@ -47,6 +47,12 @@ class WalletStandardAccountResolution {
 
   /// A live account list was published, so connect-result fallback has ended.
   final bool hasSeenLiveAccount;
+
+  /// The cluster a transaction of this account goes to.
+  ExternalWalletTransactionChainState get transactionChainState =>
+      use == WalletStandardAccountUse.none
+          ? ExternalWalletTransactionChainState.otherChain
+          : ExternalWalletTransactionChainState.devnet;
 }
 
 /// Resolves only the address the person selected against the wallet's current
@@ -116,16 +122,6 @@ enum ExternalWalletTransactionChainState {
   notReported,
 }
 
-ExternalWalletTransactionChainState externalWalletChainStateFromReportedChainId(
-    String? chainId) {
-  if (chainId?.trim() == ApiKeys.solanaDevnetChainId) {
-    return ExternalWalletTransactionChainState.devnet;
-  }
-  // A Reown connector can report its active chain. Missing/unknown session
-  // state is not the same as a wallet interface that cannot report at all.
-  return ExternalWalletTransactionChainState.otherChain;
-}
-
 /// Returns Devnet only when the Reown session explicitly approves it.
 /// Transaction routing must use the approved chain, not the selected chain,
 /// because the selected chain may be a different approved account.
@@ -144,12 +140,4 @@ ExternalWalletTransactionChainState reownTransactionChainState(
   return reownApprovedDevnetTransactionChainId(approvedChainIds) == null
       ? ExternalWalletTransactionChainState.otherChain
       : ExternalWalletTransactionChainState.devnet;
-}
-
-ExternalWalletTransactionChainState walletStandardSolanaChainState(
-  Iterable<String> accountChains,
-) {
-  return accountChains.contains(walletStandardSolanaDevnetChainId)
-      ? ExternalWalletTransactionChainState.devnet
-      : ExternalWalletTransactionChainState.otherChain;
 }

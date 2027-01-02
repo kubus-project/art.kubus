@@ -16,7 +16,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/promotion_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/events/exhibition_list_screen.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/artist/artwork_creator.dart';
@@ -247,7 +246,6 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<ArtworkDraftsProvider>(
           create: (_) => ArtworkDraftsProvider(),
         ),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<ExhibitionsProvider>(
           create: (_) => ExhibitionsProvider(),
@@ -319,7 +317,6 @@ Future<void> _pumpInstitutionHub(
         ChangeNotifierProvider<AccountVerificationProvider>.value(
           value: verification,
         ),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<NotificationProvider>(
           create: (_) => NotificationProvider(),
@@ -377,7 +374,7 @@ class _FakePromotions extends PromotionProvider {
   Future<void> loadConfig({bool force = false}) async {}
 
   @override
-  Future<void> loadMyRequests({bool force = false}) async {}
+  Future<void> loadMyRequests() async {}
 }
 
 void _expectStudioPromotionAction(WidgetTester tester, String label) {

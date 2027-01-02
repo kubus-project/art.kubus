@@ -44,9 +44,10 @@ before any optional Flutter, MapLibre, wallet, or application JavaScript runs.
 With takeover disabled or unavailable, the semantic entity frame remains the
 usable fallback. The existing “Open in art.kubus” `/app/<compact-entity-path>`
 bridge is current transitional/rollback compatibility, not the target
-public-entry UX. The current backend renderer still uses Inter, independent
-site header/footer, hero/cards and generic “Explore/Open interactive” CTAs;
-these are documented defects, not PRODUCT visual references.
+public-entry UX. The server page is set in Sofia Sans. Artwork pages have their
+own compact header; the other pages use the shared family header and footer. The
+artist shown is the linked artist's credited name, then the recorded artist name,
+then the linked artist profile's name, never the uploader's.
 
 The Flutter handoff and authenticated-action boundary are defined in
 [`public-entry-access-policy.md`](public-entry-access-policy.md). In particular,

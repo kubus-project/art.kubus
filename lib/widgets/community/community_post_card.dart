@@ -21,6 +21,7 @@ import '../../utils/media_url_resolver.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../../utils/profile_package_prefetcher.dart';
 import '../../utils/community_post_navigation.dart';
+import '../../utils/community_screen_utils.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../profile_identity_summary.dart';
 import 'community_post_caption.dart';
@@ -36,7 +37,6 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import 'post_like_settlement.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
-import '../common/kubus_tap_area.dart';
 import '../common/kubus_whole_words.dart';
 
 part 'community_post_card_flat.dart';
@@ -45,16 +45,23 @@ part 'community_post_card_metadata.dart';
 part 'community_post_card_secondary.dart';
 
 class CommunityPostCard extends StatelessWidget {
+  static Widget onColumn(Widget child) => SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: CommunityPostCard.flatActionReach,
+          ),
+          child: child,
+        ),
+      );
+
   const CommunityPostCard({
     super.key,
     required this.post,
     required this.accentColor,
     required this.onOpenPostDetail,
-    this.onOpenAuthorProfile,
     this.onOpenProfileIdentity,
     this.onOpenPostMedia,
     this.initialMediaIndex = 0,
-    this.initialMediaUrl,
     this.onToggleLike,
     this.onOpenComments,
     this.onRepost,
@@ -70,9 +77,7 @@ class CommunityPostCard extends StatelessWidget {
     this.onOpenSubject,
     this.commentsExpanded = false,
     this.expandCaption = false,
-    this.mediaBeforeCaption = false,
     this.groupFeed = false,
-    this.homePanel = false,
     this.flatFeed = false,
     this.desktopFeed = false,
     this.profileRow = false,
@@ -85,11 +90,7 @@ class CommunityPostCard extends StatelessWidget {
     this.inlineComments,
     this.pinnedSurfaceName,
     this.replyCount,
-  }) : assert(
-          !homePanel || onMoreOptions == null,
-          'The flat Home card has no more-options control; '
-          'homePanel: true cannot carry onMoreOptions.',
-        );
+  });
 
   final CommunityPost post;
   final Color accentColor;
@@ -103,18 +104,15 @@ class CommunityPostCard extends StatelessWidget {
 
   /// Entry previews use the same age and localized counts as a full card.
   static String age(BuildContext context, CommunityPost post) =>
-      _timeAgo(context, post.timestamp, AppLocalizations.of(context));
+      KubusDateFormat.relative(AppLocalizations.of(context)!, post.timestamp);
 
-  static Widget counts(CommunityPost post) =>
-      _PostStatsLine(homePanel: true, post: post);
+  static Widget counts(CommunityPost post) => _PostStatsLine(post: post);
 
   final ValueChanged<CommunityPost> onOpenPostDetail;
-  final VoidCallback? onOpenAuthorProfile;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
   final void Function(CommunityPost, CommunityPostMediaSelection)?
       onOpenPostMedia;
   final int initialMediaIndex;
-  final String? initialMediaUrl;
 
   ValueChanged<CommunityPostMediaSelection>? mediaOpeningFor(
     BuildContext context,
@@ -165,17 +163,12 @@ class CommunityPostCard extends StatelessWidget {
   /// Shows the complete caption by default. The post detail screen sets this so
   /// feed truncation never applies to the full post.
   final bool expandCaption;
-  final bool mediaBeforeCaption;
 
   /// The wide group timeline uses a portrait stage even with its caption first.
   final bool groupFeed;
 
-  /// Home keeps the caption-first card interactions and media framing on its
-  /// own reading grid, without card chrome or the Feed's profile prefetch.
-  final bool homePanel;
-
   /// The phone Feed's flat post (no card, full-width media, counts beside the
-  /// action icons). Other surfaces keep the card.
+  /// action icons).
   final bool flatFeed;
 
   /// Desktop uses the board crop, type scale and spacing for the flat post.
@@ -230,446 +223,20 @@ class CommunityPostCard extends StatelessWidget {
   final String? Function(String surfaceId)? pinnedSurfaceName;
 
   @override
-  Widget build(BuildContext context) {
-    if (flatFeed ||
-        desktopFeed ||
-        desktopPostDetail ||
-        desktopPostOpening ||
-        profileRow) {
-      return _FlatPostCard(card: this);
-    }
-    final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isSmallScreen = constraints.maxWidth < 375;
-        final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        final roles = KubusColorRoles.of(context);
-        final radius = BorderRadius.circular(KubusRadius.surface);
-        final openAuthorProfile = onOpenProfileIdentity == null
-            ? (onOpenAuthorProfile ??
-                () => openProfileIdentity(context, post.authorIdentityData))
-            : () => onOpenProfileIdentity!(post.authorIdentityData);
-        Widget caption({bool hasMedia = false}) {
-          final text = CommunityPostCaption(
-            text: post.content,
-            initiallyExpanded: expandCaption,
-            hasMedia: hasMedia,
-            flat: homePanel,
-            style: homePanel
-                ? KubusFamilyType.of(context).body
-                : KubusTextStyles.detailBody.copyWith(
-                    fontSize: isSmallScreen ? 13 : 15,
-                    height: 1.5,
-                    color: scheme.onSurface,
-                  ),
-          );
-          return _OpenPostSurface(
-            onTap: () => onOpenPostDetail(post),
-            flat: homePanel,
-            child: homePanel
-                ? ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Align(alignment: Alignment.centerLeft, child: text),
-                  )
-                : text,
-          );
-        }
-
-        Widget postStats() => _PostStatsLine(
-              homePanel: homePanel,
-              post: post,
-              onShowLikes: onShowLikes,
-              onShowReposts: onShowReposts,
-            );
-        Widget postActions() => Row(
-              children: [
-                Expanded(
-                  child: _InteractionButton(
-                    square: homePanel,
-                    glyph: homePanel ? KubusGlyph.heart(post.isLiked) : null,
-                    icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
-                    semanticLabel: _actionLabel([
-                      l10n?.communityPostActionLike,
-                      l10n?.communityPostLikesCount(post.likeCount),
-                      post.isLiked
-                          ? l10n?.communityPostStateLiked
-                          : l10n?.communityPostStateNotLiked,
-                    ]),
-                    toggled: post.isLiked,
-                    focusReturnKey: 'like:${post.id}',
-                    onTap: onToggleLike,
-                    isActive: post.isLiked,
-                    color:
-                        post.isLiked ? roles.likeAction : roles.foregroundMuted,
-                    accentColor: accentColor,
-                  ),
-                ),
-                Expanded(
-                  child: _InteractionButton(
-                    square: homePanel,
-                    glyph: homePanel ? KubusGlyph.comment : null,
-                    icon: Icons.comment_outlined,
-                    semanticLabel: _actionLabel([
-                      l10n?.communityPostActionComment,
-                      l10n?.commonCommentsCount(shownReplyCount),
-                    ]),
-                    onTap: onOpenComments,
-                    isActive: commentsExpanded,
-                    accentColor: accentColor,
-                  ),
-                ),
-                Expanded(
-                  child: _InteractionButton(
-                    square: homePanel,
-                    glyph: homePanel ? KubusGlyph.repost : null,
-                    icon: Icons.repeat,
-                    semanticLabel: l10n?.communityRepostButtonLabel ?? '',
-                    onTap: onRepost,
-                    accentColor: accentColor,
-                  ),
-                ),
-                Expanded(
-                  child: _InteractionButton(
-                    square: homePanel,
-                    glyph: homePanel ? KubusGlyph.share : null,
-                    icon: Icons.share_outlined,
-                    semanticLabel: l10n?.commonShare ?? '',
-                    onTap: onShare,
-                    accentColor: accentColor,
-                  ),
-                ),
-                Expanded(
-                  child: _InteractionButton(
-                    square: homePanel,
-                    glyph: homePanel
-                        ? KubusGlyph.bookmark(post.isBookmarked)
-                        : null,
-                    icon: post.isBookmarked
-                        ? Icons.bookmark
-                        : Icons.bookmark_border,
-                    semanticLabel: _actionLabel([
-                      l10n?.commonSave,
-                      post.isBookmarked
-                          ? l10n?.communityPostStateSaved
-                          : l10n?.communityPostStateNotSaved,
-                    ]),
-                    tooltipLabel: post.isBookmarked
-                        ? l10n?.commonSavedToast
-                        : l10n?.commonSave,
-                    toggled: post.isBookmarked,
-                    onTap: onToggleBookmark,
-                    isActive: post.isBookmarked,
-                    color: post.isBookmarked
-                        ? roles.active
-                        : roles.foregroundMuted,
-                    accentColor: accentColor,
-                  ),
-                ),
-              ],
-            );
-
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: constraints.maxWidth,
-            child: Container(
-              margin: homePanel
-                  ? null
-                  : const EdgeInsets.only(
-                      bottom: KubusChromeMetrics.cardPadding,
-                    ),
-              child: Container(
-                // Flat reading surface: posts are content, not glass overlays.
-                padding: homePanel
-                    ? null
-                    : mediaBeforeCaption
-                        ? const EdgeInsets.symmetric(
-                            vertical: KubusChromeMetrics.cardPadding,
-                          )
-                        : const EdgeInsets.all(KubusChromeMetrics.cardPadding),
-                decoration: homePanel
-                    ? null
-                    : BoxDecoration(
-                        color: roles.surface,
-                        borderRadius: radius,
-                        border: Border.all(
-                            color: roles.rule, width: KubusSizes.hairline),
-                      ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (homePanel)
-                      _FlatPostAuthor(
-                          post: post, onTap: openAuthorProfile, desktop: true)
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ProfileIdentitySummary(
-                              identity: post.authorIdentityData,
-                              layout: ProfileIdentityLayout.row,
-                              avatarRadius: 20,
-                              allowFabricatedFallback: true,
-                              fetchMissingAvatar: false,
-                              onTap: openAuthorProfile,
-                              titleStyle: KubusTextStyles.sectionTitle.copyWith(
-                                fontSize: isSmallScreen
-                                    ? KubusChromeMetrics.navLabel
-                                    : KubusHeaderMetrics.sectionTitle,
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onSurface,
-                              ),
-                              subtitleStyle:
-                                  KubusTextStyles.sectionSubtitle.copyWith(
-                                fontSize: isSmallScreen
-                                    ? KubusChromeMetrics.navMetaLabel
-                                    : KubusHeaderMetrics.screenSubtitle,
-                                color: scheme.onSurface.withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            _timeAgo(context, post.timestamp, l10n),
-                            style: KubusTextStyles.navMetaLabel.copyWith(
-                              color: scheme.onSurface.withValues(alpha: 0.5),
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (onMoreOptions != null) ...[
-                            const SizedBox(width: 6),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: onMoreOptions,
-                              icon: KubusStockIcon(
-                                Icons.more_vert,
-                                size: 18,
-                                color: scheme.onSurface.withValues(alpha: 0.6),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    if (homePanel &&
-                        (post.feedPin.isPinned || post.promotion.isPromoted))
-                      _FlatPostNotes(post: post, surfaceName: pinnedSurfaceName)
-                    else if (post.feedPin.isPinned ||
-                        post.promotion.isPromoted) ...[
-                      const SizedBox(
-                          height: KubusSpacing.sm + KubusSpacing.xxs),
-                      Wrap(
-                        spacing: KubusSpacing.sm,
-                        runSpacing: KubusSpacing.sm,
-                        children: [
-                          if (post.feedPin.isPinned)
-                            _buildMetaBadge(
-                              context,
-                              icon: Icons.push_pin_outlined,
-                              label: _pinnedNoteLabel(
-                                context,
-                                l10n,
-                                post.feedPin.surface,
-                                surfaceName: pinnedSurfaceName,
-                              ),
-                              color: scheme.tertiary,
-                            ),
-                          if (post.promotion.isPromoted)
-                            _buildMetaBadge(
-                              context,
-                              icon: Icons.auto_awesome,
-                              label:
-                                  l10n?.communityPostPromotedNote ?? 'Promoted',
-                              color: accentColor,
-                            ),
-                        ],
-                      ),
-                    ],
-                    SizedBox(
-                        height: homePanel ? KubusSpace.s8 : KubusSpacing.md),
-                    if (mediaBeforeCaption &&
-                        post.postType != 'repost' &&
-                        communityPostMediaUrls(post).isNotEmpty) ...[
-                      CommunityPostMediaCarousel(
-                        key: ValueKey<String>('media-${post.id}'),
-                        mediaUrls: communityPostMediaUrls(post),
-                        stageAspectRatio: 4 / 5,
-                        onOpenMedia: mediaOpeningFor(context, post),
-                        initialIndex: initialMediaIndex,
-                      ),
-                    ],
-                    if (post.postType == 'repost' &&
-                        post.content.isNotEmpty) ...[
-                      if (!homePanel)
-                        const SizedBox(
-                            height: KubusSpacing.xs + KubusSpacing.xxs),
-                      caption(),
-                      if (!homePanel) ...[
-                        const SizedBox(height: KubusSpacing.sm),
-                        Divider(color: scheme.outline.withValues(alpha: 0.5)),
-                      ],
-                      const SizedBox(height: KubusSpacing.sm),
-                    ],
-                    if (communityPostCategoryLabel(l10n, post.category)
-                        case final categoryLabel?) ...[
-                      if (homePanel)
-                        _FlatPostCategory(
-                            category: post.category, label: categoryLabel)
-                      else
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: KubusSpacing.sm + KubusSpacing.xxs,
-                            vertical: KubusSpacing.xs,
-                          ),
-                          margin:
-                              const EdgeInsets.only(bottom: KubusSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: accentColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(KubusRadius.sm),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              KubusStockIcon(
-                                _getCategoryIcon(post.category),
-                                size: 14,
-                                color: accentColor,
-                              ),
-                              const SizedBox(
-                                  width: KubusSpacing.xs + KubusSpacing.xxs),
-                              Text(
-                                categoryLabel,
-                                style: KubusTextStyles.navMetaLabel.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: accentColor,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                    if (post.postType == 'repost' &&
-                        post.originalPost != null) ...[
-                      _RepostInnerCard(
-                        post: post.originalPost!,
-                        flat: homePanel,
-                        accentColor: accentColor,
-                        onOpenPostDetail: onOpenPostDetail,
-                        onOpenPostMedia: quotedMediaOpeningFor(
-                          context,
-                          post.originalPost!,
-                        ),
-                        onOpenProfileIdentity: onOpenProfileIdentity,
-                      ),
-                    ] else ...[
-                      caption(
-                          hasMedia: communityPostMediaUrls(post).isNotEmpty),
-                    ],
-                    if (post.postType != 'repost' &&
-                        !mediaBeforeCaption &&
-                        communityPostMediaUrls(post).isNotEmpty) ...[
-                      SizedBox(
-                          height: homePanel ? KubusSpace.s13 : KubusSpacing.md),
-                      CommunityPostMediaCarousel(
-                        squareCorners: homePanel,
-                        key: ValueKey<String>('media-${post.id}'),
-                        mediaUrls: communityPostMediaUrls(post),
-                        stageAspectRatio:
-                            groupFeed && constraints.maxWidth > 600
-                                ? 4 / 5
-                                : kCommunityMediaStageAspect,
-                        onOpenMedia: mediaOpeningFor(context, post),
-                        initialIndex: initialMediaIndex,
-                      ),
-                    ],
-                    if (post.postType != 'repost') ...[
-                      _PostMetadataSection(
-                        post: post,
-                        flat: homePanel,
-                        accentColor: accentColor,
-                        onTagTap: onTagTap ??
-                            (tag) =>
-                                CommunityPostNavigation.openTag(context, tag),
-                        onMentionTap: onMentionTap ??
-                            (mention) => CommunityPostNavigation.openMention(
-                                context, mention),
-                        onOpenLocation: onOpenLocation ??
-                            (location) => CommunityPostNavigation.openLocation(
-                                context, location),
-                        onOpenGroup: onOpenGroup ??
-                            (group) => CommunityPostNavigation.openGroup(
-                                context, group),
-                        onOpenSubject: onOpenSubject ??
-                            (preview) => CommunityPostNavigation.openSubject(
-                                context, preview),
-                      ),
-                    ],
-                    const SizedBox(height: KubusSpacing.sm),
-                    postStats(),
-                    postActions(),
-                    if (inlineComments != null) ...[
-                      const SizedBox(height: KubusSpacing.sm),
-                      inlineComments!,
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildMetaBadge(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.zero,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          KubusStockIcon(icon, size: 13, color: color),
-          const SizedBox(width: KubusSpacing.xs + KubusSpacing.xxs),
-          Text(
-            label,
-            style: KubusTextStyles.compactBadge.copyWith(
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _FlatPostCard(card: this);
 }
 
+/// A button a keyboard reaches, with the square ink.
 class _OpenPostSurface extends StatelessWidget {
-  const _OpenPostSurface({
-    required this.child,
-    required this.onTap,
-    this.flat = false,
-  });
+  const _OpenPostSurface({required this.child, required this.onTap});
 
   final Widget child;
   final VoidCallback onTap;
 
-  /// The phone Feed's: a button a keyboard reaches, with the square ink.
-  final bool flat;
-
   @override
-  Widget build(BuildContext context) {
-    if (flat) {
+  Widget build(BuildContext context) =>
       // The tint keeps a margin around the words; the words do not move.
-      return KubusTintBleed(
+      KubusTintBleed(
         extent: KubusSpace.s8,
         child: KubusFlatTap.around(
           onTap: onTap,
@@ -679,16 +246,6 @@ class _OpenPostSurface extends StatelessWidget {
           ),
         ),
       );
-    }
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(width: double.infinity, child: child),
-      ),
-    );
-  }
 }
 
 /// The desktop Community section a post is pinned to, by the backend's
@@ -737,25 +294,6 @@ String _pinnedNoteLabel(
         };
   if (name == null) return l10n?.communityPostPinnedNote ?? 'Pinned';
   return l10n?.communityPostPinnedOnSurface(name) ?? 'Pinned: $name';
-}
-
-String _timeAgo(
-    BuildContext context, DateTime timestamp, AppLocalizations? l10n) {
-  // Prefer localizations when available (tests or minimal wrappers may omit).
-  final localizations = l10n ?? AppLocalizations.of(context);
-  final now = DateTime.now();
-  final difference = now.difference(timestamp);
-
-  if (localizations != null) {
-    return KubusDateFormat.relative(localizations, timestamp);
-  }
-
-  // Fallback: English relative time.
-  if (difference.inDays > 7) return '${(difference.inDays / 7).floor()}w ago';
-  if (difference.inDays > 0) return '${difference.inDays}d ago';
-  if (difference.inHours > 0) return '${difference.inHours}h ago';
-  if (difference.inMinutes > 0) return '${difference.inMinutes}m ago';
-  return 'Just now';
 }
 
 IconData _getCategoryIcon(String category) {
@@ -840,43 +378,15 @@ String? communityPostCategoryLabel(AppLocalizations? l10n, String category) {
   };
 }
 
-List<CommunitySubjectRef> _resolveSubjectRefs(CommunityPost post) {
-  if (post.subjects.isNotEmpty) {
-    return post.subjects
-        .where((ref) => ref.normalizedType.isNotEmpty && ref.id.isNotEmpty)
-        .toList(growable: false);
-  }
-  final type = (post.subjectType ?? '').trim();
-  final id = (post.subjectId ?? '').trim();
-  if (type.isNotEmpty && id.isNotEmpty) {
-    return <CommunitySubjectRef>[CommunitySubjectRef(type: type, id: id)];
-  }
-  if (post.artwork != null) {
-    return <CommunitySubjectRef>[
-      CommunitySubjectRef(type: 'artwork', id: post.artwork!.id),
-    ];
-  }
-  return const <CommunitySubjectRef>[];
-}
-
 String _subjectTypeLabel(
     BuildContext context, String type, AppLocalizations? l10n) {
   final localized = l10n ?? AppLocalizations.of(context);
   if (localized == null) return type;
-  switch (type.toLowerCase()) {
-    case 'artwork':
-      return localized.commonArtwork;
-    case 'exhibition':
-      return localized.commonExhibition;
-    case 'collection':
-      return localized.commonCollection;
-    case 'institution':
-      return localized.commonInstitution;
-    case 'event':
-      return localized.commonEvent;
-    default:
-      return localized.commonDetails;
-  }
+  return communitySubjectTypeLabel(
+    localized,
+    type,
+    fallback: type.toLowerCase() == 'event' ? localized.commonEvent : null,
+  );
 }
 
 IconData _subjectTypeIcon(String type) {

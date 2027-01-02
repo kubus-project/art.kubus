@@ -10,6 +10,7 @@ import '../models/community_subject.dart';
 import '../providers/community_interactions_provider.dart';
 import '../services/community_post_save_controller.dart';
 import '../services/contextual_auth_gate.dart';
+import '../services/backend_api_service.dart';
 import '../services/share/share_service.dart';
 import '../services/share/share_types.dart';
 import '../screens/community/community_screen.dart';
@@ -21,6 +22,8 @@ import '../utils/community_screen_utils.dart';
 import '../utils/community_subject_navigation.dart';
 import '../utils/map_navigation.dart';
 import '../utils/user_profile_navigation.dart';
+import '../utils/kubus_date_format.dart';
+import '../widgets/community/community_likes_sheet.dart';
 import '../widgets/community/community_post_media_carousel.dart';
 import '../widgets/kubus_snackbar.dart';
 
@@ -50,8 +53,15 @@ class CommunityPostNavigation {
   }
 
   /// Likes the post, or takes the like back, where it stands. Without an
-  /// account it asks for one first and the like follows.
-  static Future<void> like(BuildContext context, CommunityPost post) async {
+  /// account it asks for one first and the like follows; the visitor then
+  /// comes back to [returnRoute], or to the post.
+  static Future<void> like(
+    BuildContext context,
+    CommunityPost post, {
+    String? returnRoute,
+    String sourceScreen = 'profile',
+    VoidCallback? onAuthJourneyStarted,
+  }) async {
     final interactions = context.read<CommunityInteractionsProvider?>();
     if (interactions == null) {
       openAction(context, post, PostDetailInitialAction.like);
@@ -59,15 +69,15 @@ class CommunityPostNavigation {
     }
     if (interactions.isPostLikeUnderWay(post.id)) return;
     final l10n = AppLocalizations.of(context)!;
-    final wasLiked = post.isLiked;
     final signedIn = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.commonLikes.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
+      returnRoute: returnRoute ?? '/p/${Uri.encodeComponent(post.id)}',
       actionType: PendingActionType.like,
       targetType: PendingActionTargetType.post,
       targetId: post.id,
-      sourceScreen: 'profile',
+      sourceScreen: sourceScreen,
+      onAuthJourneyStarted: onAuthJourneyStarted,
     );
     if (!signedIn ||
         !context.mounted ||
@@ -75,7 +85,7 @@ class CommunityPostNavigation {
       return;
     }
     final session = interactions.session;
-    var words = wasLiked
+    var words = post.isLiked
         ? l10n.postDetailLikeRemovedToast
         : l10n.postDetailPostLikedToast;
     try {
@@ -89,7 +99,11 @@ class CommunityPostNavigation {
   }
 
   /// Saves the post, or takes it out of Saved, where it stands.
-  static Future<void> bookmark(BuildContext context, CommunityPost post) async {
+  static Future<void> bookmark(
+    BuildContext context,
+    CommunityPost post, {
+    String sourceScreen = 'profile',
+  }) async {
     final interactions = context.read<CommunityInteractionsProvider?>();
     if (interactions == null) {
       openAction(context, post, PostDetailInitialAction.bookmark);
@@ -103,11 +117,12 @@ class CommunityPostNavigation {
       actionType: PendingActionType.save,
       targetType: PendingActionTargetType.post,
       targetId: post.id,
-      sourceScreen: 'profile',
+      sourceScreen: sourceScreen,
     );
     if (!signedIn || !context.mounted) return;
     final session = interactions.session;
     String words;
+    KubusSnackBarTone? tone;
     try {
       final saved = await CommunityPostSaveController.toggle(context, post);
       if (!context.mounted ||
@@ -120,10 +135,13 @@ class CommunityPostNavigation {
           : l10n.communityBookmarkRemovedToast;
     } catch (_) {
       words = l10n.communityBookmarkUpdateFailedToast;
+      tone = KubusSnackBarTone.error;
     }
     if (!context.mounted || interactions.session != session) return;
     ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(words), duration: const Duration(seconds: 2)));
+      SnackBar(content: Text(words), duration: const Duration(seconds: 2)),
+      tone: tone,
+    );
   }
 
   static void comment(BuildContext context, CommunityPost post) =>
@@ -177,6 +195,39 @@ class CommunityPostNavigation {
     final target = communityLocationToLatLng(location);
     if (target == null) return;
     MapNavigation.open(context, center: target, zoom: 15);
+  }
+
+  static void showLikes(
+    BuildContext context,
+    String postId, {
+    Future<List<CommunityLikeUser>> Function()? loader,
+    bool allowFabricatedFallback = false,
+  }) {
+    if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final interactions =
+        loader == null ? context.read<CommunityInteractionsProvider>() : null;
+    unawaited(showCommunityLikesSheet(
+      context: context,
+      title: l10n.communityPostLikesTitle,
+      loader: loader ?? () => interactions!.loadPostLikes(postId),
+      formatTimeAgo: (likedAt) => KubusDateFormat.relative(l10n, likedAt),
+      unnamedUserLabel: l10n.commonUnnamed,
+      allowFabricatedFallback: allowFabricatedFallback,
+    ));
+  }
+
+  static void reposts(
+    BuildContext context,
+    CommunityPost post,
+  ) {
+    if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(showCommunityRepostsSheet(
+      context: context,
+      loader: () => BackendApiService().getPostReposts(postId: post.id),
+      formatTimeAgo: (repostedAt) => KubusDateFormat.relative(l10n, repostedAt),
+    ));
   }
 
   static void openGroup(BuildContext context, CommunityGroupReference group) {

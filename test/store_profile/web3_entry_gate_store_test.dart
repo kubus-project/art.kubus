@@ -65,6 +65,7 @@ void main() {
     expect(Web3EntryGate.canOpenRoute('/wallet/?tab=home'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/wallet/home/nested'), isFalse);
     expect(Web3EntryGate.canOpenRoute('wallet/connect'), isFalse);
+    expect(Web3EntryGate.canOpenRoute('/connect-wallet/nested'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/marketplace/item/1'), isFalse);
     expect(Web3EntryGate.canOpenRoute('/n/123?tab=nft'), isFalse);
     expect(
@@ -90,7 +91,7 @@ void main() {
         home: Builder(
           builder: (context) {
             for (final address in addresses) {
-              final route = ArtKubus.buildRouteForTesting(
+              final route = ArtKubus.buildRoute(
                 RouteSettings(name: address),
               );
               expect(route, isA<MaterialPageRoute<dynamic>>(), reason: address);
@@ -102,11 +103,11 @@ void main() {
               );
               builtScreens[address] = page.builder(context);
             }
-            builtScreens['/ar'] = (ArtKubus.buildRouteForTesting(
+            builtScreens['/ar'] = (ArtKubus.buildRoute(
               const RouteSettings(name: '/ar'),
             ) as MaterialPageRoute<dynamic>)
                 .builder(context);
-            builtScreens['/forgot-password'] = (ArtKubus.buildRouteForTesting(
+            builtScreens['/forgot-password'] = (ArtKubus.buildRoute(
               const RouteSettings(name: '/forgot-password'),
             ) as MaterialPageRoute<dynamic>)
                 .builder(context);
@@ -166,7 +167,7 @@ void main() {
       isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
     );
     expect(
-      navigation.getFrequentScreensData().map((screen) => screen.key),
+      navigation.frequentScreens,
       isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
     );
     final prefs = await SharedPreferences.getInstance();
@@ -267,9 +268,8 @@ void main() {
     wallet.dispose();
   });
 
-  storeProfileTest('main and Labs route owners use the central gate', () {
+  storeProfileTest('main and route owners use the central gate', () {
     final main = File('lib/main.dart').readAsStringSync();
-    final labs = File('lib/utils/kubus_labs_feature.dart').readAsStringSync();
     final notification =
         File('lib/services/notification_handler.dart').readAsStringSync();
     final deepLinks = File(
@@ -278,7 +278,6 @@ void main() {
 
     expect(main, contains('Web3EntryGate.failClosedDestination(name)'));
     expect(main, contains('if (!AppConfig.allowsDestination(destination))'));
-    expect(labs, contains('feature?.isAvailable == true ? feature : null'));
     expect(
       notification,
       contains('directNotificationDestination(data)'),

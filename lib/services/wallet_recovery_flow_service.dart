@@ -99,6 +99,15 @@ class WalletRecoveryFlowService {
           WalletUtils.equals(walletProvider.currentWalletAddress, targetWallet);
     }
 
+    Future<bool> confirmPhraseReplacement() async {
+      final confirmed = await showRecoveryPhraseDeletionConfirmation(
+        context,
+        walletProvider,
+        replacedBy: targetWallet,
+      );
+      return confirmed && accountHeld();
+    }
+
     if (signerReady()) {
       return WalletRecoveryResult(
         kind: WalletRecoveryResultKind.restored,
@@ -223,7 +232,6 @@ class WalletRecoveryFlowService {
         description: fallbackDescription,
         showPasskey: passkeyChoiceAvailable,
         showRecoveryPassword: backup != null,
-        showRecoveryPhrase: true,
         showReadOnly: _readOnlyAllowed(origin),
       );
       if (!context.mounted || !accountHeld()) {
@@ -245,13 +253,7 @@ class WalletRecoveryFlowService {
 
       switch (choice) {
         case WalletRecoveryFallbackChoice.passkey:
-          if (!await showRecoveryPhraseDeletionConfirmation(
-                context,
-                walletProvider,
-                replacedBy: targetWallet,
-              ) ||
-              !context.mounted ||
-              !accountHeld()) {
+          if (!await confirmPhraseReplacement() || !context.mounted) {
             return WalletRecoveryResult(
               kind: WalletRecoveryResultKind.cancelled,
               walletAddress: targetWallet,
@@ -303,13 +305,7 @@ class WalletRecoveryFlowService {
           passkeyChoiceAvailable = false;
           break;
         case WalletRecoveryFallbackChoice.recoveryPassword:
-          if (!await showRecoveryPhraseDeletionConfirmation(
-                context,
-                walletProvider,
-                replacedBy: targetWallet,
-              ) ||
-              !context.mounted ||
-              !accountHeld()) {
+          if (!await confirmPhraseReplacement() || !context.mounted) {
             return WalletRecoveryResult(
               kind: WalletRecoveryResultKind.cancelled,
               walletAddress: targetWallet,
@@ -330,9 +326,7 @@ class WalletRecoveryFlowService {
               error: result.error,
             );
           }
-          // Cancelled, or the account left: nothing was tried, so the choices
-          // stay as they were. The top of the loop looks at the account.
-          if (result.restored || !context.mounted) return result;
+          if (result.restored) return result;
           if (result.kind == WalletRecoveryResultKind.cancelled) break;
           lastError = result.error;
           fallbackKind = WalletRecoveryResultKind.passwordFailed;
@@ -357,7 +351,7 @@ class WalletRecoveryFlowService {
               error: result.error,
             );
           }
-          if (result.restored || !context.mounted) return result;
+          if (result.restored) return result;
           if (saveChosen) return result;
           if (result.kind == WalletRecoveryResultKind.cancelled) break;
           lastError = result.error;

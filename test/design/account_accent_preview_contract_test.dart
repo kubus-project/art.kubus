@@ -66,9 +66,7 @@ void main() {
         expect(_contrast(roles.userAccentSurface, roles.foreground),
             greaterThanOrEqualTo(4.5));
 
-        final outgoing = conversationMessageBubbleColor(roles, isMine: true);
-        final incoming = conversationMessageBubbleColor(roles, isMine: false);
-        expect(incoming, roles.surfaceRaised);
+        final outgoing = conversationMessageBubbleColor(roles);
         expect(outgoing, isNot(roles.surfaceRaised));
         expect(
             _contrast(outgoing, roles.foreground), greaterThanOrEqualTo(4.5));

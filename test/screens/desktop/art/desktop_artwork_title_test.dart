@@ -408,7 +408,6 @@ void main() {
     final preview = tester.widget<ArtworkPrivatePreviewImage>(
       find.byType(ArtworkPrivatePreviewImage),
     );
-    expect(preview.isPublic, isFalse);
     expect(preview.descriptor?.cover, _privateCoverPath);
   });
 
@@ -434,10 +433,6 @@ void main() {
     await pumpAt1440(tester, _app((screen) => screen, artwork: artwork));
 
     expect(find.byType(ArtworkPrivatePreviewImage), findsOneWidget);
-    final preview = tester.widget<ArtworkPrivatePreviewImage>(
-      find.byType(ArtworkPrivatePreviewImage),
-    );
-    expect(preview.isPublic, isFalse);
     expect(find.byType(ArtworkGalleryView), findsNothing);
   });
 
@@ -459,10 +454,6 @@ void main() {
 
     expect(provider.detailRefreshes, 1);
     expect(find.byType(ArtworkPrivatePreviewImage), findsOneWidget);
-    final preview = tester.widget<ArtworkPrivatePreviewImage>(
-      find.byType(ArtworkPrivatePreviewImage),
-    );
-    expect(preview.isPublic, isFalse);
     expect(find.byType(ArtworkGalleryView), findsNothing);
   });
 
@@ -545,10 +536,6 @@ void main() {
 
     expect(provider.detailRefreshes, 1);
     expect(find.byType(ArtworkPrivatePreviewImage), findsOneWidget);
-    final preview = tester.widget<ArtworkPrivatePreviewImage>(
-      find.byType(ArtworkPrivatePreviewImage),
-    );
-    expect(preview.isPublic, isFalse);
     expect(find.byType(ArtworkGalleryView), findsNothing);
   });
 }

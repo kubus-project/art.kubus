@@ -67,7 +67,7 @@ class SpatialResultImporter {
       }
       final manifest = Map<String, dynamic>.from(decodedManifest);
       final rawManifest = nodeRecord['manifest'];
-      if (rawManifest is! Map || !_deepJsonEquals(rawManifest, manifest)) {
+      if (rawManifest is! Map || !spatialJsonEquals(rawManifest, manifest)) {
         throw const SpatialResultValidationException(
           'manifest_response_mismatch',
         );
@@ -239,11 +239,12 @@ class SpatialResultImporter {
   }
 }
 
-bool _deepJsonEquals(Object? left, Object? right) {
+bool spatialJsonEquals(Object? left, Object? right) {
   if (left is Map && right is Map) {
     if (left.length != right.length) return false;
     for (final key in left.keys) {
-      if (!right.containsKey(key) || !_deepJsonEquals(left[key], right[key])) {
+      if (!right.containsKey(key) ||
+          !spatialJsonEquals(left[key], right[key])) {
         return false;
       }
     }
@@ -252,7 +253,7 @@ bool _deepJsonEquals(Object? left, Object? right) {
   if (left is List && right is List) {
     if (left.length != right.length) return false;
     for (var index = 0; index < left.length; index++) {
-      if (!_deepJsonEquals(left[index], right[index])) return false;
+      if (!spatialJsonEquals(left[index], right[index])) return false;
     }
     return true;
   }

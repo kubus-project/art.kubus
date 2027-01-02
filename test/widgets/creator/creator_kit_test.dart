@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:art_kubus/widgets/creator/creator_kit.dart';
-import 'package:art_kubus/widgets/inline_loading.dart';
 
 Widget _wrap(Widget child, {double width = 800}) {
   return MaterialApp(
@@ -58,92 +57,6 @@ void main() {
     });
   });
 
-  group('CreatorFooterActions', () {
-    testWidgets('renders side by side on wide layouts', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          CreatorFooterActions(
-            primaryLabel: 'Save',
-            onPrimary: () {},
-            secondaryLabel: 'Cancel',
-            onSecondary: () {},
-          ),
-          width: 700,
-        ),
-      );
-
-      final primary = tester.getCenter(find.text('Save'));
-      final secondary = tester.getCenter(find.text('Cancel'));
-      expect(primary.dy, moreOrLessEquals(secondary.dy, epsilon: 1));
-    });
-
-    testWidgets('stacks actions vertically on narrow layouts', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          CreatorFooterActions(
-            primaryLabel: 'Save',
-            onPrimary: () {},
-            secondaryLabel: 'Cancel',
-            onSecondary: () {},
-          ),
-          width: 320,
-        ),
-      );
-
-      final primary = tester.getCenter(find.text('Save'));
-      final secondary = tester.getCenter(find.text('Cancel'));
-      expect(primary.dy, lessThan(secondary.dy));
-    });
-
-    testWidgets('shows spinner and disables button while loading',
-        (tester) async {
-      var tapped = false;
-      await tester.pumpWidget(
-        _wrap(
-          CreatorFooterActions(
-            primaryLabel: 'Save',
-            onPrimary: () => tapped = true,
-            primaryLoading: true,
-          ),
-        ),
-      );
-
-      expect(find.byType(InlineLoading), findsOneWidget);
-      await tester.tap(find.byType(ElevatedButton));
-      await tester.pump();
-      expect(tapped, isFalse);
-    });
-  });
-
-  group('CreatorSearchField', () {
-    testWidgets('reports changes and clears through the clear button',
-        (tester) async {
-      final controller = TextEditingController();
-      addTearDown(controller.dispose);
-      String? lastChange;
-      await tester.pumpWidget(
-        _wrap(
-          StatefulBuilder(
-            builder: (context, setState) => CreatorSearchField(
-              controller: controller,
-              hint: 'Search',
-              onChanged: (value) => setState(() => lastChange = value),
-              onClear: () => setState(controller.clear),
-            ),
-          ),
-        ),
-      );
-
-      await tester.enterText(find.byType(TextField), 'mural');
-      await tester.pump();
-      expect(lastChange, 'mural');
-
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      expect(controller.text, isEmpty);
-    });
-  });
-
   group('CreatorCoverImagePicker', () {
     testWidgets('renders preview with BoxFit.cover when bytes are present',
         (tester) async {
@@ -165,35 +78,6 @@ void main() {
       expect(image.fit, BoxFit.cover);
       // With an image present the action label switches to "change".
       expect(find.text('Change'), findsOneWidget);
-    });
-  });
-
-  group('CreatorDropdown', () {
-    testWidgets('long labels stay constrained without horizontal overflow',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          CreatorDropdown<String>(
-            label: 'Type',
-            value: 'a',
-            items: [
-              DropdownMenuItem(
-                value: 'a',
-                child: Text(
-                  'An exceptionally long dropdown option label that would '
-                  'overflow a narrow layout if not constrained properly',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-            onChanged: (_) {},
-          ),
-          width: 280,
-        ),
-      );
-      await tester.pump();
-
-      expect(tester.takeException(), isNull);
     });
   });
 }

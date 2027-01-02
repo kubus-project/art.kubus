@@ -130,20 +130,14 @@ class HomeDesktopWeek {
   const HomeDesktopWeek({
     required this.events,
     required this.rails,
-    required this.onRetryEvents,
     required this.onOpenEvent,
     required this.onOpenRail,
     this.railsLoading = false,
-    this.railsFailed = false,
-    this.onRetryRails,
   });
 
   final Future<HomeEventsPage> events;
   final List<HomeRail> rails;
   final bool railsLoading;
-  final bool railsFailed;
-  final VoidCallback onRetryEvents;
-  final VoidCallback? onRetryRails;
   final ValueChanged<KubusEvent> onOpenEvent;
   final Future<void> Function(HomeRailItem) onOpenRail;
 }
@@ -162,15 +156,8 @@ class DesktopHomeOpening extends StatefulWidget {
     this.guest = false,
     this.lead,
     this.leadLoading = false,
-    this.leadFailed = false,
-    this.retryLead,
     this.week,
-    this.saidByPage = false,
   });
-
-  /// The page below already says which reads failed and offers Retry, so the
-  /// opening adds no line of its own (R61.3, R61.5).
-  final bool saidByPage;
 
   final String greeting;
   final String? name;
@@ -179,8 +166,6 @@ class DesktopHomeOpening extends StatefulWidget {
   final bool guest;
   final HomeDesktopLead? lead;
   final bool leadLoading;
-  final bool leadFailed;
-  final VoidCallback? retryLead;
   final VoidCallback onSearch;
   final VoidCallback? onAccount;
   final HomeDesktopWeek? week;
@@ -259,7 +244,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                 ? null
                 : (size) => _learnBanner(lead.id, size, width, height),
             placeholderBuilder: (_) => fallback,
-            errorBuilder: (_, __, ___) => fallback,
           );
     final picture = Semantics(
       key: const Key('desktop-home-lead-photo'),
@@ -389,13 +373,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       if (widget.leadLoading) {
         return HomeMessage(l.commonLoading);
       }
-      if (widget.leadFailed && !widget.saidByPage) {
-        return HomeMessage(
-          l.commonDidNotLoad,
-          retry: widget.retryLead,
-          retryInk: false,
-        );
-      }
       return const SizedBox.shrink();
     }
 
@@ -408,16 +385,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
         HomeOpeningCopy.sanitizePublicText(lead.year ?? ''),
     ].join(', ');
     final creditLine = lead.creditLine ??
-        ((lead.imageAuthor?.trim().isNotEmpty ?? false) ||
-                (lead.imageLicense?.trim().isNotEmpty ?? false)
-            ? [
-                l.workPhoto,
-                if (lead.imageAuthor?.trim().isNotEmpty == true)
-                  HomeOpeningCopy.sanitizePublicText(lead.imageAuthor!),
-                if (lead.imageLicense?.trim().isNotEmpty == true)
-                  HomeOpeningCopy.sanitizePublicText(lead.imageLicense!),
-              ].join(' · ')
-            : null);
+        HomeOpeningCopy.photoCredit(l, lead.imageAuthor, lead.imageLicense);
     final kindLine = [
       HomeOpeningCopy.sanitizePublicText(lead.kindLabel),
       if (place.isNotEmpty) place,
@@ -426,40 +394,19 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.leadFailed && !widget.saidByPage) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(l.commonDidNotLoad, style: type.small),
-              ),
-              if (widget.retryLead != null)
-                HomeLink(
-                  l.commonRetry,
-                  widget.retryLead!,
-                  ink: false,
-                ),
-            ],
-          ),
-          const SizedBox(height: KubusSpace.s8),
-        ],
-        Row(
+        KubusSquareLine(
           key: const Key('desktop-home-lead-kind'),
-          children: [
-            KubusKindSquare(kind: lead.entityKind),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Text(
-                kindLine,
-                style: type.small.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: KubusFamilyColors.of(context).ink,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+          kind: lead.entityKind,
+          style: type.small,
+          child: Text(
+            kindLine,
+            style: type.small.copyWith(
+              fontWeight: FontWeight.w700,
+              color: KubusFamilyColors.of(context).ink,
             ),
-          ],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         const SizedBox(height: KubusSpace.s8),
         ProgrammeRecordName(
@@ -736,16 +683,11 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
           ));
         }
 
-        final eventFailed = snapshot.hasError;
         final eventLoading = snapshot.connectionState != ConnectionState.done;
         final showWait = items.isEmpty &&
             (eventLoading || week.railsLoading) &&
-            !eventFailed;
-        final railFailed = week.railsFailed;
-        final says = !widget.saidByPage;
-        if (items.isEmpty &&
-            !showWait &&
-            !(says && (eventFailed || railFailed))) {
+            !snapshot.hasError;
+        if (items.isEmpty && !showWait) {
           return const SizedBox.shrink();
         }
 
@@ -759,23 +701,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
           gutter: homeNoSpacing,
           key: const Key('desktop-home-week-title'),
         );
-        final VoidCallback? retry;
-        if (!says) {
-          retry = null;
-        } else if (eventFailed &&
-            week.railsFailed &&
-            week.onRetryRails != null) {
-          retry = () {
-            week.onRetryEvents();
-            week.onRetryRails!();
-          };
-        } else if (eventFailed) {
-          retry = week.onRetryEvents;
-        } else if (week.railsFailed) {
-          retry = week.onRetryRails;
-        } else {
-          retry = null;
-        }
         if (reflowStart != null) {
           final room = pageWidth - reflowStart - HomeOpeningGeometry.margin;
           return Padding(
@@ -790,12 +715,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                   _weekWall(items, room,
                       columns: room < KubusGrid.tabletFrom ? 1 : 2),
                 ],
-                if (retry != null)
-                  HomeMessage(
-                    AppLocalizations.of(context)!.commonDidNotLoad,
-                    retry: retry,
-                    retryInk: false,
-                  ),
                 if (showWait)
                   HomeMessage(AppLocalizations.of(context)!.commonLoading),
               ],
@@ -819,12 +738,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     children: [
                       if (items.isNotEmpty)
                         _weekWall(items, pageWidth - wallLeft - at.squareInset),
-                      if (retry != null)
-                        HomeMessage(
-                          AppLocalizations.of(context)!.commonDidNotLoad,
-                          retry: retry,
-                          retryInk: false,
-                        ),
                       if (showWait)
                         HomeMessage(
                             AppLocalizations.of(context)!.commonLoading),
@@ -904,14 +817,7 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
     final dateFact = date == null
         ? null
         : MaterialLocalizations.of(context).formatMediumDate(date);
-    String? place;
-    for (final candidate in [event.locationName, event.city]) {
-      final value = candidate?.trim() ?? '';
-      if (value.isNotEmpty) {
-        place = value;
-        break;
-      }
-    }
+    final place = event.placeName ?? event.placeTown;
     return _HomeWeekItem(
       id: 'event:${event.id}',
       kind: KubusEntityKind.event,
@@ -1012,20 +918,15 @@ class _HomeWeekTile extends StatelessWidget {
           children: [
             SizedBox(width: width, height: mediaHeight, child: image),
             const SizedBox(height: KubusSpace.s13),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                KubusKindSquare(kind: item.kind),
-                const SizedBox(width: KubusSpace.s8),
-                Expanded(
-                  child: Text(
-                    item.kindLabel,
-                    style: type.smallStrong,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+            KubusSquareLine(
+              kind: item.kind,
+              style: type.smallStrong,
+              child: Text(
+                item.kindLabel,
+                style: type.smallStrong,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             const SizedBox(height: KubusSpace.s8),
             KubusFamilyBrandText(

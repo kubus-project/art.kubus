@@ -12,7 +12,6 @@ import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/utils/auth_google_wallet.dart';
 import 'package:art_kubus/utils/auth_wallet_result_normalizer.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
@@ -28,6 +27,168 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/auth/two_factor_challenge_screen.dart';
 import '../services/auth/two_factor_required.dart';
+
+/// The wallet step drawn inside an account page: its one pending answer, the
+/// problem said above the methods and what an embedding page is told.
+mixin InlineWalletFlow<T extends StatefulWidget> on State<T> {
+  Completer<Object?>? _walletResult;
+  bool walletFlowOpening = false;
+  bool showInlineWalletFlow = false;
+  bool walletSigningIn = false;
+  final walletBack = ConnectWalletBack();
+
+  /// What stopped the last try with Google, a passkey or a wallet, said above
+  /// the methods until the next try.
+  String? methodProblem;
+  VoidCallback? methodProblemRetry;
+  bool _saidBusy = false;
+
+  ValueChanged<bool>? get busyListener;
+  bool get postAuthActive;
+
+  /// Called inside setState as the wallet step opens or closes.
+  void hidePassword();
+
+  /// The last part is the step's answer being read after it closed.
+  bool get walletBusy =>
+      walletSigningIn || (walletFlowOpening && !showInlineWalletFlow);
+
+  void forgetMethodProblem() {
+    methodProblem = null;
+    methodProblemRetry = null;
+  }
+
+  void setMethodProblem(String? problem, {VoidCallback? retry}) {
+    if (!mounted || (methodProblem == problem && methodProblemRetry == retry)) {
+      return;
+    }
+    setState(() {
+      methodProblem = problem;
+      methodProblemRetry = retry;
+    });
+  }
+
+  /// Opens the step and hands its answer to [onResult], with the session as it
+  /// was on opening. A step already open is only waited for.
+  Future<void> runWalletStep({
+    required VoidCallback onOpen,
+    VoidCallback? onShown,
+    required Future<void> Function(
+            Object? result, int sessionEpoch, bool hadAuth)
+        onResult,
+  }) async {
+    if (walletFlowOpening) {
+      await _walletResult?.future;
+      return;
+    }
+    walletFlowOpening = true;
+    setMethodProblem(null);
+    try {
+      FocusManager.instance.primaryFocus?.unfocus();
+      final api = BackendApiService();
+      final sessionEpoch = api.authSessionEpoch;
+      final hadAuth = (api.getAuthToken() ?? '').trim().isNotEmpty;
+      final answer = _walletResult = Completer<Object?>();
+      setState(() {
+        showInlineWalletFlow = true;
+        hidePassword();
+        onOpen();
+      });
+      onShown?.call();
+      final result = await answer.future;
+      if (!mounted) return;
+      if (kDebugMode) {
+        AppConfig.debugPrint(
+            'InlineWalletFlow: completed with ${result.runtimeType}');
+      }
+      await onResult(result, sessionEpoch, hadAuth);
+    } finally {
+      // Do not restore wallet UI state if post-auth is active
+      if (!postAuthActive && mounted && walletFlowOpening) {
+        setState(() => walletFlowOpening = false);
+      }
+      _walletResult = null;
+    }
+  }
+
+  /// Reads the step's answer. A step that stopped or was left brings the
+  /// methods back, a stopped one with what is wrong above them. Null once the
+  /// page is gone.
+  Future<NormalizedWalletAuthResult?> readWalletAnswer(
+    Object? routeResult, {
+    required int expectedSessionEpoch,
+    required bool hadAuthBeforeOpen,
+    BackendApiService? apiOverride,
+    String? fallbackWalletAddress,
+  }) async {
+    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
+    final answer = await normalizeWalletAuthResult(
+      routeResult: routeResult,
+      api: apiOverride ?? BackendApiService(),
+      expectedSessionEpoch: expectedSessionEpoch,
+      fallbackWalletAddress:
+          fallbackWalletAddress ?? walletProvider.currentWalletAddress,
+      hadAuthBeforeOpen: hadAuthBeforeOpen,
+    );
+    if (!mounted) return null;
+    if (!answer.isSuccess) {
+      returnToAuthOptions();
+      if (answer.isFailure) {
+        setMethodProblem(AppLocalizations.of(context)!.authWalletSignInFailed);
+      }
+    }
+    return answer;
+  }
+
+  /// Closes the step and answers whoever waits for it.
+  void completeWalletStep([Object? result]) {
+    if (mounted && showInlineWalletFlow) {
+      setState(() {
+        showInlineWalletFlow = false;
+        hidePassword();
+      });
+    }
+    _answer(result);
+  }
+
+  void _answer(Object? result) {
+    final answer = _walletResult;
+    if (answer != null && !answer.isCompleted) answer.complete(result);
+  }
+
+  void returnToAuthOptions() {
+    if (!mounted || postAuthActive) return;
+    setState(() {
+      showInlineWalletFlow = false;
+      walletFlowOpening = false;
+      hidePassword();
+    });
+  }
+
+  void setWalletSigningIn(bool value) {
+    if (mounted) setState(() => walletSigningIn = value);
+  }
+
+  void sayBusy(bool busy) {
+    if (busy == _saidBusy) return;
+    _saidBusy = busy;
+    _tellHost(busy);
+  }
+
+  /// Told after the frame: an embedding page rebuilds on it.
+  void _tellHost(bool busy) {
+    final say = busyListener;
+    if (say == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => say(busy));
+  }
+
+  @override
+  void dispose() {
+    if (_saidBusy) _tellHost(false);
+    _answer(null);
+    super.dispose();
+  }
+}
 
 class AuthEmailRegistrationCapture {
   const AuthEmailRegistrationCapture({
@@ -124,7 +285,8 @@ class AuthMethodsPanel extends StatefulWidget {
   State<AuthMethodsPanel> createState() => _AuthMethodsPanelState();
 }
 
-class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
+class _AuthMethodsPanelState extends State<AuthMethodsPanel>
+    with InlineWalletFlow<AuthMethodsPanel> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -137,7 +299,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   String? _confirmPasswordError;
   String? _usernameError;
   bool _showCompactEmailForm = false;
-  bool _showAlternativeMethods = false;
   // Set once the visitor asks to leave the focused web Google continuation
   // surface for the ordinary Google/email/wallet method picker.
   bool _revealAllRegistrationMethods = false;
@@ -146,37 +307,21 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   // the focused Google continuation state has to live locally, not be derived
   // from the widget on every build.
   bool _preferredGoogleContinuationArmed = false;
-  bool _walletFlowOpening = false;
-  bool _showInlineWalletFlow = false;
-  int _walletInlineInitialStep = 0;
-  String? _walletInlineRequiredWalletAddress;
-  Completer<Object?>? _walletFlowCompleter;
-  bool _walletSigningIn = false;
   bool _googleWindowOpen = false;
   bool _postAuthFailed = false;
   bool _postAuthSettled = false;
-  bool _saidBusy = false;
-  final _walletBack = ConnectWalletBack();
 
   /// What stopped the last email registration, said above its button.
   String? _formProblem;
 
-  /// What stopped the last try with Google or a wallet, said above the methods
-  /// until the next try.
-  String? _methodProblem;
-  VoidCallback? _methodProblemRetry;
   int _passwordVisibilityResetVersion = 0;
 
-  void _setMethodProblem(String? problem, {VoidCallback? retry}) {
-    if (!mounted ||
-        (_methodProblem == problem && _methodProblemRetry == retry)) {
-      return;
-    }
-    setState(() {
-      _methodProblem = problem;
-      _methodProblemRetry = retry;
-    });
-  }
+  @override
+  ValueChanged<bool>? get busyListener => widget.onBusyChanged;
+  @override
+  bool get postAuthActive => _postAuthActive;
+  @override
+  void hidePassword() => _passwordVisibilityResetVersion++;
 
   void _hideRegistrationPasswords() {
     if (!mounted) return;
@@ -196,7 +341,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         errorClass: 'timeout',
       ),
     );
-    _setMethodProblem(problem, retry: _registerWithGoogle);
+    setMethodProblem(problem, retry: _registerWithGoogle);
   }
 
   // Post-auth state - shows loading surface instead of auth form
@@ -217,16 +362,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       AppConfig.enableGoogleAuth &&
       !_revealAllRegistrationMethods &&
       !_showCompactEmailForm &&
-      !_showInlineWalletFlow;
+      !showInlineWalletFlow;
 
   @visibleForTesting
   bool get debugShowPreferredGoogleContinuation =>
       _showPreferredGoogleContinuation;
-
-  AuthOrigin get _googlePostAuthOrigin =>
-      widget.googleAuthOrigin == 'onboarding'
-          ? AuthOrigin.googleOnboarding
-          : AuthOrigin.google;
 
   @override
   void initState() {
@@ -235,7 +375,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     if (typed.isNotEmpty) {
       _emailController.text = typed;
       _showCompactEmailForm = true;
-      _showAlternativeMethods = true;
     }
     final preferred = widget.preferredAuthMethod;
     if (preferred == null) return;
@@ -243,7 +382,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       case PreferredAuthMethod.email:
         // No provider popup involved: land in the email form immediately.
         _showCompactEmailForm = true;
-        _showAlternativeMethods = true;
         break;
       case PreferredAuthMethod.google:
         if (_treatAsWeb) {
@@ -275,49 +413,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
 
   @override
   void dispose() {
-    if (_saidBusy) _tellHost(false);
-    final completer = _walletFlowCompleter;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(null);
-    }
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _usernameController.dispose();
     super.dispose();
-  }
-
-  /// Told after the frame: the host rebuilds itself on it.
-  void _tellHost(bool busy) {
-    final say = widget.onBusyChanged;
-    if (say == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => say(busy));
-  }
-
-  void _completeInlineWalletFlow([Object? result]) {
-    if (mounted && _showInlineWalletFlow) {
-      setState(() {
-        _showInlineWalletFlow = false;
-        _passwordVisibilityResetVersion++;
-        _walletInlineInitialStep = 0;
-        _walletInlineRequiredWalletAddress = null;
-      });
-    }
-    final completer = _walletFlowCompleter;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(result);
-    }
-  }
-
-  void _returnToAuthOptionsAfterWalletEnd() {
-    if (!mounted || _postAuthActive) return;
-    setState(() {
-      _showInlineWalletFlow = false;
-      _passwordVisibilityResetVersion++;
-      _walletFlowOpening = false;
-      _walletInlineInitialStep = 0;
-      _walletInlineRequiredWalletAddress = null;
-    });
   }
 
   Future<void> _handleAuthSuccess(
@@ -354,10 +454,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       _postAuthOrigin = origin;
       _postAuthWalletAddress = normalizedWalletAddress;
       _postAuthUserId = userId;
-      _showInlineWalletFlow = false;
-      _walletFlowOpening = false;
-      _walletInlineInitialStep = 0;
-      _walletInlineRequiredWalletAddress = null;
+      showInlineWalletFlow = false;
+      walletFlowOpening = false;
     });
 
     // build() shows the one PostAuthLoadingScreen from here on. A second page
@@ -368,7 +466,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   bool get debugShowCompactEmailForm => _showCompactEmailForm;
 
   @visibleForTesting
-  bool get debugShowInlineWalletFlow => _showInlineWalletFlow;
+  bool get debugShowInlineWalletFlow => showInlineWalletFlow;
 
   @visibleForTesting
   Future<void> debugTriggerAuthSuccess(
@@ -385,19 +483,14 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     String? fallbackWalletAddress,
     bool hadAuthBeforeOpen = false,
   }) async {
-    final apiForNormalize = apiOverride ?? BackendApiService();
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final normalized = await normalizeWalletAuthResult(
-      routeResult: routeResult,
-      api: apiForNormalize,
+    final normalized = await readWalletAnswer(
+      routeResult,
       expectedSessionEpoch: expectedSessionEpoch,
-      fallbackWalletAddress: fallbackWalletAddress ??
-          _walletInlineRequiredWalletAddress ??
-          walletProvider.currentWalletAddress,
       hadAuthBeforeOpen: hadAuthBeforeOpen,
+      apiOverride: apiOverride,
+      fallbackWalletAddress: fallbackWalletAddress,
     );
-
-    if (!mounted) return;
+    if (normalized == null) return;
 
     if (normalized.isSuccess) {
       await _handleAuthSuccess(
@@ -409,23 +502,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       return;
     }
 
-    if (normalized.isFailure) {
-      _returnToAuthOptionsAfterWalletEnd();
-      final reason = normalized.reason ?? 'wallet_failed';
-      widget.onError?.call(reason);
-      final l10n = AppLocalizations.of(context)!;
-      _setMethodProblem(l10n.authWalletSignInFailed);
-      unawaited(TelemetryService().trackSignUpFailure(
-        method: 'wallet',
-        errorClass: reason,
-      ));
-      return;
-    }
-
-    _returnToAuthOptionsAfterWalletEnd();
+    final reason = normalized.reason;
+    if (reason != null) widget.onError?.call(reason);
     unawaited(TelemetryService().trackSignUpFailure(
       method: 'wallet',
-      errorClass: 'wallet_cancelled',
+      errorClass: reason ?? 'wallet_cancelled',
     ));
   }
 
@@ -479,7 +560,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
             : username);
     final effectiveDisplayName =
         greetingName ?? fallbackDisplayNameFromUsername;
-    final emailLooksValid = email.contains('@') && email.contains('.');
+    final emailLooksValid = AuthPasswordPolicy.isValidEmail(email);
     final passwordOk = AuthPasswordPolicy.isValid(password);
     final confirmOk = password == confirm;
     final usernameError = validateAuthMethodsPanelUsername(
@@ -505,8 +586,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     setState(() {
       _isSubmitting = true;
       _formProblem = null;
-      _methodProblem = null;
-      _methodProblemRetry = null;
+      forgetMethodProblem();
     });
     try {
       AppConfig.debugPrint(
@@ -713,8 +793,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     unawaited(TelemetryService().trackSignUpAttempt(method: 'google'));
     setState(() {
       _isGoogleSubmitting = true;
-      _methodProblem = null;
-      _methodProblemRetry = null;
+      forgetMethodProblem();
     });
     final route = ModalRoute.of(context);
     final owner =
@@ -756,23 +835,24 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       final result = await signInThroughSecondStep(
         context,
         () => owner.run(
-            () => loginWithGoogleWalletRecovery(
-                  api: api,
-                  googleResult: googleResult,
-                  walletAddress: null,
-                  createSignerBackedWallet: () async => null,
+            () => api.loginWithGoogle(
+                  idToken: googleResult.idToken,
+                  code: googleResult.serverAuthCode,
+                  email: googleResult.email,
+                  displayName: googleResult.displayName,
                   origin: widget.googleAuthOrigin,
                 ),
             open: () => mounted),
       );
       if (result == null || !mounted || !owner.current) return;
-      await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+      await _handleAuthSuccess(result,
+          origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
     } catch (e) {
       if (!mounted || !owner.current) return;
       widget.onError?.call(e);
       unawaited(TelemetryService().trackSignUpFailure(
           method: 'google', errorClass: e.runtimeType.toString()));
-      _setMethodProblem(l10n.authGoogleSignInFailed);
+      setMethodProblem(l10n.authGoogleSignInFailed);
     } finally {
       if (mounted) setState(() => _isGoogleSubmitting = false);
     }
@@ -806,21 +886,17 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
   /// nothing has set up. The last part is the wallet step's answer being read
   /// after it closed.
   bool get _busy =>
-      _isSubmitting ||
-      _isGoogleSubmitting ||
-      _walletSigningIn ||
-      _googleWindowOpen ||
-      (_walletFlowOpening && !_showInlineWalletFlow);
+      _isSubmitting || _isGoogleSubmitting || _googleWindowOpen || walletBusy;
 
   /// The page's one Back: out of the email or wallet step to the methods,
   /// else out of registration.
   void _back() {
-    if (AppConfig.web3Enabled && _showInlineWalletFlow && _walletBack.step()) {
+    if (AppConfig.web3Enabled && showInlineWalletFlow && walletBack.step()) {
       return;
     }
     if (_busy) return;
-    if (_showInlineWalletFlow) {
-      _completeInlineWalletFlow();
+    if (showInlineWalletFlow) {
+      completeWalletStep();
     } else if (_showCompactEmailForm) {
       setState(() => _showCompactEmailForm = false);
     } else {
@@ -828,71 +904,22 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     }
   }
 
-  Future<void> _showConnectWalletFlow({
-    int initialStep = 0,
-    String? requiredWalletAddress,
-  }) async {
-    if (!AppConfig.web3Enabled) return;
-    if (_walletFlowOpening) {
-      await _walletFlowCompleter?.future;
-      return;
-    }
-
-    final api = BackendApiService();
-    final expectedSessionEpoch = api.authSessionEpoch;
-    final hadAuthBeforeOpen = (api.getAuthToken() ?? '').trim().isNotEmpty;
-    _walletFlowOpening = true;
-    try {
-      FocusManager.instance.primaryFocus?.unfocus();
-      final completer = Completer<Object?>();
-      _walletFlowCompleter = completer;
-      if (mounted) {
-        setState(() {
-          _showInlineWalletFlow = true;
-          _walletInlineInitialStep = initialStep;
-          _walletInlineRequiredWalletAddress = requiredWalletAddress;
-          _showCompactEmailForm = false;
-          _showAlternativeMethods = false;
-          _passwordVisibilityResetVersion++;
-        });
-      }
-
-      final routeResult = await completer.future;
-      if (!mounted) return;
-
-      if (kDebugMode) {
-        AppConfig.debugPrint(
-          'AuthMethodsPanel.wallet: flow completed with result type=${routeResult.runtimeType}',
-        );
-      }
-
-      await _handleWalletFlowResult(
-        routeResult,
-        expectedSessionEpoch: expectedSessionEpoch,
-        fallbackWalletAddress: requiredWalletAddress,
-        hadAuthBeforeOpen: hadAuthBeforeOpen,
-      );
-    } finally {
-      // Do not restore wallet UI state if post-auth is active
-      if (!_postAuthActive && mounted && _walletFlowOpening) {
-        setState(() {
-          _walletFlowOpening = false;
-        });
-      }
-      _walletFlowCompleter = null;
-    }
-  }
-
   Future<void> _showConnectWalletModal() async {
     if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
-      _setMethodProblem(l10n.authWalletConnectionDisabled);
+      setMethodProblem(l10n.authWalletConnectionDisabled);
       return;
     }
     unawaited(TelemetryService().trackSignUpAttempt(method: 'wallet'));
-    _setMethodProblem(null);
-    await _showConnectWalletFlow();
+    await runWalletStep(
+      onOpen: () => _showCompactEmailForm = false,
+      onResult: (result, sessionEpoch, hadAuth) => _handleWalletFlowResult(
+        result,
+        expectedSessionEpoch: sessionEpoch,
+        hadAuthBeforeOpen: hadAuth,
+      ),
+    );
   }
 
   @override
@@ -902,10 +929,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         (wallet) => wallet?.awaitingSignInSignature ?? false);
     final hostBusy =
         _busy || (_postAuthActive && !_postAuthFailed && !_postAuthSettled);
-    if (hostBusy != _saidBusy) {
-      _saidBusy = hostBusy;
-      _tellHost(hostBusy);
-    }
+    sayBusy(hostBusy);
 
     // If post-auth is in progress, show loading screen instead of auth form
     if (_postAuthActive) {
@@ -933,7 +957,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           setState(() {
             _postAuthActive = false;
             _passwordVisibilityResetVersion++;
-            _walletFlowOpening = false;
+            walletFlowOpening = false;
           });
         },
         embedded: widget.embedded,
@@ -969,16 +993,14 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       colorScheme: colorScheme,
       roles: roles,
       showCompactEmailForm: _showCompactEmailForm,
-      showInlineWalletFlow: AppConfig.web3Enabled && _showInlineWalletFlow,
-      compactLayout: compactLayout,
+      showInlineWalletFlow: AppConfig.web3Enabled && showInlineWalletFlow,
       enableWallet: enableWallet,
       enableEmail: enableEmail,
       enableGoogle: enableGoogle,
-      showAlternativeMethods: _showAlternativeMethods,
       isGoogleSubmitting: _isGoogleSubmitting || _googleWindowOpen,
       held: _busy,
-      problem: _methodProblem,
-      onRetryProblem: _methodProblemRetry,
+      problem: methodProblem,
+      onRetryProblem: methodProblemRetry,
       onGoogleBusyChanged: (open) {
         if (!mounted) return;
         final route = ModalRoute.of(context);
@@ -989,8 +1011,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         setState(() {
           _googleWindowOpen = open;
           if (open) {
-            _methodProblem = null;
-            _methodProblemRetry = null;
+            forgetMethodProblem();
           }
         });
       },
@@ -1021,27 +1042,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
             : null,
       ),
       inlineWalletSurface: AuthMethodsPanelInlineWalletSurface(
-        back: widget.embedded ? null : _walletBack,
-        initialStep: _walletInlineInitialStep,
-        requiredWalletAddress: _walletInlineRequiredWalletAddress,
-        onRequestClose: () => _completeInlineWalletFlow(),
-        onFlowComplete: (result) => _completeInlineWalletFlow(result),
-        onSigningInChanged: (value) {
-          if (mounted) setState(() => _walletSigningIn = value);
-        },
+        back: widget.embedded ? null : walletBack,
+        onRequestClose: completeWalletStep,
+        onFlowComplete: completeWalletStep,
+        onSigningInChanged: setWalletSigningIn,
       ),
       onShowCompactEmailForm: () {
         setState(() {
           _showCompactEmailForm = true;
           _passwordVisibilityResetVersion++;
-          _showAlternativeMethods = true;
           _formProblem = null;
-          _methodProblem = null;
-          _methodProblemRetry = null;
+          forgetMethodProblem();
         });
-      },
-      onToggleAlternativeMethods: (visible) {
-        setState(() => _showAlternativeMethods = visible);
       },
       onShowConnectWalletModal: _showConnectWalletModal,
       onGooglePressed: _registerWithGoogle,
@@ -1056,7 +1068,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
         unawaited(
           TelemetryService().trackSignUpAttempt(method: 'google'),
         );
-        _setMethodProblem(null);
+        setMethodProblem(null);
         if (!_isGoogleSubmitting && mounted) {
           setState(() => _isGoogleSubmitting = true);
         }
@@ -1071,17 +1083,18 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           final result = await signInThroughSecondStep(
             context,
             () => owner.run(
-                () => loginWithGoogleWalletRecovery(
-                      api: api,
-                      googleResult: googleResult,
-                      walletAddress: null,
-                      createSignerBackedWallet: () async => null,
+                () => api.loginWithGoogle(
+                      idToken: googleResult.idToken,
+                      code: googleResult.serverAuthCode,
+                      email: googleResult.email,
+                      displayName: googleResult.displayName,
                       origin: widget.googleAuthOrigin,
                     ),
                 open: () => mounted),
           );
           if (result == null || !mounted || !owner.current) return;
-          await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+          await _handleAuthSuccess(result,
+              origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
         } finally {
           if (mounted) {
             setState(() => _isGoogleSubmitting = false);
@@ -1105,7 +1118,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
           ),
         );
         if (!mounted) return;
-        _setMethodProblem(l10n.authGoogleSignInFailed);
+        setMethodProblem(l10n.authGoogleSignInFailed);
       },
     );
 
@@ -1124,7 +1137,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
       lead: l10n.authRegisterLead,
       drawing: AuthDrawing.bunting,
       onBack: _back,
-      backHeld: _busy && !(_walletSigningIn && awaitingSignature),
+      backHeld: _busy && !(walletSigningIn && awaitingSignature),
       footer: <Widget>[
         TextButton(
           onPressed: _busy ? null : _navigateToSignIn,
@@ -1135,7 +1148,7 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel> {
     );
     // The system's Back does what the page's own does.
     return PopScope(
-      canPop: !_busy && !_showInlineWalletFlow && !_showCompactEmailForm,
+      canPop: !_busy && !showInlineWalletFlow && !_showCompactEmailForm,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },

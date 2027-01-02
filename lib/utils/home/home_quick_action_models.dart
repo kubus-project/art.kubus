@@ -56,7 +56,6 @@ class HomeQuickActionDefinition {
   const HomeQuickActionDefinition({
     required this.key,
     required this.labelKey,
-    required this.icon,
     required this.mobileTarget,
     required this.desktopTarget,
     this.capabilities = const <HomeQuickActionCapability>{},
@@ -65,7 +64,6 @@ class HomeQuickActionDefinition {
 
   final String key;
   final NavigationScreenLabelKey labelKey;
-  final IconData icon;
   final HomeQuickActionTarget mobileTarget;
   final HomeQuickActionTarget desktopTarget;
   final Set<HomeQuickActionCapability> capabilities;

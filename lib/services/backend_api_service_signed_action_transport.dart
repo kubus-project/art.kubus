@@ -28,7 +28,6 @@ Future<void> _backendApiQueuePublicAction(
   required String actionType,
   required String entityType,
   required String entityId,
-  Map<String, dynamic> payload = const <String, dynamic>{},
 }) async {
   owner.throwIfSessionChanged(service);
   if (!owner.canQueueForSession) {
@@ -39,7 +38,6 @@ Future<void> _backendApiQueuePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     ),
     expectedWalletAddress: owner.queueWalletAddress,
     allowSignerFallback: owner.token.isEmpty && owner.accountKey.isEmpty,
@@ -166,7 +164,15 @@ void _backendApiThrowIfIpfsFallbackUnavailable(
   );
 }
 
-Map<String, dynamic>? _backendApiDecodeResponseMap(http.Response response) {
+/// The record of an answer that says it succeeded, else nothing.
+Map<String, dynamic>? _okData(http.Response response) {
+  if (response.statusCode != 200) return null;
+  final decoded = _decodeResponseMap(response);
+  final data = decoded?['success'] == true ? decoded!['data'] : null;
+  return data is Map<String, dynamic> ? data : null;
+}
+
+Map<String, dynamic>? _decodeResponseMap(http.Response response) {
   if (response.body.isEmpty) {
     return null;
   }
@@ -194,7 +200,7 @@ int? _backendApiTryIntValue(dynamic value) {
   return null;
 }
 
-bool? _backendApiTryBoolValue(dynamic value) {
+bool? _tryBoolValue(dynamic value) {
   if (value is bool) {
     return value;
   }
@@ -213,11 +219,11 @@ bool? _backendApiTryBoolValue(dynamic value) {
   return null;
 }
 
-int? _backendApiExtractIntFromResponse(
+int? _extractIntFromResponse(
   http.Response response,
   List<String> keys,
 ) {
-  final decoded = _backendApiDecodeResponseMap(response);
+  final decoded = _decodeResponseMap(response);
   if (decoded == null) {
     return null;
   }
@@ -249,11 +255,6 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
   required String actionType,
   required String entityType,
   required String entityId,
-  String? walletAddress,
-  Map<String, dynamic> payload = const <String, dynamic>{},
-  Object? body,
-  Encoding? encoding,
-  bool isIdempotent = false,
 }) async {
   final owner = _BackendPublicActionOwnerSnapshot.capture(service);
   owner.throwIfSessionChanged(service);
@@ -269,13 +270,12 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     );
     return null;
   }
 
   try {
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeRequest();
   } catch (error) {
     if (kDebugMode) {
       AppConfig.debugPrint(
@@ -302,9 +302,7 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       service._buildApiUri(AppConfig.baseApiUrl, path),
       includeAuth: true,
       headers: service._getHeaders(),
-      body: body,
-      encoding: encoding,
-      isIdempotent: isIdempotent,
+      isIdempotent: true,
       abort: requestAbort,
       onDispatch: () => owner.throwIfSessionChanged(service),
     );
@@ -349,7 +347,6 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     );
     return response;
   }
@@ -379,12 +376,6 @@ class BackendSignedActionTransport {
     return _service.getCurrentAuthLevel() == BackendAuthLevel.walletSigned;
   }
 
-  Future<WalletAuthChallengeDto> requestWalletChallenge(
-    String walletAddress,
-  ) {
-    return _service.requestWalletAuthChallenge(walletAddress);
-  }
-
   Future<AuthSessionPayload> ensureWalletSignedSession({
     required String walletAddress,
     required Future<String> Function(String message) signMessage,
@@ -397,9 +388,5 @@ class BackendSignedActionTransport {
       expectedEpoch: expectedEpoch,
       allowUnauthenticatedSignIn: allowUnauthenticatedSignIn,
     );
-  }
-
-  Future<bool> issueDebugWalletToken(String walletAddress) {
-    return _service.issueDebugTokenForWallet(walletAddress);
   }
 }

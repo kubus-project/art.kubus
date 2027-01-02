@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_text_size.dart';
 import '../home/home_parts.dart' show HomeLink;
 
 /// The heading of a plain section on a profile page. Its link always stands
@@ -11,27 +12,13 @@ class ProfileSectionHeading extends StatelessWidget {
   const ProfileSectionHeading(
     this.title, {
     super.key,
-    this.subtitle,
     this.action,
     this.onAction,
   });
 
   final String title;
-  final String? subtitle;
   final String? action;
   final VoidCallback? onAction;
-
-  double _width(BuildContext context, String text, TextStyle style) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +29,12 @@ class ProfileSectionHeading extends StatelessWidget {
     );
     final label = action;
     final press = onAction;
-    final line = label == null || press == null
+    return label == null || press == null
         ? heading
         : LayoutBuilder(
             builder: (context, constraints) {
-              final link = _width(context, label, type.link);
-              final fits = _width(context, title, type.section) +
+              final link = kubusLineWidth(context, label, type.link);
+              final fits = kubusLineWidth(context, title, type.section) +
                       KubusSpace.s13 +
                       (link < 44 ? 44 : link) <=
                   constraints.maxWidth;
@@ -64,15 +51,5 @@ class ProfileSectionHeading extends StatelessWidget {
               );
             },
           );
-    final under = subtitle;
-    if (under == null || under.isEmpty) return line;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        line,
-        const SizedBox(height: KubusSpace.s8),
-        Text(under, style: type.small),
-      ],
-    );
   }
 }

@@ -54,6 +54,8 @@ Go to app is the primary action; once loading has failed, Retry is. Copy lives i
 
 ## Verifying
 
-Local harness (real backend router plus these `web/` assets with a controllable Flutter stub) and results:
-`docs/qa/ssr-world-handoff-20261027/README.md`. The real engine handoff on `dev.kubus.site` needs the Basic-auth
+On 27 October 2026 a local harness (the real backend router plus these `web/` assets with a controllable Flutter
+stub) measured the section before and after: its layout at six viewports, Lighthouse runs and Chromium traces. The
+candidate was measured before the compact mobile layout. The record and screenshots are in the Git history before the
+change that removed them. The real engine handoff on `dev.kubus.site` needs the Basic-auth
 credential and is not covered by the harness.

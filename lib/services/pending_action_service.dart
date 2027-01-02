@@ -17,8 +17,7 @@ class PendingActionExecutionClaim {
 /// Durable single-slot storage for the action a visitor attempted before they
 /// had an account.
 ///
-/// A single slot is intentional: the funnel only ever needs the most recent
-/// attempt, and keeping one record means a stale intent can never accumulate.
+/// A single pending slot is intentional; completion proofs are keyed by capture.
 /// Every read validates the stored value, so a corrupted or
 /// tampered preference degrades to "no pending action" instead of driving
 /// navigation or a mutation.
@@ -30,11 +29,19 @@ class PendingActionService {
 
   static const String storageKey = 'kubus_pending_action_v1';
 
-  /// Marks intents whose action already ran, so a refresh or a second
-  /// confirmation tap cannot execute the same mutation twice.
+  /// Prefixes for persisted completion markers.
   static const String completedKeyPrefix = 'kubus_pending_action_done_';
+  static const String completionProofKeyPrefix =
+      'kubus_pending_action_done_capture_';
   static const String executionClaimKeyPrefix = 'kubus_pending_action_claim_';
   static const Duration executionClaimTimeout = Duration(minutes: 2);
+
+  String _completionProofKey(PendingActionIntent intent) =>
+      '$completionProofKeyPrefix${Uri.encodeComponent(jsonEncode(<String>[
+            (intent.capturedByUserId ?? '').trim(),
+            intent.identityKey,
+            intent.createdAtUtc.toUtc().toIso8601String(),
+          ]))}';
 
   String _executionClaimKey(PendingActionIntent intent) {
     final owner = Uri.encodeComponent(intent.capturedByUserId?.trim() ?? '');
@@ -156,10 +163,7 @@ class PendingActionService {
     try {
       final p = await _prefs(prefs);
       final previous = PendingActionIntent.decode(p.getString(storageKey));
-      final sameOwner = (previous?.capturedByUserId ?? '').trim() ==
-          (intent.capturedByUserId ?? '').trim();
-      if (previous?.identityKey == intent.identityKey &&
-          sameOwner &&
+      if (intent.isSameCapture(previous) &&
           previous?.status == PendingActionStatus.done) {
         return true;
       }
@@ -204,7 +208,7 @@ class PendingActionService {
   }) async {
     try {
       final p = await _prefs(prefs);
-      return p.getBool('$completedKeyPrefix${intent.identityKey}') ?? false;
+      return p.getBool(_completionProofKey(intent)) ?? false;
     } catch (_) {
       return false;
     }
@@ -217,7 +221,7 @@ class PendingActionService {
   }) async {
     try {
       final p = await _prefs(prefs);
-      await p.setBool('$completedKeyPrefix${intent.identityKey}', true);
+      await p.setBool(_completionProofKey(intent), true);
       await _updateStatus(
         p,
         intent,
@@ -231,13 +235,10 @@ class PendingActionService {
 
   /// Records that a comment's composer was restored while retaining its draft
   /// until the visitor sends it or replaces the kept action.
-  Future<void> markEntryRestored(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markEntryRestored(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.entryRestored,
         failureStage: null,
@@ -247,13 +248,10 @@ class PendingActionService {
     }
   }
 
-  Future<void> markWaitingForEmail(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markWaitingForEmail(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.waitingForEmail,
         failureStage: null,
@@ -266,11 +264,10 @@ class PendingActionService {
   Future<void> markFailed(
     PendingActionIntent intent, {
     required String failureStage,
-    SharedPreferences? prefs,
   }) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.failed,
         failureStage: failureStage,
@@ -280,13 +277,10 @@ class PendingActionService {
     }
   }
 
-  Future<void> markCaptured(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markCaptured(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.captured,
         failureStage: null,
@@ -303,10 +297,7 @@ class PendingActionService {
     required String? failureStage,
   }) async {
     final stored = PendingActionIntent.decode(prefs.getString(storageKey));
-    if (stored == null ||
-        stored.identityKey != intent.identityKey ||
-        (stored.capturedByUserId ?? '').trim() !=
-            (intent.capturedByUserId ?? '').trim()) {
+    if (stored == null || !intent.isSameCapture(stored)) {
       return;
     }
     final updated = stored.copyWith(
@@ -335,7 +326,7 @@ class PendingActionService {
     try {
       final p = await _prefs(prefs);
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent)) return true;
+      if (!intent.isSameCapture(stored)) return true;
       return await p.remove(storageKey);
     } catch (_) {
       return false;
@@ -349,12 +340,11 @@ class PendingActionService {
     required String draftText,
     required String? replyToCommentId,
     required String? replyToAuthorName,
-    SharedPreferences? prefs,
   }) async {
     try {
-      final p = await _prefs(prefs);
+      final p = await SharedPreferences.getInstance();
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent) ||
+      if (!intent.isSameCapture(stored) ||
           stored?.actionType != PendingActionType.comment ||
           stored?.status == PendingActionStatus.done ||
           stored?.status == PendingActionStatus.failed) {
@@ -385,15 +375,11 @@ class PendingActionService {
       );
 
   /// Makes a confirmed restored comment terminal if removing it failed.
-  Future<bool> markCommentDraftCompletedIfMatches(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) =>
+  Future<bool> markCommentDraftCompletedIfMatches(PendingActionIntent intent) =>
       _markTerminalIfMatches(
         intent,
         PendingActionStatus.done,
         failureStage: null,
-        prefs: prefs,
       );
 
   Future<bool> _markTerminalIfMatches(
@@ -405,7 +391,7 @@ class PendingActionService {
     try {
       final p = await _prefs(prefs);
       final stored = PendingActionIntent.decode(p.getString(storageKey));
-      if (!_matchesCapture(stored, intent)) return true;
+      if (!intent.isSameCapture(stored)) return true;
       final updated = stored!.copyWith(
         status: status,
         failureStage: failureStage,
@@ -416,15 +402,6 @@ class PendingActionService {
     } catch (_) {
       return false;
     }
-  }
-
-  bool _matchesCapture(
-      PendingActionIntent? stored, PendingActionIntent intent) {
-    return stored != null &&
-        stored.identityKey == intent.identityKey &&
-        stored.createdAtUtc.toUtc() == intent.createdAtUtc.toUtc() &&
-        (stored.capturedByUserId ?? '').trim() ==
-            (intent.capturedByUserId ?? '').trim();
   }
 
   /// Takes a completed form-entry receipt only while the stored slot still
@@ -443,36 +420,21 @@ class PendingActionService {
       final stored = PendingActionIntent.decode(p.getString(storageKey));
       if (stored != null && stored.isExpiredAt(DateTime.now().toUtc())) {
         await p.remove(storageKey);
+        await p.remove(_completionProofKey(stored));
         await p.remove('$completedKeyPrefix${stored.identityKey}');
         return false;
       }
       if (stored == null ||
-          stored.identityKey != intent.identityKey ||
-          stored.createdAtUtc.toUtc() != intent.createdAtUtc.toUtc() ||
-          (stored.capturedByUserId ?? '').trim() !=
-              (intent.capturedByUserId ?? '').trim() ||
+          !intent.isSameCapture(stored) ||
           stored.status != PendingActionStatus.done) {
         return false;
       }
       await p.remove(storageKey);
+      await p.remove(_completionProofKey(intent));
       await p.remove('$completedKeyPrefix${intent.identityKey}');
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  /// Drops the exactly-once marker so the same target can be actioned again in
-  /// a later, deliberately re-captured intent.
-  Future<void> clearCompletedMarker(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
-    try {
-      final p = await _prefs(prefs);
-      await p.remove('$completedKeyPrefix${intent.identityKey}');
-    } catch (_) {
-      // Ignored.
     }
   }
 

@@ -3,7 +3,7 @@ name: iOS unsigned build
 # membership: sideloading tools (AltStore Classic, Sideloadly) re-sign it on
 # install with the tester's own Apple ID. It needs no secrets or signing
 # environment and never publishes a GitHub Release; the IPA is a workflow
-# artifact only. This is the 0.8.6 iOS channel: sideloaded testing, not the
+# artifact only. This is the iOS channel: sideloaded testing, not the
 # App Store. Signed IPAs would come from mobile-release.yml.
 # Dispatched from master it builds a v* tag, dev or master. Dispatched from an
 # integration/* branch it builds that branch's own head, so a release
@@ -102,7 +102,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ vars.KUBUS_WALLETCONNECT_PROJECT_ID }}
           KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}

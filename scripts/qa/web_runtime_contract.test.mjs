@@ -541,12 +541,10 @@ test('release artifact workflows propagate generated metadata to platform builds
 
   assert.match(web, /id: metadata[\s\S]*?resolve_ci_build_metadata\.mjs/);
   assert.match(web, /--build-number="\$\{\{ steps\.metadata\.outputs\.build_number \}\}"/);
-  assert.match(web, /KUBUS_BUILD_DATE: \$\{\{ steps\.metadata\.outputs\.build_date \}\}/);
   assert.match(mobile, /build_number: \$\{\{ steps\.metadata\.outputs\.build_number \}\}/);
   assert.equal((mobile.match(/--build-number="?\$\{\{ needs\.source\.outputs\.build_number \}\}"/g) || []).length, 4);
   assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_APP_VERSION'/);
   assert.match(config, /int\.fromEnvironment\(\s*'KUBUS_BUILD_NUMBER'/);
-  assert.match(config, /String\.fromEnvironment\(\s*'KUBUS_BUILD_DATE'/);
 });
 
 test('Android PR compilation stays unsigned and signing remains release-only', () => {
@@ -729,10 +727,14 @@ test('web routing reserves public HTML, interactive app and real 404 surfaces', 
   ]) {
     assert.ok(htaccess.includes(line), `the Slovene not-found rule is missing: ${line}`);
   }
-  // The rule names exactly the Slovene route names the app builds (every `locale == 'sl' ? '<segment>'` in lib/) plus
-  // the two the renderer owns and the app does not build (umetniki, mesta). A Slovene segment missing from the rule gets
+  // The rule names exactly the Slovene route names the app builds (ShareEntityTypeX.publicWords, and any
+  // `locale == 'sl' ? '<segment>'` in lib/) plus the two the renderer owns and the app does not build (umetniki, mesta). A Slovene segment missing from the rule gets
   // the English not-found page without JavaScript, so the set is pinned in both directions.
   const slovene = new Set(['sl', 'umetniki', 'mesta']);
+  const kinds = readFileSync(resolve(repoRoot, 'lib', 'services', 'share', 'share_types.dart'), 'utf8');
+  const words = [...kinds.matchAll(/ShareEntityType\.\w+ => \('[^']+', '([^']+)'\)/g)];
+  assert.equal(words.length, 9, 'every kind of record has its English and its Slovene route word');
+  for (const [, segment] of words) slovene.add(segment);
   for (const file of readdirSync(resolve(repoRoot, 'lib'), { recursive: true })) {
     if (!String(file).endsWith('.dart')) continue;
     const source = readFileSync(resolve(repoRoot, 'lib', String(file)), 'utf8');

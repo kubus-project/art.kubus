@@ -201,14 +201,6 @@ class KubusFrame {
   final Uint8List? payload;
 
   bool get isFinal => (flags & flagFinal) != 0;
-
-  KubusFrame copyWith({int? flags}) => KubusFrame(
-        type: type,
-        requestId: requestId,
-        flags: flags ?? this.flags,
-        metadata: metadata,
-        payload: payload,
-      );
 }
 
 /// A frame could not be encoded or decoded.

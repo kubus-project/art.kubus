@@ -72,6 +72,7 @@ class KubusDateFormat {
     DateTime? start,
     DateTime? end, {
     required String locale,
+    String separator = ' \u2192 ',
   }) {
     if (start == null && end == null) return null;
     final formatter = dMMMy(locale);
@@ -82,7 +83,7 @@ class KubusDateFormat {
         start.day == end.day) {
       return formatter.format(start);
     }
-    return '${formatter.format(start)} \u2192 ${formatter.format(end)}';
+    return '${formatter.format(start)}$separator${formatter.format(end)}';
   }
 
   /// A day in full: "17 August 2026", "17. avgusta 2026". Slovene names the
@@ -97,15 +98,16 @@ class KubusDateFormat {
   /// A day and its written-out month, as it stands after "do" or "od":
   /// "26. januarja". Elsewhere "26 January".
   static String dayMonth(DateTime date, {required String locale}) {
-    if (locale.startsWith('sl')) {
-      const months = <String>[
+    return locale.startsWith('sl')
+        ? '${date.day}. ${monthGenitive(date.month)}'
+        : dMMMM(locale).format(date);
+  }
+
+  /// The Slovene month as a date names it: "januarja".
+  static String monthGenitive(int month) => const <String>[
         'januarja', 'februarja', 'marca', 'aprila', 'maja', 'junija', //
         'julija', 'avgusta', 'septembra', 'oktobra', 'novembra', 'decembra',
-      ];
-      return '${date.day}. ${months[date.month - 1]}';
-    }
-    return dMMMM(locale).format(date);
-  }
+      ][month - 1];
 
   static String dateTime(BuildContext context, DateTime date) {
     final local = date.toLocal();

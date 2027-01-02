@@ -3,14 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../../models/art_marker.dart';
-
-/// Marker level of detail. One identity, three costs:
-///
-/// * [far]  Shared family diamonds and count stacks for groups.
-/// * [mid]  Isometric models with promotion and programme flags.
-/// * [close] the canonical kubus marker with the artwork cover inside its
-///   geometry, for every eligible individual marker in view.
-enum KubusMarkerLodTier { far, mid, close }
+import '../../../utils/geo_bounds.dart';
 
 abstract final class KubusMarkerLod {
   /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
@@ -37,17 +30,8 @@ abstract final class KubusMarkerLod {
   /// canonical individual markers.
   static const double coverDisplayMinZoom = 14.5;
 
-  /// Start of the close tier (covers allowed).
-  static const double closeMinZoom = coverDisplayMinZoom;
-
   static double get blendStartZoom => farMaxZoom - blendHalfWidth;
   static double get blendEndZoom => farMaxZoom + blendHalfWidth;
-
-  static KubusMarkerLodTier tierForZoom(double zoom) {
-    if (!zoom.isFinite || zoom < farMaxZoom) return KubusMarkerLodTier.far;
-    if (zoom < closeMinZoom) return KubusMarkerLodTier.mid;
-    return KubusMarkerLodTier.close;
-  }
 
   /// Whether individual, non-selected marker images are needed.
   ///
@@ -236,22 +220,17 @@ abstract final class KubusMarkerLod {
     if (markers.length < 3) {
       return List<ArtMarker>.of(markers)..sort((a, b) => a.id.compareTo(b.id));
     }
-    var minLat = double.infinity, maxLat = -double.infinity;
-    var minLng = double.infinity, maxLng = -double.infinity;
-    for (final m in markers) {
-      minLat = math.min(minLat, m.position.latitude);
-      maxLat = math.max(maxLat, m.position.latitude);
-      minLng = math.min(minLng, m.position.longitude);
-      maxLng = math.max(maxLng, m.position.longitude);
-    }
-    final latSpan = math.max(maxLat - minLat, 1e-9);
-    final lngSpan = math.max(maxLng - minLng, 1e-9);
+    final box = GeoBounds.around(markers.map((m) => m.position));
+    final latSpan = math.max(box.north - box.south, 1e-9);
+    final lngSpan = math.max(box.east - box.west, 1e-9);
     final cells = List<List<ArtMarker>>.generate(16, (_) => <ArtMarker>[]);
     for (final m in markers) {
-      final row =
-          (((m.position.latitude - minLat) / latSpan) * 4).floor().clamp(0, 3);
-      final col =
-          (((m.position.longitude - minLng) / lngSpan) * 4).floor().clamp(0, 3);
+      final row = (((m.position.latitude - box.south) / latSpan) * 4)
+          .floor()
+          .clamp(0, 3);
+      final col = (((m.position.longitude - box.west) / lngSpan) * 4)
+          .floor()
+          .clamp(0, 3);
       cells[row * 4 + col].add(m);
     }
     for (final cell in cells) {
@@ -277,31 +256,18 @@ abstract final class KubusMarkerLod {
   /// marker is fully opaque at every zoom: it can never vanish with its level.
   static Object markerOpacityExpression({
     required Object entryOpacity,
-    String? selectedId,
   }) {
     final Object revealed = entryOpacity;
     // Both individual records and clusters have a real far representation:
     // tiny family diamonds and quiet count squares respectively. Returning
     // zero for individuals made isolated records disappear at overview zoom.
     final stack = entryOpacity;
-    final Object hidden = selectedId == null || selectedId.isEmpty
-        ? stack
-        : <Object>[
-            'case',
-            <Object>[
-              '==',
-              <Object>['id'],
-              selectedId,
-            ],
-            entryOpacity,
-            stack,
-          ];
     return <Object>[
       'interpolate',
       <Object>['linear'],
       <Object>['zoom'],
       blendStartZoom,
-      hidden,
+      stack,
       blendEndZoom,
       revealed,
     ];
@@ -406,16 +372,5 @@ class KubusMarkerImageRegistrationBudget {
       _coverImageCount += 1;
       _coverPixelBytes += registeredPixelBytes;
     }
-  }
-
-  /// A style reload creates a fresh append-only renderer pool.
-  void reset() {
-    _streetImageCount = 0;
-    _coverImageCount = 0;
-    _streetPixelBytes = 0;
-    _coverPixelBytes = 0;
-    _reservedCoverImageCount = 0;
-    _reservedStreetPixelBytes = 0;
-    _reservedCoverPixelBytes = 0;
   }
 }

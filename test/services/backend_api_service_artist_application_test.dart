@@ -81,53 +81,6 @@ void main() {
     expect(application.isPending, isTrue);
   });
 
-  test('getMyArtistApplication returns null when the account has not applied',
-      () async {
-    api.setAuthTokenForTesting(_jwtFor('account-1'));
-    api.setHttpClient(MockClient((request) async {
-      expect(request.url.path, '/api/dao/artist-applications/mine');
-      return _json(
-        {'success': false, 'error': 'Artist application not found'},
-        404,
-      );
-    }));
-
-    expect(await api.getMyArtistApplication(), isNull);
-  });
-
-  test('getMyArtistApplication parses an approved application with notes',
-      () async {
-    api.setAuthTokenForTesting(_jwtFor('account-1'));
-    api.setHttpClient(MockClient((_) async => _json(
-          {
-            'success': true,
-            'data': _applicationJson('approved', notes: 'Welcome aboard'),
-          },
-          200,
-        )));
-
-    final application = await api.getMyArtistApplication();
-    expect(application, isNotNull);
-    expect(application!.isApproved, isTrue);
-    expect(application.reviewerNotes, 'Welcome aboard');
-  });
-
-  test(
-      'getMyArtistApplication rethrows a 404 from a backend without the route, '
-      'so the UI can show unavailable instead of "no application"', () async {
-    api.setAuthTokenForTesting(_jwtFor('account-1'));
-    api.setHttpClient(MockClient(
-      (_) async =>
-          http.Response('Cannot GET /api/dao/artist-applications/mine', 404),
-    ));
-
-    await expectLater(
-      api.getMyArtistApplication(),
-      throwsA(isA<BackendApiRequestException>()
-          .having((e) => e.statusCode, 'statusCode', 404)),
-    );
-  });
-
   test('submitArtistApplication surfaces a conflict instead of a false success',
       () async {
     api.setAuthTokenForTesting(_jwtFor('account-1'));

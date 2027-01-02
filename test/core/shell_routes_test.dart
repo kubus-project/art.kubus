@@ -210,12 +210,10 @@ void main() {
       isTrue,
     );
     expect(ShellRoutes.builders.containsKey(ShellRoutes.analytics), isTrue);
-    expect(ShellRoutes.isInternalShellAlias(ShellRoutes.analytics), isFalse);
     expect(
       ShellRoutes.resolvePreferredShellRoute(ShellRoutes.analytics),
       ShellRoutes.main,
     );
-    expect(ShellRoutes.signInRedirectArguments(ShellRoutes.analytics), isNull);
     expect(
       ShellRoutes.shouldWrapInitialUri(Uri.parse('/unknown?utm_source=test')),
       isFalse,
@@ -389,12 +387,12 @@ void main() {
         );
         expect(routeUri.fragment, 'continue', reason: localizedPath);
 
-        final route = ArtKubus.buildRouteForTesting(
+        final route = ArtKubus.buildRoute(
           RouteSettings(name: uri.toString()),
         );
         expect(route.settings.name, uri.toString(), reason: localizedPath);
         expect(route, isA<MaterialPageRoute<dynamic>>(), reason: localizedPath);
-        final plain = ArtKubus.buildRouteForTesting(
+        final plain = ArtKubus.buildRoute(
           RouteSettings(name: uri.replace(path: plainPath).toString()),
         );
         final page = (route as MaterialPageRoute<dynamic>).builder(context);

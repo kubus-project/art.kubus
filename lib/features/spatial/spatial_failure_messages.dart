@@ -80,8 +80,4 @@ class SpatialFailureMessages {
         'upload_interrupted',
         'upload_failed',
       }.contains((code ?? '').trim());
-
-  /// The reassurance that belongs beside every failure: nothing was lost.
-  static String? rawIntact(AppLocalizations l10n, {required bool rawPresent}) =>
-      rawPresent ? l10n.spatialFailureRawIntact : null;
 }

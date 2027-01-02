@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/profile_identity_data.dart';
 import '../../utils/avatar_media.dart';
-import '../avatar_widget.dart';
 import '../common/kubus_cached_image.dart';
 import '../../utils/media_url_resolver.dart';
 import '../identity/kubus_identity_avatar.dart';
@@ -17,12 +16,10 @@ class KubusSearchResultPortrait extends StatelessWidget {
     super.key,
     required this.result,
     required this.size,
-    this.flat = false,
   });
 
   final KubusSearchResult result;
   final double size;
-  final bool flat;
 
   static ProfileIdentityData? identityFor(
     KubusSearchResult result, {
@@ -84,14 +81,11 @@ class KubusSearchResultPortrait extends StatelessWidget {
       return SizedBox.square(dimension: size);
     }
     final radius = size / 2;
-    final cornerRadiusFactor =
-        flat ? 0.0 : AvatarWidget.defaultCornerRadiusFactor;
     if (result.kind == KubusSearchResultKind.institution) {
       final portrait = KubusIdentityAvatar.forInstitution(
         identity,
         institutionId: identity.userId!,
         radius: radius,
-        cornerRadiusFactor: cornerRadiusFactor,
         showRoleBadge: false,
       );
       final media = MediaUrlResolver.resolveDisplayUrl(result.previewImageUrl,
@@ -110,7 +104,6 @@ class KubusSearchResultPortrait extends StatelessWidget {
         height: size,
         fit: BoxFit.cover,
         placeholderBuilder: (_) => portrait,
-        errorBuilder: (_, __, ___) => portrait,
       );
     }
     // Display labels are never identity or cache keys, even for an
@@ -135,8 +128,8 @@ class KubusSearchResultPortrait extends StatelessWidget {
       allowFabricatedFallback: true,
       enableProfileNavigation: false,
       showStatusIndicator: false,
-      speakInitials: !flat,
-      cornerRadiusFactor: cornerRadiusFactor,
+      speakInitials: false,
+      cornerRadiusFactor: 0,
     );
   }
 }

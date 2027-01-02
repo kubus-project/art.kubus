@@ -46,7 +46,6 @@ class _GatedCommentsApi implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const [],
     Iterable<String> commentIds = const [],
-    Iterable<String> artworkIds = const [],
   }) async =>
       CommunityInteractionStateBatch(
         comments: {
@@ -80,7 +79,6 @@ class _CommentsWithInteractionReadCount implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const [],
     Iterable<String> commentIds = const [],
-    Iterable<String> artworkIds = const [],
   }) async {
     interactionReads++;
     return const CommunityInteractionStateBatch();
@@ -288,14 +286,14 @@ void main() {
     final provider = CommunityCommentsProvider(api: api);
     addTearDown(provider.dispose);
 
-    await provider.loadComments('count-post', limit: 200);
+    await provider.loadComments('count-post');
     expect(provider.displayCountForPost('count-post', knownCount: 250), 250);
 
     await provider.addComment(postId: 'count-post', content: 'A reply');
     await Future<void>.delayed(Duration.zero);
     expect(provider.displayCountForPost('count-post', knownCount: 250), 251);
 
-    await provider.loadComments('count-post', force: true, limit: 200);
+    await provider.loadComments('count-post', force: true);
     expect(provider.hasLoadedComments('count-post'), isTrue);
     expect(provider.displayCountForPost('count-post', knownCount: 251), 7);
   });
@@ -644,22 +642,17 @@ void main() {
     expect(provider.hasLoadedComments('post-A'), isFalse);
   });
 
-  test(
-      'confirmed reply settles its kept draft after account change without touching the new page',
+  test('a reply confirmed after an account change does not touch the new page',
       () async {
     AccountIdentity.setAccountKey('account-A');
     final api = _ThreadApi()..holdWrite = Completer<void>();
     final provider = CommunityCommentsProvider(api: api);
     addTearDown(provider.dispose);
     await provider.loadComments('post-A');
-    var consumed = 0;
     final reply = provider.addComment(
       postId: 'post-A',
       parentCommentId: 'one',
       content: 'Accepted reply',
-      onConfirmed: () {
-        consumed++;
-      },
     );
     await Future<void>.delayed(Duration.zero);
 
@@ -669,8 +662,6 @@ void main() {
     api.holdWrite!.complete();
     await expectLater(reply, throwsA(isA<CommentWriteCancelled>()));
 
-    expect(consumed, 1,
-        reason: 'a confirmed server reply consumes its continuation once');
     expect(provider.commentsForPost('post-A'), isEmpty);
     expect(provider.displayCountForPost('post-A', knownCount: 12), 12,
         reason: 'the old reply cannot change the new account page count');

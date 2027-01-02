@@ -26,13 +26,12 @@ import '../../../providers/notification_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/promotion_provider.dart';
 import '../../../providers/stats_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/media_url_resolver.dart';
+import '../../../utils/wallet_action_guard.dart';
 import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/common/kubus_cube.dart';
@@ -59,6 +58,7 @@ import '../../support_center_screen.dart';
 import 'event_manager.dart';
 import 'institution_analytics.dart';
 import '../../../utils/kubus_date_format.dart';
+import '../../../utils/programme_schedule.dart';
 
 /// The programme counters of the `/api/stats` user snapshot. There is no
 /// revenue metric: `achievementTokensTotal` is an achievement reward sum, not
@@ -120,22 +120,9 @@ class _InstitutionHubState extends State<InstitutionHub> {
   /// Withdrawals on their way.
   final Set<String> _withdrawing = <String>{};
 
-  /// The wallet the account has, whatever this build offers for it.
-  String _wallet({bool listen = false}) {
-    final profile = listen
-        ? context.watch<ProfileProvider>()
-        : context.read<ProfileProvider>();
-    final wallet = Provider.of<WalletProvider?>(context, listen: listen);
-    final web3 = Provider.of<Web3Provider?>(context, listen: listen);
-    return WalletUtils.coalesce(
-      walletAddress: profile.currentUser?.walletAddress,
-      wallet: wallet?.currentWalletAddress ?? web3?.walletAddress ?? '',
-    );
-  }
-
   String _walletForActions() => AppConfig.web3Enabled &&
           AppConfig.allowsDestination(AppDestination.wallet)
-      ? _wallet()
+      ? actingWalletAddress(context)
       : '';
 
   /// Reads what the page shows for the account it now stands for.
@@ -160,10 +147,10 @@ class _InstitutionHubState extends State<InstitutionHub> {
           if (mounted) setState(() {});
         }),
       );
-      unawaited(promotions.loadMyRequests(force: true).catchError((_) {}));
+      unawaited(promotions.loadMyRequests().catchError((_) {}));
     }
 
-    final today = _civilDay(DateTime.now()).toIso8601String().split('T').first;
+    final today = dayText(DateTime.now());
     final events = context.read<EventsProvider?>();
     if (events != null && AppConfig.isFeatureEnabled('events')) {
       unawaited(events.loadInstitutionProgramme(id));
@@ -229,7 +216,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
 
   void _readStats({required bool forceRefresh}) {
     final stats = context.read<StatsProvider?>();
-    final wallet = _wallet();
+    final wallet = actingWalletAddress(context);
     if (stats == null || wallet.isEmpty) return;
     unawaited(
       stats.ensureSnapshot(
@@ -275,7 +262,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.desktopInstitutionManageEventsTitle,
       page: EventManager(embedded: inShell),
       phonePage: const EventManager(),
-      phonePageOwnsIsland: true,
     );
   }
 
@@ -287,7 +273,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.institutionHubTabExhibitions,
       page: ExhibitionListScreen(embedded: inShell),
       phonePage: const ExhibitionListScreen(),
-      phonePageOwnsIsland: true,
     );
   }
 
@@ -299,7 +284,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.desktopArtistStudioQuickActionAnalyticsTitle,
       page: InstitutionAnalytics(embedded: inShell),
       phonePage: const InstitutionAnalytics(embedded: false),
-      phonePageOwnsIsland: true,
     );
   }
 
@@ -457,7 +441,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_read()));
     }
 
-    final countedFor = '$readFor|${_wallet(listen: true)}';
+    final countedFor = '$readFor|${actingWalletAddress(context, listen: true)}';
     if (membership != null && countedFor != _countedFor) {
       _countedFor = countedFor;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -713,7 +697,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     placeholderBuilder: (_) => portrait,
-                    errorBuilder: (_, __, ___) => portrait,
                   ),
           ),
           const SizedBox(width: KubusSpace.s13),
@@ -846,12 +829,12 @@ class _InstitutionHubState extends State<InstitutionHub> {
       );
     }
     if (profile.isAccountUnread) {
-      return _Failed(onRetry: profile.readAccountAgain);
+      return HubReadFailed(onRetry: profile.readAccountAgain);
     }
     final guest = _isGuest(verification, profile);
     // A failed read denies nothing.
     if (!guest && verification.isUnavailable) {
-      return _Failed(onRetry: () => unawaited(verification.refresh()));
+      return HubReadFailed(onRetry: () => unawaited(verification.refresh()));
     }
     final open = guest
         ? const <({String id, String name, String? withdrawId})>[]
@@ -1236,7 +1219,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           meta: _eventTime(context, event, locale, now),
           spokenKind: l10n.commonEvent,
           title: event.title,
-          until: last.isAfter(_civilDay(now))
+          until: last.isAfter(civilDay(now))
               ? l10n.hubUntil(KubusDateFormat.dMMM(locale).format(last))
               : null,
           onPressed: () => unawaited(
@@ -1253,17 +1236,14 @@ class _InstitutionHubState extends State<InstitutionHub> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: KubusSpace.s13,
       children: [
-        _Heading(l10n.homeBoardNow),
+        HomeHeading(l10n.homeBoardNow),
         ...rows,
-        if (failed) _Failed(onRetry: _reload),
+        if (failed) HubReadFailed(onRetry: _reload),
       ],
     );
   }
 
   /// The calendar day of [time], free of any zone.
-  static DateTime _civilDay(DateTime time) =>
-      DateTime.utc(time.year, time.month, time.day);
-
   /// The last day of what is running at [now], or null when it is not. A start
   /// or end without a time counts as its whole day, read in the record's zone
   /// where it has one.
@@ -1277,7 +1257,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   }) {
     if (start == null || end == null) return null;
     bool dayOnly(EventScheduleTime time) =>
-        !time.hasTime || midnightIsDay && time.value == _civilDay(time.value);
+        !time.hasTime || midnightIsDay && time.value == civilDay(time.value);
     DateTime wall(tz.Location? zone) =>
         zone == null ? now : tz.TZDateTime.from(now, zone);
     // Negative before [time], by its day or by its clock.
@@ -1296,21 +1276,21 @@ class _InstitutionHubState extends State<InstitutionHub> {
     }
 
     final started = dayOnly(start)
-        ? !_civilDay(start.value).isAfter(_civilDay(wall(startZone)))
+        ? !civilDay(start.value).isAfter(civilDay(wall(startZone)))
         : !before(start, startZone);
     if (!started) return null;
     if (dayOnly(end)) {
-      final last = _civilDay(end.value);
-      return last.isBefore(_civilDay(wall(endZone))) ? null : last;
+      final last = civilDay(end.value);
+      return last.isBefore(civilDay(wall(endZone))) ? null : last;
     }
-    return before(end, endZone) ? _civilDay(end.forDisplay(endZone)) : null;
+    return before(end, endZone) ? civilDay(end.forDisplay(endZone)) : null;
   }
 
   /// The venue read names a day, or an instant.
   static EventScheduleTime? _schedule(DateTime? day, DateTime? instant) =>
       day != null
           ? EventScheduleTime.parse(
-              day.toIso8601String().split('T').first,
+              dayText(day),
               hasTime: false,
             )
           : EventScheduleTime.parse(instant);
@@ -1334,24 +1314,20 @@ class _InstitutionHubState extends State<InstitutionHub> {
   Widget? _numbers() {
     final l10n = AppLocalizations.of(context)!;
     final stats = context.watch<StatsProvider?>();
-    final wallet = _wallet(listen: true);
+    final wallet = actingWalletAddress(context, listen: true);
     if (stats == null || wallet.isEmpty) return null;
-    final snapshot = stats.getSnapshot(
+    final statsRead = stats.snapshot(
       entityType: 'user',
       entityId: wallet,
       metrics: institutionDashboardMetrics,
       scope: 'public',
     );
+    final snapshot = statsRead.value;
     if (snapshot == null) {
-      final error = stats.snapshotError(
-        entityType: 'user',
-        entityId: wallet,
-        metrics: institutionDashboardMetrics,
-        scope: 'public',
-      );
+      final error = statsRead.error;
       return error == null
           ? null
-          : _Failed(onRetry: () => _readStats(forceRefresh: true));
+          : HubReadFailed(onRetry: () => _readStats(forceRefresh: true));
     }
     final type = KubusFamilyType.of(context);
     final figures = <(String, String)>[
@@ -1439,21 +1415,9 @@ class _InkAction extends StatelessWidget {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        header: true,
-        child: Text(text, style: KubusFamilyType.of(context).subheading),
-      );
-}
-
-/// A read that failed, with its one Retry.
-class _Failed extends StatelessWidget {
-  const _Failed({required this.onRetry});
+/// A hub or reach read that failed, with its one Retry.
+class HubReadFailed extends StatelessWidget {
+  const HubReadFailed({super.key, required this.onRetry});
 
   final VoidCallback onRetry;
 
@@ -1532,18 +1496,10 @@ class _ProgrammeRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.only(
-                            top:
-                                KubusKindSquare.topBeside(context, type.small)),
-                        child: KubusKindSquare(kind: kind),
-                      ),
-                      const SizedBox(width: KubusSpace.s8),
-                      Expanded(child: Text(meta, style: type.small)),
-                    ],
+                  KubusSquareLine(
+                    kind: kind,
+                    style: type.small,
+                    child: Text(meta, style: type.small),
                   ),
                   Text(title, style: type.rowTitle),
                   if (large && until != null) Text(until!, style: type.small),

@@ -9,7 +9,6 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
@@ -22,6 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/stored_editions.dart';
 
 Artwork _artwork(String id, String title, String artist) => Artwork(
       id: id,
@@ -125,8 +126,7 @@ Future<Map<String, MarketplaceArtworkEntry>> _seedSupplyMatrix(
   await series('soldout-resale', supply: 1, mint: 1, listPrice: '55');
   await series('available-resale', supply: 5, mint: 1, listPrice: '40');
   return {
-    for (final entry in provider.getFeaturedMarketplaceEntries())
-      entry.artwork.id: entry,
+    for (final entry in provider.marketplaceEntries) entry.artwork.id: entry,
   };
 }
 
@@ -161,7 +161,6 @@ Widget _app(
       ChangeNotifierProvider.value(value: collectibles),
       ChangeNotifierProvider.value(value: theme),
       ChangeNotifierProvider(create: (_) => NavigationProvider()),
-      ChangeNotifierProvider(create: (_) => Web3Provider()),
       ChangeNotifierProvider(create: (_) => WalletProvider(deferInit: true)),
       // The phone's island reads these.
       ChangeNotifierProvider(create: (_) => NotificationProvider()),
@@ -232,7 +231,7 @@ void main() {
       'maker, then price in KUB8 or Not for sale', (tester) async {
     final artworks = ArtworkProvider();
     final provider = await _seed(artworks);
-    final entries = provider.getFeaturedMarketplaceEntries();
+    final entries = provider.marketplaceEntries;
     final listed = entries.firstWhere((e) => e.isListed);
     final quiet = entries.firstWhere((e) => !e.isListed);
     final handle = tester.ensureSemantics();
@@ -269,7 +268,7 @@ void main() {
         .map((c) => c.decoration)
         .whereType<BoxDecoration>();
     expect(decorations.any((d) => d.gradient != null), isFalse);
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     handle.dispose();
   });
 
@@ -324,8 +323,7 @@ void main() {
   testWidgets('SL at 320 px with 2x text: listing card fits', (tester) async {
     final artworks = ArtworkProvider();
     final provider = await _seed(artworks);
-    final listed =
-        provider.getFeaturedMarketplaceEntries().firstWhere((e) => e.isListed);
+    final listed = provider.marketplaceEntries.firstWhere((e) => e.isListed);
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);

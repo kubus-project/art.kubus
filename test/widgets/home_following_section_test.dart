@@ -45,6 +45,29 @@ class _ListProvider extends HomeFollowingProvider {
       const HomeFollowingState(HomeFollowingStatus.empty);
 }
 
+class _StatusProvider extends HomeFollowingProvider {
+  _StatusProvider(this.postStatus, this.eventStatus, this.onRetry);
+  final HomeFollowingStatus postStatus;
+  final HomeFollowingStatus eventStatus;
+  final VoidCallback onRetry;
+
+  @override
+  bool get isFollowingEnabled => true;
+
+  @override
+  HomeFollowingState<CommunityPost> get posts => HomeFollowingState(postStatus);
+
+  @override
+  HomeFollowingState<FollowedInstitutionEventDto> get events =>
+      HomeFollowingState(eventStatus);
+
+  @override
+  Future<void> loadMorePosts() async => onRetry();
+
+  @override
+  Future<void> loadMoreEvents() async => onRetry();
+}
+
 void _noop() {}
 
 void main() {
@@ -59,8 +82,9 @@ void main() {
     required VoidCallback onRetry,
     Locale locale = const Locale('en'),
   }) async {
-    await tester.pumpWidget(
-      MaterialApp(
+    await tester.pumpWidget(ChangeNotifierProvider<HomeFollowingProvider>(
+      create: (_) => _StatusProvider(postStatus, eventStatus, onRetry),
+      child: MaterialApp(
         locale: locale,
         theme: ThemeData.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -70,19 +94,11 @@ void main() {
         },
         home: Scaffold(
           body: SingleChildScrollView(
-            child: HomeFollowingContent(
-              posts: HomeFollowingState<CommunityPost>(postStatus),
-              events: HomeFollowingState<FollowedInstitutionEventDto>(
-                eventStatus,
-              ),
-              onRetryPosts: onRetry,
-              onRetryEvents: onRetry,
-              onOpenCommunity: onCommunity,
-            ),
+            child: HomeFollowingSection(onOpenCommunity: onCommunity),
           ),
         ),
       ),
-    );
+    ));
     await tester.pump();
   }
 
@@ -149,7 +165,7 @@ void main() {
         locale: Locale(language),
       );
 
-      expect(find.byType(HomeFollowingSection), findsNothing);
+      expect(find.byType(HomeMessage), findsNothing);
       expect(find.byType(CommunityPostCard), findsNothing);
       expect(find.text('Sign-in route'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -170,7 +186,7 @@ void main() {
     );
 
     final l10n =
-        AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
+        AppLocalizations.of(tester.element(find.byType(HomeFollowingSection)))!;
     expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.commonSomethingWentWrong), findsNothing);
@@ -190,7 +206,7 @@ void main() {
     );
 
     final l10n =
-        AppLocalizations.of(tester.element(find.byType(HomeFollowingContent)))!;
+        AppLocalizations.of(tester.element(find.byType(HomeFollowingSection)))!;
     expect(find.text(l10n.desktopCommunityEmptyFollowingTitle), findsOneWidget);
     expect(find.text(l10n.commonDidNotLoad), findsNothing);
     expect(find.text('Retry'), findsNothing);

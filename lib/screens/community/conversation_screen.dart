@@ -15,7 +15,6 @@ import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_sheet.dart';
 import '../../utils/user_profile_navigation.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'dart:io' as io;
@@ -54,24 +53,22 @@ import '../../widgets/navigation/kubus_island.dart';
 import '../../widgets/navigation/kubus_opened_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/common/kubus_whole_words.dart';
-import '../../widgets/creator/flat/creator_fields.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
 import '../../widgets/common/kubus_tap_area.dart';
+import '../../utils/external_link_opener.dart';
+import '../../widgets/common/kubus_copy.dart';
+import '../../utils/pick_image_file.dart';
+import '../../utils/media_mime.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 // Use AvatarWidget from widgets to render avatars safely
 
 /// A sent message's own bubble follows the accent chosen in Settings. The words
 /// on it keep fixed colours.
 @visibleForTesting
-Color conversationMessageBubbleColor(
-  KubusColorRoles roles, {
-  required bool isMine,
-}) =>
-    isMine
-        ? Color.lerp(roles.surfaceRaised,
-            roles.chosenAccentSurface ?? roles.active, 0.12)!
-        : roles.surfaceRaised;
+Color conversationMessageBubbleColor(KubusColorRoles roles) => Color.lerp(
+    roles.surfaceRaised, roles.chosenAccentSurface ?? roles.active, 0.12)!;
 
 @visibleForTesting
 Key conversationMessageRowKey(ChatMessage message) {
@@ -149,7 +146,6 @@ class _QueuedReadMark {
 class ResolvedMessagePresentation {
   const ResolvedMessagePresentation({
     required this.rowKey,
-    required this.senderIdentityKey,
     required this.senderLabel,
     this.senderAvatarUrl,
     required this.senderWallet,
@@ -158,7 +154,6 @@ class ResolvedMessagePresentation {
   });
 
   final Key rowKey;
-  final String senderIdentityKey;
   final String senderLabel;
   final String? senderAvatarUrl;
   final String senderWallet;
@@ -198,7 +193,6 @@ ResolvedMessagePresentation resolveMessagePresentationForTesting({
 
   return ResolvedMessagePresentation(
     rowKey: conversationMessageRowKey(message),
-    senderIdentityKey: participant.identityKey,
     senderLabel: participant.stableDisplayLabel,
     senderAvatarUrl: participant.avatarUrl,
     senderWallet: participant.walletAddress ?? message.senderWallet,
@@ -376,28 +370,18 @@ class _ConversationScreenState extends State<ConversationScreen>
     if ((_conversationMembers.isEmpty || _conversationAvatar == null) &&
         _headerAvatarUrlCache.isEmpty &&
         _headerDisplayNameCache.isEmpty) {
-      try {
-        final map = _chatProvider
-            .getPreloadedProfileMapsForConversation(widget.conversation.id);
-        final members =
-            (map['members'] as List<dynamic>?)?.cast<String>() ?? [];
-        final avatars = (map['avatars'] as Map<String, String?>?) ?? {};
-        final names = (map['names'] as Map<String, String?>?) ?? {};
-        if (members.isNotEmpty) {
-          _conversationMembers = members;
-          if (_headerAvatarUrlCache.isEmpty && avatars.isNotEmpty) {
-            _headerAvatarUrlCache.addAll(avatars);
-          }
-          if (_headerDisplayNameCache.isEmpty && names.isNotEmpty) {
-            _headerDisplayNameCache.addAll(names);
-          }
-          if (_conversationAvatar == null &&
-              _headerAvatarUrlCache.containsKey(members.first)) {
-            _conversationAvatar = _headerAvatarUrlCache[members.first];
-          }
-          _scheduleHeaderCacheParticipantSeed();
+      final (:members, :avatars, :names) =
+          _chatProvider.knownPeopleOf(widget.conversation.id);
+      if (members.isNotEmpty) {
+        _conversationMembers = members;
+        _headerAvatarUrlCache.addAll(avatars);
+        _headerDisplayNameCache.addAll(names);
+        if (_conversationAvatar == null &&
+            _headerAvatarUrlCache.containsKey(members.first)) {
+          _conversationAvatar = _headerAvatarUrlCache[members.first];
         }
-      } catch (_) {}
+        _scheduleHeaderCacheParticipantSeed();
+      }
     }
 
     // Load messages and other conversation initialization off the main path
@@ -554,11 +538,11 @@ class _ConversationScreenState extends State<ConversationScreen>
       _conversationMembers = seededMembers;
     }
 
-    _conversationAvatar ??= _normalizeAvatar(conv.displayAvatar) ??
+    _conversationAvatar ??= MediaUrlResolver.resolve(conv.displayAvatar) ??
         conv.displayAvatar ??
         (conv.counterpartProfile?.avatarUrl != null &&
                 conv.counterpartProfile!.avatarUrl!.isNotEmpty
-            ? _normalizeAvatar(conv.counterpartProfile!.avatarUrl)
+            ? MediaUrlResolver.resolve(conv.counterpartProfile!.avatarUrl)
             : null);
 
     if ((_conversationAvatar == null || _conversationAvatar!.isEmpty) &&
@@ -589,7 +573,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           _isPlaceholderName(_headerDisplayNameCache[wallet], wallet)) {
         _headerDisplayNameCache[wallet] = cachedName;
       }
-    } catch (_) {}
+    } catch (_) {
+      // The conversation header can use its existing name fallback.
+    }
   }
 
   void _syncHeaderCacheScope() {
@@ -796,7 +782,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                 wallets.add(w);
                 break;
               }
-            } catch (_) {}
+            } catch (_) {
+              // Ignore one malformed wallet field and inspect the next member.
+            }
           }
         }
 
@@ -819,7 +807,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                   final cur = _headerAvatarUrlCache[cu.id];
                   final candidate = (cu.profileImageUrl != null &&
                           cu.profileImageUrl!.isNotEmpty)
-                      ? (_normalizeAvatar(cu.profileImageUrl) ??
+                      ? (MediaUrlResolver.resolve(cu.profileImageUrl) ??
                           cu.profileImageUrl)
                       : null;
                   if (candidate != null && _isPlaceholderAvatar(cur, cu.id)) {
@@ -842,7 +830,9 @@ class _ConversationScreenState extends State<ConversationScreen>
               if (!isCurrentConversation()) return;
               try {
                 EventBus().emitProfilesUpdated(users);
-              } catch (_) {}
+              } catch (_) {
+                // Cached profiles are already applied; this event only informs listeners.
+              }
               for (final u in users) {
                 _upsertHeaderFetchedUser(u);
                 final key = u.id;
@@ -852,7 +842,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                     u.profileImageUrl!.isNotEmpty) {
                   final candidate = (u.profileImageUrl != null &&
                           u.profileImageUrl!.isNotEmpty)
-                      ? (_normalizeAvatar(u.profileImageUrl) ??
+                      ? (MediaUrlResolver.resolve(u.profileImageUrl) ??
                           u.profileImageUrl)
                       : null;
                   if (candidate != null && _isPlaceholderAvatar(curAv, key)) {
@@ -867,18 +857,22 @@ class _ConversationScreenState extends State<ConversationScreen>
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) {
+            // Participant prefetch can retry on the next conversation update.
+          }
         }
 
         // Prefer conversation display avatar from model if present
-        _conversationAvatar = _normalizeAvatar(conversation.displayAvatar) ??
-            conversation.displayAvatar;
+        _conversationAvatar =
+            MediaUrlResolver.resolve(conversation.displayAvatar) ??
+                conversation.displayAvatar;
         if (_conversationAvatar == null || _conversationAvatar!.isEmpty) {
           if (!conversation.isGroup && wallets.isNotEmpty) {
             final cached = _chatProvider.getCachedUser(wallets.first);
             if (cached != null && (cached.profileImageUrl ?? '').isNotEmpty) {
-              _conversationAvatar = _normalizeAvatar(cached.profileImageUrl) ??
-                  cached.profileImageUrl;
+              _conversationAvatar =
+                  MediaUrlResolver.resolve(cached.profileImageUrl) ??
+                      cached.profileImageUrl;
             } else if (_headerAvatarUrlCache[wallets.first]?.isNotEmpty ??
                 false) {
               _conversationAvatar = _headerAvatarUrlCache[wallets.first];
@@ -953,11 +947,6 @@ class _ConversationScreenState extends State<ConversationScreen>
     });
   }
 
-  /// Normalize avatar URLs returned by backend to absolute URLs or gateways.
-  String? _normalizeAvatar(String? a) {
-    return MediaUrlResolver.resolve(a);
-  }
-
   bool _isPlaceholderAvatar(String? current, String wallet) {
     if (current == null || current.isEmpty) return true;
     if (UserService.isPlaceholderAvatarUrl(current)) return true;
@@ -970,7 +959,7 @@ class _ConversationScreenState extends State<ConversationScreen>
 
   String? _normalizeAndValidateAvatar(String wallet, String? avatar) {
     if (wallet.isEmpty) return null;
-    final normalized = _normalizeAvatar(avatar);
+    final normalized = MediaUrlResolver.resolve(avatar);
     if (normalized == null || normalized.isEmpty) return null;
     if (_isPlaceholderAvatar(normalized, wallet)) return null;
     return normalized;
@@ -1062,7 +1051,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           userName: AppLocalizations.of(context)!.commonYou,
           comment: text,
         );
-      } catch (_) {}
+      } catch (_) {
+        // Message send completion does not depend on optional activity tracking.
+      }
     } catch (error) {
       // The conversation is gone, and its words with it.
       if (drops != _chatProvider.dropCount(conversationId)) return;
@@ -1254,7 +1245,7 @@ class _ConversationScreenState extends State<ConversationScreen>
                         '');
                     final effectiveAvatar =
                         (avatar != null && avatar.isNotEmpty)
-                            ? (_normalizeAvatar(avatar) ?? avatar)
+                            ? (MediaUrlResolver.resolve(avatar) ?? avatar)
                             : null;
                     final display =
                         _nameOf(wallet, <String?>[r['displayName'] as String?]);
@@ -1265,7 +1256,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                       try {
                         final dt = DateTime.parse(readAtStr);
                         suffix = ' · ${_formatTimeAgo(dt)}';
-                      } catch (_) {}
+                      } catch (_) {
+                        // Malformed read timestamps omit the optional time suffix.
+                      }
                     }
                     return Tooltip(
                       message: '$display$suffix',
@@ -1344,10 +1337,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  Widget _buildAvatar(String? avatarUrl, String wallet,
-      {double radius = 18, bool allowFabricatedFallback = false}) {
+  Widget _buildAvatar(String? avatarUrl, String wallet, {double radius = 18}) {
     // Delegate to safeAvatarWidget which handles network errors and fallbacks.
-    final normalized = _normalizeAvatar(avatarUrl) ?? avatarUrl;
+    final normalized = MediaUrlResolver.resolve(avatarUrl) ?? avatarUrl;
     try {
       debugPrint(
           'ConversationScreen._buildAvatar: wallet=$wallet, avatarUrl=$normalized');
@@ -1356,8 +1348,7 @@ class _ConversationScreenState extends State<ConversationScreen>
           avatarUrl: normalized,
           wallet: wallet,
           radius: radius,
-          isLoading: isLoading,
-          allowFabricatedFallback: allowFabricatedFallback);
+          isLoading: isLoading);
     } catch (e, st) {
       debugPrint(
           'ConversationScreen._buildAvatar: AvatarWidget build failed for $wallet, avatarUrl=$normalized: $e\n$st');
@@ -1669,19 +1660,9 @@ class _ConversationScreenState extends State<ConversationScreen>
               },
         onCopy: () async {
           Navigator.pop(context);
-          try {
-            if (!stillHere()) return;
-            await Clipboard.setData(ClipboardData(text: message.message));
-            if (!mounted) return;
-            ScaffoldMessenger.of(this.context).showKubusSnackBar(
-              SnackBar(
-                  content: Text(l10n.messagesMessageCopiedToClipboardToast)),
-            );
-          } catch (e) {
-            if (kDebugMode) {
-              debugPrint('ConversationScreen: copy failed: $e');
-            }
-          }
+          if (!stillHere()) return;
+          await copyOrShow(this.context, message.message,
+              copied: l10n.messagesMessageCopiedToClipboardToast);
         },
       ),
     );
@@ -1725,13 +1706,16 @@ class _ConversationScreenState extends State<ConversationScreen>
               );
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // A disposed scroll controller needs no further position correction.
+        }
       });
     }
 
     final colors = KubusFamilyColors.of(context);
     final isEmbedded = widget.presentation == ConversationPresentation.embedded;
-    final wide = isEmbedded || MediaQuery.sizeOf(context).width >= 900;
+    final wide = isEmbedded ||
+        MediaQuery.sizeOf(context).width >= KubusIslandMetrics.uprightFrom;
     final grid = KubusGrid.of(context);
     final gutter = grid.gutter;
     // On a tablet the thread keeps the page's margin, as every page does; on
@@ -1968,8 +1952,8 @@ class _ConversationScreenState extends State<ConversationScreen>
             // The account's own portrait, also without a wallet.
             subjectId:
                 isGroup ? null : widget.conversation.counterpartProfile?.userId,
-            avatarUrl:
-                _normalizeAvatar(_conversationAvatar) ?? _conversationAvatar,
+            avatarUrl: MediaUrlResolver.resolve(_conversationAvatar) ??
+                _conversationAvatar,
             radius: 24,
             allowFabricatedFallback: true,
             showStatusIndicator: false,
@@ -2279,16 +2263,12 @@ class _ConversationScreenState extends State<ConversationScreen>
                 break;
               case 'change_group_avatar':
                 try {
-                  final result = await FilePicker.platform.pickFiles(
-                    type: FileType.image,
-                    withData: true,
-                  );
-                  if (result == null || result.files.isEmpty) break;
+                  final file =
+                      await pickImageFile(context, fallbackName: 'group.png');
+                  if (file == null) break;
                   if (!isCurrentAction()) {
                     return;
                   }
-                  final file = result.files.first;
-                  if (file.bytes == null) break;
 
                   // Show loading indicator
                   if (!mounted) return;
@@ -2298,9 +2278,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                   final uploadResult =
                       await _chatProvider.uploadConversationAvatar(
                     conversationId,
-                    file.bytes!,
+                    file.bytes,
                     file.name,
-                    'image/${file.extension ?? 'png'}',
+                    mimeTypeForFileName(file.name) ?? 'image/png',
                   );
                   if (!isCurrentAction()) {
                     return;
@@ -2851,7 +2831,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final ownFill = !isMe
         ? null
         : accented
-            ? conversationMessageBubbleColor(roles, isMine: true)
+            ? conversationMessageBubbleColor(roles)
             : colors.ink;
     final foreground = isMe && !accented ? colors.ground : colors.ink;
 
@@ -2912,9 +2892,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                       key: Key('thread_sender_${message.id}'),
                       wallet: presentation.senderWallet,
                       subjectId: message.senderUserId,
-                      avatarUrl:
-                          _normalizeAvatar(presentation.senderAvatarUrl) ??
-                              presentation.senderAvatarUrl,
+                      avatarUrl: MediaUrlResolver.resolve(
+                              presentation.senderAvatarUrl) ??
+                          presentation.senderAvatarUrl,
                       radius: ThreadMetrics.target / 2,
                       allowFabricatedFallback: true,
                       showStatusIndicator: false,
@@ -3163,25 +3143,8 @@ class _ConversationScreenState extends State<ConversationScreen>
     final isImage = kind == MessageAttachmentKind.image;
     final isVideo = kind == MessageAttachmentKind.video;
 
-    Future<void> open() async {
-      try {
-        final uri = Uri.parse(url);
-        if (!await canLaunchUrl(uri) ||
-            !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
-              content: Text(l10n.messagesAttachmentUnavailable),
-            ));
-          }
-        }
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showKubusSnackBar(SnackBar(
-            content: Text(l10n.messagesAttachmentUnavailable),
-          ));
-        }
-      }
-    }
+    Future<void> open() => openExternalLink(context, Uri.tryParse(url),
+        failure: l10n.messagesAttachmentUnavailable);
 
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
@@ -3450,7 +3413,9 @@ class _ConversationScreenState extends State<ConversationScreen>
   void dispose() {
     try {
       _chatProvider.removeListener(_onChatProviderUpdated);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when ChatProvider has already been disposed.
+    }
     _chatProvider.removeThreadView(_showsThread);
     WidgetsBinding.instance.removeObserver(this);
     unawaited(
@@ -3463,7 +3428,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     _scrollDebounce?.cancel();
     try {
       _scrollController.removeListener(_onScroll);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the scroll controller is already inactive.
+    }
     _scrollController.dispose();
     _controller.dispose();
     _socketService.removeConnectListener(_onSocketConnected);
@@ -3563,8 +3530,8 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
   final TextEditingController _controller = TextEditingController();
   final BackendApiService _api = BackendApiService();
   final List<Map<String, dynamic>> _suggestions = [];
+  bool _searchFailed = false;
   Timer? _debounce;
-  int _searchCounter = 0;
 
   @override
   void dispose() {
@@ -3592,54 +3559,38 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
                         .copyWith(labelText: l10n.messagesToHint),
                     onChanged: (value) {
                       _debounce?.cancel();
-                      final currentValue = value;
+                      final query = value.trim();
+                      if (_searchFailed) setState(() => _searchFailed = false);
                       _debounce =
                           Timer(const Duration(milliseconds: 300), () async {
-                        if (!mounted) return;
-                        final query = currentValue.trim();
                         if (query.isEmpty) {
-                          if (_suggestions.isNotEmpty && mounted) {
-                            setState(() {
-                              _suggestions.clear();
-                            });
-                          }
+                          setState(() => _suggestions.clear());
                           return;
                         }
-
-                        final int seq = ++_searchCounter;
+                        final scope = AccountCacheScope.capture();
+                        List<Map<String, dynamic>>? found;
                         try {
-                          final resp = await _api.search(
-                              query: query, type: 'profiles', limit: 8);
-                          if (!mounted) return;
-                          // discard if a newer search was issued
-                          if (seq != _searchCounter) return;
-                          final results = <Map<String, dynamic>>[];
-                          if (resp['success'] == true) {
-                            final data =
-                                resp['results'] as Map<String, dynamic>?;
-                            final profiles = data != null
-                                ? (data['profiles'] as List<dynamic>? ?? [])
-                                : (resp['data'] as List<dynamic>? ?? []);
-                            for (final entry in profiles) {
-                              if (entry is Map<String, dynamic>) {
-                                results.add(entry);
-                              }
-                            }
-                          }
-                          if (!mounted) return;
-                          // avoid applying stale results if the user continued typing
-                          if (_controller.text.trim() != query) return;
-                          setState(() {
-                            _suggestions
-                              ..clear()
-                              ..addAll(results);
-                          });
+                          found = await _api.searchProfiles(query, limit: 8);
                         } catch (e) {
                           debugPrint('AddMemberDialog: search failed $e');
                         }
+                        // An answer to what the field no longer says is
+                        // dropped.
+                        if (!mounted ||
+                            !scope.isCurrent ||
+                            _controller.text.trim() != query) {
+                          return;
+                        }
+                        setState(() {
+                          _searchFailed = found == null;
+                          _suggestions
+                            ..clear()
+                            ..addAll(found ?? const []);
+                        });
                       });
                     },
                   ),
+                  if (_searchFailed) KubusProblemLine(l10n.commonDidNotLoad),
                   if (_suggestions.isNotEmpty)
                     SizedBox(
                       height: 200,
@@ -3843,7 +3794,7 @@ class _MembersDialogState extends State<MembersDialog> {
           if (_failure case final failure?)
             Padding(
               padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-              child: CreatorProblem(failure),
+              child: KubusProblemLine(failure),
             ),
           Flexible(
               child: ListView.builder(

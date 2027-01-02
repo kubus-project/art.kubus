@@ -8,10 +8,12 @@ import '../models/event.dart';
 import '../models/exhibition.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/institution_storage.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/public_entity_load_outcome.dart';
 import '../services/telemetry/contribution_type.dart';
 import '../services/telemetry/telemetry_service.dart';
+import '../utils/record_values.dart';
 
 enum ManagedEventsState { idle, loading, ready, failed }
 
@@ -61,22 +63,27 @@ class EventsProvider extends ChangeNotifier {
     _selectedId = null;
     _initialized = false;
     _error = null;
-    _isListLoading = false;
-    _isDetailLoading = false;
-    _isMutating = false;
-    _isPoapLoading = false;
-    _isPoapClaiming = false;
-    _isRelationSyncing = false;
+    _busy.clear();
+    _searchable = const <KubusEvent>[];
+    // The device copy is purged on the same change: only the server is asked.
+    if (_searchableLoad != null) _searchableLoad = _loadSearchable();
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _accountEpoch += 1;
     AccountIdentity.removeListener(_handleAccountIdentityChanged);
     super.dispose();
   }
 
   final Set<String> _listedIds = <String>{};
+
+  // What the last wide read found. The record shown is the one in [_byId];
+  // a row read from the device stands in until the server has answered.
+  List<KubusEvent> _searchable = const <KubusEvent>[];
+  Future<void>? _searchableLoad;
+  bool _isSearchableLoading = false;
 
   // The signed-in account's own events, apart from the public list.
   final Set<String> _managedIds = <String>{};
@@ -95,17 +102,13 @@ class EventsProvider extends ChangeNotifier {
   final Set<String> _detailHydratedIds = <String>{};
   final Map<String, List<Exhibition>> _exhibitionsByEventId =
       <String, List<Exhibition>>{};
+  final RecordVersions _badgeVersions = RecordVersions();
   final Map<String, EventPoapStatus> _poapByEventId =
       <String, EventPoapStatus>{};
 
   // Operation-specific flags so POAP/relation work never reads as a
   // page-level load and never blocks save buttons.
-  bool _isListLoading = false;
-  bool _isDetailLoading = false;
-  bool _isMutating = false;
-  bool _isRelationSyncing = false;
-  bool _isPoapLoading = false;
-  bool _isPoapClaiming = false;
+  final Set<_Flag> _busy = <_Flag>{};
 
   String? _error;
   bool _initialized = false;
@@ -113,6 +116,15 @@ class EventsProvider extends ChangeNotifier {
 
   List<KubusEvent> get events =>
       List.unmodifiable(_listedIds.map((id) => _byId[id]!));
+
+  /// Every public event search can find, those that are over included.
+  List<KubusEvent> get searchableEvents => List.unmodifiable([
+        for (final found in _searchable)
+          if (!isEventConfirmedAbsent(found.id))
+            if (_byId[found.id] ?? found case final event when !event.isDraft)
+              event,
+      ]);
+  bool get isSearchableLoading => _isSearchableLoading;
 
   /// The events the account hosts or may edit, drafts included. After a failed
   /// read the earlier rows stay.
@@ -126,7 +138,6 @@ class EventsProvider extends ChangeNotifier {
   /// status 401 means there is no usable session.
   Object? get managedError => _managedError;
 
-  KubusEvent? get selectedEvent => _byId[_selectedId];
   KubusEvent? eventById(String id) => _byId[id.trim()];
 
   InstitutionProgrammeView? institutionProgramme(String institutionId) {
@@ -176,18 +187,12 @@ class EventsProvider extends ChangeNotifier {
   /// Adds a public SSR presentation to the existing event cache without
   /// marking it detail-hydrated, so the detail endpoint still revalidates it.
   void seedPublicPresentation(Map<String, dynamic> presentation) {
-    final dates = presentation['dates'];
-    final dateMap = dates is Map
-        ? Map<String, dynamic>.from(dates)
-        : const <String, dynamic>{};
-    final place = presentation['place'];
-    final placeMap = place is Map
-        ? Map<String, dynamic>.from(place)
-        : const <String, dynamic>{};
-    final media = presentation['primaryMedia'];
-    final mediaMap = media is Map
-        ? Map<String, dynamic>.from(media)
-        : const <String, dynamic>{};
+    final dateMap = RecordValues.mapOrNull(presentation['dates']) ??
+        const <String, dynamic>{};
+    final placeMap = RecordValues.mapOrNull(presentation['place']) ??
+        const <String, dynamic>{};
+    final mediaMap = RecordValues.mapOrNull(presentation['primaryMedia']) ??
+        const <String, dynamic>{};
     final event = KubusEvent.fromJson(<String, dynamic>{
       'id': presentation['id']?.toString() ?? '',
       'title': presentation['title']?.toString() ?? '',
@@ -225,15 +230,14 @@ class EventsProvider extends ChangeNotifier {
         order.removedAt >= order.factsAt;
   }
 
-  bool get isListLoading => _isListLoading;
-  bool get isDetailLoading => _isDetailLoading;
-  bool get isMutating => _isMutating;
-  bool get isRelationSyncing => _isRelationSyncing;
-  bool get isPoapLoading => _isPoapLoading;
-  bool get isPoapClaiming => _isPoapClaiming;
+  bool get isDetailLoading => _busy.contains(_Flag.detail);
+  bool get isRelationSyncing => _busy.contains(_Flag.relation);
+  bool get isPoapLoading => _busy.contains(_Flag.poapLoading);
+  bool get isPoapClaiming => _busy.contains(_Flag.poapClaiming);
 
   /// Backward-compatible page-level loading (initial/detail loads only).
-  bool get isLoading => _isListLoading || _isDetailLoading;
+  bool get isLoading =>
+      _busy.contains(_Flag.list) || _busy.contains(_Flag.detail);
 
   String? get error => _error;
   bool get initialized => _initialized;
@@ -249,7 +253,66 @@ class EventsProvider extends ChangeNotifier {
   Future<void> initialize({bool refresh = false}) async {
     if (_initialized && !refresh) return;
     _initialized = true;
+    if (_searchableLoad != null && !_isSearchableLoading) {
+      _searchableLoad = _loadSearchable();
+    }
     await loadEvents(refresh: true);
+  }
+
+  /// The wide read behind [searchableEvents], started now when nothing has
+  /// started it yet or the last one failed.
+  Future<void> ensureSearchableLoaded() =>
+      _searchableLoad ??= _loadSearchable(fromDevice: true);
+
+  Future<void> _loadSearchable({bool fromDevice = false}) async {
+    final epoch = _accountEpoch;
+    _isSearchableLoading = true;
+    try {
+      if (fromDevice) {
+        final stored = await InstitutionStorage().loadEvents();
+        if (epoch != _accountEpoch) return;
+        _searchable = stored;
+      }
+      // What is on now is asked for by itself, so a long past never crowds it
+      // out. Past events stay findable.
+      final now = DateTime.now();
+      final from =
+          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
+      final request = ++_requestSequence;
+      final pages = await Future.wait([
+        _api.listEventsThrough(from: from),
+        _api.listEventsThrough(to: from),
+      ]);
+      // A response for an account that has since signed out is not kept.
+      if (epoch != _accountEpoch) return;
+      final seen = <String>{};
+      final found = [
+        for (final event
+            in pages.expand((page) => page).map(KubusEvent.fromJson))
+          if (event.id.isNotEmpty && seen.add(event.id)) event,
+      ];
+      // An empty answer leaves the events held before.
+      if (found.isEmpty) return;
+      for (final event in found) {
+        _cacheSummary(event, request);
+      }
+      _searchable = found;
+      await _storeSearchable();
+    } catch (e) {
+      debugPrint('EventsProvider: reading the events for search failed: $e');
+      if (epoch == _accountEpoch) _searchableLoad = null;
+    } finally {
+      if (epoch == _accountEpoch) {
+        _isSearchableLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Keeps what search can find for a start without a network.
+  Future<void> _storeSearchable() async {
+    if (_searchable.isEmpty) return;
+    await InstitutionStorage().saveEvents(searchableEvents);
   }
 
   /// The published events [accountId] hosts that have not ended before [from].
@@ -272,30 +335,13 @@ class EventsProvider extends ChangeNotifier {
 
   Future<void> loadEvents({
     bool refresh = false,
-    String? from,
-    String? to,
-    double? lat,
-    double? lng,
-    double? radiusKm,
-    String? hostUserId,
-    int limit = 20,
-    int offset = 0,
   }) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
     _setFlag(_Flag.list, true);
     _error = null;
     try {
-      final raw = await _api.listEvents(
-        from: from,
-        to: to,
-        lat: lat,
-        lng: lng,
-        radiusKm: radiusKm,
-        hostUserId: hostUserId,
-        limit: limit,
-        offset: offset,
-      );
+      final raw = await _api.listEvents(limit: 20);
       // The response belongs to an account that has since signed out.
       if (epoch != _accountEpoch) return;
       final next = raw.map((e) => KubusEvent.fromJson(e)).toList();
@@ -413,12 +459,9 @@ class EventsProvider extends ChangeNotifier {
     if (id.trim().isEmpty) return;
     try {
       await _api.recordEventView(id, source: source);
-    } catch (_) {}
-  }
-
-  void selectEvent(String? eventId) {
-    _selectedId = _byId.containsKey(eventId) ? eventId : null;
-    notifyListeners();
+    } catch (_) {
+      // View counting is best effort and does not change the opened page.
+    }
   }
 
   /// Creates an event. This is the domain success boundary for the contribution
@@ -431,7 +474,6 @@ class EventsProvider extends ChangeNotifier {
   Future<KubusEvent?> createEvent(Map<String, dynamic> payload) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     _noteContributionStarted();
     try {
@@ -464,8 +506,6 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
@@ -496,7 +536,6 @@ class EventsProvider extends ChangeNotifier {
   ) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       final updated = await _api.updateEvent(id, updates);
@@ -515,6 +554,7 @@ class EventsProvider extends ChangeNotifier {
         order.record(_EventSource.write, updated.updatedAt, request,
             committedAt: ++_requestSequence);
         _listedIds.add(id);
+        unawaited(_storeSearchable());
         ProfilePackageMutationTracker.eventChanged(canonical);
         notifyListeners();
         return canonical;
@@ -526,14 +566,11 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
   Future<void> deleteEvent(String id) async {
     final epoch = _accountEpoch;
-    _setFlag(_Flag.mutating, true);
     _error = null;
     try {
       await _api.deleteEvent(id);
@@ -553,34 +590,18 @@ class EventsProvider extends ChangeNotifier {
         notifyListeners();
       }
       rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setFlag(_Flag.mutating, false);
     }
   }
 
-  Future<List<Exhibition>> loadEventExhibitions(
-    String eventId, {
-    bool refresh = true,
-    int limit = 50,
-    int offset = 0,
-  }) async {
+  Future<List<Exhibition>> loadEventExhibitions(String eventId) async {
     final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
-      final list = await _api.listEventExhibitions(
-        eventId,
-        limit: limit,
-        offset: offset,
-      );
+      final list = await _api.listEventExhibitions(eventId);
       // Asked for an account that has since signed out: neither kept nor
       // handed back.
       if (epoch != _accountEpoch) return const <Exhibition>[];
-      if (refresh) {
-        _exhibitionsByEventId[eventId] = list;
-      } else {
-        final existing = _exhibitionsByEventId[eventId] ?? <Exhibition>[];
-        _exhibitionsByEventId[eventId] = <Exhibition>[...existing, ...list];
-      }
+      _exhibitionsByEventId[eventId] = list;
       notifyListeners();
       return list;
     } catch (e) {
@@ -605,7 +626,7 @@ class EventsProvider extends ChangeNotifier {
         relationType: relationType,
       );
       if (epoch != _accountEpoch) return;
-      await loadEventExhibitions(eventId, refresh: true);
+      await loadEventExhibitions(eventId);
     } catch (e) {
       debugPrint('EventsProvider.linkEventExhibitions failed: $e');
       rethrow;
@@ -637,19 +658,16 @@ class EventsProvider extends ChangeNotifier {
     }
   }
 
-  Future<EventPoapStatus?> fetchEventPoap(
-    String eventId, {
-    bool force = false,
-  }) async {
-    if (!force && _poapByEventId.containsKey(eventId)) {
-      return _poapByEventId[eventId];
-    }
-
+  Future<EventPoapStatus?> fetchEventPoap(String eventId) async {
     final epoch = _accountEpoch;
+    final version = _badgeVersions.of(eventId);
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getEventPoap(eventId);
       if (epoch != _accountEpoch) return null;
+      if (version != _badgeVersions.of(eventId)) {
+        return _poapByEventId[eventId];
+      }
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -681,6 +699,7 @@ class EventsProvider extends ChangeNotifier {
       );
       if (epoch != _accountEpoch) return null;
       if (status != null) {
+        _badgeVersions.advance(eventId);
         _poapByEventId[eventId] = status;
         notifyListeners();
       }
@@ -703,9 +722,14 @@ class EventsProvider extends ChangeNotifier {
     try {
       await _api.upsertEventPoap(eventId, payload);
       if (epoch != _accountEpoch) return;
+      _badgeVersions.advance(eventId);
+      final version = _badgeVersions.of(eventId);
       try {
-        await fetchEventPoap(eventId, force: true);
+        await fetchEventPoap(eventId);
       } catch (_) {
+        if (epoch != _accountEpoch || version != _badgeVersions.of(eventId)) {
+          return;
+        }
         _poapByEventId.remove(eventId);
         notifyListeners();
       }
@@ -761,41 +785,16 @@ class EventsProvider extends ChangeNotifier {
     _exhibitionsByEventId.remove(id);
     _poapByEventId.remove(id);
     if (_selectedId == id) _selectedId = null;
+    unawaited(_storeSearchable());
   }
 
   void _setFlag(_Flag flag, bool next) {
-    bool changed = false;
-    switch (flag) {
-      case _Flag.list:
-        changed = _isListLoading != next;
-        _isListLoading = next;
-        break;
-      case _Flag.detail:
-        changed = _isDetailLoading != next;
-        _isDetailLoading = next;
-        break;
-      case _Flag.mutating:
-        changed = _isMutating != next;
-        _isMutating = next;
-        break;
-      case _Flag.relation:
-        changed = _isRelationSyncing != next;
-        _isRelationSyncing = next;
-        break;
-      case _Flag.poapLoading:
-        changed = _isPoapLoading != next;
-        _isPoapLoading = next;
-        break;
-      case _Flag.poapClaiming:
-        changed = _isPoapClaiming != next;
-        _isPoapClaiming = next;
-        break;
-    }
+    final changed = next ? _busy.add(flag) : _busy.remove(flag);
     if (changed) notifyListeners();
   }
 }
 
-enum _Flag { list, detail, mutating, relation, poapLoading, poapClaiming }
+enum _Flag { list, detail, relation, poapLoading, poapClaiming }
 
 enum _EventSource { summary, detail, write }
 

@@ -4,24 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('mobile and desktop share leased walking-session semantics', () {
-    final mobile = File('lib/screens/map_screen.dart').readAsStringSync();
+    // Each screen together with the state both screens share.
+    final shared =
+        File('lib/screens/map_core/map_screen_base.dart').readAsStringSync();
+    final mobile =
+        File('lib/screens/map_screen.dart').readAsStringSync() + shared;
     final desktop =
-        File('lib/screens/desktop/desktop_map_screen.dart').readAsStringSync();
+        File('lib/screens/desktop/desktop_map_screen.dart').readAsStringSync() +
+            shared;
 
     for (final source in <String>[mobile, desktop]) {
       // The session lease is created from the intent, but only after the build
       // phase: `start` notifies listeners and would otherwise rebuild the
       // provider scope mid-build.
-      expect(source, contains('_walkingNavigationLease ??= provider.start('));
+      expect(source, contains('walkingNavigationLease ??= provider.start('));
       expect(source, contains('addPostFrameCallback'));
-      expect(source, contains('stopOwned(_walkingNavigationLease)'));
-      expect(source, contains('lease: _walkingNavigationLease'));
+      expect(source, contains('stopOwned(walkingNavigationLease)'));
+      expect(source, contains('lease: walkingNavigationLease'));
       expect(source, contains('WalkingLocationApi? walkingLocationApi'));
-      expect(
-        source,
-        contains('widget.walkingNavigationIntent == null &&'),
-      );
-      expect(source, contains('initialTarget.hasIdentity'));
+      // A walk never submits its destination as a second map target.
+      expect(source, contains('if (walking == null && target.hasIdentity) {'));
     }
   });
 
@@ -33,7 +35,7 @@ void main() {
     final mobileStack = mobile.indexOf('child: Stack(');
     final desktopStack = desktop.indexOf('child: Stack(');
     expect(
-      mobile.indexOf('if (_walkingIntent != null)', mobileStack),
+      mobile.indexOf('if (walkingIntent != null)', mobileStack),
       greaterThan(
           mobile.indexOf('_buildMarkerOverlay(themeProvider', mobileStack)),
     );
@@ -58,7 +60,7 @@ void main() {
         .replaceAll(RegExp(r'\s+'), ' ');
     expect(
       desktop,
-      contains('if (_walkingIntent != null) '
+      contains('if (walkingIntent != null) '
           '_buildWalkingNavigationOverlay(frame, show: route),'),
     );
     expect(desktop, isNot(contains('if (route) _buildWalkingNavigation')));
@@ -82,7 +84,7 @@ void main() {
     final recenterBody = compactDesktop.indexOf('void _recenterOnUser() {');
     expect(recenterBody, greaterThanOrEqualTo(0));
     final recenterCall =
-        compactDesktop.indexOf('_recenter.recenterOnUser(', recenterBody);
+        compactDesktop.indexOf('recenter.recenterOnUser(', recenterBody);
     expect(recenterCall, greaterThanOrEqualTo(0));
     expect(recenterCall - recenterBody, lessThan(300));
     final coordinator = File(
@@ -91,7 +93,7 @@ void main() {
     expect(coordinator, contains('acquire(requestPermission: true)'));
 
     final initialRefreshStart = compactDesktop.indexOf(
-      'if (_walkingIntent == null) { unawaited(_refreshUserLocation(',
+      'if (walkingIntent == null) { unawaited(_refreshUserLocation(',
     );
     final initialRefreshEnd = compactDesktop.indexOf(
       '_prefetchMarkerSubjects()',

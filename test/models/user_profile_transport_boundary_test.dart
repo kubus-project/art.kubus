@@ -1,4 +1,3 @@
-import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,15 +16,5 @@ void main() {
     });
 
     expect(profile.avatar, '/uploads/profiles/avatars/current.png');
-  });
-
-  test('sample avatars use configured backend avatar base', () {
-    final normalizedBase = AppConfig.baseApiUrl.replaceAll(RegExp(r'/$'), '');
-    final samples = UserProfileSamples.getSampleUsers();
-
-    expect(samples, isNotEmpty);
-    for (final sample in samples) {
-      expect(sample.avatar, startsWith('$normalizedBase/api/avatar/'));
-    }
   });
 }

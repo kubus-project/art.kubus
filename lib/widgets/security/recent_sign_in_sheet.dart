@@ -19,13 +19,13 @@ import '../common/kubus_problem_line.dart';
 import '../common/kubus_sheet.dart';
 import '../kubus_button.dart';
 import 'close_on_account_change.dart';
+import '../../utils/auth_password_policy.dart';
 
 /// Runs [action]. When the server says the sign-in is too old for it, asks the
 /// person to confirm it is them and runs it once more.
 Future<T> runWithRecentSignIn<T>(
   BuildContext context,
   Future<T> Function() action, {
-  bool offerWallet = true,
   AuthAttempt? attempt,
 }) async {
   final owner = attempt ?? AuthAttempt(accountHeld: kubusAccountHeld(context));
@@ -35,8 +35,7 @@ Future<T> runWithRecentSignIn<T>(
     if (!isRecentSignInRequired(error) || !context.mounted || !owner.current) {
       rethrow;
     }
-    if (!await showRecentSignInSheet(context,
-        offerWallet: offerWallet, attempt: owner)) {
+    if (!await showRecentSignInSheet(context, attempt: owner)) {
       rethrow;
     }
     if (!context.mounted) {
@@ -198,7 +197,7 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
       };
 
   Future<void> _withPassword() async {
-    if (_password.text.length < 8) return;
+    if (_password.text.length < AuthPasswordPolicy.minLength) return;
     await _signIn(
         () => _api.loginWithEmail(email: _email!, password: _password.text),
         password: true);
@@ -305,7 +304,9 @@ class _RecentSignInSheetState extends State<RecentSignInSheet>
             label: l.reauthSheetPasswordAction,
             isFullWidth: true,
             isLoading: _busy,
-            onPressed: _password.text.length < 8 ? null : _withPassword,
+            onPressed: _password.text.length < AuthPasswordPolicy.minLength
+                ? null
+                : _withPassword,
           ),
         ],
         if (_message != null) ...[

@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _viewer = '4Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTU';
 const _followed = '6Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTV';
+const _other = '5Nd1mYbF7kYgU7kD3bcd1q2w4gS7y8Z9xKLMNPQRSTW';
 
 void _backend({required int status, List<String> following = const []}) {
   BackendApiService().setHttpClient(MockClient((request) async {
@@ -85,19 +86,20 @@ void main() {
     expect(await UserService.getKnownFollowingUsers(), isNull);
   });
 
-  test('a local follow does not move to a new account during its read',
-      () async {
-    AccountIdentity.setAccountKey('follow-account-A');
-    final write = UserService.followUser(_followed);
-    AccountIdentity.setAccountKey('follow-account-B');
-    AccountIdentity.notifyListenersChanged();
+  test('a follow joins the list that is already stored', () async {
+    BackendApiService().setAuthTokenForTesting('fixture-access-token');
+    _backend(status: 200, following: const [_other]);
+    await UserService.getKnownFollowingUsers();
+    BackendApiService().setHttpClient(MockClient((request) async =>
+        request.method == 'POST'
+            ? http.Response('{"success":true,"isFollowing":true}', 200)
+            : http.Response('upstream down', 503)));
 
-    await write;
+    await UserService.setFollowState(_followed, shouldFollow: true);
+
     expect(
-      await AccountCacheStore.read(
-          'following_users_${WalletUtils.canonical(_viewer)}'),
-      isNull,
-      reason: 'the old request cannot save A’s optimistic follow under B',
+      await UserService.getKnownFollowingUsers(),
+      [WalletUtils.canonical(_other), WalletUtils.canonical(_followed)],
     );
   });
 

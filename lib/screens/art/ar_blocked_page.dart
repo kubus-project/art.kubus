@@ -33,8 +33,6 @@ class ArBlockedPage extends StatelessWidget {
     this.onAllowCamera,
     this.onOpenSettings,
     this.onRetry,
-    @visibleForTesting this.isTabOverride,
-    @visibleForTesting this.onContinueOverride,
   });
 
   final ArBlockedKind kind;
@@ -43,19 +41,13 @@ class ArBlockedPage extends StatelessWidget {
   final VoidCallback? onOpenSettings;
   final VoidCallback? onRetry;
 
-  @visibleForTesting
-  final bool? isTabOverride;
-
-  @visibleForTesting
-  final VoidCallback? onContinueOverride;
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final hostBack = DesktopPagePresentation.maybeOf(context)?.onBack;
     final pushed = ModalRoute.of(context)?.canPop ?? false;
-    final isTab = isTabOverride ?? (!pushed && hostBack == null);
+    final isTab = !pushed && hostBack == null;
 
     String body() => switch (kind) {
           ArBlockedKind.cameraDenied ||
@@ -101,10 +93,7 @@ class ArBlockedPage extends StatelessWidget {
         };
 
     void continueBrowsing() {
-      final override = onContinueOverride;
-      if (override != null) {
-        override();
-      } else if (hostBack != null) {
+      if (hostBack != null) {
         hostBack();
       } else if (pushed) {
         unawaited(Navigator.of(context).maybePop());

@@ -112,8 +112,6 @@ class AccountClosureStatusRoute {
   final AccountClosureReceipt? replacedReceipt;
   final int sessionEpoch;
   final String? deviceIdentityId;
-
-  String get operationId => receipt.operationId;
 }
 
 enum AccountClosureState {

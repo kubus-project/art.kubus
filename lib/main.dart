@@ -60,7 +60,6 @@ import 'providers/collections_provider.dart';
 import 'providers/portfolio_provider.dart';
 import 'providers/stats_provider.dart';
 import 'providers/analytics_filters_provider.dart';
-import 'providers/desktop_dashboard_state_provider.dart';
 import 'providers/marker_management_provider.dart';
 import 'providers/street_art_claims_provider.dart';
 import 'providers/attendance_provider.dart';
@@ -118,7 +117,6 @@ import 'screens/support_center_screen.dart';
 import 'screens/home_updates_screen.dart';
 import 'screens/moderation/my_reports_screen.dart';
 import 'screens/web3/promotions/promotion_checkout_return_screen.dart';
-// user_service initialization moved to profile and wallet flows.
 import 'services/guest_session_service.dart';
 import 'services/account_identity.dart';
 import 'services/public_entity_takeover_bridge.dart';
@@ -160,6 +158,17 @@ final UnhandledErrorReporter _unhandledErrors = UnhandledErrorReporter(
   debugSurface: _surfaceUnhandledErrorInDebugUi,
 );
 
+bool _hasAccountAuthToken(
+  ProfileProvider profile,
+  BackendApiService api,
+  String? accountId,
+) =>
+    profile.isSignedIn &&
+    api.hasAuthSession &&
+    !api.hasPendingAccountSwitch &&
+    accountId != null &&
+    api.authAccountKey == accountId;
+
 void _surfaceUnhandledErrorInDebugUi(UnhandledErrorReport report) {
   if (!kDebugMode) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -190,14 +199,8 @@ const bool _enableWebSemantics = bool.fromEnvironment(
 );
 
 void main() {
-  // Freeze the launch URL before anything else can navigate.
-  //
-  // `Uri.base` follows the live browser location on web, so the campaign query
-  // string survives only until the first route change. A direct ad landing on
-  // `/register?utm_*` resolves straight to the screen without ever building
-  // `AppInitializer`, so nothing used to persist its attribution at all. Taking
-  // the snapshot synchronously here — before `runApp` and before any `await` —
-  // makes capture independent of routing and of when it is read.
+  // Capture the browser URL synchronously before route changes can discard its
+  // campaign query parameters.
   if (kIsWeb) {
     PublicEntryNavigation.instance.captureStartupBrowserRoute(Uri.base);
   }
@@ -345,7 +348,6 @@ void main() {
             // Some platforms/runtimes may not support isolate error listeners.
           }
         }
-        // Camera initialization moved to AR screen to avoid early permission requests
       } catch (e) {
         logger.e('App initialization failed: $e');
       }
@@ -602,11 +604,8 @@ class _AppLauncherState extends State<AppLauncher> {
                   provider.bindAccount(
                     accountId: accountId,
                     isSignedIn: profileProvider.isSignedIn,
-                    hasAccountToken: profileProvider.isSignedIn &&
-                        api.hasAuthSession &&
-                        !api.hasPendingAccountSwitch &&
-                        accountId != null &&
-                        api.authAccountKey == accountId,
+                    hasAccountToken:
+                        _hasAccountAuthToken(profileProvider, api, accountId),
                     sessionEpoch: api.authSessionEpoch,
                   );
                   return provider;
@@ -623,11 +622,8 @@ class _AppLauncherState extends State<AppLauncher> {
                   provider.bindAccount(
                     accountId: accountId,
                     isSignedIn: profileProvider.isSignedIn,
-                    hasAccountToken: profileProvider.isSignedIn &&
-                        api.hasAuthSession &&
-                        !api.hasPendingAccountSwitch &&
-                        accountId != null &&
-                        api.authAccountKey == accountId,
+                    hasAccountToken:
+                        _hasAccountAuthToken(profileProvider, api, accountId),
                     sessionEpoch: api.authSessionEpoch,
                   );
                   return provider;
@@ -702,24 +698,21 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider3<NotificationProvider,
-                  ProfileProvider, LocaleProvider, RecentActivityProvider>(
-                create: (context) => RecentActivityProvider(),
+              ChangeNotifierProxyProvider2<NotificationProvider,
+                  ProfileProvider, RecentActivityProvider>(
+                create: (context) => RecentActivityProvider()
+                  ..bindLanguage(context.read<LocaleProvider>()),
                 update: (context, notificationProvider, profileProvider,
-                    localeProvider, recentActivityProvider) {
+                    recentActivityProvider) {
                   final provider =
                       recentActivityProvider ?? RecentActivityProvider();
                   provider.bindNotificationProvider(notificationProvider);
                   provider.bindProfileProvider(profileProvider);
-                  provider.setLanguageCode(localeProvider.languageCode);
                   if (!provider.initialized && !provider.isLoading) {
                     unawaited(provider.initialize());
                   }
                   return provider;
                 },
-              ),
-              ChangeNotifierProvider(
-                create: (context) => DesktopDashboardStateProvider(),
               ),
               ChangeNotifierProvider(
                 create: (context) => AnalyticsFiltersProvider(),
@@ -1048,10 +1041,6 @@ class ArtKubus extends StatefulWidget {
       _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
-  @visibleForTesting
-  static Route<dynamic> buildRouteForTesting(RouteSettings settings) =>
-      _ArtKubusState._buildAppRoute(settings);
-
   @override
   State<ArtKubus> createState() => _ArtKubusState();
 }
@@ -1310,7 +1299,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           // Nothing waits and no page stands below that chose the form: a new
           // account starts at the introduction's first page.
           return OnboardingFlowScreen(
-            forceDesktop: DesktopBreakpoints.isDesktop(context),
             initialStepId: 'welcome',
             requirements: ProtectedActionRequirements.accountOnly,
             completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
@@ -1340,7 +1328,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                   preferredShellRoute: ShellRoutes.main);
             }
             return OnboardingFlowScreen(
-              forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
                 requestedCompletion,
@@ -1657,14 +1644,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
     _entryAttributionBootstrap = _bootstrapEntryAttribution();
   }
 
-  /// Persist campaign attribution and open the funnel, on every entry route.
+  /// Persists campaign attribution and opens the funnel for every entry route.
   ///
-  /// Runs here rather than in `AppInitializer` because a direct ad landing on
-  /// `/register` resolves straight to its screen and never builds
-  /// `AppInitializer` at all — so its attribution was previously never written
-  /// to storage and was lost on the first reload. `snapshotLaunchUrl` has
-  /// already frozen the launch URL (or the native initial route after link
-  /// resolution), so the values are the landing ones after later navigation.
+  /// Direct auth entry screens do not build `AppInitializer`, so capture runs
+  /// here after the launch URL is frozen and before later navigation.
   Future<void> _bootstrapEntryAttribution() async {
     await GuestSessionService.runEntryBootstrap(
       refresh: _refreshEntryAttribution,
@@ -1838,8 +1821,10 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           ?.refreshOnResume());
       unawaited(() async {
         try {
-          await BackendApiService().restoreExistingSession(allowRefresh: false);
-        } catch (_) {}
+          await BackendApiService().restoreExistingSession();
+        } catch (_) {
+          // The socket reconnect still runs if cached-session restore fails.
+        }
         await SocketService().connect();
       }());
     }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_package.dart';
@@ -97,7 +96,7 @@ void main() {
     testWidgets('$name failure says what happened and offers Retry',
         (tester) async {
       final load = await open(tester, wide: wide, size: size);
-      load.complete(const PublicEntityTransientFailure(reason: 'offline'));
+      load.complete(const PublicEntityTransientFailure());
       await settle(tester);
 
       final title = find.text('This did not load.');
@@ -177,7 +176,6 @@ void main() {
       expect(tester.widget<IsometricPulse>(mark).fullStrength, isTrue);
       // One head (R60): no title and no texture above the squares.
       expect(find.text('Profile'), findsNothing);
-      expect(find.byType(KubusGlassAppBarBackdrop), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -202,7 +200,7 @@ void main() {
             closeTo(left, 1));
         load.complete(gone
             ? const PublicEntityNotFound()
-            : const PublicEntityTransientFailure(reason: 'offline'));
+            : const PublicEntityTransientFailure());
         await settle(tester);
         final words = gone
             ? find.textContaining('no longer on', findRichText: true)
@@ -229,7 +227,7 @@ void main() {
   testWidgets('320 at text 2.0 in Slovene has no overflow', (tester) async {
     final load = await open(tester,
         wide: false, size: const Size(320, 568), textScale: 2, locale: 'sl');
-    load.complete(const PublicEntityTransientFailure(reason: 'offline'));
+    load.complete(const PublicEntityTransientFailure());
     await settle(tester);
     expect(find.text('To se ni naložilo.'), findsOneWidget);
     expect(tester.takeException(), isNull);

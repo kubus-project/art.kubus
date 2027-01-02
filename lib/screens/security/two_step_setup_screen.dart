@@ -16,7 +16,6 @@ import '../../widgets/kubus_snackbar.dart';
 import '../../widgets/security/two_step_code_field.dart';
 import '../../widgets/security/two_step_entry_page.dart';
 import '../../widgets/security/two_step_messages.dart';
-import 'two_step_codes_view.dart';
 import '../../services/secret_clipboard.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_problem_line.dart';
@@ -41,7 +40,6 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
     with CloseOnAccountChange<TwoStepSetupScreen> {
   final _password = TextEditingController();
   final _code = TextEditingController();
-  final _codesView = GlobalKey<TwoStepCodesViewState>();
   String? _secret;
   String? _otpauth;
   List<String>? _codes;
@@ -204,50 +202,31 @@ class _TwoStepSetupScreenState extends State<TwoStepSetupScreen>
     return SecureScreen(
       // The password, the key and the codes: the whole time.
       active: true,
-      child: PopScope(
-        canPop: !_busy && codes == null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && codes != null) {
-            unawaited(_codesView.currentState?.leave());
-          }
-        },
-        child: TwoStepEntryPage(
-          entryControls: false,
-          step: codes != null
-              ? 2
-              : _secret != null
-                  ? 1
-                  : 0,
-          solved: codes != null,
-          title:
-              codes == null ? l.twoStepChallengeHeading : l.twoStepCodesHeading,
-          onBack: () {
-            if (_busy) return;
-            if (codes != null) {
-              unawaited(_codesView.currentState?.leave());
-            } else {
-              Navigator.of(context).pop();
-            }
-          },
-          children: codes != null
-              ? [
-                  TwoStepCodesView(
-                    key: _codesView,
-                    codes: codes,
-                    share: widget.share,
-                    onDone: () {
-                      // Leaving is decided: let the page go.
-                      setState(() => _codes = null);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (context.mounted) Navigator.of(context).pop(true);
-                      });
-                    },
-                  ),
-                ]
-              : _secret == null
-                  ? _passwordStep(l, type)
-                  : _keyStep(l, type),
+      child: TwoStepEntryPage.withCodes(
+        step: codes != null
+            ? 2
+            : _secret != null
+                ? 1
+                : 0,
+        solved: codes != null,
+        title:
+            codes == null ? l.twoStepChallengeHeading : l.twoStepCodesHeading,
+        busy: _busy,
+        codes: codes,
+        share: widget.share,
+        onCodesDone: () => finishTwoStepCodeEntry(
+          context,
+          () => setState(() => _codes = null),
         ),
+        // Read on the press: an answer can be out before the next frame.
+        onBack: () {
+          if (!_busy && _codes == null) Navigator.of(context).pop();
+        },
+        children: codes != null
+            ? const <Widget>[]
+            : _secret == null
+                ? _passwordStep(l, type)
+                : _keyStep(l, type),
       ),
     );
   }

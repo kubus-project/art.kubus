@@ -16,11 +16,11 @@ String editionRarityLabel(CollectibleRarity rarity, AppLocalizations l10n) =>
 
 String editionStatusLabel(CollectibleStatus status, AppLocalizations l10n) =>
     switch (status) {
-      CollectibleStatus.minted => l10n.collectibleStatusMinted,
-      CollectibleStatus.listed => l10n.collectibleStatusListed,
-      CollectibleStatus.sold => l10n.collectibleStatusSold,
-      CollectibleStatus.transferred => l10n.collectibleStatusTransferred,
-      CollectibleStatus.burned => l10n.collectibleStatusBurned,
+      CollectibleStatus.minted => l10n.walletGalleryStatusMinted,
+      CollectibleStatus.listed => l10n.walletGalleryStatusListed,
+      CollectibleStatus.sold => l10n.walletGalleryStatusSold,
+      CollectibleStatus.transferred => l10n.walletGalleryStatusTransferred,
+      CollectibleStatus.burned => l10n.walletGalleryStatusBurned,
     };
 
 /// The name of a recorded property that says something to a reader. Everything

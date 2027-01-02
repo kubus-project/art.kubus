@@ -165,14 +165,6 @@ class TaskProvider extends ChangeNotifier {
         .toList(growable: false);
   }
 
-  TaskProgress? getTaskProgress(String taskId) {
-    try {
-      return _taskProgress.firstWhere((progress) => progress.taskId == taskId);
-    } catch (_) {
-      return null;
-    }
-  }
-
   AchievementProgress? getAchievementProgress(String achievementId) {
     try {
       return _achievementProgress
@@ -194,22 +186,6 @@ class TaskProvider extends ChangeNotifier {
         .where((progress) => availableTaskIds.contains(progress.taskId))
         .toList();
   }
-
-  double getOverallProgress() {
-    final availableProgress = getActiveTaskProgress();
-    if (availableProgress.isEmpty) return 0.0;
-
-    var totalProgress = 0.0;
-    for (final progress in availableProgress) {
-      totalProgress += progress.progressPercentage;
-    }
-    return totalProgress / availableProgress.length;
-  }
-
-  int getCompletedTasksCount() =>
-      _taskProgress.where((progress) => progress.isCompleted).length;
-
-  int getTotalAvailableTasksCount() => getAvailableTasks().length;
 
   int _calculateTaskTotal(Task task) {
     var total = 0;
@@ -387,9 +363,9 @@ class TaskProvider extends ChangeNotifier {
     _ensureAchievementProgressSeeded();
     for (final progress in result.progress) {
       _setAchievementProgress(
-        achievementId: progress.achievementCode,
+        achievementId: progress.achievementId,
         currentProgress: progress.currentProgress,
-        completedAt: progress.completedAt,
+        completedAt: progress.completedDate,
       );
     }
     for (final unlocked in result.unlocked) {
@@ -418,9 +394,9 @@ class TaskProvider extends ChangeNotifier {
     _achievementProgress
       ..clear()
       ..addAll(achievementDefinitions.map((def) {
-        backend_achievements.AchievementProgress? progress;
+        AchievementProgress? progress;
         for (final item in summary.progress) {
-          if (item.achievementCode == def.code) {
+          if (item.achievementId == def.code) {
             progress = item;
             break;
           }
@@ -433,7 +409,7 @@ class TaskProvider extends ChangeNotifier {
           currentProgress:
               progress?.currentProgress ?? (unlocked ? def.requiredCount : 0),
           isCompleted: progress?.isCompleted == true || unlocked,
-          completedDate: progress?.completedAt ?? record?.unlockedAt,
+          completedDate: progress?.completedDate ?? record?.unlockedAt,
         );
       }));
     _totalKub8Earned = summary.totalKub8Earned;

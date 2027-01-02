@@ -248,7 +248,7 @@ void main() {
     expect(find.byType(InkWell), findsNothing);
   });
 
-  testWidgets('uploader and artist metadata never produce a link', (
+  testWidgets('uploader metadata never produces a link', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -257,7 +257,6 @@ void main() {
           metadata: {
             'walletAddress': 'HcHchGrD9ECWJ7nJaovpEohpdAUfpJPqAFv4z1g6KuMb',
             'creatorId': _profileId,
-            'artistUserId': '11111111-1111-4111-8111-111111111111',
           },
         ),
       ),
@@ -268,6 +267,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(InkWell), findsNothing);
+  });
+
+  testWidgets('a recorded artist identity in the metadata is linked', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        _artwork(
+          metadata: {
+            'artistUserId': '11111111-1111-4111-8111-111111111111',
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Free Text Artist'), findsOneWidget);
+    expect(find.byType(InkWell), findsOneWidget);
   });
 
   test('both detail screens render the shared author line', () {

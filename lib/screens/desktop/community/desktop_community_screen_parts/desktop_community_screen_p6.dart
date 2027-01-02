@@ -45,59 +45,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  Future<void> _pickPhotos() async {
-    final remaining = _composerMedia.remainingSlots;
-    if (remaining <= 0) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!
-              .communityComposerMediaLimitReached(_composerMedia.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerPhotos(limit: remaining);
-    if (picked.isEmpty || !mounted || !fence.isCurrent) return;
-    var added = 0;
-    _applyState(() {
-      added = _composerMedia.add(picked);
-    });
-    final trimmed = communityComposerTrimmedMessage(
-      AppLocalizations.of(context)!,
-      added: added,
-      picked: picked.length,
-      max: _composerMedia.maxItems,
-    );
-    if (trimmed != null) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(trimmed)),
-      );
-    }
-  }
-
-  Future<void> _pickVideo() async {
-    if (_composerMedia.isFull) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!
-              .communityComposerMediaLimitReached(_composerMedia.maxItems)),
-        ),
-      );
-      return;
-    }
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final picked = await pickCommunityComposerVideo();
-    if (picked == null || !mounted || !fence.isCurrent) return;
-    _applyState(() {
-      _composerMedia.add(<CommunityComposerPickedMedia>[picked]);
-    });
-  }
-
   Future<void> _pickLocation() async {
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
@@ -113,7 +60,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     if (result != null && result.isNotEmpty && fence.isCurrent) {
       _applyState(() => _selectedLocation = result);
       Provider.of<CommunityHubProvider>(context, listen: false)
-          .setDraftLocation(null, label: result);
+          .setDraftLocation(result);
     }
   }
 
@@ -307,64 +254,23 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildSubjectAttachmentCard(
-    CommunityHubProvider hub, {
-    bool showLink = true,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final subjectProvider = context.read<CommunitySubjectProvider>();
-    final subjectRef = communityDraftSubjectRef(hub.draft);
-    final previewValue = resolveCommunityDraftSubjectPreview(
-      draft: hub.draft,
-      providerPreview:
-          subjectRef == null ? null : subjectProvider.previewFor(subjectRef),
-    );
-    final imageUrl = previewValue == null
-        ? null
-        : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
-    return CommunityComposerSubjectControl(
-      linkLabel: l10n.communitySubjectSelectPrompt,
-      removeLabel: l10n.commonRemove,
-      title: previewValue?.title,
-      kind: previewValue == null
-          ? null
-          : communitySubjectTypeLabel(l10n, previewValue.ref.normalizedType),
-      more: hub.draft.subjects.length - 1,
-      picture: imageUrl == null
-          ? null
-          : Image.network(
-              imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => ColoredBox(
-                color: KubusFamilyColors.of(context).offset,
-                child: const Center(
-                  child: KubusIcon(KubusGlyph.nopicture, size: 24),
-                ),
-              ),
-            ),
-      showLink: showLink,
-      onLink: () => _pickSubject(hub),
-      onRemove: () {
-        hub.setDraftSubject();
-        hub.setDraftArtwork(null);
-      },
-    );
-  }
+  Widget _buildSubjectAttachmentCard(CommunityHubProvider hub) =>
+      CommunityComposerSubjectControl(
+        draft: hub.draft,
+        onRemove: () {
+          hub.setDraftSubject();
+          hub.setDraftArtwork(null);
+        },
+      );
 
   Future<void> _pickSubject(CommunityHubProvider hub) async {
     final fence = CommunitySessionFence(hub);
-    final subjectProvider = context.read<CommunitySubjectProvider>();
-    final selection = await CommunitySubjectPicker.pick(
+    final picked = await CommunityComposerSubjectControl.pick(
       context,
-      initialType: hub.draft.subjectType,
-      current: resolveCommunityDraftSubjectPreview(
-        draft: hub.draft,
-        providerPreview: switch (communityDraftSubjectRef(hub.draft)) {
-          null => null,
-          final ref => subjectProvider.previewFor(ref),
-        },
-      ),
+      hub.draft,
+      hub,
     );
+    final selection = picked.selection;
     if (selection == null || !fence.isCurrent || !mounted) return;
     if (selection.cleared) {
       hub.setDraftSubject();
@@ -373,7 +279,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     }
     final selected = selection.preview;
     if (selected == null) return;
-    subjectProvider.upsertPreview(selected);
+    picked.provider.upsertPreview(selected);
     hub.setDraftSubject(type: selected.ref.normalizedType, id: selected.ref.id);
     if (selected.ref.normalizedType == 'artwork') {
       hub.setDraftArtwork(
@@ -389,9 +295,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   }
 
   Widget _buildLocationAttachmentCard(CommunityHubProvider hub) {
-    final location = hub.draft.location;
-    final label =
-        _selectedLocation ?? hub.draft.locationLabel ?? location?.name;
+    final label = _selectedLocation ?? hub.draft.locationLabel;
     return CommunityComposerLocationControl(
       locationName: label,
       removeLabel: AppLocalizations.of(context)!.commonRemove,
@@ -584,9 +488,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       final draft = hub.draft;
       final draftRevision = hub.draftRevision;
       var submittedDraftCleared = false;
-      final location = draft.location;
-      final locationName =
-          _selectedLocation ?? draft.locationLabel ?? location?.name;
+      final locationName = _selectedLocation ?? draft.locationLabel;
 
       await _composerMedia.publish<void>(
         upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
@@ -616,7 +518,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationLabel: locationName,
             );
           } else {
@@ -632,10 +533,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationName: locationName,
-              locationLat: location?.lat,
-              locationLng: location?.lng,
             );
           }
           // As in the inline composer: the words are sent, whether the page is

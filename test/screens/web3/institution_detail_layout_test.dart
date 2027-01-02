@@ -1146,7 +1146,7 @@ void main() {
     expect(find.text('Follow account'), findsOneWidget);
 
     AccountIdentity.setAccountKey('account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await switchedReadStarted.future;
     await tester.pumpAndSettle();
     expect(find.text('Unfollow account'), findsOneWidget);
@@ -1177,13 +1177,9 @@ class _RecordingInstitutionSavedItems extends SavedItemsProvider {
   Future<void> setInstitutionSaved(
     String institutionId,
     bool isSaved, {
-    DateTime? timestamp,
     String? title,
     String? subtitle,
     String? imageUrl,
-    String? authorId,
-    String? authorName,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
     setCalls += 1;
     saved = isSaved;

@@ -68,7 +68,8 @@ class SpatialRecordCard extends StatelessWidget {
             '${l10n.spatialLibraryVersionLabel(record.version!)}'
         : status.label;
     final meta = <String>[
-      NodeStatePresentation.formatBytes(record.totalBytes),
+      NodeStatePresentation.formatBytes(record.totalBytes,
+          locale: l10n.localeName),
       MaterialLocalizations.of(context).formatMediumDate(record.capturedAt),
     ].join(' · ');
 

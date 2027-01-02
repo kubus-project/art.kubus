@@ -3,12 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../models/user.dart';
-import '../../models/user_profile.dart';
-import '../../services/user_service.dart';
 import '../../utils/keyboard_inset_resolver.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/media_url_resolver.dart';
 import '../common/kubus_square_button.dart';
 import '../navigation/kubus_page.dart';
 import '../navigation/kubus_place.dart';
@@ -52,25 +48,6 @@ class ProfileEditPage extends StatelessWidget {
 
   static const double _formWidth = 554;
   static const Size _saveSize = Size(118, 48);
-
-  /// The refresh other screens listen for after a save. The profile carries no
-  /// count of posts, so the one already known for this account is kept.
-  static User updatedUser(UserProfile profile) => User(
-        id: profile.walletAddress,
-        name: profile.displayName,
-        username: profile.username,
-        bio: profile.bio,
-        profileImageUrl: profile.avatar,
-        coverImageUrl: MediaUrlResolver.resolve(profile.coverImage),
-        followersCount: profile.stats?.followersCount ?? 0,
-        followingCount: profile.stats?.followingCount ?? 0,
-        postsCount:
-            UserService.getCachedUser(profile.walletAddress)?.postsCount ?? 0,
-        isFollowing: false,
-        isVerified: false,
-        joinedDate: profile.createdAt.toIso8601String(),
-        achievementProgress: [],
-      );
 
   /// Brings the first field the form rejected into view.
   static void showFirstError(BuildContext? form) {

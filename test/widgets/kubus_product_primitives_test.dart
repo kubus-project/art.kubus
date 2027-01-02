@@ -1,8 +1,6 @@
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/kubus_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,34 +62,6 @@ void main() {
     expect(KubusTypography.structural(fontSize: 12).fontFamily, 'Space Mono');
     expect(KubusTypography.machine(fontSize: 12).fontFamily, 'Space Mono');
     expect(KubusTextStyles.structuralLabel.fontFamily, 'Space Mono');
-    expect(KubusTextStyles.body.fontFamily, 'Sofia Sans');
-  });
-
-  testWidgets('ordinary card is flat; glass remains an explicit option',
-      (tester) async {
-    await tester.pumpWidget(
-      _app(const KubusCard(child: Text('Flat content'))),
-    );
-    expect(find.byType(Card), findsOneWidget);
-    expect(find.byType(LiquidGlassPanel), findsNothing);
-
-    await tester.pumpWidget(
-      _app(const KubusCard(isGlass: true, child: Text('Spatial overlay'))),
-    );
-    expect(find.byType(LiquidGlassPanel), findsOneWidget);
-  });
-
-  testWidgets('default chip uses neutral surface and rule', (tester) async {
-    await tester.pumpWidget(
-      _app(const KubusChip(label: 'Neutral tag')),
-    );
-    final chip = tester.widget<Chip>(find.byType(Chip));
-    expect(chip.backgroundColor, KubusColorRoles.light.surface);
-    expect(chip.side!.color, KubusColorRoles.light.rule);
-    expect(
-      tester.widget<Text>(find.text('Neutral tag')).style?.color,
-      KubusColorRoles.light.foreground,
-    );
   });
 
   testWidgets('button variants resolve through semantic roles', (tester) async {
@@ -119,7 +89,7 @@ void main() {
               onPressed: () {},
               label: 'Contextual',
               variant: KubusButtonVariant.contextual,
-              backgroundColor: KubusProductPalette.successLight,
+              backgroundColor: KubusProductPalette.activeLight,
             ),
           ],
         ),

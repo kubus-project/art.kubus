@@ -76,10 +76,7 @@ abstract final class MapClusterStack {
       _edge(count) * (.57735 + .285 * levels(count)) + 3;
 
   static void paint(Canvas canvas, Size size,
-      {required int count,
-      required List<Color> colors,
-      required bool dark,
-      TextStyle? labelStyle}) {
+      {required int count, required List<Color> colors, required bool dark}) {
     final family = dark ? KubusFamilyColors.dark : KubusFamilyColors.light;
     final x = size.width / 2,
         edge = _edge(count),
@@ -106,12 +103,11 @@ abstract final class MapClusterStack {
       face(Color.lerp(color, KubusFamilyColors.dark.ink, .38)!,
           [left, back, right, front]);
     }
-    final style = labelStyle ??
-        KubusTypography.content(
-            fontSize: 19,
-            height: 1,
-            fontWeight: FontWeight.w800,
-            color: KubusFamilyColors.light.ink);
+    final style = KubusTypography.content(
+        fontSize: 19,
+        height: 1,
+        fontWeight: FontWeight.w800,
+        color: KubusFamilyColors.light.ink);
     final text = TextPainter(
         text: TextSpan(text: '$count', style: style),
         textDirection: TextDirection.ltr)

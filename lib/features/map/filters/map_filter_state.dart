@@ -283,12 +283,6 @@ class KubusMapFilterState {
     return copyWith(visibleContentLayers: nextLayers);
   }
 
-  KubusMapFilterState toggleContentLayer(ArtMarkerType type) =>
-      withContentLayerVisibility(
-        type,
-        visible: !visibleContentLayers.contains(type),
-      );
-
   KubusMapFilterState withAllContentLayersVisible() =>
       copyWith(visibleContentLayers: allContentLayers);
 

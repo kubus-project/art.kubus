@@ -23,9 +23,6 @@ class HelloAfterActionPage extends StatelessWidget {
     required this.actionFailureFallback,
     required this.onContinue,
     this.failureSentence,
-    this.stepIndex,
-    this.stepCount,
-    this.stepAnnouncement,
     this.onBack,
   });
 
@@ -41,9 +38,6 @@ class HelloAfterActionPage extends StatelessWidget {
   final String continueLabel;
   final String actionFailureFallback;
   final IntroductionAsyncCallback onContinue;
-  final int? stepIndex;
-  final int? stepCount;
-  final String? stepAnnouncement;
   final VoidCallback? onBack;
 
   @override
@@ -60,9 +54,6 @@ class HelloAfterActionPage extends StatelessWidget {
     return IntroductionFrame(
       title: title,
       desktopChild: _desktopContent(context, line, detail),
-      stepIndex: stepIndex,
-      stepCount: stepCount,
-      stepAnnouncement: stepAnnouncement,
       onBack: onBack,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -91,10 +82,7 @@ class HelloAfterActionPage extends StatelessWidget {
                 context,
                 math.min(
                   20.0,
-                  constraints.maxWidth /
-                      (2 *
-                          IntroductionMapGround.tileCount *
-                          0.8660254037844386),
+                  constraints.maxWidth / IntroductionMapGround.widthFor(1),
                 ),
               ),
             ),
@@ -123,9 +111,8 @@ class HelloAfterActionPage extends StatelessWidget {
               44.0,
               (constraints.maxWidth - _desktopCopyWidth - KubusSpace.s21) /
                   (6 * math.sqrt(3)));
-          final mapWidth =
-              IntroductionMapGround.tileCount * math.sqrt(3) * unit;
-          final mapHeight = (IntroductionMapGround.tileCount + 2) * unit;
+          final mapWidth = IntroductionMapGround.widthFor(unit);
+          final mapHeight = IntroductionMapGround.heightFor(unit);
           final peak = constraints.maxWidth - mapWidth / 2;
           double edgeAt(double unit, double peak) =>
               2 * unit + math.max(0.0, peak - _desktopCopyWidth) / math.sqrt(3);
@@ -160,8 +147,7 @@ class HelloAfterActionPage extends StatelessWidget {
       );
 
   Widget _map(BuildContext context, double unit) {
-    final width =
-        2 * IntroductionMapGround.tileCount * 0.8660254037844386 * unit;
+    final width = IntroductionMapGround.widthFor(unit);
     final edge = 4 * unit;
     final cubeWidth = math.sqrt(3) * edge;
     final base = IntroductionMapGround.point(7, 6, unit);
@@ -173,7 +159,7 @@ class HelloAfterActionPage extends StatelessWidget {
           unit: unit,
           child: SizedBox(
             width: width,
-            height: (IntroductionMapGround.tileCount + 2) * unit,
+            height: IntroductionMapGround.heightFor(unit),
             child: Stack(
               clipBehavior: Clip.none,
               children: <Widget>[

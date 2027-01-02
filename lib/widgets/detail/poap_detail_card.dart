@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/media_url_resolver.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_flat_link.dart';
 import 'detail_shell_components.dart';
 import '../common/kubus_stock_icon.dart';
+import '../common/kubus_cached_image.dart';
 
 /// A claimable attendance record within its event or exhibition columns.
 /// [code] is an internal identifier and is never shown as page copy.
@@ -111,7 +111,7 @@ class PoapDetailCard extends StatelessWidget {
             .where((item) => item.value.trim().isNotEmpty)
             .isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s13),
-          DetailContextCluster(compact: true, items: contextItems),
+          DetailContextCluster(items: contextItems),
         ],
         if (canClaim && onClaim != null) ...[
           const SizedBox(height: KubusSpace.s13),
@@ -133,17 +133,12 @@ class _IconBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved = MediaUrlResolver.resolve(iconUrl);
-
     return SizedBox.square(
       dimension: KubusSpace.s55,
-      child: resolved != null && resolved.trim().isNotEmpty
-          ? Image.network(
-              resolved,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _fallbackIcon(context),
-            )
-          : _fallbackIcon(context),
+      child: KubusCachedImage(
+        imageUrl: iconUrl,
+        placeholderBuilder: _fallbackIcon,
+      ),
     );
   }
 

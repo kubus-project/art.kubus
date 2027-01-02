@@ -53,13 +53,8 @@ class GlassCapabilitiesProvider with ChangeNotifier {
     AppConfig.debugPrint(message);
   }
 
-  GlassMode get mode => _mode;
-
   /// Canonical policy: whether blur is currently allowed.
   bool get allowBlur => _mode == GlassMode.blur;
-
-  /// Compatibility alias. Prefer [allowBlur].
-  bool get isBlurEnabled => allowBlur;
 
   /// The effective "reduce effects" state, whether user-set or auto-detected.
   bool get reduceEffects =>
@@ -381,17 +376,6 @@ class GlassCapabilitiesProvider with ChangeNotifier {
   // Static helper for places that cannot use context.watch
   // ---------------------------------------------------------------------------
 
-  /// Read the current blur policy without rebuilding.
-  ///
-  /// Falls back to [GlassMode.blur] if the provider is not in the tree.
-  static bool allowBlurEnabled(BuildContext context) {
-    try {
-      return context.read<GlassCapabilitiesProvider>().allowBlur;
-    } catch (_) {
-      return true;
-    }
-  }
-
   /// Watch the current blur policy and rebuild when it changes.
   ///
   /// Falls back to [GlassMode.blur] if the provider is not in the tree.
@@ -404,9 +388,6 @@ class GlassCapabilitiesProvider with ChangeNotifier {
       return true;
     }
   }
-
-  /// Compatibility alias. Prefer [allowBlurEnabled].
-  static bool blurEnabled(BuildContext context) => allowBlurEnabled(context);
 
   // ---------------------------------------------------------------------------
   // Lifecycle

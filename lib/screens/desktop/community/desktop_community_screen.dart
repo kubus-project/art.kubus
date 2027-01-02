@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../community/messages_screen.dart';
 import '../../../widgets/inline_loading.dart';
+import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/home/home_following_section.dart';
 import '../../../widgets/home/home_parts.dart' show HomeHeading, HomeMessage;
 import 'package:provider/provider.dart';
@@ -28,15 +29,12 @@ import '../../../providers/community_comments_provider.dart';
 import '../../../providers/community_interactions_provider.dart';
 import '../../../providers/profile_package_controller.dart';
 import '../../../community/community_interactions.dart';
-import '../../../community/community_reply_draft.dart';
 import '../../../models/community_group.dart';
 import '../../../models/conversation.dart';
 import '../../../models/promotion.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/block_list_service.dart';
-import '../../../services/profile_package_mutation_tracker.dart';
 import '../../../services/public_action_outbox_service.dart';
-import '../../../services/community_post_save_controller.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../services/user_service.dart';
 import '../../../services/share/share_service.dart';
@@ -45,22 +43,20 @@ import '../../../widgets/identity/kubus_identity_avatar.dart';
 import '../../../widgets/achievement/badge_unlock.dart';
 import '../../../widgets/community/community_compose_intent_resumer.dart';
 import '../../../widgets/community/post_like_settlement.dart';
-import '../../../services/pending_action_executor.dart';
 import '../../../widgets/community/community_post_card.dart';
 import '../../../widgets/community/community_post_options_sheet.dart';
 import '../../../widgets/community/community_place_name_dialog.dart';
 import '../../../widgets/community/community_repost_flow.dart';
 import '../../../widgets/community/community_search_row.dart';
 import '../../../utils/community_search_results.dart';
-import '../../../widgets/community/community_subject_picker.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/creator_display_format.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/community_screen_utils.dart';
+import '../../../utils/community_post_navigation.dart';
 import '../../../utils/home/home_quick_action_executor.dart';
 import '../../../utils/home/home_quick_action_models.dart';
 import '../../../utils/institution_navigation.dart';
-import '../../../utils/media_url_resolver.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../utils/user_profile_navigation.dart';
 import '../../../utils/profile_identity_navigation.dart';
@@ -102,12 +98,10 @@ import '../../community/community_group_creation.dart';
 import '../../../widgets/community/community_group_picker_content.dart';
 import '../../../widgets/community/community_group_sections.dart';
 import '../../../widgets/community/community_inline_comments.dart';
-import '../../../widgets/community/community_likes_sheet.dart';
 import '../../../widgets/profile_identity_summary.dart';
 import '../../community/group_feed_screen.dart';
 import '../../community/post_detail_screen.dart';
 import '../../download_app_screen.dart';
-import '../../../utils/map_navigation.dart';
 import '../../web3/achievements/achievements_page.dart';
 import '../../../widgets/community/contextual_contribution_card.dart';
 
@@ -115,9 +109,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
-import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
-import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/kubus_problem_line.dart';
@@ -246,7 +238,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   final Set<String> _followRequestsInFlight = <String>{};
   final Map<String, String> _pendingSuggestedFollowTargets = <String, String>{};
   final Set<String> _deleteDialogOpenPostIds = <String>{};
-  final Set<String> _deleteInFlightPostIds = <String>{};
 
   // Feed state for different tabs
   final _discover = CommunityTimeline(false),
@@ -259,10 +250,10 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
   // A like the continuation confirms for a post in this feed is shown on its
   // card at once, without reloading the list or moving the scroll position.
   late final PostLikeSettlementWatcher _likeSettlements =
-      PostLikeSettlementWatcher(
-    _applySettledPostLike,
-    onLikeStarted: _applyStartedPostLike,
-    onLikeAttemptEnded: _applyEndedPostLike,
+      PostLikeSettlementWatcher.forFeeds(
+    feeds: () => [_followingPosts, _discoverPosts],
+    interactions: () => context.read<CommunityInteractionsProvider>(),
+    repaint: setState,
     onFollowSettled: _applySettledFollow,
   );
 
@@ -388,7 +379,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
     var isSignedIn = false;
     try {
       isSignedIn = context.read<ProfileProvider>().isSignedIn;
-    } catch (_) {}
+    } catch (_) {
+      // The desktop feed can render as a guest when profile state is absent.
+    }
     _lastObservedProfileSignedIn = isSignedIn;
     final groupHub = context.read<CommunityHubProvider>();
     _tabController = TabController(
@@ -436,7 +429,6 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
       _pendingSuggestedFollowTargets.clear();
       _groupActionsInFlight.clear();
       _deleteDialogOpenPostIds.clear();
-      _deleteInFlightPostIds.clear();
       _groupSearchDebounce?.cancel();
       _groupSearchController.clear();
       _isPosting = false;
@@ -486,7 +478,9 @@ class _DesktopCommunityScreenState extends State<DesktopCommunityScreen>
             _appRefreshProvider?.communityVersion ?? 0;
         _lastGlobalRefreshVersion = _appRefreshProvider?.globalVersion ?? 0;
         _appRefreshProvider?.addListener(_onAppRefreshTriggered);
-      } catch (_) {}
+      } catch (_) {
+        // Desktop feed keeps its current refresh state without this provider.
+      }
     });
   }
 

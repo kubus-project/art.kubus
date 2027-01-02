@@ -18,6 +18,7 @@ import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/auth_methods_panel_sections.dart';
 import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
@@ -313,7 +314,7 @@ void main() {
           width: 320,
           child: KubusAuthMethodButton(
             onPressed: null,
-            icon: Icons.email_outlined,
+            leading: KubusStockIcon(Icons.email_outlined),
             label: 'Email',
           ),
         ),
@@ -444,17 +445,14 @@ void main() {
               roles: KubusColorRoles.of(context),
               showCompactEmailForm: false,
               showInlineWalletFlow: false,
-              compactLayout: true,
               enableWallet: true,
               enableEmail: true,
               enableGoogle: true,
-              showAlternativeMethods: true,
               isGoogleSubmitting: false,
               showPreferredGoogleContinuation: false,
               emailFormShell: const SizedBox.shrink(),
               inlineWalletSurface: const SizedBox.shrink(),
               onShowCompactEmailForm: () {},
-              onToggleAlternativeMethods: (_) {},
               onShowConnectWalletModal: () {},
               onGooglePressed: () {},
               onRevealAllRegistrationMethods: () {},
@@ -488,17 +486,14 @@ void main() {
                 roles: KubusColorRoles.of(context),
                 showCompactEmailForm: false,
                 showInlineWalletFlow: false,
-                compactLayout: true,
                 enableWallet: true,
                 enableEmail: true,
                 enableGoogle: true,
-                showAlternativeMethods: true,
                 isGoogleSubmitting: false,
                 showPreferredGoogleContinuation: false,
                 emailFormShell: const SizedBox.shrink(),
                 inlineWalletSurface: const SizedBox.shrink(),
                 onShowCompactEmailForm: () {},
-                onToggleAlternativeMethods: (_) {},
                 onShowConnectWalletModal: () {},
                 onGooglePressed: () {},
                 onRevealAllRegistrationMethods: () {},
@@ -519,21 +514,6 @@ void main() {
     expect(emailSize, googleSize);
     expect(emailSize, walletSize);
     expect(emailSize.height, KubusAuthMethodMetrics.height);
-  });
-
-  test('web Google button uses the custom auth button without GIS rendering',
-      () {
-    final source = File('lib/widgets/google_sign_in_web_button_web.dart')
-        .readAsStringSync();
-
-    expect(source, contains('GoogleSignInButton'));
-    expect(source, contains('signIn: GoogleAuthService().signIn'));
-    expect(source, isNot(contains('renderButton(')));
-    expect(source, isNot(contains('authenticationEvents.listen')));
-    expect(source, isNot(contains('transparent activation layer')));
-    expect(source, isNot(contains('Opacity(')));
-    expect(source, isNot(contains('opacity: 0')));
-    expect(source, isNot(contains('_KubusGoogleButtonSurface')));
   });
 
   test(

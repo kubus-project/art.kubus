@@ -12,7 +12,6 @@ import 'package:art_kubus/screens/node/my_nodes_screen.dart';
 import '../../support/messages_inbox_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:art_kubus/widgets/community/community_composer_media_tray.dart';
@@ -59,7 +58,6 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/screens/activity/view_history_screen.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
@@ -152,6 +150,7 @@ import '../../support/semantics_tree.dart';
 import '../../support/verification_fixtures.dart';
 import '../../support/security_page_fixture.dart';
 import '../../support/wide_page.dart';
+import '../../support/frames.dart';
 
 const _show = Exhibition(
     id: 'show',
@@ -601,7 +600,7 @@ List<_Case> _cases() => [
       const _Case('artwork', 'Riverside mural',
           DesktopArtworkDetailScreen(artworkId: 'art-a')),
       const _Case('artwork-link', 'Riverside mural',
-          DesktopArtworkDetailScreen(artworkId: 'art-a', showAppBar: true),
+          DesktopArtworkDetailScreen(artworkId: 'art-a'),
           label: 'Details'),
       const _Case('collection', _collection,
           CollectionDetailScreen(collectionId: 'work')),
@@ -628,8 +627,6 @@ List<_Case> _cases() => [
           label: 'Analytics'),
       const _Case(
           'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
-      const _Case('history', 'History', ViewHistoryScreen(embedded: true),
-          strip: true),
       const _Case('achievements', 'Badges', AchievementsPage()),
       const _Case('desktop-wallet', 'Wallet', DesktopConnectWalletScreen(),
           label: 'Details'),
@@ -925,7 +922,7 @@ const _pictures = {
 List<_Case> _bare() => [
       const _Case('edit', 'Edit', ProfileEditScreen()),
       const _Case('updates', 'Updates', HomeUpdatesScreen()),
-      const _Case('activity', 'Activity', ActivityScreen(embedded: true)),
+      const _Case('activity', 'Lately', ActivityScreen()),
       const _Case('owner-bare', _artist, desktop_owner.ProfileScreen()),
       _Case(
           'person',
@@ -974,8 +971,7 @@ List<_Case> _bare() => [
           CollectionSettingsScreen(
               collectionIndex: -1,
               collectionName: _collection,
-              collectionId: 'work',
-              embedded: true)),
+              collectionId: 'work')),
       const _Case('exhibition-creator', 'Exhibition',
           ExhibitionCreatorScreen(embedded: true)),
       const _Case('collection-creator', 'Collection',
@@ -1121,22 +1117,6 @@ void _expectClearCorner(WidgetTester tester, {String? reason}) {
   }
 }
 
-// Opt-in capture uses the same paint layer and local fonts as test/qa.
-Future<void> _capture(WidgetTester tester, String name) async {
-  final path = Platform.environment['QA_HEAD_SHOTS'];
-  if (path == null) return;
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final file = File('$path-$name.png');
-    file.parent.createSync(recursive: true);
-    file.writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
-
 /// The first wallet step alone offers the choices; the title stays on every step.
 Finder _walletChoice() =>
     find.text('Connect external wallet', findRichText: true);
@@ -1164,7 +1144,6 @@ void main() {
       MessagesScreen(),
       CollectionDetailScreen(collectionId: 'collection'),
     ]) {
-      expect(DesktopShellFrame.usesRailBack(page), isTrue, reason: '$page');
       expect(DesktopShellFrame.fillsWindow(page), isFalse, reason: '$page');
     }
   });
@@ -1501,7 +1480,7 @@ void main() {
         }
 
         AccountIdentity.setAccountKey('');
-        await AccountIdentity.notifyChanged();
+        AccountIdentity.notifyListenersChanged();
         await tester.pump();
         await _settle(tester);
         if (secondAbove) {
@@ -1546,7 +1525,7 @@ void main() {
       expect(find.text('Private group words'), findsOneWidget);
 
       AccountIdentity.setAccountKey('private-post-after');
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await tester.pump();
       await _settle(tester);
       expect(find.byWidget(page), findsNothing);
@@ -1843,7 +1822,7 @@ void main() {
               _expectOneHead(tester, sample);
             }
             if (read == _Read.ready && _pictures.contains(sample.name)) {
-              await _capture(tester, '${sample.name}-${width.toInt()}-light');
+              await saveFrame(tester, '${sample.name}-${width.toInt()}-light');
             }
           }
           await tester.tap(find.byTooltip('Back'));
@@ -1986,7 +1965,7 @@ void main() {
           expect(find.byTooltip(l.desktopCommunityBackToFeedTooltip),
               findsNothing);
           _oneRailBack(tester);
-          await _capture(tester, '$pane-${pushed ? "pushed" : "main"}');
+          await saveFrame(tester, '$pane-${pushed ? "pushed" : "main"}');
           await tester.tap(find.byTooltip('Back'));
           await _settle(tester);
           expect(open, findsNothing);
@@ -2386,7 +2365,7 @@ void main() {
       expect(composer, findsNothing);
 
       // A place only the shared draft holds is asked about as well.
-      hubOf(tester).setDraftLocation(null, label: 'Old quay');
+      hubOf(tester).setDraftLocation('Old quay');
       await openComposer(tester, l);
       await tapAndSettle(tester, find.byTooltip(l.commonClose).last);
       expect(find.text(leaveBody), findsOneWidget);
@@ -2412,7 +2391,7 @@ void main() {
           isMember: true,
           isOwner: false));
       hub.setDraftSubject(type: 'artwork', id: 'art-a');
-      hub.setDraftLocation(null, label: 'Old quay');
+      hub.setDraftLocation('Old quay');
       hub.requestComposerOpen();
       await _settle(tester);
       final inline = find.byKey(const Key('desktop-inline-attachments'));
@@ -3297,7 +3276,7 @@ void main() {
       (tester) async {
     try {
       final l = await openInline(tester);
-      hubOf(tester).setDraftLocation(null, label: 'River lane');
+      hubOf(tester).setDraftLocation('River lane');
       await tapAndSettle(tester,
           find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
       var field = find.byType(EditableText).last;
@@ -3367,7 +3346,7 @@ void main() {
           Size(tester.getSize(find.byType(EventDetailScreen)).width, 4));
       // Reduced motion: still, and all of it is there.
       expect(tester.widget<LinearProgressIndicator>(line).value, 1);
-      await _capture(tester, 'event-loading-1440-light');
+      await saveFrame(tester, 'event-loading-1440-light');
     } finally {
       debugDefaultTargetPlatformOverride = null;
       await _dispose(tester);
@@ -4205,7 +4184,7 @@ void main() {
       expect(Theme.of(tester.element(find.byType(DesktopSubScreen))).brightness,
           Brightness.dark);
       _oneRailBack(tester);
-      await _capture(tester, 'exhibition-1440-dark');
+      await saveFrame(tester, 'exhibition-1440-dark');
     } finally {
       debugDefaultTargetPlatformOverride = null;
       await _dispose(tester);

@@ -20,6 +20,19 @@ enum KubusSearchResultKind {
   screen,
 }
 
+const List<String> _sharedPreviewMediaKeys = <String>[
+  'coverUrl',
+  'cover_url',
+  'thumbnailUrl',
+  'thumbnail_url',
+  'thumbnail',
+  'previewUrl',
+  'preview_url',
+  'preview',
+  'hero',
+  'banner',
+];
+
 @immutable
 class KubusSearchResult {
   const KubusSearchResult({
@@ -234,16 +247,7 @@ class KubusSearchResult {
       'images',
       'coverImageUrl',
       'cover_image_url',
-      'coverUrl',
-      'cover_url',
-      'thumbnailUrl',
-      'thumbnail_url',
-      'thumbnail',
-      'previewUrl',
-      'preview_url',
-      'preview',
-      'hero',
-      'banner',
+      ..._sharedPreviewMediaKeys,
       'artworkImage',
       'artwork_image',
       'artworkImageUrl',
@@ -285,16 +289,7 @@ class KubusSearchResult {
       'cover_image_url',
       'coverImage',
       'cover_image',
-      'coverUrl',
-      'cover_url',
-      'thumbnailUrl',
-      'thumbnail_url',
-      'thumbnail',
-      'previewUrl',
-      'preview_url',
-      'preview',
-      'hero',
-      'banner',
+      ..._sharedPreviewMediaKeys,
       'mediaUrl',
       'media_url',
       'artworkImage',
@@ -427,29 +422,6 @@ class KubusSearchResult {
 }
 
 extension KubusSearchResultKindX on KubusSearchResultKind {
-  String get wireName {
-    switch (this) {
-      case KubusSearchResultKind.artwork:
-        return 'artwork';
-      case KubusSearchResultKind.collection:
-        return 'collection';
-      case KubusSearchResultKind.profile:
-        return 'profile';
-      case KubusSearchResultKind.institution:
-        return 'institution';
-      case KubusSearchResultKind.event:
-        return 'event';
-      case KubusSearchResultKind.exhibition:
-        return 'exhibition';
-      case KubusSearchResultKind.marker:
-        return 'marker';
-      case KubusSearchResultKind.post:
-        return 'post';
-      case KubusSearchResultKind.screen:
-        return 'screen';
-    }
-  }
-
   static KubusSearchResultKind? fromRaw(String? raw) {
     switch ((raw ?? '').trim().toLowerCase()) {
       case 'artwork':

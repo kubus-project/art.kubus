@@ -18,6 +18,7 @@ import 'kubus_island.dart';
 /// under it, its handle and a push upwards close it.
 Future<void> showKubusFamilyHeader(BuildContext context) async {
   final still = MediaQuery.disableAnimationsOf(context);
+  final app = Navigator.of(context, rootNavigator: true).context;
   final member = await Navigator.of(context, rootNavigator: true)
       .push(KubusShellDialog<KubusFamilyMember>(
     transitionDuration:
@@ -50,7 +51,9 @@ Future<void> showKubusFamilyHeader(BuildContext context) async {
       ],
     ),
   ));
-  if (member != null) unawaited(openKubusFamilyMember(member));
+  if (member != null && app.mounted) {
+    unawaited(openKubusFamilyMember(app, member));
+  }
 }
 
 /// The family: the four square words and the eyes of sentinel, each with one

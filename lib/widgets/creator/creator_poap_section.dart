@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
+import '../../models/exhibition.dart' show ExhibitionPoap;
+import '../../services/public_entity_load_outcome.dart';
 import '../common/kubus_check_square.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../detail/poap_detail_card.dart';
@@ -13,25 +15,23 @@ import 'flat/creator_fields.dart';
 /// creators. Persisted through PUT /api/{events|exhibitions}/:id/poap after
 /// the main entity save succeeds.
 class CreatorPoapConfig {
-  bool enabled;
-  final TextEditingController titleController;
-  final TextEditingController descriptionController;
-  int rewardKub8;
-  String rarity;
+  bool enabled = false;
+  final titleController = TextEditingController();
+  final descriptionController = TextEditingController();
+  int rewardKub8 = 0;
+  String rarity = 'common';
   String proofType = 'marker_attendance';
   Uint8List? iconBytes;
   String? iconFileName;
   String? iconUrl;
 
-  CreatorPoapConfig({
-    this.enabled = false,
-    String? title,
-    String? description,
-    this.rewardKub8 = 0,
-    this.rarity = 'common',
-    this.iconUrl,
-  })  : titleController = TextEditingController(text: title ?? ''),
-        descriptionController = TextEditingController(text: description ?? '');
+  /// The badge that is stored is being read, or could not be.
+  bool readPending = false;
+  bool readFailed = false;
+  bool previouslyConfigured = false;
+
+  /// Something was written into the form since it was last read or saved.
+  bool touched = false;
 
   void dispose() {
     titleController.dispose();
@@ -39,6 +39,61 @@ class CreatorPoapConfig {
   }
 
   bool get hasTitle => titleController.text.trim().isNotEmpty;
+
+  /// Reads the stored badge into the form; what was written meanwhile stays.
+  Future<void> readStored(
+    Future<ExhibitionPoap?> Function() fetch, {
+    required void Function(VoidCallback apply) update,
+  }) async {
+    update(() {
+      readPending = true;
+      readFailed = false;
+    });
+    try {
+      final badge = await fetch();
+      update(() {
+        readPending = false;
+        if (badge == null ||
+            (badge.id.isEmpty && badge.title.trim().isEmpty) ||
+            touched) {
+          return;
+        }
+        previouslyConfigured = true;
+        applyPreview(
+          title: badge.title,
+          description: badge.description,
+          rarity: badge.rarity,
+          iconUrl: badge.iconUrl,
+          rewardKub8: badge.rewardKub8,
+        );
+      });
+    } catch (error) {
+      final notFound = isEntityNotFoundError(error);
+      if (!notFound) debugPrint('CreatorPoapConfig: POAP load failed: $error');
+      update(() {
+        readPending = false;
+        readFailed = !notFound;
+      });
+    }
+  }
+
+  void applyPreview({
+    required String title,
+    String? description,
+    required String rarity,
+    String? iconUrl,
+    required int rewardKub8,
+  }) {
+    enabled = true;
+    this.rarity =
+        rarity.trim().isNotEmpty ? rarity.trim().toLowerCase() : 'common';
+    proofType = 'marker_attendance';
+    this.iconUrl = iconUrl;
+    this.rewardKub8 = rewardKub8;
+    if (!kPoapRarities.contains(this.rarity)) this.rarity = 'common';
+    titleController.text = title;
+    descriptionController.text = description ?? '';
+  }
 
   Map<String, dynamic> toPayload({String? uploadedIconUrl}) {
     final icon = (uploadedIconUrl ?? iconUrl ?? '').trim();
@@ -100,7 +155,6 @@ class CreatorPoapSection extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onPickIcon;
   final bool enabled;
-  final Color? accentColor;
   final String? inlineTitle, inlineSubtitle;
 
   const CreatorPoapSection({
@@ -111,7 +165,6 @@ class CreatorPoapSection extends StatelessWidget {
     this.inlineTitle,
     this.inlineSubtitle,
     this.enabled = true,
-    this.accentColor,
   });
 
   @override
@@ -140,8 +193,7 @@ class CreatorPoapSection extends StatelessWidget {
             title: l10n.creatorPoapEnableTitle,
             subtitle: l10n.creatorPoapEnableSubtitle,
             value: config.enabled,
-            onChanged: enabled ? toggle : null,
-            activeColor: accentColor),
+            onChanged: enabled ? toggle : null),
       if (config.enabled) ...[
         const CreatorFieldSpacing(),
         CreatorTextBox(

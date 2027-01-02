@@ -9,30 +9,13 @@ import '../config/config.dart';
 import 'http_client_factory.dart';
 import 'public_fallback_service.dart';
 import 'solana_wallet_service.dart';
-import 'telemetry/telemetry_uuid.dart';
+import 'storage_config.dart';
+import '../utils/stable_json.dart';
+import '../utils/uuid.dart';
 
-Map<String, dynamic> _normalizeQueuedActionPayload(dynamic raw) {
-  if (raw is! Map) {
-    return const <String, dynamic>{};
-  }
-
-  final keys = raw.keys.map((entry) => entry.toString()).toList()..sort();
-  final normalized = <String, dynamic>{};
-  for (final key in keys) {
-    normalized[key] = _normalizeQueuedActionJsonValue(raw[key]);
-  }
-  return normalized;
-}
-
-dynamic _normalizeQueuedActionJsonValue(dynamic value) {
-  if (value is Map) {
-    return _normalizeQueuedActionPayload(value);
-  }
-  if (value is List) {
-    return value.map(_normalizeQueuedActionJsonValue).toList(growable: false);
-  }
-  return value;
-}
+/// A stored payload in the order in which it is signed.
+Map<String, dynamic> _queuedPayload(dynamic raw) =>
+    raw is Map ? stableJson(raw)! as Map<String, dynamic> : const {};
 
 class PublicActionDraftPayload {
   const PublicActionDraftPayload({
@@ -79,7 +62,7 @@ class PublicQueuedActionRecord {
       entityType: (json['entityType'] ?? '').toString().trim(),
       entityId: (json['entityId'] ?? '').toString().trim(),
       createdAt: (json['createdAt'] ?? '').toString().trim(),
-      payload: _normalizeQueuedActionPayload(json['payload']),
+      payload: _queuedPayload(json['payload']),
       signature: (json['signature'] ?? '').toString().trim(),
       publicKey: (json['publicKey'] ?? '').toString().trim(),
     );
@@ -93,7 +76,7 @@ class PublicQueuedActionRecord {
       'entityType': entityType,
       'entityId': entityId,
       'createdAt': createdAt,
-      'payload': _normalizeQueuedActionPayload(payload),
+      'payload': stableJson(payload),
       'signature': signature,
       'publicKey': publicKey,
     };
@@ -141,7 +124,6 @@ class PublicActionOutboxService extends ChangeNotifier {
   int _queuedActionCount = 0;
 
   int get queuedActionCount => _queuedActionCount;
-  AppRuntimeMode get lastSeenMode => _lastSeenMode;
   bool get canQueueSignedActions => _activeSignerWallet != null;
 
   String? get _activeSignerWallet {
@@ -180,10 +162,6 @@ class PublicActionOutboxService extends ChangeNotifier {
             record.actionType.toLowerCase() == 'unfollow') &&
         record.entityId.trim() == target);
   }
-
-  @visibleForTesting
-  bool get hasSignerBindingForTesting =>
-      _walletService != null && _walletAddressResolver != null;
 
   Future<void> initialize() {
     if (!AppConfig.web3Enabled) return Future<void>.value();
@@ -296,9 +274,9 @@ class PublicActionOutboxService extends ChangeNotifier {
     final normalizedActionType = draft.actionType.trim().toLowerCase();
     final normalizedEntityType = draft.entityType.trim().toLowerCase();
     final createdAt = DateTime.now().toUtc().toIso8601String();
-    final payload = _normalizePayload(draft.payload);
-    final clientActionId = TelemetryUuid.v4();
-    final message = _stableJsonEncode(<String, dynamic>{
+    final payload = stableJson(draft.payload) as Map<String, dynamic>;
+    final clientActionId = randomUuid();
+    final message = stableJsonEncode(<String, dynamic>{
       'actionType': normalizedActionType,
       'clientActionId': clientActionId,
       'createdAt': createdAt,
@@ -505,6 +483,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     return completer.future;
   }
 
+  @visibleForTesting
   void bindHttpClient(http.Client client) {
     _client = client;
   }
@@ -585,7 +564,9 @@ class PublicActionOutboxService extends ChangeNotifier {
     } catch (_) {
       try {
         await prefs.reload();
-      } catch (_) {}
+      } catch (_) {
+        // The original outbox write failure remains the reported error.
+      }
       rethrow;
     }
   }
@@ -618,7 +599,7 @@ class PublicActionOutboxService extends ChangeNotifier {
       final response = await _client
           .post(
             Uri.parse(
-              '${_normalizeBaseUrl(AppConfig.baseApiUrl)}/api/public-sync/actions',
+              '${StorageConfig.normalizeBaseUrl(AppConfig.baseApiUrl)}/api/public-sync/actions',
             ),
             headers: const <String, String>{
               'Content-Type': 'application/json',
@@ -728,41 +709,6 @@ class PublicActionOutboxService extends ChangeNotifier {
       return;
     }
     unawaited(flush());
-  }
-
-  static Map<String, dynamic> _normalizePayload(dynamic raw) {
-    if (raw is! Map) {
-      return const <String, dynamic>{};
-    }
-
-    final keys = raw.keys.map((entry) => entry.toString()).toList()..sort();
-    final normalized = <String, dynamic>{};
-    for (final key in keys) {
-      final value = raw[key];
-      normalized[key] = _normalizeJsonValue(value);
-    }
-    return normalized;
-  }
-
-  static dynamic _normalizeJsonValue(dynamic value) {
-    if (value is Map) {
-      return _normalizePayload(value);
-    }
-    if (value is List) {
-      return value.map(_normalizeJsonValue).toList(growable: false);
-    }
-    return value;
-  }
-
-  static String _stableJsonEncode(dynamic value) {
-    return jsonEncode(_normalizeJsonValue(value));
-  }
-
-  String _normalizeBaseUrl(String baseUrl) {
-    final trimmed = baseUrl.trim();
-    return trimmed.endsWith('/')
-        ? trimmed.substring(0, trimmed.length - 1)
-        : trimmed;
   }
 }
 

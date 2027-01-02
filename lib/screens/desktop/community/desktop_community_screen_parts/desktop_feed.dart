@@ -78,8 +78,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                                   hintText: l.desktopCommunitySearchHint,
                                   semanticsLabel: l.commonSearch,
                                   onSubmitted: _handleSearchSubmit,
-                                  autofocus: true,
-                                  flat: true),
+                                  autofocus: true),
                               const SizedBox(height: KubusSpace.s13)
                             ],
                             _composer(theme),
@@ -680,11 +679,8 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
         () => _openDirectoryGroup(g),
         leading: SizedBox.square(
             dimension: 48,
-            child: switch (MediaUrlResolver.resolveDisplayUrl(g.coverImage)) {
-              final String url => Image.network(url,
-                  fit: BoxFit.cover, errorBuilder: (_, __, ___) => groupIcon),
-              null => groupIcon
-            }));
+            child: KubusCachedImage(
+                imageUrl: g.coverImage, placeholderBuilder: (_) => groupIcon)));
     final now = widget.now().toLocal();
     final today = DateUtils.dateOnly(now);
     // EventScheduleTime stores floating civil fields in UTC. Instants have

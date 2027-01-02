@@ -1,3 +1,4 @@
+import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -81,6 +82,26 @@ void main() {
     );
     // The profile row id still names this profile as an identifier.
     expect(profile.isCurrentAccount(rowId), isTrue);
+  });
+
+  test('a post of the account is its own under another wallet too', () async {
+    final profile = ProfileProvider(
+        apiService: WalletProfileApi(legacyJson()..['userId'] = accountId));
+    BackendApiService().setAuthTokenForTesting(AccountSessionFixture.jwt(
+        accountId: accountId, wallet: forcedSignOutWallet));
+    await profile.loadAuthenticatedProfile();
+    CommunityPost post(String? account, String wallet) => CommunityPost(
+          id: 'p',
+          content: 'Words',
+          timestamp: DateTime.utc(2026),
+          authorIdentityData: communityRepostIdentityDataFromPayload(
+            {'userId': account, 'walletAddress': wallet},
+            fallbackLabel: 'Author',
+          ),
+        );
+    expect(profile.wrotePost(post(accountId, 'other-wallet')), isTrue);
+    expect(profile.wrotePost(post(null, forcedSignOutWallet)), isTrue);
+    expect(profile.wrotePost(post(rowId, forcedSignOutWallet)), isFalse);
   });
 
   test('a session for another account still does not adopt the profile',

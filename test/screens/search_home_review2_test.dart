@@ -113,9 +113,7 @@ class _RefusedChange implements BackendApiService {
       {'id': collectionId, 'name': 'Public collection'};
   @override
   Future<void> addArtworkToCollection(
-          {required String collectionId,
-          required String artworkId,
-          String? notes}) async =>
+          {required String collectionId, required String artworkId}) async =>
       throw const BackendApiRequestException(
           statusCode: 404, path: '/api/collections/c/artworks');
   @override
@@ -227,7 +225,7 @@ void main() {
     addTearDown(collections.dispose);
     await collections.fetchCollection('c', force: true);
     await expectLater(
-        collections.addArtwork(collectionId: 'c', artworkId: 'deleted'),
+        collections.addArtworks(collectionId: 'c', artworkIds: ['deleted']),
         throwsA(isA<BackendApiRequestException>()));
     expect(collections.isNotFound('c'), isFalse);
     expect(collections.getCollectionById('c'), isNotNull);

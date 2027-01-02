@@ -141,21 +141,6 @@ void main() {
       final geometry = feature['geometry'] as Map<String, dynamic>;
       expect(geometry['coordinates'], <double>[14.5, 46.05]);
     });
-
-    test('a far marker honours a spiderfy position override', () {
-      final feature = kubusFarMarkerFeature(
-        marker: near1,
-        colorHex: '#000000',
-        blankIconId: 'blank',
-        positionOverride: const LatLng(1, 2),
-        spiderfied: true,
-      );
-      expect(
-        (feature['geometry'] as Map)['coordinates'],
-        <double>[2.0, 1.0],
-      );
-      expect((feature['properties'] as Map)['isSpiderfied'], isTrue);
-    });
   });
 
   group('viewport refresh keeps what the visitor is looking at', () {
@@ -294,12 +279,12 @@ void main() {
       expect(step(gate, 13.94), KubusMarkerRegroup.topology);
       expect(step(gate, 14.06), KubusMarkerRegroup.topology,
           reason: 'zooming in crosses the threshold exactly where it was');
-      expect(gate.clusteringAt(14.06, clusterMaxZoom: 14), isFalse);
+      expect(gate.topologyZoomFor(14.06), greaterThanOrEqualTo(14));
       final changes = <KubusMarkerRegroup>[
         for (var i = 0; i < 12; i++) step(gate, i.isEven ? 13.94 : 14.06),
       ];
       expect(changes, everyElement(KubusMarkerRegroup.none));
-      expect(gate.clusteringAt(13.94, clusterMaxZoom: 14), isFalse);
+      expect(gate.topologyZoomFor(13.94), greaterThanOrEqualTo(14));
     });
 
     test('a deliberate zoom-out regroups once the play is used up', () {
@@ -308,7 +293,7 @@ void main() {
       expect(step(gate, 13.85), KubusMarkerRegroup.none,
           reason: 'one wheel notch (~0.15) below the threshold keeps markers');
       expect(step(gate, 13.7), KubusMarkerRegroup.topology);
-      expect(gate.clusteringAt(13.7, clusterMaxZoom: 14), isTrue);
+      expect(gate.topologyZoomFor(13.7), lessThan(14));
       expect(step(gate, 13.95), KubusMarkerRegroup.none);
       expect(step(gate, 14.0), KubusMarkerRegroup.topology,
           reason: 'entering individual markers always happens at A');

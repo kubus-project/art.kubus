@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
-import '../../../widgets/security/recent_sign_in_sheet.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +15,6 @@ import '../../../providers/app_refresh_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../providers/recent_activity_provider.dart';
 import '../../../providers/security_gate_provider.dart';
-import '../../../services/auth/two_factor_required.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/app_bootstrap_service.dart';
 import '../../../services/security/post_auth_security_setup_service.dart';
@@ -24,7 +22,6 @@ import '../../../services/user_service.dart';
 import '../../../services/telemetry/telemetry_service.dart';
 import '../../../services/wallet_session_sync_dependencies.dart';
 import '../../../services/wallet_session_sync_service.dart';
-import '../../../models/user.dart';
 import '../../../widgets/auth_entry_shell.dart' show AuthOtherWays;
 import '../../../widgets/auth_wallet_entry_menu.dart';
 import '../../../widgets/kubus_button.dart';
@@ -62,10 +59,8 @@ class ConnectWalletBack {
 class ConnectWallet extends StatefulWidget with DesktopPageHead {
   final int initialStep;
   final String? telemetryAuthFlow;
-  final String? requiredWalletAddress;
   final bool embedded;
   final bool authInline;
-  final bool authenticatedAccountLinkingOnly;
   final ValueChanged<Object?>? onFlowComplete;
   final VoidCallback? onRequestClose;
 
@@ -83,10 +78,8 @@ class ConnectWallet extends StatefulWidget with DesktopPageHead {
     this.back,
     this.initialStep = 0,
     this.telemetryAuthFlow,
-    this.requiredWalletAddress,
     this.embedded = false,
     this.authInline = false,
-    this.authenticatedAccountLinkingOnly = false,
     this.onFlowComplete,
     this.onRequestClose,
     this.onSigningInChanged,
@@ -386,60 +379,10 @@ class _ConnectWalletState extends State<ConnectWallet>
     ));
   }
 
-  Future<void> _completeAuthenticatedAccountWalletLink(
-    String walletAddress,
-  ) async {
-    final normalizedWallet = walletAddress.trim();
-    if (normalizedWallet.isEmpty) {
-      throw StateError('Wallet address is required.');
-    }
-
-    final profileProvider =
-        Provider.of<ProfileProvider?>(context, listen: false);
-    final userId = profileProvider?.heldProfile?.accountId;
-    final providers = _walletSessionProviders();
-    final attempt = AuthAttempt();
-    try {
-      await runWithRecentSignIn(
-        context,
-        () => const WalletSessionSyncService().bindAuthenticatedWallet(
-          isSessionCurrent: () => attempt.current,
-          providers: providers,
-          walletAddress: normalizedWallet,
-          userId: userId,
-          loadProfile: true,
-          syncBackend: true,
-          requireBackendSync: true,
-        ),
-        offerWallet: false,
-        attempt: attempt,
-      );
-      if (!mounted || !attempt.current) return;
-      try {
-        await profileProvider?.loadAuthenticatedProfile();
-      } catch (_) {
-        // The wallet is linked already: a profile that could not be read
-        // again does not undo it.
-      }
-      if (!mounted || !attempt.current) return;
-      _closeFlow(<String, dynamic>{
-        'walletAddress': normalizedWallet,
-        if ((userId ?? '').toString().trim().isNotEmpty) 'userId': userId,
-      });
-    } catch (error) {
-      if (!mounted || !attempt.current || isRecentSignInRequired(error)) return;
-      _showWalletAuthNoSessionError();
-    }
-  }
-
   void _closeConnectedWalletFlow() {
     if (_creationLogin != null) return;
     final walletProvider = Provider.of<WalletProvider?>(context, listen: false);
     final walletAddress = walletProvider?.currentWalletAddress?.trim() ?? '';
-    if (widget.authenticatedAccountLinkingOnly && walletAddress.isNotEmpty) {
-      unawaited(_completeAuthenticatedAccountWalletLink(walletAddress));
-      return;
-    }
     if (_isAuthEntryFlow && walletAddress.isNotEmpty) {
       unawaited(() async {
         final attempt = _startAttempt();
@@ -638,27 +581,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       widget.authInline || _normalizedAuthFlow() != null;
 
   void _emitProfileUpdate(ProfileProvider profileProvider) {
-    final currentUser = profileProvider.heldProfile;
-    if (currentUser == null) return;
-
-    final user = User(
-      id: currentUser.walletAddress,
-      name: currentUser.displayName,
-      username: currentUser.username,
-      bio: currentUser.bio,
-      profileImageUrl: currentUser.avatar,
-      followersCount: currentUser.stats?.followersCount ?? 0,
-      followingCount: currentUser.stats?.followingCount ?? 0,
-      postsCount: currentUser.stats?.artworksCreated ?? 0,
-      isFollowing: false,
-      isVerified: false,
-      joinedDate: currentUser.createdAt.toIso8601String(),
-      achievementProgress: const [],
-    );
-
-    try {
-      EventBus().emitProfileUpdated(user);
-    } catch (_) {}
+    if (profileProvider.heldProfile case final profile?) {
+      EventBus().emitProfileUpdated(UserService.personOf(profile));
+    }
   }
 
   Future<void> _ensureWalletAccountAndProfile({
@@ -670,7 +595,9 @@ class _ConnectWalletState extends State<ConnectWallet>
 
     try {
       await UserService.initialize();
-    } catch (_) {}
+    } catch (_) {
+      // Profile hydration below can still use the injected provider.
+    }
 
     bool profileExistsOnBackend = false;
     try {
@@ -682,9 +609,13 @@ class _ConnectWalletState extends State<ConnectWallet>
         try {
           await backendApiService.getProfileByWallet(address);
           profileExistsOnBackend = true;
-        } catch (_) {}
+        } catch (_) {
+          // A failed lookup is treated as no existing backend profile.
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Profile hydration below can still use the injected provider.
+    }
 
     AuthAttempt.active?.check();
     try {
@@ -733,9 +664,31 @@ class _ConnectWalletState extends State<ConnectWallet>
     AuthAttempt.active?.check();
     try {
       await profileProvider.loadProfile(address);
-    } catch (_) {}
+    } catch (_) {
+      // The account remains connected even if profile hydration failed.
+    }
     AuthAttempt.active?.check();
     _emitProfileUpdate(profileProvider);
+  }
+
+  /// Signs in with the wallet that was just connected and closes the flow.
+  Future<void> _signInAfterWallet(
+    int attempt,
+    String address,
+    WalletProvider walletProvider,
+  ) async {
+    final signedIn = await _ensureBackendSessionForAuthEntry(
+      address: address,
+      walletProvider: walletProvider,
+    );
+    if (_stale(attempt)) return;
+    if (signedIn == null) {
+      _showWalletAuthNoSessionError();
+      return;
+    }
+    _trackWalletAuthSuccess();
+    _closeSuccessfulAuthFlow(
+        walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
   }
 
   /// Hard gate for auth-entry flows: wallet sign-in/registration succeeds only
@@ -831,15 +784,21 @@ class _ConnectWalletState extends State<ConnectWallet>
       try {
         refreshProvider =
             Provider.of<AppRefreshProvider>(context, listen: false);
-      } catch (_) {}
+      } catch (_) {
+        // This provider is optional in embedded wallet flows.
+      }
       try {
         notificationProvider =
             Provider.of<NotificationProvider>(context, listen: false);
-      } catch (_) {}
+      } catch (_) {
+        // This provider is optional in embedded wallet flows.
+      }
       try {
         recentActivityProvider =
             Provider.of<RecentActivityProvider>(context, listen: false);
-      } catch (_) {}
+      } catch (_) {
+        // This provider is optional in embedded wallet flows.
+      }
 
       // Immediately bump versions so listening widgets can re-render quickly.
       try {
@@ -848,12 +807,16 @@ class _ConnectWalletState extends State<ConnectWallet>
         refreshProvider?.triggerChat();
         refreshProvider?.triggerCommunity();
         refreshProvider?.triggerNotifications();
-      } catch (_) {}
+      } catch (_) {
+        // Each refresh listener is best effort after wallet connection.
+      }
 
       // Ensure notification-driven activity feed stays in sync.
       try {
         recentActivityProvider?.bindNotificationProvider(notificationProvider);
-      } catch (_) {}
+      } catch (_) {
+        // Recent activity can initialize without this optional binding.
+      }
 
       await const AppBootstrapService().warmUp(
         context: context,
@@ -869,7 +832,9 @@ class _ConnectWalletState extends State<ConnectWallet>
         if (recentActivityProvider != null)
           recentActivityProvider.initialize(force: true),
       ]);
-    } catch (_) {}
+    } catch (_) {
+      // The wallet connection is already established before this refresh.
+    }
   }
 
   @override
@@ -1642,9 +1607,6 @@ class _ConnectWalletState extends State<ConnectWallet>
     int attempt,
     bool Function(String own) isOwn,
   ) async {
-    if (widget.authenticatedAccountLinkingOnly) {
-      return mounted;
-    }
     final hasLiveSession = await BackendApiService().hasLiveSession();
     if (_stale(attempt)) return false;
     if (!hasLiveSession) return mounted;
@@ -1707,19 +1669,8 @@ class _ConnectWalletState extends State<ConnectWallet>
         return;
       }
 
-      final requiredWalletAddress = (widget.requiredWalletAddress ?? '').trim();
       final derivedAddress =
           await walletProvider.deriveWalletAddressFromMnemonic(mnemonic);
-      if (requiredWalletAddress.isNotEmpty) {
-        if (!WalletUtils.equals(derivedAddress, requiredWalletAddress)) {
-          if (!mounted) return;
-          setState(() {
-            _isLoading = false;
-          });
-          _fail(messenger, l10n.connectWalletImportFailedToast);
-          return;
-        }
-      }
       if (_stale(attempt)) return;
       final mayUseWallet = await _mayUseWallet(
         walletProvider,
@@ -1739,11 +1690,6 @@ class _ConnectWalletState extends State<ConnectWallet>
       final address = await walletProvider.importWalletFromMnemonic(mnemonic);
 
       if (mounted) {
-        if (widget.authenticatedAccountLinkingOnly) {
-          await _completeAuthenticatedAccountWalletLink(address);
-          return;
-        }
-
         await _ensureWalletAccountAndProfile(
           address: address,
           profileProvider: profileProvider,
@@ -1759,7 +1705,9 @@ class _ConnectWalletState extends State<ConnectWallet>
         );
         try {
           await _runPostWalletConnectRefresh(address);
-        } catch (_) {}
+        } catch (_) {
+          // Wallet connection remains complete if the follow-up refresh fails.
+        }
       }
 
       if (mounted) {
@@ -1788,19 +1736,7 @@ class _ConnectWalletState extends State<ConnectWallet>
             ),
           );
         }
-        final signedIn = await _ensureBackendSessionForAuthEntry(
-          address: address,
-          walletProvider: walletProvider,
-        );
-        if (_stale(attempt)) return;
-        if (signedIn == null) {
-          _showWalletAuthNoSessionError();
-          return;
-        }
-        _trackWalletAuthSuccess();
-        _closeSuccessfulAuthFlow(
-            walletAddress: address,
-            response: signedIn.isEmpty ? null : signedIn);
+        await _signInAfterWallet(attempt, address, walletProvider);
       }
     } catch (e) {
       if (attempt != _attempt) return;
@@ -1983,11 +1919,6 @@ class _ConnectWalletState extends State<ConnectWallet>
       if (result == null) return;
       final address = result.address;
 
-      if (widget.authenticatedAccountLinkingOnly) {
-        await _completeAuthenticatedAccountWalletLink(address);
-        return;
-      }
-
       if (profileProvider != null) {
         try {
           await _ensureWalletAccountAndProfile(
@@ -2010,7 +1941,9 @@ class _ConnectWalletState extends State<ConnectWallet>
       );
       try {
         await _runPostWalletConnectRefresh(address);
-      } catch (_) {}
+      } catch (_) {
+        // Wallet connection remains complete if the follow-up refresh fails.
+      }
       final hasAuth =
           (BackendApiService().getAuthToken() ?? '').trim().isNotEmpty;
       if (hasAuth && gate != null) {
@@ -2034,18 +1967,7 @@ class _ConnectWalletState extends State<ConnectWallet>
           ),
         );
       }
-      final signedIn = await _ensureBackendSessionForAuthEntry(
-        address: address,
-        walletProvider: walletProvider,
-      );
-      if (_stale(attempt)) return;
-      if (signedIn == null) {
-        _showWalletAuthNoSessionError();
-        return;
-      }
-      _trackWalletAuthSuccess();
-      _closeSuccessfulAuthFlow(
-          walletAddress: address, response: signedIn.isEmpty ? null : signedIn);
+      await _signInAfterWallet(attempt, address, walletProvider);
     } catch (e) {
       if (attempt != _attempt) return;
       debugPrint('connectwallet: external wallet failed (${e.runtimeType})');
@@ -2142,11 +2064,6 @@ class _ConnectWalletState extends State<ConnectWallet>
           return;
         }
 
-        if (widget.authenticatedAccountLinkingOnly) {
-          await _completeAuthenticatedAccountWalletLink(address);
-          return;
-        }
-
         if (!login.current || walletProvider.currentWalletAddress != address) {
           return;
         }
@@ -2174,7 +2091,9 @@ class _ConnectWalletState extends State<ConnectWallet>
             try {
               await AuthAttempt.announce(
                   () => _runPostWalletConnectRefresh(address));
-            } catch (_) {}
+            } catch (_) {
+              // The active wallet session is still announced below.
+            }
             if (!mounted || !active()) return;
             final hasAuth =
                 (BackendApiService().getAuthToken() ?? '').trim().isNotEmpty;
@@ -2295,9 +2214,6 @@ class _ConnectWalletState extends State<ConnectWallet>
     showKubusDialog(
       context: context,
       builder: (dialogContext) => KubusAlertDialog(
-        backgroundColor: KubusFamilyColors.of(dialogContext).ground,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        opaque: true,
         title: Text(
           l10n.connectWalletWeb3GuideTitle,
           style: KubusFamilyType.of(dialogContext).heading,

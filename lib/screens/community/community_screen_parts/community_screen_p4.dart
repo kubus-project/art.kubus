@@ -41,7 +41,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           identity: identity,
           layout: ProfileIdentityLayout.row,
           avatarRadius: 20,
-          allowFabricatedFallback: true,
           titleStyle: type.rowTitle,
           subtitleStyle: type.small.copyWith(color: colors.secondary),
         ),
@@ -206,23 +205,21 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final l10n = AppLocalizations.of(pageContext)!;
-    final locationData = await _obtainCurrentLocation(pageContext);
-    if (locationData == null || !pageContext.mounted || !fence.isCurrent) {
-      return;
-    }
-    final lat = locationData.latitude;
-    final lng = locationData.longitude;
-    final label = (lat != null && lng != null)
-        ? l10n.communityComposerLocationDropLabel(
-            lat.toStringAsFixed(3),
-            lng.toStringAsFixed(3),
-          )
-        : l10n.communityComposerCurrentLocationLabel;
+    final position = await _obtainCurrentLocation(pageContext);
+    if (position == null || !pageContext.mounted || !fence.isCurrent) return;
+    final label = l10n.communityComposerLocationDropLabel(
+      position.latitude.toStringAsFixed(3),
+      position.longitude.toStringAsFixed(3),
+    );
     _updateComposerDetails(
       composerDraft,
       setPageState,
       (current) => current.copyWith(
-        location: CommunityLocation(name: label, lat: lat, lng: lng),
+        location: CommunityLocation(
+          name: label,
+          lat: position.latitude,
+          lng: position.longitude,
+        ),
         locationLabel: label,
         clearLocation: false,
         clearLocationLabel: false,
@@ -262,59 +259,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
         clearLocationLabel: false,
       ),
     );
-  }
-
-  /// Publish gate. A signed-in account posts as itself, whatever wallet lies on
-  /// this device, and a guest is sent to sign-in with the compose intent
-  /// remembered. A session of the stored wallet passes as it is.
-  Future<bool> _ensurePostingIdentity(
-    BuildContext ctx,
-    CommunityHubProvider hub,
-  ) async {
-    final fence = CommunitySessionFence(hub);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!ctx.mounted || !fence.isCurrent) return false;
-      final walletAddress = (StoredWalletAddress.read(prefs, const <String>[
-                'wallet',
-                'wallet_address',
-                'walletAddress'
-              ]) ??
-              '')
-          .trim();
-      if (walletAddress.isNotEmpty) {
-        final api = BackendApiService();
-        await api.restoreExistingSession(allowRefresh: false);
-        if (!ctx.mounted || !fence.isCurrent) return false;
-        if ((api.getAuthToken() ?? '').trim().isNotEmpty &&
-            WalletUtils.equals(
-                api.getCurrentAuthWalletAddress(), walletAddress)) {
-          return true;
-        }
-      }
-      final l10n = AppLocalizations.of(ctx)!;
-      final canPost = await const ContextualAuthGate().ensureAuthenticated(
-        ctx,
-        requirements: ProtectedActionRequirements.participant,
-        actionLabel: l10n.communityComposeAuthAction,
-        returnRoute: '/community',
-        sourceScreen: 'community_screen',
-        returnToOrigin: true,
-      );
-      if (!canPost || !ctx.mounted || !fence.isCurrent) return false;
-      return !ctx.read<ProfileProvider>().isGuest;
-    } catch (e) {
-      if (!fence.isCurrent) return false;
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: wallet auth failed: $e');
-      }
-      if (!ctx.mounted) return false;
-      final l10n = AppLocalizations.of(ctx)!;
-      ScaffoldMessenger.of(ctx).showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityUnableToAuthenticateToast)),
-      );
-      return false;
-    }
   }
 
   String _resolveComposerPostType(_CommunityPostComposerDraft composerDraft) {
@@ -462,7 +406,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final groupName = submissionDraft.targetGroup?.name;
     final isGroupPost = submissionDraft.targetGroup != null;
 
-    if (!await _ensurePostingIdentity(pageContext, hub) || !fence.isCurrent) {
+    final canPost = await ensureCommunityComposeAccess(
+      pageContext,
+      actionLabel: l10n.communityComposeAuthAction,
+      sourceScreen: 'community_screen',
+      returnToOrigin: true,
+    );
+    if (!canPost ||
+        !pageContext.mounted ||
+        !fence.isCurrent ||
+        pageContext.read<ProfileProvider>().isGuest) {
       return;
     }
     if (appModeProvider?.isIpfsFallbackMode ?? false) {
@@ -640,199 +593,19 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     if (restartFirstLoad) unawaited(_loadCommunityData());
   }
 
-  // Interaction methods
-  void _toggleLike(int index) async {
-    if (index >= _communityPosts.length) {
-      return;
-    }
-
-    final post = _communityPosts[index];
-    // A like confirmed on this post is still in flight: a tap now would take
-    // the like back while the server is recording it.
+  void _toggleLike(CommunityPost post) {
+    // A like kept through a sign-in is still on its way.
     if (_likeSettlements.isInFlight(post.id)) return;
-    final wasLiked = post.isLiked;
-    final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    final fence = CommunitySessionFence(interactions);
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+    unawaited(CommunityPostNavigation.like(
       context,
-      actionLabel: l10n.commonLikes.toLowerCase(),
+      post,
       // The visitor returns to the feed they tapped; the confirmed like is
-      // applied to its card. Returning to the post opened a second screen
-      // that showed the pre-like state.
+      // applied to its card there.
       returnRoute: '/community',
-      actionType: PendingActionType.like,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
       sourceScreen: 'community_feed',
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
-    );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
-    try {
-      final confirmedLike = await interactions.togglePostLike(post);
-
-      if (!mounted || !fence.isCurrent || (!wasLiked && !confirmedLike)) {
-        return;
-      }
-      // Rebuild UI to reflect the updated post state
-      _applyState(() {});
-
-      // Show feedback message
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(!wasLiked
-              ? l10n.postDetailPostLikedToast
-              : l10n.postDetailLikeRemovedToast),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    } catch (e) {
-      if (!fence.isCurrent) return;
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: togglePostLike failed: $e');
-      }
-      // CommunityService performs rollback on error; ensure UI is refreshed
-      _applyState(() {});
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.communityToggleLikeFailedToast),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  /// Every copy of the post in the feed's lists, once each.
-  Iterable<CommunityPost> _feedCopiesOf(String postId) sync* {
-    final seen = Set<CommunityPost>.identity();
-    for (final list in <List<CommunityPost>>[
-      _followingFeedPosts,
-      _discoverFeedPosts,
-      _communityPosts,
-    ]) {
-      for (final post in list) {
-        if (post.id == postId && seen.add(post)) yield post;
-      }
-    }
-  }
-
-  /// Shows a like the continuation confirmed for a post in this feed. Every
-  /// copy of the post in the feed's lists is updated; nothing is reloaded.
-  void _applySettledPostLike(String postId, PostLikeSnapshot snapshot) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyConfirmedPostLike(post, snapshot);
-        interactions.applyServerPostState(post);
-      }
-    });
-  }
-
-  /// A confirmed like on a post in this feed is in flight: the card shows it
-  /// liked at once instead of after the server answers.
-  void _applyStartedPostLike(String postId) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyOptimisticPostLike(post);
-        interactions.applyServerPostState(post);
-      }
-    });
-  }
-
-  /// The like attempt ended without a confirmed like: the card shows the
-  /// server's state, not the optimistic one.
-  void _applyEndedPostLike(String postId) {
-    if (!mounted) return;
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
-    final fence = CommunitySessionFence(interactions);
-    final copies = _feedCopiesOf(postId).toList(growable: false);
-    if (copies.isEmpty) return;
-    unawaited(interactions.refreshPostStates(copies, force: true).then((_) {
-      if (mounted && fence.isCurrent) _applyState(() {});
-    }));
-  }
-
-  void _showPostLikes(String postId) {
-    final l10n = AppLocalizations.of(context)!;
-    _showLikesDialog(
-      title: l10n.communityPostLikesTitle,
-      loader: () =>
-          context.read<CommunityInteractionsProvider>().loadPostLikes(postId),
-    );
-  }
-
-  void _showLikesDialog(
-      {required String title,
-      required Future<List<CommunityLikeUser>> Function() loader}) {
-    showCommunityLikesSheet(
-      context: context,
-      title: title,
-      loader: loader,
-      formatTimeAgo: _getTimeAgo,
-      unnamedUserLabel: AppLocalizations.of(context)!.commonUnnamed,
-      allowFabricatedFallback: true,
-    );
-  }
-
-  void _toggleBookmark(int index) async {
-    if (index >= _communityPosts.length) return;
-
-    final post = _communityPosts[index];
-    final l10n = AppLocalizations.of(context)!;
-    final fence = CommunitySessionFence(
-      context.read<CommunityHubProvider>(),
-    );
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
-      context,
-      actionLabel: l10n.commonSave.toLowerCase(),
-      returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-      actionType: PendingActionType.save,
-      targetType: PendingActionTargetType.post,
-      targetId: post.id,
-      sourceScreen: 'community_feed',
-    );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
-    try {
-      final saved = await CommunityPostSaveController.toggle(context, post);
-      if (!mounted || !fence.isCurrent || post.isBookmarked != saved) return;
-
-      _applyState(() {});
-
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            saved
-                ? l10n.communityBookmarkAddedToast
-                : l10n.communityBookmarkRemovedToast,
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    } catch (error) {
-      if (!fence.isCurrent) return;
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: bookmark toggle failed: $error');
-      }
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.communityBookmarkUpdateFailedToast),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
+    ));
   }
 }

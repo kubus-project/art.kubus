@@ -1,4 +1,5 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/app_mode_unavailable_state.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -29,12 +30,31 @@ void main() {
     view(tester, const Size(390, 844));
     await tester.pumpWidget(_app(
         const Scaffold(
-          body: AppModeUnavailableState(
-              featureLabel: 'Sporočila', title: 'Sporočila'),
+          body: AppModeUnavailableState(title: 'Sporočila'),
         ),
         language: 'sl'));
     expect(find.text('To trenutno ni na voljo.'), findsOneWidget);
     expect(find.textContaining('unavailable'), findsNothing);
+  });
+
+  testWidgets('its way to the map is the desktop shell\'s own', (tester) async {
+    view(tester, const Size(1200, 900));
+    final opened = <KubusPlace>[];
+    await tester.pumpWidget(_app(DesktopShellScope(
+      pushScreen: (_) {},
+      popScreen: () {},
+      navigateToRoute: (_) {},
+      openPlace: opened.add,
+      openNotifications: () {},
+      openFunctionsPanel: (_, {content}) {},
+      setFunctionsPanelContent: (_) {},
+      closeFunctionsPanel: () {},
+      canPop: false,
+      child: const Scaffold(body: AppModeUnavailableState(title: 'Feed')),
+    )));
+    await tester.tap(find.text('Open the map'));
+    await tester.pump();
+    expect(opened, [KubusPlace.map]);
   });
 
   testWidgets(
@@ -63,10 +83,7 @@ void main() {
   // R65: under a rail that carries the page's Back the state draws none.
   for (final (name, state) in <(String, Widget)>[
     ('a removed page', const PublicEntityNotFoundBody()),
-    (
-      'limited mode',
-      const AppModeUnavailableState(featureLabel: 'Feed', title: 'Feed')
-    ),
+    ('limited mode', const AppModeUnavailableState(title: 'Feed')),
     (
       'a failed read',
       UnavailableEntityScaffold(

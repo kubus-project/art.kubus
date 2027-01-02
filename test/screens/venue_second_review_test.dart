@@ -51,6 +51,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/desktop_rail_harness.dart';
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_view.dart';
 
 /// The eight findings of the second independent review of the profile edit.
 class _Provider extends ProfileProvider {
@@ -507,8 +508,10 @@ void main() {
           await tester.tap(find.text('open edit'));
           await _settle(tester);
           if (typed) await _type(tester);
-          final dynamic state = tester.state(finder);
-          state.debugSetMediaSyncState(isUploadingAvatar: true);
+          final dynamic state = tester.state(find.byType(ProfileEditView));
+          state.debugControllerForTesting.debugSetMediaSyncState(
+            isUploadingAvatar: true,
+          );
           await tester.pump();
           await tester.binding.handlePopRoute();
           await _settle(tester);
@@ -526,8 +529,8 @@ void main() {
         await tester.tap(find.text('open edit'));
         await _settle(tester);
         await _type(tester);
-        final dynamic state = tester.state(finder);
-        state.debugSaveProfileForTesting();
+        final dynamic state = tester.state(find.byType(ProfileEditView));
+        state.debugControllerForTesting.saveProfile();
         await _settle(tester);
         await tester.binding.handlePopRoute();
         await _settle(tester);
@@ -548,8 +551,10 @@ void main() {
           locale: const Locale('sl'));
       await tester.tap(find.text('open edit'));
       await _settle(tester);
-      final dynamic state = tester.state(_phoneEdit);
-      state.debugSetMediaSyncState(isUploadingAvatar: true);
+      final dynamic state = tester.state(find.byType(ProfileEditView));
+      state.debugControllerForTesting.debugSetMediaSyncState(
+        isUploadingAvatar: true,
+      );
       await tester.pump();
       await tester.binding.handlePopRoute();
       await _settle(tester);
@@ -568,8 +573,10 @@ void main() {
               size: const Size(320, 700),
               locale: Locale(locale),
               textScale: scale);
-          final dynamic state = tester.state(_phoneEdit);
-          state.debugSetMediaSyncState(isUploadingCover: true);
+          final dynamic state = tester.state(find.byType(ProfileEditView));
+          state.debugControllerForTesting.debugSetMediaSyncState(
+            isUploadingCover: true,
+          );
           await tester.pump();
           final label = lookupAppLocalizations(Locale(locale))
               .communityComposerMediaStatusUploading;
@@ -726,7 +733,8 @@ void main() {
           builder: (_) => const Scaffold(body: Text('a post')))));
       await _settle(tester);
       unawaited(navigator.push(MaterialPageRoute<void>(
-          builder: (_) => const Scaffold(body: ProfileGoneBody()))));
+          builder: (_) => const Scaffold(
+              body: SingleChildScrollView(child: ProfileGoneBody())))));
       await _settle(tester);
       await tester.tap(find.text('Open the map'));
       await _settle(tester);

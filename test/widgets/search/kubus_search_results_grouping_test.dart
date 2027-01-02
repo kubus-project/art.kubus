@@ -80,7 +80,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.home,
-        minChars: 1,
         debounceDuration: Duration.zero,
       ),
       searchService: _FixtureSearchService(),

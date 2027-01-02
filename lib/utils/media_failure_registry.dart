@@ -1,5 +1,7 @@
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// Media URLs that recently failed to load, shared by the surfaces that draw
 /// the same artwork media (map marker covers, the marker quick card, ...).
 ///
@@ -50,5 +52,6 @@ class KubusMediaFailureRegistry {
     }
   }
 
+  @visibleForTesting
   void clear() => _failedAt.clear();
 }

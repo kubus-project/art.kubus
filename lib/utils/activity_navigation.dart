@@ -18,10 +18,8 @@ import '../screens/events/exhibition_list_screen.dart';
 import '../screens/web3/dao/governance_hub.dart';
 import '../screens/web3/wallet/connectwallet_screen.dart';
 import '../screens/web3/wallet/wallet_backup_protection_screen.dart';
-import '../features/map/shared/map_screen_shared_helpers.dart';
 import '../models/recent_activity.dart';
 import '../screens/node/kubus_node_screen.dart';
-import '../providers/profile_provider.dart';
 import '../providers/map_deep_link_provider.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/activity/saved_items_screen.dart';
@@ -29,7 +27,6 @@ import '../screens/web3/wallet/wallet_home.dart';
 import '../screens/web3/achievements/achievements_page.dart';
 import '../screens/support_center_screen.dart';
 import '../screens/web3/marketplace/marketplace.dart';
-import '../services/map_data_controller.dart';
 import '../services/share/share_deep_link_parser.dart';
 import '../services/share/share_types.dart';
 import '../screens/spatial/prepared_scan_screen.dart';
@@ -57,7 +54,10 @@ class ActivityNavigation {
         case AppDestination.marker:
           await _openMarker(context, id);
           if (context.mounted && destination.openClaims) {
-            await _openStreetArtClaims(context, id);
+            await StreetArtClaimsDialog.showForId(
+              context: context,
+              markerId: id,
+            );
           }
           return true;
         case AppDestination.artwork:
@@ -231,44 +231,6 @@ class ActivityNavigation {
       context,
       ShareDeepLinkTarget(type: ShareEntityType.marker, id: markerId),
       ensureShell: true,
-    );
-  }
-
-  static Future<void> _openStreetArtClaims(
-    BuildContext context,
-    String markerId,
-  ) async {
-    if (!AppConfig.isFeatureEnabled('streetArtClaims')) {
-      return;
-    }
-
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    final marker = await MapDataController().getArtMarkerById(markerId);
-    if (!context.mounted) {
-      return;
-    }
-
-    if (marker == null ||
-        !KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker)) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonNotAvailable)),
-        tone: KubusSnackBarTone.warning,
-      );
-      return;
-    }
-
-    final isMarkerOwner = KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
-      marker: marker,
-      profile: context.read<ProfileProvider>(),
-    );
-
-    await StreetArtClaimsDialog.show(
-      context: context,
-      marker: marker,
-      isMarkerOwner: isMarkerOwner,
-      canUseDaoReviewActions: false,
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 
@@ -26,7 +25,6 @@ import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/programme_load_failure.dart';
 import '../../providers/exhibitions_provider.dart';
 import '../../services/account_identity.dart';
-import '../../services/public_entity_load_outcome.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/creator_shell_navigation.dart';
 import '../desktop/desktop_shell.dart';
@@ -41,6 +39,8 @@ import '../../widgets/node/node_ui.dart';
 import 'exhibition_detail_screen.dart' show localizedEventRelationTypeLabel;
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_problem_line.dart';
+import '../../utils/pick_image_file.dart';
 
 class ExhibitionCreatorScreen extends StatefulWidget
     implements KubusIslandAware {
@@ -49,16 +49,12 @@ class ExhibitionCreatorScreen extends StatefulWidget
   final bool embedded;
   final Exhibition? initialExhibition;
   final String? eventId;
-  final bool forceDraftOnly;
-  final VoidCallback? onCreated;
 
   const ExhibitionCreatorScreen({
     super.key,
     this.embedded = false,
     this.initialExhibition,
     this.eventId,
-    this.forceDraftOnly = false,
-    this.onCreated,
   });
 
   @override
@@ -75,11 +71,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   final Map<String, Artwork> _worksToLink = {};
   final Set<String> _worksToUnlink = {};
   final Set<String> _persistedWorkIds = {};
-  bool _badgeTouched = false;
   bool get _mayChangeVisibility =>
-      !widget.forceDraftOnly &&
-      (widget.initialExhibition == null ||
-          widget.initialExhibition!.canPublish);
+      widget.initialExhibition == null || widget.initialExhibition!.canPublish;
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _locationController = TextEditingController();
@@ -112,9 +105,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
   final Set<String> _initiallyLinkedEventIds = <String>{};
 
   late final CreatorPoapConfig _poapConfig = CreatorPoapConfig();
-  bool _poapPreviouslyConfigured = false;
-  bool _poapReadPending = false;
-  bool _poapReadFailed = false;
   bool _remoteStateRequested = false;
 
   static const List<String> _relationTypeOptions = <String>[
@@ -152,6 +142,11 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         _poapConfig.iconFileName,
       ].join('\u0000');
 
+  /// The chosen day is not the one the record's page shows: only then is it
+  /// sent.
+  bool _dayChanged(bool start, Exhibition? stored) => !DateUtils.isSameDay(
+      start ? _startsAt : _endsAt, start ? stored?.startWall : stored?.endWall);
+
   /// There is something here that leaving would lose.
   bool get _dirty {
     final saved = _savedSnapshot;
@@ -160,8 +155,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     return _titleController.text != (initial?.title ?? '') ||
         _descriptionController.text != (initial?.description ?? '') ||
         _locationController.text != (initial?.locationName ?? '') ||
-        _startsAt != initial?.startsAt ||
-        _endsAt != initial?.endsAt ||
+        _dayChanged(true, initial) ||
+        _dayChanged(false, initial) ||
         _published != (initial?.isPublished ?? false) ||
         _coverBytes != null ||
         _worksToLink.isNotEmpty ||
@@ -171,13 +166,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             !_initiallyLinkedEventIds.contains(event.id) ||
             (_relationTypeByEventId[event.id] ?? 'program') !=
                 (event.relationType ?? 'program')) ||
-        _badgeTouched;
+        _poapConfig.touched;
   }
 
   @override
   void initState() {
     super.initState();
-    _poapReadPending = widget.initialExhibition != null;
+    _poapConfig.readPending = widget.initialExhibition != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _loadRemoteCreatorState();
@@ -228,49 +223,13 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
 
   Future<void> _loadExhibitionBadge(String exhibitionId) async {
     if (!mounted) return;
-    setState(() {
-      _poapReadPending = true;
-      _poapReadFailed = false;
-    });
-    try {
-      final poap = await context
-          .read<ExhibitionsProvider>()
-          .fetchExhibitionPoap(exhibitionId, force: true);
-      if (!mounted) return;
-      final badge = poap?.poap;
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = false;
-        if (badge != null &&
-            (badge.id.isNotEmpty || badge.title.trim().isNotEmpty) &&
-            !_badgeTouched) {
-          _poapPreviouslyConfigured = true;
-          _poapConfig
-            ..enabled = true
-            ..rarity = badge.rarity.trim().isNotEmpty
-                ? badge.rarity.trim().toLowerCase()
-                : 'common'
-            ..proofType = 'marker_attendance'
-            ..iconUrl = badge.iconUrl
-            ..rewardKub8 = badge.rewardKub8;
-          if (!kPoapRarities.contains(_poapConfig.rarity)) {
-            _poapConfig.rarity = 'common';
-          }
-          _poapConfig.titleController.text = badge.title;
-          _poapConfig.descriptionController.text = badge.description ?? '';
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      final notFound = isEntityNotFoundError(error);
-      if (!notFound) {
-        debugPrint('ExhibitionCreator: POAP load failed: $error');
-      }
-      setState(() {
-        _poapReadPending = false;
-        _poapReadFailed = !notFound;
-      });
-    }
+    final exhibitions = context.read<ExhibitionsProvider>();
+    await _poapConfig.readStored(
+      () async => (await exhibitions.fetchExhibitionPoap(exhibitionId))?.poap,
+      update: (apply) {
+        if (mounted) setState(apply);
+      },
+    );
   }
 
   void _retryExhibitionBadgeRead() {
@@ -290,76 +249,29 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
     _descriptionController.text = initial.description ?? '';
     _locationController.text = initial.locationName ?? '';
     _eventId = initial.eventId;
-    _startsAt = initial.startsAt;
-    _endsAt = initial.endsAt;
+    _startsAt = initial.startWall;
+    _endsAt = initial.endWall;
     _published = initial.isPublished;
   }
 
   Future<void> _pickCoverImage() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-
-      if (picked == null) return;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      final name = file.name.trim();
-
-      if (!mounted) return;
-
-      if (bytes == null || bytes.isEmpty) {
-        messenger.showKubusSnackBar(
-          SnackBar(content: Text(l10n.commonActionFailedToast)),
-        );
-        return;
-      }
-
-      setState(() {
-        _coverBytes = bytes;
-        _uploadedCoverUrl = null;
-        _coverFileName = name.isNotEmpty ? name : 'cover.jpg';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'cover.jpg');
+    if (file == null || !mounted) return;
+    setState(() {
+      _coverBytes = file.bytes;
+      _uploadedCoverUrl = null;
+      _coverFileName = file.name;
+    });
   }
 
   Future<void> _pickPoapIcon() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      if (picked == null) return;
-      final file = picked.files.single;
-      final bytes = file.bytes;
-      final name = file.name.trim();
-
-      if (!mounted) return;
-      if (bytes == null || bytes.isEmpty) return;
-
-      setState(() {
-        _badgeTouched = true;
-        _poapConfig.iconBytes = bytes;
-        _poapConfig.iconFileName = name.isNotEmpty ? name : 'poap_icon.png';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-    }
+    final file = await pickImageFile(context, fallbackName: 'poap_icon.png');
+    if (file == null || !mounted) return;
+    setState(() {
+      _poapConfig.touched = true;
+      _poapConfig.iconBytes = file.bytes;
+      _poapConfig.iconFileName = file.name;
+    });
   }
 
   Future<void> _showAttachEventDialog() async {
@@ -480,8 +392,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       }
     }
 
-    final badgeNeedsWrite = _badgeTouched || !_poapPreviouslyConfigured;
-    if ((_poapConfig.enabled || _poapPreviouslyConfigured) && badgeNeedsWrite) {
+    final badgeNeedsWrite =
+        _poapConfig.touched || !_poapConfig.previouslyConfigured;
+    if ((_poapConfig.enabled || _poapConfig.previouslyConfigured) &&
+        badgeNeedsWrite) {
       try {
         String? uploadedIconUrl;
         if (_poapConfig.iconBytes != null) {
@@ -491,6 +405,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             fileName: _poapConfig.iconFileName ?? 'poap_icon.png',
           );
           if (!accountIsCurrent()) return true;
+          // The badge is not written without the picture that was chosen.
+          if (uploadedIconUrl == null) {
+            throw StateError('Badge upload returned no address');
+          }
         }
         if (!accountIsCurrent()) return true;
         await provider.upsertExhibitionPoap(
@@ -498,8 +416,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
           _poapConfig.toPayload(uploadedIconUrl: uploadedIconUrl),
         );
         if (!accountIsCurrent()) return true;
-        _poapPreviouslyConfigured = _poapConfig.enabled;
-        _badgeTouched = false;
+        _poapConfig.previouslyConfigured = _poapConfig.enabled;
+        _poapConfig.touched = false;
       } catch (e) {
         if (!accountIsCurrent()) return true;
         debugPrint('ExhibitionCreator: POAP sync failed: $e');
@@ -524,7 +442,8 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       case _CreatorStep.schedule:
         if (_startsAt != null &&
             _endsAt != null &&
-            _endsAt!.isBefore(_startsAt!)) {
+            DateUtils.dateOnly(_endsAt!)
+                .isBefore(DateUtils.dateOnly(_startsAt!))) {
           return l10n.exhibitionCreatorEndDateAfterStartError;
         }
       case _CreatorStep.publish:
@@ -738,7 +657,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       Wrap(spacing: 8, children: [
         for (final visible in [false, true])
           Semantics(
-              selected: visible == (_published && !widget.forceDraftOnly),
+              selected: visible == _published,
               child: TextButton(
                   onPressed: !_mayChangeVisibility || _submitting
                       ? null
@@ -746,24 +665,19 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
                   style: TextButton.styleFrom(
                       textStyle: KubusFamilyType.of(context).smallStrong,
                       shape: const RoundedRectangleBorder(),
-                      disabledForegroundColor:
-                          visible == (_published && !widget.forceDraftOnly)
-                              ? scheme.surface
-                              : KubusFamilyColors.of(context).secondary,
-                      disabledBackgroundColor:
-                          visible == (_published && !widget.forceDraftOnly)
-                              ? scheme.onSurface
-                              : Colors.transparent,
+                      disabledForegroundColor: visible == _published
+                          ? scheme.surface
+                          : KubusFamilyColors.of(context).secondary,
+                      disabledBackgroundColor: visible == _published
+                          ? scheme.onSurface
+                          : Colors.transparent,
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 13),
-                      foregroundColor:
-                          visible == (_published && !widget.forceDraftOnly)
-                              ? scheme.surface
-                              : scheme.onSurface,
+                      foregroundColor: visible == _published
+                          ? scheme.surface
+                          : scheme.onSurface,
                       backgroundColor:
-                          visible == (_published && !widget.forceDraftOnly)
-                              ? scheme.onSurface
-                              : null),
+                          visible == _published ? scheme.onSurface : null),
                   child: Text(visible
                       ? l10n.exhibitionCreatorPublishVisible
                       : l10n.exhibitionCreatorPublishDraft))),
@@ -861,19 +775,21 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
               config: _poapConfig,
               inlineTitle: l10n.exhibitionCreatorAttendanceBadge,
               inlineSubtitle: l10n.exhibitionCreatorAttendanceHint,
-              enabled: !_submitting && !_poapReadPending && !_poapReadFailed,
+              enabled: !_submitting &&
+                  !_poapConfig.readPending &&
+                  !_poapConfig.readFailed,
               onChanged: () => setState(() {
-                _badgeTouched = true;
+                _poapConfig.touched = true;
                 _validationError = null;
               }),
               onPickIcon: _pickPoapIcon,
             ),
-            if (_poapReadPending) ...[
+            if (_poapConfig.readPending) ...[
               const CreatorFieldSpacing(),
               Text(l10n.commonLoading,
                   style: KubusFamilyType.of(context).small),
             ],
-            if (_poapReadFailed) ...[
+            if (_poapConfig.readFailed) ...[
               const CreatorFieldSpacing(),
               ProgrammeLoadFailure(
                 message: l10n.commonDidNotLoad,
@@ -991,9 +907,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             ),
           (
             l10n.exhibitionCreatorSummaryVisibilityLabel,
-            _published && !widget.forceDraftOnly
-                ? l10n.commonPublic
-                : l10n.commonPrivate,
+            _published ? l10n.commonPublic : l10n.commonPrivate,
           ),
         ];
         add(NodeDisclosure(
@@ -1087,7 +1001,7 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_validationError != null) ...[
-          CreatorProblem(_validationError!),
+          KubusProblemLine(_validationError!),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(
@@ -1217,10 +1131,9 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
       String? coverUrl = _uploadedCoverUrl;
       if (_coverBytes != null && coverUrl == null) {
         if (AccountIdentity.accountEpoch != accountEpoch) return;
-        final safeFileName = (_coverFileName ?? 'cover.jpg').trim();
         coverUrl = await provider.uploadExhibitionCover(
           bytes: _coverBytes!,
-          fileName: safeFileName.isEmpty ? 'cover.jpg' : safeFileName,
+          fileName: _coverFileName!,
         );
         if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;
@@ -1242,16 +1155,10 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
         if (locationName.isNotEmpty ||
             (existing?.locationName?.isNotEmpty ?? false))
           'locationName': locationName,
-        if (_startsAt != null || existing?.startsAt != null)
+        if (_dayChanged(true, existing))
           'startsAt': _startsAt?.toIso8601String(),
-        if (_endsAt != null || existing?.endsAt != null)
-          'endsAt': _endsAt?.toIso8601String(),
-        if (widget.initialExhibition == null ||
-            _mayChangeVisibility ||
-            widget.forceDraftOnly)
-          'status': widget.forceDraftOnly
-              ? 'draft'
-              : (_published ? 'published' : 'draft'),
+        if (_dayChanged(false, existing)) 'endsAt': _endsAt?.toIso8601String(),
+        if (_mayChangeVisibility) 'status': _published ? 'published' : 'draft',
         if (eventId.isNotEmpty) 'eventId': eventId,
         if (coverUrl != null && coverUrl.isNotEmpty) 'coverUrl': coverUrl,
       };
@@ -1312,18 +1219,6 @@ class _ExhibitionCreatorScreenState extends State<ExhibitionCreatorScreen> {
             replace: true,
           );
         }
-        return;
-      }
-
-      if (widget.onCreated != null) {
-        // The caller may close the page: let the guard stand down first.
-        setState(() {
-          _closing = true;
-          _submitting = false;
-        });
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) return;
-        widget.onCreated!.call();
         return;
       }
 

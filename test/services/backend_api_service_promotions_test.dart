@@ -68,15 +68,14 @@ void main() {
     expect(response.rails.first.items.first.promotion.isPromoted, isTrue);
   });
 
-  test('getPublicHomeRails accepts top-level payloads and limitPerRail',
-      () async {
+  test('getPublicHomeRails accepts top-level payloads', () async {
     final api = BackendApiService();
     api.setHttpClient(
       MockClient((request) async {
         expect(request.method, 'GET');
         expect(request.url.path, '/api/public/home-rails');
         expect(request.url.queryParameters['locale'], 'sl');
-        expect(request.url.queryParameters['limit'], '4');
+        expect(request.url.queryParameters.containsKey('limit'), isFalse);
         return http.Response(
           jsonEncode(<String, Object?>{
             'locale': 'sl',
@@ -110,7 +109,6 @@ void main() {
 
     final response = await api.getPublicHomeRails(
       locale: 'sl',
-      limitPerRail: 4,
     );
 
     expect(response.locale, 'sl');
@@ -126,7 +124,7 @@ void main() {
       MockClient((request) async {
         expect(request.method, 'GET');
         expect(request.url.path, '/api/profiles/artists/list');
-        expect(request.url.queryParameters['verified'], 'true');
+        expect(request.url.queryParameters.containsKey('verified'), isFalse);
         expect(request.url.queryParameters['limit'], '12');
         expect(request.url.queryParameters['offset'], '4');
         expect(request.url.queryParameters.containsKey('featured'), isFalse);
@@ -142,7 +140,6 @@ void main() {
     );
 
     final items = await api.listArtists(
-      verified: true,
       limit: 12,
       offset: 4,
     );

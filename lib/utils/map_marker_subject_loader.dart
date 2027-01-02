@@ -44,7 +44,6 @@ class MarkerSubjectData {
   final List<Institution> institutions;
   final List<KubusEvent> events;
   final List<Delegate> delegates;
-  final bool wasRefreshed;
 
   /// The kinds whose last read failed: their empty list is no answer.
   final Set<MarkerSubjectType> failed;
@@ -55,11 +54,8 @@ class MarkerSubjectData {
     required this.institutions,
     required this.events,
     required this.delegates,
-    this.wasRefreshed = false,
     this.failed = const <MarkerSubjectType>{},
   });
-
-  bool get hasOwnedArtworks => artworks.isNotEmpty;
 }
 
 /// Centralized loader for marker subject inputs used by both mobile and desktop map screens.
@@ -78,7 +74,7 @@ class MarkerSubjectLoader {
     final wallet = walletProvider.currentWalletAddress;
 
     return MarkerSubjectData(
-      artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
+      artworks: filterOwnedArtworks(artworkProvider.artworks, wallet),
       exhibitions: AppConfig.isFeatureEnabled('exhibitions')
           ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
           : const <Exhibition>[],
@@ -157,7 +153,7 @@ class MarkerSubjectLoader {
       await Future.wait(fetches);
       if (!context.mounted) return null;
       return MarkerSubjectData(
-        artworks: _filterOwnedArtworks(artworkProvider.artworks, wallet),
+        artworks: filterOwnedArtworks(artworkProvider.artworks, wallet),
         exhibitions: exhibitionsEnabled
             ? markerSubjectExhibitions(exhibitionsProvider.exhibitions)
             : const <Exhibition>[],
@@ -167,7 +163,6 @@ class MarkerSubjectLoader {
             markerSubjectEvents(eventsProvider?.events ?? const <KubusEvent>[]),
         delegates:
             List<Delegate>.from(daoProvider?.delegates ?? const <Delegate>[]),
-        wasRefreshed: true,
         failed: _failedKinds(),
       );
     } catch (e) {
@@ -184,7 +179,7 @@ class MarkerSubjectLoader {
     }
   }
 
-  List<Artwork> _filterOwnedArtworks(
+  static List<Artwork> filterOwnedArtworks(
       List<Artwork> artworks, String? walletAddress) {
     final normalizedWallet = WalletUtils.canonical(walletAddress);
     if (normalizedWallet.isEmpty) return const <Artwork>[];

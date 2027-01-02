@@ -26,6 +26,7 @@ import 'package:latlong2/latlong.dart';
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
+import 'package:art_kubus/models/collab_member.dart';
 import '../../support/account_session_fixture.dart';
 import '../../support/product_v5_qa_fixtures.dart';
 
@@ -44,10 +45,11 @@ const _wallet = '0xabc';
 Artwork _artwork({
   String title = 'Original title',
   LatLng position = const LatLng(46.05, 14.5),
+  String wallet = _wallet,
 }) =>
     Artwork(
       id: _artworkId,
-      walletAddress: _wallet,
+      walletAddress: wallet,
       title: title,
       artist: 'Artist',
       description: 'Original description',
@@ -107,14 +109,28 @@ class _Refresh extends AppRefreshProvider {
   int portfolioTriggers = 0;
 
   @override
-  void triggerPortfolio({bool onlyIfActive = false}) {
+  void triggerPortfolio() {
     portfolioTriggers += 1;
-    super.triggerPortfolio(onlyIfActive: onlyIfActive);
+    super.triggerPortfolio();
   }
 }
 
+/// The signed-in account is in the work's team, known by its account only.
+class _Team extends QaFixtureCollabApi {
+  _Team(this.role);
+
+  final String role;
+
+  @override
+  Future<List<CollabMember>> listCollaborators(
+          String entityType, String entityId) async =>
+      [CollabMember(userId: 'user-1', role: role)];
+}
+
 class _Rig {
-  _Rig({_FakeApi? api}) : api = api ?? _FakeApi() {
+  _Rig({_FakeApi? api, QaFixtureCollabApi? team})
+      : api = api ?? _FakeApi(),
+        team = team ?? QaFixtureCollabApi() {
     artworks = ArtworkProvider(backendApi: this.api)
       ..addOrUpdateArtwork(_artwork());
     profile = ProfileProvider();
@@ -136,6 +152,7 @@ class _Rig {
       );
 
   final _FakeApi api;
+  final QaFixtureCollabApi team;
   final refresh = _Refresh();
 
   /// The collaboration sidebar's role dropdown overflows by a few pixels under
@@ -165,9 +182,9 @@ class _Rig {
         ChangeNotifierProvider<ArtworkProvider>.value(value: artworks),
         ChangeNotifierProvider<ProfileProvider>.value(value: profile),
         ChangeNotifierProvider<AppRefreshProvider>.value(value: refresh),
-        // The panel beside the work reads its team; this work has none.
+        // The panel beside the work reads its team; most works have none.
         ChangeNotifierProvider<CollabProvider>(
-            create: (_) => CollabProvider(api: QaFixtureCollabApi())),
+            create: (_) => CollabProvider(api: team)),
         ChangeNotifierProvider<NotificationProvider>(
             create: (_) => NotificationProvider()),
       ],
@@ -1106,6 +1123,71 @@ void main() {
       );
       expect(rig.api.putBodies, isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a typed place takes a comma, and NaN is no place',
+        (tester) async {
+      final rig = _Rig();
+      rig.api.onUpdate = (updates) =>
+          _artwork(position: LatLng(updates['latitude'], updates['longitude']));
+      await _openWorkspaceEditor(tester, rig);
+      final l10n = AppLocalizationsEn();
+      await tester.tap(find.byKey(const Key('creator_step_1')));
+      await _settle(tester);
+      Future<void> save(String latitude) async {
+        await _enterField(tester, l10n.mapMarkerDialogLatitudeLabel, latitude);
+        await tester.ensureVisible(_saveButton);
+        await tester.pump();
+        await tester.tap(_saveButton);
+        await _settle(tester);
+      }
+
+      await save('NaN');
+      expect(rig.api.putBodies, isEmpty);
+      expect(
+          find.text(l10n.artistCreatorInvalidCoordinatesToast), findsOneWidget);
+      await save('46,06');
+      expect(rig.api.putBodies.single['latitude'], 46.06);
+    });
+
+    testWidgets('each role of a team opens what it may do with the work',
+        (tester) async {
+      const may = <String, Set<String>>{
+        'viewer': {},
+        'curator': {},
+        'editor': {'save'},
+        'publisher': {'save', 'unpublish'},
+        'admin': {'save', 'unpublish', 'delete'},
+        'owner': {'save', 'unpublish', 'delete'},
+        'guard': {},
+      };
+      for (final MapEntry(key: role, value: rights) in may.entries) {
+        final rig = _Rig(team: _Team(role));
+        rig.artworks.addOrUpdateArtwork(_artwork(wallet: '0xother'));
+        await _openWorkspaceEditor(tester, rig);
+        expect({
+          if (_saveButton.evaluate().isNotEmpty) 'save',
+          for (final action in ['unpublish', 'delete'])
+            if (find.byKey(Key('artwork_edit_$action')).evaluate().isNotEmpty)
+              action,
+        }, rights, reason: role);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('the Save row of the last step lines up with its fields',
+        (tester) async {
+      await _openWorkspaceEditor(tester, _Rig());
+      final reviewStep = find.byKey(const Key('creator_step_2'));
+      await tester.ensureVisible(reviewStep);
+      await tester.pump();
+      await tester.tap(reviewStep);
+      await _settle(tester);
+      final footer =
+          find.ancestor(of: _saveButton, matching: find.byType(Wrap));
+      final field = _field(AppLocalizationsEn().mapMarkerDialogCategoryLabel);
+      expect(tester.getTopLeft(footer).dx, tester.getTopLeft(field).dx);
+      expect(tester.getSize(footer).width, tester.getSize(field).width);
     });
 
     testWidgets(

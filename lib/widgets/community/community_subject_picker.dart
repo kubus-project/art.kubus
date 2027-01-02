@@ -14,6 +14,7 @@ import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/creator_display_format.dart';
+import '../../utils/community_screen_utils.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/page_progress.dart';
@@ -25,6 +26,7 @@ import '../common/kubus_sheet.dart';
 import '../creator/flat/creator_fields.dart';
 import '../home/home_parts.dart' show HomeChoices, HomeLink;
 import '../inline_loading.dart';
+import '../common/kubus_cached_image.dart';
 
 class CommunitySubjectSelection {
   final CommunitySubjectPreview? preview;
@@ -308,7 +310,6 @@ class _CommunitySubjectPickerContentState
         if (visible.length == publicLimit) break;
       }
       progress = progress.afterPage(
-        succeeded: true,
         returnedCount: batch.length,
         newItemCount: newItemCount,
         droppedCount: droppedCount,
@@ -461,29 +462,12 @@ class _CommunitySubjectPickerContentState
   Future<List<Map<String, dynamic>>> _searchInstitutions(String query) {
     final normalized = query.trim().toLowerCase();
     return _institutionSearchCache.putIfAbsent(normalized, () async {
-      final response = await BackendApiService().search(
-        query: query.trim(),
-        type: 'profiles',
-        limit: 40,
-        page: 1,
-      );
-      if (response['success'] == false) {
-        throw StateError('institution search refused');
-      }
-      final results = response['results'];
-      if (results is Map<String, dynamic>) {
-        final profiles = results['profiles'];
-        if (profiles is List) {
-          return profiles
-              .whereType<Map>()
-              .map((entry) => Map<String, dynamic>.from(entry))
-              .where((entry) =>
-                  entry['isInstitution'] == true ||
-                  entry['is_institution'] == true)
-              .toList();
-        }
-      }
-      return const <Map<String, dynamic>>[];
+      final people =
+          await BackendApiService().searchProfiles(query.trim(), limit: 40);
+      return people
+          .where((entry) =>
+              entry['isInstitution'] == true || entry['is_institution'] == true)
+          .toList();
     });
   }
 
@@ -504,18 +488,8 @@ class _CommunitySubjectPickerContentState
       );
 
   String _typeLabel(AppLocalizations l10n, String type) {
-    switch (type) {
-      case 'artwork':
-        return l10n.commonArtwork;
-      case 'exhibition':
-        return l10n.commonExhibition;
-      case 'collection':
-        return l10n.commonCollection;
-      case 'institution':
-        return l10n.commonInstitution;
-      default:
-        return type;
-    }
+    if (type != type.toLowerCase()) return type;
+    return communitySubjectTypeLabel(l10n, type, fallback: type);
   }
 }
 
@@ -533,7 +507,6 @@ class _SubjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
-    final imageUrl = preview.imageUrl;
     final subtitle = (preview.subtitle ?? '').trim();
     final noPicture = ColoredBox(
       color: colors.offset,
@@ -551,13 +524,10 @@ class _SubjectRow extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: KubusSpace.s55,
-              child: imageUrl != null && imageUrl.isNotEmpty
-                  ? Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => noPicture,
-                    )
-                  : noPicture,
+              child: KubusCachedImage(
+                imageUrl: preview.imageUrl,
+                placeholderBuilder: (_) => noPicture,
+              ),
             ),
             const SizedBox(width: KubusSpace.s13),
             Expanded(

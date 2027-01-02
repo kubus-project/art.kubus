@@ -120,9 +120,8 @@ Widget _app({
         '/sign-in': (_) => _FakeSignIn(pending: pending),
       },
       // The app's own route table, so a change there is noticed here.
-      onGenerateRoute: (settings) => settings.name == '/support'
-          ? ArtKubus.buildRouteForTesting(settings)
-          : null,
+      onGenerateRoute: (settings) =>
+          settings.name == '/support' ? ArtKubus.buildRoute(settings) : null,
       home: home,
     ),
   );

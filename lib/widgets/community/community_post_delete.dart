@@ -16,7 +16,7 @@ import '../../utils/design_tokens.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
-import '../creator/flat/creator_fields.dart';
+import '../common/kubus_problem_line.dart';
 
 /// Why a post deletion did not complete. Drives the localized, actionable
 /// message shown inside the confirmation dialog.
@@ -75,22 +75,69 @@ String _failureMessage(
 /// Community surface (feed, desktop feed, group feed, post detail).
 final Set<String> _deleteInFlight = <String>{};
 
-/// Applies the account-owned shared state after a confirmed repost removal.
-/// The caller checks mounting before touching its page-local state.
-bool applyCommunityRepostRemoval({
-  required CommunitySessionFence fence,
-  required CommunityArtDiscoveryProvider discovery,
-  required CommunityHubProvider hub,
-  required String postId,
+/// Reposts whose removal is asked about or under way, one per person and post.
+final _repostsLeaving = <(CommunitySession, int, String)>{};
+
+/// Asks, then takes the viewer's own repost away and says how it went. The
+/// shared lists lose the row even when the page is gone by then; [onRemoved]
+/// is the page's own list.
+Future<void> confirmAndRemoveCommunityRepost({
+  required BuildContext context,
+  required CommunityPost post,
   String? groupId,
-  AppRefreshProvider? appRefresh,
-}) {
-  if (!fence.isCurrent) return false;
-  discovery.removePost(postId);
-  if (groupId != null) hub.removeGroupPost(groupId, postId);
-  hub.removeArtFeedPost(postId);
-  appRefresh?.triggerCommunity();
-  return true;
+  VoidCallback? onRemoved,
+}) async {
+  final interactions = context.read<CommunityInteractionsProvider>();
+  final fence = CommunitySessionFence(interactions);
+  final key = (interactions, fence.session, post.id);
+  if (!_repostsLeaving.add(key)) return;
+  final discovery = context.read<CommunityArtDiscoveryProvider>();
+  final hub = context.read<CommunityHubProvider>();
+  final appRefresh = context.read<AppRefreshProvider?>();
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = AppLocalizations.of(context)!;
+  void say(String text) =>
+      messenger.showKubusSnackBar(SnackBar(content: Text(text)));
+  try {
+    final confirmed = await showKubusDialog<bool>(
+      context: context,
+      builder: (dialogContext) => KubusAlertDialog(
+        size: KubusDialogSize.compact,
+        title: Text(l10n.communityUnrepostTitle),
+        content: Text(l10n.communityUnrepostConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            style: kubusDestructiveStyle(dialogContext),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.communityUnrepostAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted || !fence.isCurrent) return;
+    await interactions.deleteRepost(post);
+    if (!fence.isCurrent) return;
+    final group = groupId ?? post.groupId;
+    discovery.removePost(post.id);
+    if (group != null) hub.removeGroupPost(group, post.id);
+    hub.removeArtFeedPost(post.id);
+    appRefresh?.triggerCommunity();
+    if (!context.mounted) return;
+    onRemoved?.call();
+    say(l10n.communityRepostRemovedToast);
+  } catch (e) {
+    if (!context.mounted || !fence.isCurrent || e is CommunitySessionChanged) {
+      return;
+    }
+    if (kDebugMode) debugPrint('remove repost failed: $e');
+    say(l10n.communityUnrepostFailedToast);
+  } finally {
+    _repostsLeaving.remove(key);
+  }
 }
 
 /// Shows the shared delete-post confirmation and performs the deletion.
@@ -236,7 +283,7 @@ class _DeletePostDialogState extends State<_DeletePostDialog> {
             Text(l10n.postDetailDeletePostBody),
             if (failure != null) ...[
               const SizedBox(height: KubusSpacing.md),
-              CreatorProblem(_failureMessage(l10n, failure)),
+              KubusProblemLine(_failureMessage(l10n, failure)),
             ],
           ],
         ),

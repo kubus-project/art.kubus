@@ -45,9 +45,6 @@ class StartupTrace {
   static List<StartupTraceMark> get marks =>
       List<StartupTraceMark>.unmodifiable(_marks);
 
-  /// Milliseconds elapsed since the trace started (process start).
-  static int get elapsedMs => _sw.elapsedMilliseconds;
-
   /// Deterministic entry diagnostics in debug/test or explicitly opted-in
   /// builds. Queries, fragments, user info and auth token paths are omitted.
   static void publicEntry(

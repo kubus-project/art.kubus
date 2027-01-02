@@ -13,9 +13,6 @@ class AnalyticsViewerContext {
     required this.persona,
     required this.artistStatus,
     required this.institutionAccess,
-    required this.profileIsArtist,
-    required this.profileIsInstitution,
-    required this.isAdmin,
     required this.analyticsBuildAvailable,
     required this.analyticsPreferenceEnabled,
   });
@@ -29,9 +26,6 @@ class AnalyticsViewerContext {
   /// keyed review.
   final ArtistVerificationStatus artistStatus;
   final InstitutionAccessStatus institutionAccess;
-  final bool profileIsArtist;
-  final bool profileIsInstitution;
-  final bool isAdmin;
   final bool analyticsBuildAvailable;
   final bool analyticsPreferenceEnabled;
 
@@ -85,16 +79,6 @@ class AnalyticsCapabilities {
   final List<AnalyticsMetricDefinition> allowedMetrics;
   final List<AnalyticsMetricDefinition> allowedOverviewMetrics;
   final AnalyticsBlockedReason? blockedReason;
-
-  bool get hasSeriesAccess =>
-      canView &&
-      allowedMetrics.any((m) {
-        return m.seriesSupported && m.supportsScope(scope);
-      });
-
-  bool allowsMetric(AnalyticsMetricDefinition metric) {
-    return allowedMetrics.any((entry) => entry.id == metric.id);
-  }
 }
 
 class AnalyticsCapabilityResolver {
@@ -119,10 +103,7 @@ class AnalyticsCapabilityResolver {
     }
 
     if (preset.roleRequirement == AnalyticsRoleRequirement.admin) {
-      if (!viewer.isAdmin) {
-        return _blocked(AnalyticsBlockedReason.adminRequired);
-      }
-      return _allowed(preset: preset, canViewPrivate: true);
+      return _blocked(AnalyticsBlockedReason.adminRequired);
     }
 
     if (preset.requiresOwner && !viewer.isOwner) {
@@ -150,7 +131,7 @@ class AnalyticsCapabilityResolver {
       case AnalyticsRoleRequirement.none:
         return null;
       case AnalyticsRoleRequirement.admin:
-        return viewer.isAdmin ? null : AnalyticsBlockedReason.adminRequired;
+        return AnalyticsBlockedReason.adminRequired;
       case AnalyticsRoleRequirement.artist:
         // Roles are additive: an institution member can also be an artist.
         switch (viewer.artistStatus) {

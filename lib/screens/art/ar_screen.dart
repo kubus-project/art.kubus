@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:art_kubus/models/event.dart';
 import '../../models/art_marker.dart';
 import '../../utils/keep_awake.dart';
 import '../../utils/kubus_date_format.dart';
@@ -19,7 +18,8 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
-import '../../utils/node_state_presentation.dart';
+import 'package:mobile_scanner/mobile_scanner.dart'
+    show MobileScannerController, TorchState;
 import 'package:provider/provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -27,7 +27,6 @@ import '../../services/share/share_deep_link_parser.dart';
 import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/map_marker_subject.dart';
 import '../../models/kubus_node_models.dart';
 import '../../models/artwork.dart';
@@ -57,7 +56,6 @@ import '../../services/ar_error_messages.dart';
 import 'ar_chrome.dart';
 import '../../services/camera_ownership_coordinator.dart';
 import '../../services/camera_permission_coordinator.dart';
-import '../../services/kubus_node_service.dart';
 import '../../services/spatial_capture_store.dart';
 import '../../services/spatial_capture_session.dart';
 import '../../providers/dao_provider.dart';
@@ -91,7 +89,7 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
 import 'ar_blocked_page.dart';
 import 'artwork_detail_route.dart';
-import '../../widgets/common/kubus_stock_icon.dart';
+import '../../features/map/shared/map_recenter_feedback.dart';
 
 /// AR Screen with seamless Android and iOS support
 /// On web, redirects to download app screen
@@ -235,86 +233,6 @@ Future<bool?> showSpatialCaptureRecoveryDialog({
   return recoveryAccountChanged ? null : result;
 }
 
-class _SpatialProcessingSelection {
-  const _SpatialProcessingSelection({required this.local, this.provider});
-
-  final bool local;
-  final KubusComputeCandidate? provider;
-}
-
-class _SpatialProcessingProgressDialog extends StatelessWidget {
-  const _SpatialProcessingProgressDialog({required this.remote});
-
-  final bool remote;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final capture = context.watch<SpatialCaptureProvider>();
-    final stages = remote
-        ? NodeStatePresentation.remoteStages(l10n)
-        : NodeStatePresentation.localStages(l10n);
-    final progress = remote
-        ? NodeStatePresentation.remoteJob(
-            l10n,
-            capture.remoteJobState ?? 'REQUESTED',
-          )
-        : NodeStatePresentation.localJob(
-            l10n,
-            capture.localJobState ?? 'queued',
-            capture.localJobProgress,
-          );
-    return KubusAlertDialog(
-      title: Text(
-        stages[progress.stageIndex.clamp(0, stages.length - 1).toInt()],
-      ),
-      content: SizedBox(
-        width: 520,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InlineLoading(
-              height: 8,
-              progress: progress.determinate ? progress.fraction : null,
-              animate: !progress.determinate,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            KubusFamilyBrandText(progress.body),
-            const SizedBox(height: KubusSpacing.sm),
-            KubusFamilyBrandText(
-              l10n.spatialProgressLeaveHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: KubusSpacing.md),
-            for (var index = 0; index < stages.length; index++) ...[
-              if (index > 0) const SizedBox(height: KubusSpacing.xs),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: ColoredBox(
-                      color: index < progress.stageIndex
-                          ? KubusFamilyColors.of(context).active
-                          : index == progress.stageIndex
-                              ? KubusFamilyColors.of(context).ink
-                              : KubusFamilyColors.of(context).offset,
-                    ),
-                  ),
-                  const SizedBox(width: KubusSpacing.sm),
-                  Expanded(child: Text(stages[index])),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Shown while the camera is being handed from one owner to the other.
 ///
 /// Neither platform view is mounted during a handoff, so this stands in for
@@ -349,82 +267,6 @@ class _CameraHandoffSurface extends StatelessWidget {
   }
 }
 
-enum _SpatialResultAction { keepUnpublished, publish, reject }
-
-enum _SpatialFailureAction { tryAnother, processLocally, keepForLater }
-
-/// One place a capture can be processed, presented as a committed choice.
-///
-/// The card states what happens to the source material before it offers the
-/// action, because that — not speed — is what the decision turns on.
-class _ProcessingDestination extends StatelessWidget {
-  const _ProcessingDestination({
-    required this.title,
-    required this.body,
-    required this.actionLabel,
-    required this.primary,
-    required this.onPressed,
-    this.detail,
-  });
-
-  final String title;
-  final String? detail;
-  final String body;
-  final String actionLabel;
-  final bool primary;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final enabled = onPressed != null;
-
-    return Container(
-      padding: const EdgeInsets.all(KubusSpacing.md),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(KubusRadius.md),
-        border: Border.all(
-          color: primary && enabled ? scheme.primary : scheme.outlineVariant,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          KubusFamilyBrandText(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (detail != null) ...[
-            const SizedBox(height: KubusSpacing.xxs),
-            Text(
-              detail!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: KubusSpacing.sm),
-          KubusFamilyBrandText(body, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: KubusSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: primary
-                ? KubusSquareButton(label: actionLabel, onPressed: onPressed)
-                : OutlinedButton(
-                    onPressed: onPressed,
-                    child: Text(actionLabel),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ARScreenState extends State<ARScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver, RouteAware {
   late AnimationController _animationController;
@@ -447,7 +289,8 @@ class _ARScreenState extends State<ARScreen>
       // Stop the scanner and drop its controller before AR opens the camera.
       final controller = _scannerController;
       _scannerController = null;
-      _flashEnabled = false;
+      controller?.removeListener(_readFlash);
+      _readFlash();
       if (controller == null) return;
       try {
         await controller.stop();
@@ -527,8 +370,21 @@ class _ARScreenState extends State<ARScreen>
   LatLng? _currentLocation;
 
   // Scanner controls
-  bool _flashEnabled = false;
-  dynamic _scannerController;
+  MobileScannerController? _scannerController;
+
+  /// Whether the camera's light is on, as the camera itself reports it; null
+  /// while no running camera has a light.
+  final ValueNotifier<bool?> _flash = ValueNotifier<bool?>(null);
+
+  void _readFlash() {
+    if (!mounted) return;
+    final camera = _scannerController?.value;
+    _flash.value = camera == null ||
+            !camera.isRunning ||
+            camera.torchState == TorchState.unavailable
+        ? null
+        : camera.torchState == TorchState.on;
+  }
 
   final List<Map<String, dynamic>> _placedObjects = [];
   Map<String, dynamic>? _selectedArtwork;
@@ -710,8 +566,7 @@ class _ARScreenState extends State<ARScreen>
     // Placement is driven by real hit tests and surface detection, not by the
     // AR view becoming ready.
     _spatialTracking.onSurfaceTap = _onSurfaceTap;
-    _spatialTracking.onSurfaceDetected =
-        () => _placement.setSurfaceAvailable(true);
+    _spatialTracking.onSurfaceDetected = () => _placement.setSurfaceAvailable();
     _spatialTracking.onSessionError = _onArSessionError;
     _spatialTracking.onNodeRemoved = _onNativeNodeRemoved;
     _spatialTracking.isTracking.addListener(_onTrackingChanged);
@@ -1036,7 +891,6 @@ class _ARScreenState extends State<ARScreen>
   void _chooseArtwork(
     Map<String, dynamic> artwork, {
     String? mode,
-    bool armPlacement = true,
     int? expectedGeneration,
   }) {
     if (!mounted ||
@@ -1057,7 +911,7 @@ class _ARScreenState extends State<ARScreen>
       _placementPreviewGeneration = null;
       _placementPreviewArtworkId = null;
     });
-    if (mode == 'place' && armPlacement) {
+    if (mode == 'place') {
       if (_cameraOrchestrator.requestedMode != 'place') {
         _changeMode('place');
       } else if (_currentMode == 'place') {
@@ -1310,12 +1164,6 @@ class _ARScreenState extends State<ARScreen>
       // Set up callbacks for AR events
       _arIntegrationService.onMarkerActivated = _showNearbyMarkerNotice;
 
-      _arIntegrationService.onArtworkDiscovered = (artwork) {
-        if (kDebugMode) {
-          debugPrint('ARScreen: Artwork discovered: ${artwork.title}');
-        }
-      };
-
       setState(() {
         _isARReady = true;
         _isLoading = false;
@@ -1542,6 +1390,7 @@ class _ARScreenState extends State<ARScreen>
     unawaited(_arSplatCacheLoader?.dispose());
     _spatialTracking.dispose();
     _placementRevision.dispose();
+    _flash.dispose();
     _arIntegrationService.dispose();
     super.dispose();
   }
@@ -1579,9 +1428,9 @@ class _ARScreenState extends State<ARScreen>
           : null,
       body: ArScreenChrome(
         header: _isARReady && !_isLoading
-            ? ValueListenableBuilder<int>(
-                valueListenable: _placementRevision,
-                builder: (_, __, ___) {
+            ? ListenableBuilder(
+                listenable: Listenable.merge([_placementRevision, _flash]),
+                builder: (_, __) {
                   final status = _statusPresentation(l10n);
                   return ArStatusHeader(
                     statusLabel: status.label,
@@ -1594,12 +1443,12 @@ class _ARScreenState extends State<ARScreen>
                     moreTooltip: l10n.arMoreActions,
                     onOpenMore: () => unawaited(_showArOverflow(l10n)),
                     flashTooltip: l10n.arToggleFlash,
-                    flashEnabled: _flashEnabled,
+                    flashEnabled: _flash.value ?? false,
                     // Flash is only offered while a torch-capable surface is
                     // actually mounted; the rest of the time it is one more
                     // control competing for a narrow row.
                     onToggleFlash: _currentMode == 'scan' &&
-                            _scannerController != null &&
+                            _flash.value != null &&
                             _cameraOrchestrator.surface ==
                                 ArCameraSurface.scanner
                         ? _toggleFlash
@@ -1704,8 +1553,6 @@ class _ARScreenState extends State<ARScreen>
     if (controller == null) return;
     try {
       await controller.toggleTorch();
-      if (!mounted) return;
-      setState(() => _flashEnabled = !_flashEnabled);
     } catch (_) {
       // Torch is not available on every camera; silently leaving the control
       // in its previous state is the honest outcome.
@@ -1825,6 +1672,8 @@ class _ARScreenState extends State<ARScreen>
           onControllerReady: (controller) {
             if (!mounted) return;
             setState(() => _scannerController = controller);
+            controller.addListener(_readFlash);
+            _readFlash();
           },
         );
       case ArCameraSurface.ar:
@@ -2241,31 +2090,19 @@ class _ARScreenState extends State<ARScreen>
 
   Future<void> _sayRecordGone(bool picturesKept) async {
     final l10n = AppLocalizations.of(context)!;
-    final act = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.spatialCaptureRecordGoneTitle),
-        content: Text(
-          picturesKept
-              ? l10n.spatialCaptureRecordGoneSave
-              : l10n.spatialCaptureRecordGoneRestart,
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonNotNow),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(picturesKept
-                ? l10n.spatialCaptureSaveAsNew
-                : l10n.spatialCaptureStart),
-          ),
-        ],
-      ),
+    final act = await showKubusConfirm(
+      context,
+      title: l10n.spatialCaptureRecordGoneTitle,
+      body: picturesKept
+          ? l10n.spatialCaptureRecordGoneSave
+          : l10n.spatialCaptureRecordGoneRestart,
+      action: picturesKept
+          ? l10n.spatialCaptureSaveAsNew
+          : l10n.spatialCaptureStart,
+      cancel: l10n.commonNotNow,
+      destructive: false,
     );
-    if (!mounted || act != true) return;
+    if (!mounted || !act) return;
     await (picturesKept ? _finishSpatialCapture() : _captureSpatialFrame());
   }
 
@@ -2336,7 +2173,6 @@ class _ARScreenState extends State<ARScreen>
           ? null
           : l10n.arPlacedLink(_placedObjects.length),
       onLink: _placedObjects.isEmpty ? null : _viewArtworkDetails,
-      liveRegion: true,
       message: _contextualGuidanceMessage(l10n),
       capture: readout,
       transfer: transfer,
@@ -2416,7 +2252,6 @@ class _ARScreenState extends State<ARScreen>
           case ArPlacementState.adjusting:
             return l10n.arPlacementAdjustHint;
           case ArPlacementState.confirmed:
-          case ArPlacementState.error:
             return null;
         }
       case 'create':
@@ -2486,7 +2321,7 @@ class _ARScreenState extends State<ARScreen>
       case 'place':
         final previewLoading = _isSplatLoading || _isPlacementPreviewLoading;
         final canConfirm =
-            _placement.canConfirm && !previewLoading && !_isConfirmingPlacement;
+            _placement.canAdjust && !previewLoading && !_isConfirmingPlacement;
         return ArPrimaryAction(
           label: canConfirm || _isConfirmingPlacement
               ? l10n.arPlacementConfirm
@@ -2616,7 +2451,7 @@ class _ARScreenState extends State<ARScreen>
       case 'place':
         // One contextual primary action: arm an artwork, then confirm the
         // previewed placement once the user has chosen a surface.
-        if (_placement.canConfirm) {
+        if (_placement.canAdjust) {
           unawaited(_confirmPlacement());
         } else {
           _placeArtwork();
@@ -2791,50 +2626,6 @@ class _ARScreenState extends State<ARScreen>
 
   String _resolveCurrentWalletAddress() =>
       (context.read<WalletProvider>().currentWalletAddress ?? '').trim();
-
-  /// Reports a failed transfer in product language.
-  ///
-  /// The capture is still on disk either way, so the message says so rather
-  /// than surfacing a `PlatformException` or a raw node response.
-  void _reportTransferFailure(Object error) {
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
-    final message = error is KubusNodeUnsupportedException
-        ? l10n.spatialCaptureNodeOutdated
-        : l10n.spatialCaptureTransferFailed;
-    if (kDebugMode) {
-      debugPrint('ARScreen: capture transfer failed: $error');
-    }
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(content: Text(message)),
-      tone: KubusSnackBarTone.error,
-    );
-  }
-
-  /// Resumes a transfer that failed, re-sending only what never landed.
-  @visibleForTesting
-  Future<void> retrySpatialTransfer() async {
-    final capture = context.read<SpatialCaptureProvider>();
-    final node = context.read<KubusNodeProvider>();
-    if (!node.isPaired) {
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content:
-              Text(AppLocalizations.of(context)!.spatialCaptureNodeRequired),
-        ),
-        tone: KubusSnackBarTone.neutral,
-      );
-      return;
-    }
-    try {
-      await capture.retryTransfer(node);
-    } catch (error) {
-      _reportTransferFailure(error);
-      return;
-    }
-    if (!mounted) return;
-    await _continueAfterTransfer(capture, node);
-  }
 
   @visibleForTesting
   Future<void> checkInterruptedCaptureRecoveryForTesting() =>
@@ -3060,387 +2851,6 @@ class _ARScreenState extends State<ARScreen>
     );
   }
 
-  /// Runs the processing choice and review flow for a delivered capture.
-  Future<void> _continueAfterTransfer(
-    SpatialCaptureProvider capture,
-    KubusNodeProvider node,
-  ) async {
-    var selection = await _chooseSpatialProcessing(capture, node);
-    while (mounted && selection != null) {
-      if (!selection.local && !await _confirmRemoteComputePrivacy()) return;
-      final remote = !selection.local;
-      try {
-        final operation = selection.local
-            ? capture.processLocally(node)
-            : capture.processOnNetwork(node, selection.provider!);
-        await _showSpatialProcessingProgress(
-          capture,
-          operation,
-          remote: remote,
-        );
-        await operation;
-        if (!mounted) return;
-        await _reviewSpatialResult(capture, node, remote: remote);
-        return;
-      } catch (_) {
-        if (!mounted) return;
-        final action = await _showSpatialProcessingFailure(
-          capture,
-          localAvailable:
-              node.snapshot?.capabilityAvailable('spatial.reconstruction') ==
-                  true,
-          remote: remote,
-        );
-        if (!mounted ||
-            action == null ||
-            action == _SpatialFailureAction.keepForLater) {
-          return;
-        }
-        capture.prepareRetry();
-        if (action == _SpatialFailureAction.processLocally) {
-          selection = const _SpatialProcessingSelection(local: true);
-        } else {
-          selection = await _chooseSpatialProcessing(capture, node);
-        }
-      }
-    }
-  }
-
-  Future<void> _showSpatialProcessingProgress(
-    SpatialCaptureProvider capture,
-    Future<void> operation, {
-    required bool remote,
-  }) async {
-    BuildContext? dialog;
-    final dialogShown = Completer<void>();
-    unawaited(
-      operation.then<void>(
-        (_) async {
-          await dialogShown.future;
-          final open = dialog;
-          if (open != null && open.mounted) closeKubusRoute(open);
-        },
-        onError: (_, __) async {
-          await dialogShown.future;
-          final open = dialog;
-          if (open != null && open.mounted) closeKubusRoute(open);
-        },
-      ),
-    );
-    await showKubusDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        dialog = dialogContext;
-        if (!dialogShown.isCompleted) dialogShown.complete();
-        return _SpatialProcessingProgressDialog(remote: remote);
-      },
-    );
-  }
-
-  Future<_SpatialFailureAction?> _showSpatialProcessingFailure(
-    SpatialCaptureProvider capture, {
-    required bool remote,
-    required bool localAvailable,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    return showKubusDialog<_SpatialFailureAction>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: Text(l10n.spatialFailedTitle),
-        content: KubusFamilyBrandText(
-          remote ? l10n.spatialFailedRemoteBody : l10n.spatialFailedLocalBody,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(_SpatialFailureAction.keepForLater),
-            child: Text(l10n.commonCancel),
-          ),
-          if (remote && localAvailable)
-            TextButton(
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(_SpatialFailureAction.processLocally),
-              child: Text(l10n.spatialFailedProcessLocally),
-            ),
-          KubusSquareButton(
-            onPressed: () => Navigator.of(
-              dialogContext,
-            ).pop(_SpatialFailureAction.tryAnother),
-            label: l10n.spatialFailedTryAnother,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<_SpatialProcessingSelection?> _chooseSpatialProcessing(
-    SpatialCaptureProvider capture,
-    KubusNodeProvider node,
-  ) async {
-    final l10n = AppLocalizations.of(context)!;
-    final localAvailable =
-        node.snapshot?.capabilityAvailable('spatial.reconstruction') == true;
-    List<KubusComputeCandidate> candidates = const [];
-    try {
-      candidates = await node.loadComputeCandidates(
-        inputBytes: capture.estimatedInputBytes,
-      );
-    } catch (_) {
-      candidates = const [];
-    }
-    if (!mounted) return null;
-    // Where the capture is processed is a decision about privacy, not a
-    // preference to be toggled: each destination is its own committed action,
-    // so nobody picks a radio button and then hunts for a confirm button.
-    var selectedIndex = 0;
-    var manualSelection = false;
-    final gpuLabel = NodeStatePresentation.gpuLabel(
-      node.snapshot?.worker ?? const {},
-    );
-
-    return showAccountModalBottomSheet<_SpatialProcessingSelection>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => BackdropGlassSheet(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  localAvailable
-                      ? l10n.spatialProcessTitle
-                      : l10n.spatialProcessNoLocalGpu,
-                  style: Theme.of(sheetContext).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: KubusSpacing.lg),
-
-                // Local is the privacy-preserving default and leads.
-                if (localAvailable)
-                  _ProcessingDestination(
-                    title: l10n.spatialProcessLocalTitle,
-                    detail: gpuLabel,
-                    body: l10n.spatialProcessLocalPrivacy,
-                    actionLabel: l10n.spatialProcessLocallyAction,
-                    primary: true,
-                    onPressed: () => Navigator.of(
-                      sheetContext,
-                    ).pop(const _SpatialProcessingSelection(local: true)),
-                  ),
-                if (localAvailable) const SizedBox(height: KubusSpacing.md),
-
-                _ProcessingDestination(
-                  title: l10n.spatialProcessNetworkTitle,
-                  detail: candidates.isEmpty
-                      ? null
-                      : l10n.spatialProcessNetworkAvailable(candidates.length),
-                  body: candidates.isEmpty
-                      ? l10n.kubusNodeEmptyProvidersBody
-                      : l10n.spatialProcessNetworkPrivacy,
-                  actionLabel: l10n.spatialProcessNetworkAction,
-                  // With no local GPU this is the only way forward, so it
-                  // becomes the primary action rather than a dead end.
-                  primary: !localAvailable,
-                  onPressed: candidates.isEmpty
-                      ? null
-                      : () => Navigator.of(sheetContext).pop(
-                            _SpatialProcessingSelection(
-                              local: false,
-                              provider: candidates[selectedIndex],
-                            ),
-                          ),
-                ),
-
-                if (candidates.length > 1) ...[
-                  const SizedBox(height: KubusSpacing.sm),
-                  TextButton(
-                    onPressed: () =>
-                        setSheetState(() => manualSelection = !manualSelection),
-                    child: Text(
-                      manualSelection
-                          ? l10n.spatialProcessAutoSelect
-                          : l10n.spatialProcessAdvanced,
-                    ),
-                  ),
-                  if (manualSelection)
-                    for (var index = 0; index < candidates.length; index++)
-                      _computeCandidateTile(
-                        sheetContext,
-                        candidates[index],
-                        selected: selectedIndex == index,
-                        onTap: () => setSheetState(() => selectedIndex = index),
-                      ),
-                ],
-
-                const SizedBox(height: KubusSpacing.md),
-                Text(
-                  l10n.spatialProcessMaximumPrivacy,
-                  style: Theme.of(sheetContext).textTheme.bodySmall,
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                TextButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: Text(l10n.spatialProcessKeepLocal),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _computeCandidateTile(
-    BuildContext context,
-    KubusComputeCandidate candidate, {
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final l10n = AppLocalizations.of(context)!;
-    final model = (candidate.gpu['model'] ?? 'GPU').toString();
-    final vram = candidate.totalVramBytes <= 0
-        ? null
-        : NodeStatePresentation.formatBytes(candidate.totalVramBytes);
-    final queue = candidate.jobsAhead == 0
-        ? l10n.spatialProcessReady
-        : l10n.spatialProcessJobsAhead(candidate.jobsAhead);
-    final success = candidate.successRate <= 0
-        ? null
-        : l10n.spatialProcessSuccessRate(
-            (candidate.successRate * 100).toStringAsFixed(1),
-          );
-    return ListTile(
-      onTap: onTap,
-      selected: selected,
-      contentPadding: EdgeInsets.zero,
-      trailing: selected
-          ? KubusStockIcon(
-              Icons.check_rounded,
-              color: Theme.of(context).colorScheme.primary,
-            )
-          : null,
-      title: Text(candidate.label),
-      subtitle: Text(
-        [
-          '$model${vram == null ? '' : ' · $vram'}',
-          [queue, if (success != null) success].join(' · '),
-        ].join('\n'),
-      ),
-      isThreeLine: true,
-    );
-  }
-
-  Future<bool> _confirmRemoteComputePrivacy() async {
-    const key = 'kubus_remote_compute_privacy_v1';
-    final preferences = await SharedPreferences.getInstance();
-    if (preferences.getBool(key) == true) return true;
-    if (!mounted) return false;
-    final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showKubusDialog<bool>(
-          context: context,
-          builder: (dialogContext) => KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            title: KubusFamilyBrandText(l10n.spatialRemotePrivacyTitle),
-            content: Text(
-              '${l10n.spatialRemotePrivacyBody}\n\n${l10n.spatialProcessMaximumPrivacy}',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              KubusSquareButton(
-                label: l10n.spatialRemotePrivacyConfirm,
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (confirmed) await preferences.setBool(key, true);
-    return confirmed;
-  }
-
-  Future<void> _reviewSpatialResult(
-    SpatialCaptureProvider capture,
-    KubusNodeProvider node, {
-    required bool remote,
-  }) async {
-    final spatialId = capture.spatialId;
-    if (spatialId == null || spatialId.isEmpty) return;
-    final record = await node.service.getSpatial(spatialId);
-    final manifest = record['manifest'];
-    if (!mounted || manifest is! Map<String, dynamic>) return;
-    final content = SpatialContent.fromJson(manifest, unpublished: true);
-    final l10n = AppLocalizations.of(context)!;
-    final action = await showKubusDialog<_SpatialResultAction>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => PopScope(
-        canPop: false,
-        child: KubusAlertDialog(
-          title: Text(l10n.spatialResultReviewTitle),
-          content: SizedBox(
-            width: 640,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 360,
-                  child: SpatialViewer(
-                    content: content,
-                    nodeService: node.service,
-                  ),
-                ),
-                const SizedBox(height: KubusSpacing.sm),
-                KubusFamilyBrandText(l10n.spatialResultReviewBody),
-              ],
-            ),
-          ),
-          actions: [
-            if (remote)
-              TextButton(
-                style: kubusDestructiveStyle(context, filled: false),
-                onPressed: () => Navigator.of(
-                  dialogContext,
-                ).pop(_SpatialResultAction.reject),
-                child: Text(l10n.spatialResultReject),
-              ),
-            TextButton(
-              onPressed: () => Navigator.of(
-                dialogContext,
-              ).pop(_SpatialResultAction.keepUnpublished),
-              child: Text(l10n.commonCancel),
-            ),
-            KubusSquareButton(
-              label: l10n.spatialResultPublish,
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(_SpatialResultAction.publish),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (action == null || !mounted) return;
-    if (remote && action == _SpatialResultAction.reject) {
-      await capture.rejectRemoteResult(node);
-      return;
-    }
-    if (action == _SpatialResultAction.publish) {
-      await node.requestPublication(
-        spatialId: spatialId,
-        artworkId: capture.artworkId!,
-        markerId: capture.markerId,
-      );
-    }
-    if (remote) await capture.approveRemoteResult(node);
-  }
-
   void _startScanning() {
     unawaited(_openArtworkChoiceSheet());
   }
@@ -3524,7 +2934,7 @@ class _ARScreenState extends State<ARScreen>
     final transform = _placement.transform;
     final artworkId = _placement.artworkId;
     if (transform == null || artworkId == null) return;
-    if (!_placement.canConfirm ||
+    if (!_placement.canAdjust ||
         _isSplatLoading ||
         _isPlacementPreviewLoading ||
         _isConfirmingPlacement) {
@@ -3735,9 +3145,9 @@ class _ARScreenState extends State<ARScreen>
   }
 
   /// The advanced create-marker form, without the camera and the location fix
-  /// that only a phone gives.
+  /// that only a phone gives. With no [location] a fix is asked for.
   @visibleForTesting
-  void createMarkerForTesting(LatLng location) {
+  void createMarkerForTesting(LatLng? location) {
     _currentLocation = location;
     unawaited(_createArtwork());
   }
@@ -3752,22 +3162,23 @@ class _ARScreenState extends State<ARScreen>
         requestPermission: true,
       );
       if (!mounted) return;
-      if (access.isAvailable) {
-        final position = access.fix!.position;
-        location = position;
-        _currentLocation = position;
-        await _arIntegrationService.updateLocation(position);
-        if (!mounted) return;
+      if (!access.isAvailable) {
+        MapRecenterFeedback.showUnavailable(
+          context,
+          status: access.status,
+          api: _locationService,
+          onRetry: () {
+            if (mounted) unawaited(_createArtwork());
+          },
+          forMap: false,
+        );
+        return;
       }
-    }
-    if (location == null) {
-      messenger.showKubusSnackBar(
-        SnackBar(
-          content: Text(l10n.arLocationUnavailableToast),
-          backgroundColor: colorScheme.error,
-        ),
-      );
-      return;
+      final position = access.fix!.position;
+      location = position;
+      _currentLocation = position;
+      await _arIntegrationService.updateLocation(position);
+      if (!mounted) return;
     }
 
     final LatLng place = location;
@@ -3782,7 +3193,7 @@ class _ARScreenState extends State<ARScreen>
             artworks: artworkProvider.artworks,
             exhibitions: const [],
             institutions: institutionProvider.institutions,
-            events: institutionProvider.events.whereType<KubusEvent>().toList(),
+            events: const [],
             delegates: daoProvider?.delegates ?? const [],
             locale: language,
           ),
@@ -4127,7 +3538,7 @@ class _ARScreenState extends State<ARScreen>
 
   void _showARSettings() {
     final l10n = AppLocalizations.of(context)!;
-    final showFlash = _currentMode == 'scan' && _scannerController != null;
+    final showFlash = _currentMode == 'scan';
     final showCreateMarker = _canCreateLocationMarker;
     showAccountKubusSheet<void>(
       context: context,
@@ -4135,7 +3546,7 @@ class _ARScreenState extends State<ARScreen>
       titleContent: ArSheetTitle(title: l10n.arSettingsTitle),
       builder: (sheetContext) => ArSettingsSheet(
         flashLabel: showFlash ? l10n.arFlashControlTitle : null,
-        flashEnabled: _flashEnabled,
+        flash: _flash,
         onToggleFlash: showFlash ? () => unawaited(_toggleFlash()) : null,
         markerAction: showCreateMarker
             ? ArCreateArtworkLocationMarkerAction(

@@ -31,9 +31,6 @@ class BadgeDetail extends StatefulWidget {
     required this.board,
     required this.onOpen,
     this.centred = false,
-    this.unit = 38,
-    this.arriving = false,
-    this.onArrived,
   });
 
   final AchievementBadge badge;
@@ -44,9 +41,6 @@ class BadgeDetail extends StatefulWidget {
 
   /// The drawing stands in the middle (phone) or on the column's edge.
   final bool centred;
-  final double unit;
-  final bool arriving;
-  final VoidCallback? onArrived;
 
   @override
   State<BadgeDetail> createState() => _BadgeDetailState();
@@ -100,10 +94,8 @@ class _BadgeDetailState extends State<BadgeDetail> {
                 code: badge.code,
                 category: badge.category,
                 steps: badge.steps,
-                unit: badgeUnitFor(badge, constraints.maxWidth, widget.unit),
+                unit: badgeUnitFor(badge, constraints.maxWidth, 38),
                 earned: badge.earned,
-                arriving: widget.arriving,
-                onArrived: widget.onArrived,
                 hop: _hop,
               ),
             ),

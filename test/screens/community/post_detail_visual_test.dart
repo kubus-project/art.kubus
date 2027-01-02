@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -21,7 +19,6 @@ import 'package:art_kubus/widgets/community/community_post_media_carousel.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
+import '../../support/frames.dart';
 
 const _postId = 'post-visual-1';
 final _created = DateTime.utc(2026, 12, 12, 12);
@@ -230,23 +228,6 @@ Future<void> _pumpDetail(
   expect(errors, isEmpty);
 }
 
-Future<void> _capture(WidgetTester tester, String filename) async {
-  final folder = Platform.environment['KUBUS_POST_DETAIL_VISUAL_OUTPUT'];
-  if (folder == null) return;
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const ValueKey<String>('post-detail-capture')),
-  );
-  await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    final directory = Directory(folder)..createSync(recursive: true);
-    File(
-      '${directory.path}/$filename.png',
-    ).writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
-
 void main() {
   setUpAll(QaFontLoader.ensureLoaded);
   setUp(() {
@@ -397,7 +378,7 @@ void main() {
         expect(post.top, lessThan(200));
         expect(comments.top, greaterThan(post.top));
         expect(comments.top, lessThan(size.height - 65));
-        await _capture(tester, 'post-replies-$device-$language-$theme');
+        await saveFrame(tester, 'post-replies-$device-$language-$theme');
       });
     }
   }
@@ -428,7 +409,7 @@ void main() {
       reason: 'a picture shown whole stands beside its words',
     );
     expect(tester.getRect(find.text('Old root')).left, closeTo(920, 1));
-    await _capture(tester, 'post-picture-1440x900');
+    await saveFrame(tester, 'post-picture-1440x900');
   });
 
   testWidgets('reply count and comment dock use family typography and glyphs', (

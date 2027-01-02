@@ -10,6 +10,7 @@ import '../screens/desktop/art/desktop_artwork_detail_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import '../services/share/share_types.dart';
 import '../features/web3/web3_entry_gate.dart';
+import 'uuid.dart';
 
 Future<void> openArtwork(
   BuildContext context,
@@ -37,12 +38,12 @@ Future<void> openArtwork(
               type: 'collectible', id: publicEntryId, pathname: Uri.base.path);
       final backingId = presentation?['backingArtworkId']?.toString().trim();
       if (backingId != null && backingId.isNotEmpty) id = backingId;
-    } catch (_) {}
+    } catch (_) {
+      // Without takeover data, the canonical route id stays in place.
+    }
   }
 
-  if (publicEntityType == ShareEntityType.nft &&
-      !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
-          .hasMatch(id)) {
+  if (publicEntityType == ShareEntityType.nft && !looksLikeUuid(id)) {
     try {
       final artwork =
           await context.read<ArtworkProvider>().fetchArtworkIfNeeded(id);
@@ -82,7 +83,6 @@ Future<void> openArtwork(
 
     final screen = DesktopArtworkDetailScreen(
       artworkId: id,
-      showAppBar: true,
       attendanceMarkerId: attendanceMarkerId,
       openedFromMap: fromMap,
       publicEntityType: publicEntityType,

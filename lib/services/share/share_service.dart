@@ -7,7 +7,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/utils/share_create_post_launcher.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -18,6 +17,8 @@ import '../../widgets/share/share_sheet.dart';
 import 'share_link_builder.dart';
 import 'share_types.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../utils/uuid.dart';
+import '../../widgets/common/kubus_copy.dart';
 
 typedef ShareMessageSheetFactory = Widget Function(
   ShareTarget target,
@@ -32,14 +33,12 @@ typedef ShareMessageSheetFactory = Widget Function(
 class ShareService {
   ShareService({
     BackendApiService? api,
-    ShareLinkBuilder? linkBuilder,
     ShareMessageSheetFactory? messageSheetFactory,
   })  : _api = api ?? BackendApiService(),
-        _linkBuilder = linkBuilder ??
-            ShareLinkBuilder(
-              baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
-              publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
-            ),
+        _linkBuilder = ShareLinkBuilder(
+          baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
+          publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
+        ),
         _messageSheetFactory = messageSheetFactory;
 
   final BackendApiService _api;
@@ -55,14 +54,6 @@ class ShareService {
     }
   }
 
-  bool _looksLikeUuid(String value) {
-    final v = value.trim();
-    if (v.isEmpty) return false;
-    return RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-    ).hasMatch(v);
-  }
-
   Future<void> _trackShareEventIfEnabled(
     bool analyticsEnabled, {
     required String eventType,
@@ -76,7 +67,7 @@ class ShareService {
       await _api.trackAnalyticsEvent(
         eventType: eventType,
         targetType: target.type.analyticsTargetType,
-        targetId: _looksLikeUuid(rawId) ? rawId : null,
+        targetId: looksLikeRfcUuid(rawId.trim()) ? rawId : null,
         eventCategory: 'share',
         metadata: <String, dynamic>{
           'entityType': target.type.analyticsTargetType,
@@ -153,23 +144,15 @@ class ShareService {
               if (target.type != ShareEntityType.post) return;
               try {
                 await _api.sharePost(target.shareId);
-              } catch (_) {}
+              } catch (_) {
+                // The external share can finish without its count sync.
+              }
             }
 
             switch (action) {
               case ShareAction.copyLink:
                 if (!continueFrom(sheetNavigator)) return;
-                try {
-                  await Clipboard.setData(ClipboardData(text: shareUrl));
-                } catch (e) {
-                  AppConfig.debugPrint('ShareService: copy link failed: $e');
-                  if (!context.mounted || canContinue?.call() == false) return;
-                  sheetNavigator.pop();
-                  messenger.showKubusSnackBar(
-                    SnackBar(content: Text(l10n.commonActionFailedToast)),
-                  );
-                  return;
-                }
+                if (!await copyOrShow(sheetContext, shareUrl)) return;
                 if (!context.mounted || canContinue?.call() == false) return;
                 if (sheetContext.mounted) closeKubusRoute(sheetContext);
                 messenger.showKubusSnackBar(

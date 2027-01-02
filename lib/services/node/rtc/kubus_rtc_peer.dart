@@ -59,8 +59,6 @@ class KubusRtcPeer {
     required IceConfiguration iceConfiguration,
     required SdpSink onLocalDescription,
     required CandidateSink onLocalCandidate,
-    this.connectTimeout = const Duration(seconds: 30),
-    this.relayStatsTimeout = NodeRelayClassifier.defaultSettleTimeout,
   })  : _iceConfiguration = iceConfiguration,
         _onLocalDescription = onLocalDescription,
         _onLocalCandidate = onLocalCandidate;
@@ -68,11 +66,7 @@ class KubusRtcPeer {
   final IceConfiguration _iceConfiguration;
   final SdpSink _onLocalDescription;
   final CandidateSink _onLocalCandidate;
-  final Duration connectTimeout;
-
-  /// How long [settleRouteClass] waits for ICE stats before deciding
-  /// pessimistically.
-  final Duration relayStatsTimeout;
+  static const Duration _connectTimeout = Duration(seconds: 30);
 
   RTCPeerConnection? _connection;
   RTCDataChannel? _channel;
@@ -94,28 +88,13 @@ class KubusRtcPeer {
   /// diagnostics can still report how a finished connection was carried.
   KubusRtcRouteClass _routeClass = KubusRtcRouteClass.undetermined;
 
-  /// How this connection is carried, as far as ICE stats have proved.
-  ///
-  /// Not a trust statement: relayed traffic is still DTLS-encrypted end to end
-  /// and the relay holds no key. It decides routing — a relay is the only rung
-  /// that spends a third party's bandwidth — and it tells a user why a transfer
-  /// is slower than usual.
-  KubusRtcRouteClass get routeClass => _relay?.routeClass ?? _routeClass;
-
-  /// Whether this connection must be treated as relayed.
-  ///
-  /// Pessimistic while stats are still undetermined. Only a proven direct
-  /// candidate pair reads as unrelayed, because a relay mistaken for a direct
-  /// link skips every relay penalty for bulk and metered transfers, while a
-  /// direct link mistaken for a relay only costs some routing preference.
-  bool get isRelayed => routeClass.isRelayed;
-
   /// Resolves once ICE stats have proved how the connection is carried.
   ///
   /// Never resolves to [KubusRtcRouteClass.undetermined]: the wait is bounded
-  /// by [relayStatsTimeout] and ends in [KubusRtcRouteClass.relayed] when stats
-  /// do not answer, so connection setup cannot stall on a platform whose stats
-  /// are broken and cannot be finalised as direct on a guess.
+  /// by [NodeRelayClassifier.defaultSettleTimeout] and ends in
+  /// [KubusRtcRouteClass.relayed] when stats do not answer, so connection setup
+  /// cannot stall on a platform whose stats are broken and cannot be finalised
+  /// as direct on a guess.
   Future<KubusRtcRouteClass> settleRouteClass() {
     final relay = _relay;
     if (relay == null) {
@@ -156,7 +135,6 @@ class KubusRtcPeer {
       // connection direct.
       _relay = NodeRelayClassifier(
         readStats: connection.getStats,
-        settleTimeout: relayStatsTimeout,
       );
 
       connection.onIceCandidate = _handleLocalCandidate;
@@ -198,7 +176,7 @@ class KubusRtcPeer {
       await _onLocalDescription(offer.sdp ?? '', offer.type ?? 'offer');
 
       return await ready.future.timeout(
-        connectTimeout,
+        _connectTimeout,
         onTimeout: () {
           unawaited(close());
           throw const KubusRtcException(

@@ -11,8 +11,8 @@ These supersede the older ordering below where they conflict.
   re-derived from #104. Do not merge its old branch. Study its unique behaviour, reconcile it with current backend
   `master` (current authorization and account identity), reconcile app #280 and #340, preserve its relevant tests and
   deliver it as one new focused integration PR when the 0.9 programme begins.
-- **Migrations:** backend `master` is at migration 116 as of v0.8.5. Re-check the registry and use the next unused
-  prefix after it (never reuse 099-104, 111, 113 or 114 from the preserved branches; `101_account_notifications` is
+- **Migrations:** backend `master` was at migration 116 at v0.8.5 and is past 200 at 0.8.10. Re-check the registry
+  and use the next unused prefix (never reuse 099-104, 111, 113 or 114 from the preserved branches; `101_account_notifications` is
   obsolete because `master` already has 112).
 - **Backend #82 stays a reference** for what #104 does not cover: attendance, achievements, rewards and wallet-free
   community participation outside the overlapping posting implementation. Its community-posting part is dropped in

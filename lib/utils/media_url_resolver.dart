@@ -20,23 +20,6 @@ class MediaUrlResolver {
     'avif',
   };
 
-  /// Call this when a media proxy request fails with 429 or similar rate limit error.
-  static void markProxyRateLimited() {
-    // Intentionally a no-op for routing decisions.
-    // We never fall back to direct cross-origin fetches for hosts that require
-    // proxying, because that reintroduces CORS failures on web.
-    if (foundation.kDebugMode) {
-      foundation.debugPrint(
-        'MediaUrlResolver: proxy rate-limited (routing unchanged)',
-      );
-    }
-  }
-
-  /// Call this when a media proxy request succeeds to reset the failure counter.
-  static void markProxySuccess() {
-    // Intentionally a no-op; kept for compatibility with existing callers.
-  }
-
   // Hosts that are allowed to be fetched directly by web clients for display
   // images. Any other cross-origin image host is routed through media proxy.
   static const Set<String> _directDisplayDomains = {
@@ -185,7 +168,9 @@ class MediaUrlResolver {
           path.startsWith('/wiki/special:filepath/')) {
         return true;
       }
-    } catch (_) {}
+    } catch (_) {
+      // A failed parse is not a known CORS-hostile redirector.
+    }
     return false;
   }
 

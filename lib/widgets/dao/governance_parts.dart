@@ -90,6 +90,22 @@ class GovernanceHeading extends StatelessWidget {
       );
 }
 
+Widget governanceRuledRow(List<Widget> children) => MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GovernanceRule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: KubusSpace.s13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+
 /// A label and its number, between thin rules.
 class GovernanceFigureRow extends StatelessWidget {
   const GovernanceFigureRow({

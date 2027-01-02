@@ -307,7 +307,7 @@ Future<SecurityGateProvider> _realLockedGate(
       notificationProvider: NotificationProvider(),
     );
   addTearDown(gate.dispose);
-  await gate.refreshLocalAccountState();
+  await gate.reloadSettings();
   await gate.lock(reason);
   expect(gate.isResolving, isTrue);
   return gate;
@@ -340,7 +340,6 @@ class _HeldBalanceSolana extends SolanaWalletService {
   Future<List<WalletTransaction>> getTransactionHistory(
     String publicKey, {
     int limit = 25,
-    String? beforeSignature,
   }) async =>
       const <WalletTransaction>[];
 }
@@ -432,7 +431,7 @@ Future<_HeldGate> _lockedGate(
       notificationProvider: NotificationProvider(),
     );
   addTearDown(gate.dispose);
-  await gate.refreshLocalAccountState();
+  await gate.reloadSettings();
   await gate.lock(reason);
   expect(gate.isResolving, isTrue);
   return gate;
@@ -587,7 +586,7 @@ void main() {
           notificationProvider: NotificationProvider(),
         );
       addTearDown(gate.dispose);
-      await gate.refreshLocalAccountState();
+      await gate.reloadSettings();
       await gate.lock(SecurityLockReason.tokenExpired);
       final prompt = gate.waitForResolution();
       expect(gate.isResolving, isTrue);
@@ -717,7 +716,7 @@ void main() {
       addTearDown(profile.dispose);
 
       // A disconnect announces a change but keeps the same account.
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(profile.currentUser?.id, 'profile_local');
     });
@@ -784,7 +783,7 @@ void main() {
           notificationProvider: NotificationProvider(),
         );
       addTearDown(gate.dispose);
-      await gate.refreshLocalAccountState();
+      await gate.reloadSettings();
       await gate.lock(SecurityLockReason.tokenExpired);
       final prompt = gate.waitForResolution();
 
@@ -832,7 +831,7 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'jwt_token': 'stored-token',
       });
-      await gate.refreshLocalAccountState();
+      await gate.reloadSettings();
       await gate.lock(SecurityLockReason.tokenExpired);
       final prompt = gate.waitForResolution();
       expect(gate.isResolving, isTrue);
@@ -1078,7 +1077,7 @@ void main() {
       expect(prompt.shouldPrompt, isTrue);
 
       // A wallet disconnect and a wallet link both announce the change.
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       AccountIdentity.notifyListenersChanged();
 
       expect(prompt.entityViews, ActivationPromptProvider.viewsBeforePrompt);
@@ -1279,7 +1278,7 @@ void main() {
           notificationProvider: NotificationProvider(),
         );
       addTearDown(gate.dispose);
-      await gate.refreshLocalAccountState();
+      await gate.reloadSettings();
       await gate.lock(SecurityLockReason.tokenExpired);
       final aUnlock = gate.unlockWithPin('1234');
       wallet.pinChecks.single
@@ -1428,7 +1427,7 @@ void main() {
             notificationProvider: NotificationProvider(),
           );
         addTearDown(gate.dispose);
-        await gate.refreshLocalAccountState();
+        await gate.reloadSettings();
         await gate.lock(SecurityLockReason.tokenExpired);
         final aUnlock = gate.unlockWithPin('1234');
         wallet.pinChecks.single

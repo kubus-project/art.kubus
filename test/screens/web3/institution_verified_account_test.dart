@@ -249,8 +249,6 @@ void main() {
     expect(find.text('Message'), findsNothing);
     expect(find.byKey(_accountButtonKey), findsOneWidget);
     final band = tester.widget<VenueAccountBand>(find.byType(VenueAccountBand));
-    expect(band.handle, isNull,
-        reason: 'the handle is part of the opening identity line');
     expect(find.text('@citymuseum'), findsOneWidget);
     expect(band.onFollow, isNotNull);
     // Packet 3.1: the venue keeps its own opening; the account is a band in it.

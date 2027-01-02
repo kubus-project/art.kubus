@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
-import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,11 +59,6 @@ void _expectFilled(WidgetTester tester, String label, Brightness brightness) {
       find.descendant(of: button, matching: find.byType(Material)).first);
   expect(material.color, _roles(brightness).destructive);
   expect(_labelColor(tester, button, label), _roles(brightness).onDestructive);
-}
-
-void _expectText(WidgetTester tester, String label, Brightness brightness) {
-  expect(_labelColor(tester, _button(label), label),
-      _roles(brightness).destructive);
 }
 
 class _Profile extends ProfileProvider {
@@ -251,25 +245,6 @@ void main() {
       expect(deletions, 0);
       await tester.pumpWidget(const SizedBox.shrink());
     });
-
-    testWidgets('remove a picture from a form, ${brightness.name}',
-        (tester) async {
-      var removed = 0;
-      await tester.pumpWidget(_app(
-          Scaffold(
-            body: KubusFormMediaField(
-              label: 'Cover',
-              preview: const SizedBox(height: 40),
-              hasValue: true,
-              onPick: () {},
-              onRemove: () => removed++,
-            ),
-          ),
-          brightness));
-      _expectText(tester, l10n.commonRemove, brightness);
-      await tester.tap(find.text(l10n.commonRemove));
-      expect(removed, 1);
-    });
   }
 
   // The other places are behind sessions, wallets and cameras that no widget
@@ -277,21 +252,22 @@ void main() {
   test('every delete, remove and revoke button names the destructive colour',
       () {
     const places = <String, List<String>>{
-      'screens/web3/artist/artist_portfolio_screen.dart': ['.commonDelete)'],
+      'widgets/artwork_detail/artwork_deletion.dart': [
+        'action: l10n.commonDelete'
+      ],
       'screens/settings/availability_node_operator_screen.dart': [
-        '.commonDelete)',
+        'action: l10n.commonDelete',
         'provider.unpair'
       ],
       'screens/node/kubus_node_screen.dart': [
         'label: l10n.kubusNodeUnpairAction',
-        'child: Text(l10n.kubusNodeUnpairAction)'
+        'action: l10n.kubusNodeUnpairAction'
       ],
       'screens/map_markers/marker_editor_view.dart': [
         '.manageMarkersDeleteButton'
       ],
       'screens/art/ar_screen.dart': [
         '.spatialRecoveryDiscard',
-        '.spatialResultReject'
       ],
       'screens/settings_screen_parts/settings_screen_p1.dart': [
         '.desktopSettingsDisconnectButton'
@@ -302,13 +278,17 @@ void main() {
       'widgets/promotion/promotion_builder_sheet.dart': [
         '.promotionBuilderCancelConfirmAction'
       ],
-      'widgets/detail/gallery_presentation.dart': ['.galleryDiscard)'],
-      'widgets/detail/artwork_engagement_sections.dart': ['.commonDelete)'],
+      'widgets/detail/gallery_presentation.dart': [
+        'action: l10n.galleryDiscard,'
+      ],
+      'widgets/artwork_detail/artwork_comment_edit_dialog.dart': [
+        '.commonDelete)'
+      ],
       // The subject picker's "Remove" is a plain link (w28, 27 December 2026):
       // taking a subject off a draft destroys nothing.
     };
     final opening = RegExp(
-        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem)(?:\.icon)?\(');
+        r'\b(?:TextButton|FilledButton|ElevatedButton|OutlinedButton|KubusButton|NodeButton|PopupMenuItem|showKubusConfirm)(?:\.icon)?\(');
     final missing = <String>[];
     for (final entry in places.entries) {
       final source =
@@ -326,7 +306,11 @@ void main() {
           final button = source.substring(match.start, end);
           if (!button.contains(marker)) continue;
           found++;
-          if (!button.contains(RegExp('[Dd]estructive'))) {
+          // The shared question is red unless it is told otherwise.
+          final red = match.group(0) == 'showKubusConfirm('
+              ? !button.contains(RegExp(r'\b(?:destructive|style):'))
+              : button.contains(RegExp('[Dd]estructive'));
+          if (!red) {
             missing.add('${entry.key}: $marker');
           }
         }

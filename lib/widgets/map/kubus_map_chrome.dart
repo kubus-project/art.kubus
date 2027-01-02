@@ -11,48 +11,6 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_stock_icon.dart';
 
-/// Geometry shared by the compact map control rail and its Nearby sheet.
-/// [viewportHeight] is the actual Stack extent; [reservedBottom] is shared by
-/// both the sheet and rail.
-@immutable
-class KubusMapMobileRailGeometry {
-  const KubusMapMobileRailGeometry({
-    required this.viewportHeight,
-    required this.reservedBottom,
-    required this.sheetExtent,
-    required this.topChromeBottom,
-    required this.railHeight,
-    this.clearance = KubusMapMetrics.mobileControlSheetGap,
-  });
-
-  final double viewportHeight;
-  final double reservedBottom;
-  final double sheetExtent;
-  final double topChromeBottom;
-  final double railHeight;
-  final double clearance;
-
-  double get sheetTop {
-    final safeViewportHeight = viewportHeight.clamp(0.0, double.infinity);
-    final bottomReservation =
-        reservedBottom.clamp(0.0, safeViewportHeight).toDouble();
-    final usableHeight = safeViewportHeight - bottomReservation;
-    return safeViewportHeight -
-        bottomReservation -
-        usableHeight * sheetExtent.clamp(0.0, 1.0).toDouble();
-  }
-
-  double get railBottomOffset => viewportHeight - sheetTop + clearance;
-
-  double get availableBandHeight => sheetTop - clearance - topChromeBottom;
-
-  bool get fits => availableBandHeight >= railHeight;
-
-  /// A zero extent means the first layout has not measured the real control
-  /// stack yet. Keep that rail hidden until its actual height is known.
-  bool get canShowRail => railHeight > 0 && fits;
-}
-
 /// Credit line for the basemap, shown visibly on the map.
 ///
 /// Mirrors the `attribution` string of the vendored Kubus styles
@@ -76,13 +34,11 @@ Widget buildKubusMapChromeSurface({
   required Widget child,
   BorderRadius? borderRadius,
   EdgeInsetsGeometry padding = EdgeInsets.zero,
-  EdgeInsetsGeometry margin = EdgeInsets.zero,
   Color? fill,
   bool showRule = true,
 }) {
   final roles = KubusColorRoles.of(context);
   return Container(
-    margin: margin,
     decoration: BoxDecoration(
       color: fill ?? roles.surfaceOverlay,
       borderRadius: borderRadius ?? BorderRadius.circular(KubusRadius.surface),
@@ -92,34 +48,6 @@ Widget buildKubusMapChromeSurface({
     ),
     child: Padding(padding: padding, child: child),
   );
-}
-
-/// Hairline that separates groups inside one chrome cluster.
-class KubusMapChromeRule extends StatelessWidget {
-  const KubusMapChromeRule({
-    super.key,
-    this.axis = Axis.vertical,
-    required this.length,
-  });
-
-  /// [Axis.vertical] draws a divider between buttons in a row; [Axis.horizontal]
-  /// draws one between buttons in a column.
-  final Axis axis;
-
-  /// Extent of the rule along the cluster direction. Explicit so the rule keeps
-  /// its size inside an unbounded column.
-  final double length;
-
-  @override
-  Widget build(BuildContext context) {
-    final rule = KubusColorRoles.of(context).rule;
-    final isVertical = axis == Axis.vertical;
-    return SizedBox(
-      width: isVertical ? KubusSizes.hairline : length,
-      height: isVertical ? length : KubusSizes.hairline,
-      child: ColoredBox(color: rule),
-    );
-  }
 }
 
 /// Square icon control used inside map chrome clusters.
@@ -134,39 +62,17 @@ class KubusMapChromeIconButton extends StatefulWidget {
     required this.icon,
     required this.onPressed,
     required this.tooltip,
-    this.active = false,
     this.size = KubusMapMetrics.chromeControlSize,
-    this.accentColor,
     this.iconColor,
-    this.activeIconColor,
-    this.badgeCount,
-    this.semanticsLabel,
     this.borderRadius = KubusRadius.surface,
-    this.tooltipPreferBelow,
-    this.tooltipVerticalOffset,
-    this.tooltipMargin,
   });
 
   final IconData icon;
   final VoidCallback? onPressed;
   final String tooltip;
-  final bool active;
   final double size;
-
-  /// Selected-state colour. Falls back to the family active role.
-  final Color? accentColor;
   final Color? iconColor;
-  final Color? activeIconColor;
-
-  /// Optional count drawn in the top-right corner (values above 99 read `99+`).
-  final int? badgeCount;
-
-  /// Full accessible label; defaults to [tooltip].
-  final String? semanticsLabel;
   final double borderRadius;
-  final bool? tooltipPreferBelow;
-  final double? tooltipVerticalOffset;
-  final EdgeInsetsGeometry? tooltipMargin;
 
   @override
   State<KubusMapChromeIconButton> createState() =>
@@ -184,29 +90,16 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
     final roles = KubusColorRoles.of(context);
     final animation = context.animationTheme;
     final enabled = widget.onPressed != null;
-    final active = widget.active;
-    final accent = widget.accentColor ?? roles.active;
     final radius = BorderRadius.circular(widget.borderRadius);
 
-    final Color fill;
-    if (active) {
-      fill = accent.withValues(alpha: 0.14);
-    } else if (enabled && _hovered) {
-      fill = scheme.onSurface.withValues(alpha: 0.06);
-    } else {
-      fill = Colors.transparent;
-    }
+    final fill = enabled && _hovered
+        ? scheme.onSurface.withValues(alpha: 0.06)
+        : Colors.transparent;
 
     final baseIcon = widget.iconColor ?? scheme.onSurface;
-    final iconColor = !enabled
-        ? baseIcon.withValues(alpha: 0.38)
-        : active
-            ? (widget.activeIconColor ?? accent)
-            : baseIcon;
+    final iconColor = enabled ? baseIcon : baseIcon.withValues(alpha: 0.38);
 
     final showRing = _focused && enabled;
-    final badgeCount = widget.badgeCount;
-    final showBadge = badgeCount != null && badgeCount > 0;
 
     final hit = SizedBox.square(
       dimension: widget.size,
@@ -253,35 +146,6 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
               ),
             ),
           ),
-          if (showBadge)
-            Positioned(
-              top: KubusSpacing.xxs,
-              right: KubusSpacing.xxs,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minWidth: 16,
-                      minHeight: 16,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: roles.focus,
-                      borderRadius: BorderRadius.circular(KubusRadius.pill),
-                    ),
-                    child: Text(
-                      badgeCount > 99 ? '99+' : '$badgeCount',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: roles.onActive,
-                        fontSize: 10,
-                        height: 1.0,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -289,20 +153,16 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
     Widget control = Semantics(
       button: true,
       enabled: enabled,
-      selected: active,
-      label: widget.semanticsLabel ??
-          (widget.tooltip.isEmpty ? null : widget.tooltip),
+      selected: false,
+      label: widget.tooltip.isEmpty ? null : widget.tooltip,
       child: hit,
     );
     if (widget.tooltip.isNotEmpty) {
       control = Tooltip(
         message: widget.tooltip,
-        // The control's Semantics node already carries this name (or its
-        // explicit semanticsLabel). Keep the visual hover copy only.
+        // The control's Semantics node already carries this name. Keep the
+        // visual hover copy only.
         excludeFromSemantics: true,
-        preferBelow: widget.tooltipPreferBelow,
-        verticalOffset: widget.tooltipVerticalOffset,
-        margin: widget.tooltipMargin,
         child: control,
       );
     }
@@ -493,13 +353,4 @@ class _KubusMapCollapsingAttributionState
       compact: !_expanded,
     );
   }
-}
-
-/// Foreground/background contrast ratio (WCAG 2.x) for two opaque colours.
-double kubusMapChromeContrastRatio(Color foreground, Color background) {
-  final a = foreground.computeLuminance();
-  final b = background.computeLuminance();
-  final hi = a > b ? a : b;
-  final lo = a > b ? b : a;
-  return (hi + 0.05) / (lo + 0.05);
 }

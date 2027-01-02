@@ -107,10 +107,9 @@ void main() {
     final initialization = navigation.initialize();
     await store.readStarted.future;
     AccountIdentity.setAccountKey('account-b');
-    final change = AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     store.releaseRead.complete();
     await initialization;
-    await change;
 
     expect(navigation.visitCounts, isEmpty);
     expect(navigation.frequentScreens, hasLength(4));
@@ -130,7 +129,11 @@ void main() {
     expect(navigation.visitCounts['community'], 5);
 
     AccountIdentity.setAccountKey('');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.session,
+      AccountIdentity.purgeChangedAccount,
+    );
     expect(navigation.visitCounts, isEmpty);
     expect(store.value(_visitCountsStorageKey), isNull);
     expect(store.value(_lastVisitStorageKey), isNull);

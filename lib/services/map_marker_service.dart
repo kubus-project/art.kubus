@@ -16,7 +16,7 @@ import 'storage_config.dart';
 import 'socket_service.dart';
 import 'telemetry/contribution_type.dart';
 import 'telemetry/telemetry_service.dart';
-import 'telemetry/telemetry_uuid.dart';
+import '../utils/uuid.dart';
 
 @immutable
 class _MarkerCacheEntry {
@@ -53,11 +53,10 @@ typedef _MarkerResponse = ({List<ArtMarker> markers, bool failed});
 class MapMarkerService {
   MapMarkerService._internal({
     BackendApiService? backendApiService,
-    SocketService? socketService,
     TelemetryService? telemetryService,
     bool enableSocketBridge = true,
   })  : _backendApi = backendApiService ?? BackendApiService(),
-        _socket = socketService ?? SocketService(),
+        _socket = SocketService(),
         _telemetry = telemetryService ?? TelemetryService(),
         _enableSocketBridge = enableSocketBridge;
 
@@ -149,23 +148,12 @@ class MapMarkerService {
   DateTime? _rateLimitUntil;
   final Distance _distance = const Distance();
 
-  int _debugLoadCalls = 0;
   int _debugCacheHits = 0;
-  int _debugInFlightDedupes = 0;
 
   @visibleForTesting
   MapMarkerServiceStats get debugStats => MapMarkerServiceStats(
-        loadCalls: _debugLoadCalls,
         cacheHits: _debugCacheHits,
-        inFlightDedupes: _debugInFlightDedupes,
       );
-
-  @visibleForTesting
-  void resetDebugStats() {
-    _debugLoadCalls = 0;
-    _debugCacheHits = 0;
-    _debugInFlightDedupes = 0;
-  }
 
   void _log(String message) {
     if (!kDebugMode) return;
@@ -301,10 +289,11 @@ class MapMarkerService {
     final ids = newer.markers.map((m) => m.id).toSet();
     return List<ArtMarker>.unmodifiable([
       for (final m in previous)
-        if (!ids.contains(m.id) && !_boundsContains(newer.bounds, m.position))
+        if (!ids.contains(m.id) &&
+            !MapViewportUtils.containsPoint(newer.bounds, m.position))
           m,
       for (final m in newer.markers)
-        if (_boundsContains(area, m.position)) m,
+        if (MapViewportUtils.containsPoint(area, m.position)) m,
     ]);
   }
 
@@ -323,7 +312,6 @@ class MapMarkerService {
     required String signature,
     required List<ArtMarker> markers,
     required int requestSequence,
-    DateTime? fetchedAt,
   }) {
     if (requestSequence < _lastIncompleteSequence) return;
     final key = _boundsCoverageKey(bounds, signature);
@@ -344,7 +332,7 @@ class MapMarkerService {
       bounds: bounds,
       signature: signature,
       markers: List<ArtMarker>.unmodifiable(markers),
-      fetchedAt: fetchedAt ?? DateTime.now(),
+      fetchedAt: DateTime.now(),
       requestSequence: requestSequence,
     );
     _boundsCoverageCache.updateAll((_, entry) {
@@ -411,7 +399,9 @@ class MapMarkerService {
         !seen.contains(selected.id) &&
         !_deletedMarkerIds.contains(selected.id)) {
       for (final entry in entries) {
-        if (!_boundsContains(entry.bounds, selected.position)) continue;
+        if (!MapViewportUtils.containsPoint(entry.bounds, selected.position)) {
+          continue;
+        }
         final pin = entry.markers.where((m) => m.id == selected.id).firstOrNull;
         if (pin != null && pin.isPublic && pin.isActive) {
           seen.add(pin.id);
@@ -443,8 +433,9 @@ class MapMarkerService {
         if (!seen.add(marker.id) ||
             !marker.isPublic ||
             !marker.isActive ||
-            !_boundsContains(margin, marker.position) ||
-            covered.any((area) => _boundsContains(area, marker.position))) {
+            !MapViewportUtils.containsPoint(margin, marker.position) ||
+            covered.any((area) =>
+                MapViewportUtils.containsPoint(area, marker.position))) {
           continue;
         }
         buffered.add(marker);
@@ -460,7 +451,8 @@ class MapMarkerService {
     GeoBounds bounds,
   ) {
     return markers
-        .where((marker) => _boundsContains(bounds, marker.position))
+        .where(
+            (marker) => MapViewportUtils.containsPoint(bounds, marker.position))
         .toList(growable: false);
   }
 
@@ -483,7 +475,8 @@ class MapMarkerService {
       // A dense result from a higher zoom may exceed this view's budget.
       if (entry.markers.length >= limit &&
           entry.markers
-                  .where((m) => _boundsContains(bounds, m.position))
+                  .where(
+                      (m) => MapViewportUtils.containsPoint(bounds, m.position))
                   .take(limit)
                   .length >=
               limit) {
@@ -507,7 +500,6 @@ class MapMarkerService {
   ) {
     final existing = _inFlightByKey[key];
     if (existing != null) {
-      _debugInFlightDedupes += 1;
       return existing;
     }
 
@@ -517,21 +509,6 @@ class MapMarkerService {
     });
     _inFlightByKey[key] = future;
     return future;
-  }
-
-  bool _boundsContains(GeoBounds bounds, LatLng point) {
-    final south = bounds.south;
-    final north = bounds.north;
-    final west = bounds.west;
-    final east = bounds.east;
-
-    if (point.latitude < south || point.latitude > north) return false;
-
-    // Dateline-crossing support: when west > east, the bounds wrap around.
-    if (west <= east) {
-      return point.longitude >= west && point.longitude <= east;
-    }
-    return point.longitude >= west || point.longitude <= east;
   }
 
   static int _effectiveServerLimit(int requestedLimit) =>
@@ -563,12 +540,13 @@ class MapMarkerService {
     for (final raw in markers) {
       if (_deletedMarkerIds.contains(raw.id)) continue;
       final marker = _markerUpdates[raw.id] ?? raw;
-      if (!marker.isPublic ||
-          !marker.isActive ||
-          !_isValidPosition(marker.position)) {
+      if (!marker.isPublic || !marker.isActive || !marker.hasValidPosition) {
         continue;
       }
-      if (bounds != null && !_boundsContains(bounds, marker.position)) continue;
+      if (bounds != null &&
+          !MapViewportUtils.containsPoint(bounds, marker.position)) {
+        continue;
+      }
       if (center != null &&
           radiusKm != null &&
           _distance.as(LengthUnit.Kilometer, center, marker.position) >
@@ -691,7 +669,6 @@ class MapMarkerService {
     VoidCallback? onFailure,
   }) async {
     _syncAccountCacheScope();
-    _debugLoadCalls += 1;
     _ensureSocketBridge();
 
     final requestedLimit = limit ?? 100;
@@ -746,7 +723,6 @@ class MapMarkerService {
     VoidCallback? onFailure,
   }) async {
     _syncAccountCacheScope();
-    _debugLoadCalls += 1;
     _ensureSocketBridge();
 
     final requestedLimit = limit ?? 100;
@@ -805,7 +781,6 @@ class MapMarkerService {
         minLng: bounds.west,
         maxLng: bounds.east,
         limit: requestedLimit,
-        allowSnapshot: false,
       ),
       onCacheHit: (_) {
         _lastQueryCenter = center;
@@ -882,7 +857,6 @@ class MapMarkerService {
           minLng: expanded.west,
           maxLng: expanded.east,
           limit: requestedLimit,
-          allowSnapshot: false,
         );
         if (PublicFallbackService().isIpfsFallbackMode) {
           return (markers: const <ArtMarker>[], failed: false);
@@ -954,7 +928,6 @@ class MapMarkerService {
   Future<List<ArtMarker>> fetchMarkers({
     double? latitude,
     double? longitude,
-    double? radiusKm,
   }) async {
     try {
       if (latitude == null || longitude == null) return const <ArtMarker>[];
@@ -962,7 +935,7 @@ class MapMarkerService {
       final markers = await _backendApi.getNearbyArtMarkers(
         latitude: latitude,
         longitude: longitude,
-        radiusKm: radiusKm ?? 5,
+        radiusKm: 25,
       );
       return scope.isCurrent ? markers : const <ArtMarker>[];
     } catch (e) {
@@ -974,22 +947,13 @@ class MapMarkerService {
   /// Create or update an art marker record in the backend.
   Future<ArtMarker?> saveMarker(ArtMarker marker) async {
     try {
-      String? normalizeModelCid(String? cid) {
-        final raw = (cid ?? '').trim();
-        if (raw.isEmpty) return null;
-        final lower = raw.toLowerCase();
-        final isCidV0 = lower.startsWith('qm') && raw.length >= 46;
-        if (isCidV0) return raw;
-        return null;
-      }
-
       String? resolveModelUrl(String? url) {
         final raw = (url ?? '').trim();
         if (raw.isEmpty) return null;
         return StorageConfig.resolveUrl(raw) ?? raw;
       }
 
-      final normalizedCid = normalizeModelCid(marker.modelCID);
+      final normalizedCid = ArtMarker.normalizedModelCid(marker.modelCID);
       final resolvedUrl = resolveModelUrl(marker.modelURL);
       final hasCid = (normalizedCid ?? '').trim().isNotEmpty;
       final hasUrl = (resolvedUrl ?? '').trim().isNotEmpty;
@@ -1073,9 +1037,7 @@ class MapMarkerService {
   void notifyMarkerUpserted(ArtMarker marker) {
     _syncAccountCacheScope();
     if (PublicFallbackService().isIpfsFallbackMode) return;
-    if (!marker.isPublic ||
-        !marker.isActive ||
-        !_isValidPosition(marker.position)) {
+    if (!marker.isPublic || !marker.isActive || !marker.hasValidPosition) {
       notifyMarkerDeleted(marker.id);
       return;
     }
@@ -1092,7 +1054,7 @@ class MapMarkerService {
 
     final shouldKeep = (_lastQueryWasBounds
         ? (_lastQueryBounds != null &&
-            _boundsContains(_lastQueryBounds!, marker.position))
+            MapViewportUtils.containsPoint(_lastQueryBounds!, marker.position))
         : (_lastQueryCenter != null &&
             _distance.as(
                     LengthUnit.Kilometer, _lastQueryCenter!, marker.position) <=
@@ -1110,7 +1072,7 @@ class MapMarkerService {
     // data into an unverified result.
     _queryCache.clear();
     _boundsCoverageCache.removeWhere((_, entry) =>
-        _boundsContains(entry.bounds, marker.position) ||
+        MapViewportUtils.containsPoint(entry.bounds, marker.position) ||
         entry.markers.any((m) => m.id == marker.id));
 
     _markerStreamController.add(marker);
@@ -1141,7 +1103,7 @@ class MapMarkerService {
     String? modelCID,
     String? modelURL,
   }) async {
-    _noteContributionStarted();
+    MapMarkerService.noteContributionStarted(_telemetry);
     // Known before the duplicate check: a second try finds its own marker.
     String? clientNonce = metadata?['clientNonce']?.toString().trim();
     Map<String, dynamic>? payload;
@@ -1189,7 +1151,7 @@ class MapMarkerService {
       _cachedMarkers.add(created);
       notifyMarkerUpserted(created);
       unawaited(_trackStreetArtAchievements(created));
-      _noteContributionPublished();
+      MapMarkerService.noteContributionPublished(_telemetry);
       return created;
     }
 
@@ -1204,16 +1166,7 @@ class MapMarkerService {
     }
 
     try {
-      String? normalizeModelCid(String? cid) {
-        final raw = (cid ?? '').trim();
-        if (raw.isEmpty) return null;
-        final lower = raw.toLowerCase();
-        final isCidV0 = lower.startsWith('qm') && raw.length >= 46;
-        if (isCidV0) return raw;
-        return null;
-      }
-
-      final normalizedCid = normalizeModelCid(modelCID);
+      final normalizedCid = ArtMarker.normalizedModelCid(modelCID);
       final resolvedUrl = (modelURL ?? '').trim().isEmpty
           ? null
           : (StorageConfig.resolveUrl(modelURL) ?? modelURL);
@@ -1233,7 +1186,7 @@ class MapMarkerService {
       };
       clientNonce = mergedMetadata['clientNonce']?.toString().trim();
       if (clientNonce != null && clientNonce.isEmpty) clientNonce = null;
-      clientNonce ??= TelemetryUuid.v4();
+      clientNonce ??= randomUuid();
       mergedMetadata['clientNonce'] = clientNonce;
       mergedMetadata.putIfAbsent(
         'clientCreatedAtMs',
@@ -1278,7 +1231,6 @@ class MapMarkerService {
         final nearby = await fetchMarkers(
           latitude: location.latitude,
           longitude: location.longitude,
-          radiusKm: 25,
         );
         final remoteHasMarker = nearby.any(
           (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,
@@ -1328,19 +1280,23 @@ class MapMarkerService {
   /// null response, nonce recovery after an error) are mutually exclusive
   /// returns, so a submission that the backend committed but that appeared to
   /// fail emits one submitted event, not zero and not two.
-  void _noteContributionStarted() {
+  static void noteContributionStarted(TelemetryService telemetry) {
     unawaited(
-      _telemetry
+      telemetry
           .trackContributionStarted(type: ContributionType.marker)
-          .catchError((_) {}),
+          .catchError((_) {
+        // Analytics failures do not change a marker submission result.
+      }),
     );
   }
 
-  void _noteContributionPublished() {
+  static void noteContributionPublished(TelemetryService telemetry) {
     unawaited(
-      _telemetry
+      telemetry
           .trackSuccessfulContribution(ContributionType.marker)
-          .catchError((_) {}),
+          .catchError((_) {
+        // Analytics failures do not change a marker submission result.
+      }),
     );
   }
 
@@ -1393,17 +1349,16 @@ class MapMarkerService {
   }
 
   List<ArtMarker> _filterValidMarkers(List<ArtMarker> markers) {
-    return markers.where((m) => _isValidPosition(m.position)).toList();
-  }
-
-  bool _isValidPosition(LatLng position) {
-    return position.latitude.abs() > 0.0001 ||
-        position.longitude.abs() > 0.0001;
+    return markers.where((m) => m.hasValidPosition).toList();
   }
 
   ArtMarker? _markerFromSocketPayload(Map<String, dynamic> json) {
     try {
-      final metadata = _mergeSocketMarkerMetadata(json);
+      final metadata = ArtMarker.subjectMetadata(json, <Object?>[
+        json['metadata'],
+        json['marker_data'] ?? json['markerData'],
+        json['meta'],
+      ]);
       final normalized = <String, dynamic>{
         'id': json['id'] ?? json['_id'] ?? '',
         'name': json['name'] ?? json['title'] ?? json['label'] ?? '',
@@ -1467,53 +1422,6 @@ class MapMarkerService {
     }
   }
 
-  Map<String, dynamic>? _mergeSocketMarkerMetadata(Map<String, dynamic> json) {
-    Map<String, dynamic>? metadata;
-
-    void merge(dynamic source) {
-      if (source is Map<String, dynamic>) {
-        metadata ??= <String, dynamic>{};
-        metadata!.addAll(source);
-      } else if (source is Map) {
-        metadata ??= <String, dynamic>{};
-        metadata!.addAll(Map<String, dynamic>.from(source));
-      }
-    }
-
-    merge(json['metadata']);
-    merge(json['marker_data'] ?? json['markerData']);
-    merge(json['meta']);
-
-    final subjectType = json['subjectType'] ?? json['subject_type'];
-    final subjectId = json['subjectId'] ?? json['subject_id'];
-    final subjectTitle = json['subjectTitle'] ?? json['subject_title'];
-    final subjectLabel = json['subjectLabel'] ?? json['subject_label'];
-    final subjectCategory = json['subjectCategory'] ?? json['subject_category'];
-    if (subjectType != null &&
-        (metadata?['subjectType'] ?? metadata?['subject_type']) == null) {
-      merge({'subjectType': subjectType});
-    }
-    if (subjectId != null &&
-        (metadata?['subjectId'] ?? metadata?['subject_id']) == null) {
-      merge({'subjectId': subjectId});
-    }
-    if (subjectTitle != null &&
-        (metadata?['subjectTitle'] ?? metadata?['subject_title']) == null) {
-      merge({'subjectTitle': subjectTitle});
-    }
-    if (subjectLabel != null &&
-        (metadata?['subjectLabel'] ?? metadata?['subject_label']) == null) {
-      merge({'subjectLabel': subjectLabel});
-    }
-    if (subjectCategory != null &&
-        (metadata?['subjectCategory'] ?? metadata?['subject_category']) ==
-            null) {
-      merge({'subjectCategory': subjectCategory});
-    }
-
-    return metadata;
-  }
-
   Future<void> _trackStreetArtAchievements(ArtMarker marker) async {
     try {
       await AchievementService().trackPublicStreetArtMarkerAdded(
@@ -1530,12 +1438,8 @@ class MapMarkerService {
 @immutable
 class MapMarkerServiceStats {
   const MapMarkerServiceStats({
-    required this.loadCalls,
     required this.cacheHits,
-    required this.inFlightDedupes,
   });
 
-  final int loadCalls;
   final int cacheHits;
-  final int inFlightDedupes;
 }

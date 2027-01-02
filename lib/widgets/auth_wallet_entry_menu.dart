@@ -7,30 +7,6 @@ enum AuthWalletEntryOption {
 }
 
 extension AuthWalletEntryOptionX on AuthWalletEntryOption {
-  int get initialStep {
-    switch (this) {
-      case AuthWalletEntryOption.walletConnect:
-        return 3;
-      case AuthWalletEntryOption.createNewWallet:
-        return 2;
-      case AuthWalletEntryOption.linkExistingWallet:
-        return 1;
-    }
-  }
-
-  String get routeName {
-    switch (this) {
-      case AuthWalletEntryOption.walletConnect:
-        return '/connect-wallet/walletconnect';
-      case AuthWalletEntryOption.createNewWallet:
-        return '/connect-wallet/create';
-      case AuthWalletEntryOption.linkExistingWallet:
-        return '/connect-wallet/link';
-    }
-  }
-
-  bool get isAdvanced => this != AuthWalletEntryOption.walletConnect;
-
   String label(AppLocalizations l10n) {
     switch (this) {
       case AuthWalletEntryOption.walletConnect:

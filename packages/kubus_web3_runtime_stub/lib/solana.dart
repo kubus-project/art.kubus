@@ -20,14 +20,9 @@ class Ed25519HDKeyPair {
   }) async =>
       web3Unavailable('Ed25519HDKeyPair.fromMnemonic');
 
-  static Future<Ed25519HDKeyPair> random() async =>
-      web3Unavailable('Ed25519HDKeyPair.random');
-
   String get address => web3Unavailable('Ed25519HDKeyPair.address');
   Ed25519HDPublicKey get publicKey =>
       web3Unavailable('Ed25519HDKeyPair.publicKey');
-  Future<ExtractedKeyData> extract() async =>
-      web3Unavailable('Ed25519HDKeyPair.extract');
   Future<Ed25519HDPublicKey> extractPublicKey() async =>
       web3Unavailable('Ed25519HDKeyPair.extractPublicKey');
   Future<dynamic> sign(List<int> message) async =>
@@ -43,8 +38,6 @@ class RpcClient {
       web3Unavailable('RpcClient.getBalance');
   dynamic requestAirdrop(dynamic publicKey, [dynamic lamports]) =>
       web3Unavailable('RpcClient.requestAirdrop');
-  dynamic getMinimumBalanceForRentExemption(dynamic space) =>
-      web3Unavailable('RpcClient.getMinimumBalanceForRentExemption');
   dynamic getAccountInfo(dynamic publicKey) =>
       web3Unavailable('RpcClient.getAccountInfo');
   dynamic getLatestBlockhash() =>
@@ -103,19 +96,9 @@ class SystemInstruction {
     required int lamports,
   }) =>
       web3Unavailable('SystemInstruction.transfer');
-
-  static Instruction createAccount({
-    required Ed25519HDPublicKey fundingAccount,
-    required Ed25519HDPublicKey newAccount,
-    required int lamports,
-    required int space,
-    required Ed25519HDPublicKey owner,
-  }) =>
-      web3Unavailable('SystemInstruction.createAccount');
 }
 
 class TokenProgram {
-  static const int neededMintAccountSpace = 82;
   static Ed25519HDPublicKey get id => web3Unavailable('TokenProgram.id');
 }
 
@@ -145,22 +128,6 @@ class OnChainTokenMetadata {
 }
 
 class TokenInstruction {
-  static Instruction initializeMint({
-    required Ed25519HDPublicKey mint,
-    required int decimals,
-    required Ed25519HDPublicKey mintAuthority,
-    Ed25519HDPublicKey? freezeAuthority,
-  }) =>
-      web3Unavailable('TokenInstruction.initializeMint');
-
-  static Instruction mintTo({
-    required Ed25519HDPublicKey mint,
-    required Ed25519HDPublicKey destination,
-    required dynamic amount,
-    required Ed25519HDPublicKey authority,
-  }) =>
-      web3Unavailable('TokenInstruction.mintTo');
-
   static Instruction transferChecked({
     required dynamic source,
     required dynamic mint,
@@ -170,8 +137,4 @@ class TokenInstruction {
     required dynamic decimals,
   }) =>
       web3Unavailable('TokenInstruction.transferChecked');
-}
-
-class ExtractedKeyData {
-  Uint8List get bytes => web3Unavailable('ExtractedKeyData.bytes');
 }

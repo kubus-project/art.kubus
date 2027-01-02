@@ -13,9 +13,9 @@ import '../../../providers/collectibles_provider.dart';
 import '../../../providers/navigation_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
@@ -39,7 +39,6 @@ import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../desktop/desktop_shell_scope.dart';
-import '../../support_center_screen.dart';
 
 /// "Market.": digital editions, all of them, the newest ones, and the
 /// reader's own. One page for phone and desktop.
@@ -122,17 +121,6 @@ class _MarketplaceState extends State<Marketplace>
         returnRoute: '/marketplace',
       );
 
-  void _openHelp() {
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.pushScreen(const SupportCenterScreen());
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const SupportCenterScreen()),
-    );
-  }
-
   void _openStudio() {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
@@ -166,7 +154,7 @@ class _MarketplaceState extends State<Marketplace>
           HomeSquare(
             KubusGlyph.help,
             l10n.helpTitle,
-            _openHelp,
+            () => CreatorShellNavigation.openHelp(context),
             key: const ValueKey<String>('market-help'),
           ),
           if (!wide && canFilter)
@@ -229,13 +217,13 @@ class _MarketplaceState extends State<Marketplace>
     Web3Capabilities capabilities, {
     VoidCallback? changed,
   }) {
-    final web3 = context.read<Web3Provider>();
+    final wallet = context.read<WalletProvider>();
     return EditionFilterControls(
       filter: _filter,
       view: _view,
       canShowMine: capabilities.hasWalletIdentity,
-      network: web3.currentNetwork,
-      walletAddress: web3.walletAddress,
+      network: wallet.currentSolanaNetwork,
+      walletAddress: wallet.currentWalletAddress ?? '',
       onFilter: (next) {
         setState(() => _filter = next);
         changed?.call();
@@ -568,50 +556,36 @@ class _MarketplaceState extends State<Marketplace>
     final scheme = Theme.of(context).colorScheme;
     final collectibles = context.read<CollectiblesProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    showKubusDialog(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.marketplaceRemoveFromSaleTitle),
-        content: Text(l10n.marketplaceRemoveFromSaleConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () async {
-              Navigator.of(dialogContext).pop();
-              try {
-                await collectibles.removeCollectibleFromSale(
-                  collectibleId: collectible.id,
-                );
-                if (!mounted) return;
-                messenger.showKubusSnackBar(
-                  SnackBar(
-                    content: Text(l10n.marketplaceRemoveFromSaleSuccessToast),
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
-                );
-              } catch (e) {
-                if (kDebugMode) {
-                  debugPrint('Marketplace: remove from sale failed: $e');
-                }
-                collectibles.clearError();
-                if (!mounted) return;
-                messenger.showKubusSnackBar(
-                  SnackBar(
-                    content: Text(l10n.marketplaceRemoveFromSaleFailedToast),
-                    backgroundColor: scheme.error,
-                  ),
-                );
-              }
-            },
-            child: Text(l10n.marketplaceRemoveFromSaleTitle),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.marketplaceRemoveFromSaleTitle,
+      body: l10n.marketplaceRemoveFromSaleConfirmBody,
+      action: l10n.marketplaceRemoveFromSaleTitle,
     );
+    if (!confirmed) return;
+    try {
+      await collectibles.removeCollectibleFromSale(
+        collectibleId: collectible.id,
+      );
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(l10n.marketplaceRemoveFromSaleSuccessToast),
+          backgroundColor: scheme.surfaceContainerHighest,
+        ),
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Marketplace: remove from sale failed: $e');
+      }
+      collectibles.clearError();
+      if (!mounted) return;
+      messenger.showKubusSnackBar(
+        SnackBar(
+          content: Text(l10n.marketplaceRemoveFromSaleFailedToast),
+          backgroundColor: scheme.error,
+        ),
+      );
+    }
   }
 }

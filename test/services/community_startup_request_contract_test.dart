@@ -153,7 +153,6 @@ void main() {
       longitude: 14.5,
       radiusKm: 3,
       limit: 24,
-      page: 1,
     );
 
     expect(posts.single.isLiked, isTrue);

@@ -20,6 +20,7 @@ import '../services/user_action_service.dart';
 import 'profile_provider.dart';
 import 'notification_provider.dart';
 import '../utils/creator_display_format.dart';
+import '../utils/app_language.dart';
 
 const String _localNotificationSource = 'local_notification';
 
@@ -45,18 +46,11 @@ bool isActivityAvailable(RecentActivity activity) {
 class RecentActivityProvider extends ChangeNotifier {
   RecentActivityProvider({
     BackendApiService? backendApiService,
-    PushNotificationService? pushNotificationService,
-    UserActionService? userActionService,
-    RecentActivityReadStateStore? readStateStore,
     Future<List<Map<String, dynamic>>> Function()? localNotificationsReader,
     Future<Set<String>> Function(String accountId)? localReadStateReader,
     Future<List<Map<String, dynamic>>> Function(String accountId)?
         recentActionsReader,
   })  : _backend = backendApiService ?? BackendApiService(),
-        _pushNotifications =
-            pushNotificationService ?? PushNotificationService(),
-        _actions = userActionService ?? UserActionService(),
-        _readStateStore = readStateStore ?? RecentActivityReadStateStore(),
         _localNotificationsReader = localNotificationsReader,
         _localReadStateReader = localReadStateReader,
         _recentActionsReader = recentActionsReader {
@@ -65,9 +59,10 @@ class RecentActivityProvider extends ChangeNotifier {
   }
 
   final BackendApiService _backend;
-  final PushNotificationService _pushNotifications;
-  final UserActionService _actions;
-  final RecentActivityReadStateStore _readStateStore;
+  final PushNotificationService _pushNotifications = PushNotificationService();
+  final UserActionService _actions = UserActionService();
+  final RecentActivityReadStateStore _readStateStore =
+      RecentActivityReadStateStore();
   final Future<List<Map<String, dynamic>>> Function()?
       _localNotificationsReader;
   final Future<Set<String>> Function(String accountId)? _localReadStateReader;
@@ -84,7 +79,6 @@ class RecentActivityProvider extends ChangeNotifier {
   Set<String> _localReadIds = <String>{};
   final Set<RecentActivityReadSource> _failedReadSources =
       <RecentActivityReadSource>{};
-  String _languageCode = 'en';
   bool _isLoading = false;
   bool _initialized = false;
   String? _error;
@@ -99,27 +93,21 @@ class RecentActivityProvider extends ChangeNotifier {
   AccountCacheScope _accountScope = AccountCacheScope.capture();
   bool _disposed = false;
   NotificationProvider? _notificationProvider;
+  Listenable? _language;
   Timer? _refreshDebounce;
 
-  int _debugRefreshCount = 0;
-  int _debugRefreshSkipped = 0;
+  AppLocalizations get _l10n => AppLanguage.texts;
 
-  AppLocalizations get _l10n =>
-      _languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
-
-  void setLanguageCode(String languageCode) {
-    final normalized = languageCode.toLowerCase().split('-').first;
-    final nextLanguageCode = normalized == 'sl' ? 'sl' : 'en';
-    _pushNotifications.setAppLanguageCode(nextLanguageCode);
-    if (_languageCode == nextLanguageCode) return;
-
-    _languageCode = nextLanguageCode;
-    final rawRows = _rawActivityRows;
-    if (rawRows == null) return;
-
-    final localized = _preserveLocalReadState(_mapActivities(rawRows));
-    _activities = localized.where(isActivityAvailable).take(_maxItems).toList();
+  /// Rewrites the loaded rows after the app's language changed.
+  void onLanguageChanged() {
+    if (_disposed || _rawActivityRows == null) return;
+    _rebuildActivities();
     notifyListeners();
+  }
+
+  void bindLanguage(Listenable language) {
+    _language?.removeListener(onLanguageChanged);
+    _language = language..addListener(onLanguageChanged);
   }
 
   String? _profileAccountId() {
@@ -142,10 +130,10 @@ class RecentActivityProvider extends ChangeNotifier {
       ? _initialized
       : _currentOwnerMatches && _initialized;
   String? get error => _currentOwnerMatches ? _error : null;
+
+  @visibleForTesting
   Set<RecentActivityReadSource> get failedReadSources =>
       Set.unmodifiable(_failedReadSources);
-  DateTime? get lastSync => _currentOwnerMatches ? _lastSync : null;
-  bool get hasUnread => activities.any((activity) => !activity.isRead);
 
   void bindProfileProvider(ProfileProvider provider) {
     if (identical(_profileProvider, provider)) return;
@@ -270,10 +258,7 @@ class RecentActivityProvider extends ChangeNotifier {
     final now = DateTime.now();
     if (!force && _lastRefreshStartedAt != null) {
       final elapsed = now.difference(_lastRefreshStartedAt!);
-      if (elapsed < _minRefreshInterval) {
-        _debugRefreshSkipped++;
-        return;
-      }
+      if (elapsed < _minRefreshInterval) return;
     }
     final ownerEpoch = _ownerEpoch;
     final requestVersion = ++_refreshRequestVersion;
@@ -308,7 +293,6 @@ class RecentActivityProvider extends ChangeNotifier {
           !_failedReadSources
               .contains(RecentActivityReadSource.notifications)) {
         _lastSync = DateTime.now();
-        _debugRefreshCount++;
       }
       _initialized = true;
     } finally {
@@ -361,7 +345,7 @@ class RecentActivityProvider extends ChangeNotifier {
       case RecentActivityReadSource.actions:
         {
           final rows = await (_recentActionsReader?.call(accountId) ??
-              _actions.getRecentActions(accountId: accountId, limit: 30));
+              _actions.getRecentActions(accountId: accountId));
           if (!isCurrent()) return;
           _actionRows = rows;
           return;
@@ -465,11 +449,6 @@ class RecentActivityProvider extends ChangeNotifier {
       refresh();
     });
   }
-
-  Map<String, int> get debugCounters => <String, int>{
-        'refreshCount': _debugRefreshCount,
-        'refreshSkipped': _debugRefreshSkipped,
-      };
 
   // Old-form ids of id-less local rows, by their current id.
   final Map<String, Set<String>> _legacyLocalIds = <String, Set<String>>{};
@@ -725,26 +704,33 @@ class RecentActivityProvider extends ChangeNotifier {
         notificationType == 'system' ||
         _isCachedPushNotificationType(notificationType);
     final announcementCopy = isKnownType ? null : _announcementCopy(raw, data);
-    final resolvedTitle = isKnownType
-        ? _defaultTitle(
-            category,
-            actorName,
-            data,
-            notificationType: notificationType,
-          )
-        : announcementCopy!.$1;
-    final resolvedDescription = isKnownType
-        ? _defaultDescription(
-            category,
-            actorName,
-            data,
-            notificationType: notificationType,
-            activityType: _string(data['eventType']) ??
-                _string(data['interactionType']) ??
-                _string(data['category']) ??
-                type,
-          )
-        : announcementCopy!.$2;
+    final own = raw['source'] == 'user_action'
+        ? _ownActionCopy(category, {...customMetadata, ...data})
+        : null;
+    final resolvedTitle = own != null
+        ? own.$1
+        : isKnownType
+            ? _defaultTitle(
+                category,
+                actorName,
+                data,
+                notificationType: notificationType,
+              )
+            : announcementCopy!.$1;
+    final resolvedDescription = own != null
+        ? own.$2
+        : isKnownType
+            ? _defaultDescription(
+                category,
+                actorName,
+                data,
+                notificationType: notificationType,
+                activityType: _string(data['eventType']) ??
+                    _string(data['interactionType']) ??
+                    _string(data['category']) ??
+                    type,
+              )
+            : announcementCopy!.$2;
     final actionUrl = _string(raw['actionUrl']) ??
         _string(raw['action_url']) ??
         _string(rawEvent['actionUrl']) ??
@@ -915,6 +901,53 @@ class RecentActivityProvider extends ChangeNotifier {
       hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
     }
     return hash.toRadixString(16).padLeft(8, '0');
+  }
+
+  /// Title and detail of something the person did. Those rows come without a
+  /// sender, and the sentences below speak of what somebody else did.
+  (String, String)? _ownActionCopy(
+    ActivityCategory category,
+    Map<String, dynamic> target,
+  ) {
+    final l10n = _l10n;
+    final isPost = target['targetType'] == 'post';
+    // A post has no name: its words are the detail.
+    final name = isPost
+        ? null
+        : _string(target['targetTitle']) ??
+            _string(target['artworkTitle']) ??
+            _string(target['institutionName']);
+    final detail = (isPost
+            ? _string(target['targetTitle']) ?? _postExcerpt(target)
+            : _string(target['artistName']) ?? _string(target['place'])) ??
+        '';
+    return switch (category) {
+      ActivityCategory.like when isPost => (
+          l10n.postDetailPostLikedToast,
+          detail
+        ),
+      ActivityCategory.like when name != null => (
+          l10n.recentActivityLikedTitle(name),
+          detail
+        ),
+      ActivityCategory.save => (
+          name == null
+              ? l10n.recentActivitySavedWithoutTitleTitle
+              : l10n.recentActivitySavedTitle(name),
+          detail
+        ),
+      ActivityCategory.follow => (
+          name == null
+              ? l10n.commonFollowing
+              : l10n.recentActivityFollowedTitle(name),
+          ''
+        ),
+      ActivityCategory.share when isPost => (
+          l10n.communityComposerPostCreatedToast,
+          detail
+        ),
+      _ => null,
+    };
   }
 
   String _defaultTitle(
@@ -1422,6 +1455,7 @@ class RecentActivityProvider extends ChangeNotifier {
     final listener = _profileListener;
     if (profile != null && listener != null) profile.removeListener(listener);
     _notificationProvider?.removeListener(_handleNotificationProviderChange);
+    _language?.removeListener(onLanguageChanged);
     _refreshDebounce?.cancel();
     super.dispose();
   }

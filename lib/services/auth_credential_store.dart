@@ -171,15 +171,6 @@ class AuthCredentialStore {
     }
   }
 
-  /// Removes a receipt after a definitive server refusal of a fresh attempt.
-  Future<void> clearClosureReceipt() => _run((_) async {
-        if (_web) {
-          _webClosureReceipt = null;
-        } else {
-          await _secure.delete(key: closureReceiptKey);
-        }
-      });
-
   Iterable<String> get _legacyKeys => {
         ...AuthGatingService.accessTokenKeys,
         ...AuthGatingService.refreshTokenKeys,

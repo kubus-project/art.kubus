@@ -43,7 +43,6 @@ import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_institution_hub_screen.dart';
 import 'package:art_kubus/screens/home_screen.dart';
-import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
 import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -308,8 +307,6 @@ void main() {
     final controller = KubusSearchController(
         config: const KubusSearchConfig(scope: KubusSearchScope.map));
     addTearDown(controller.dispose);
-    final focus = FocusNode();
-    addTearDown(focus.dispose);
     final errors = await showSurface(
         t,
         KubusFamilyPull(
@@ -320,7 +317,6 @@ void main() {
                         alignment: Alignment.topCenter,
                         child: KubusGeneralSearch(
                             controller: controller,
-                            focusNode: focus,
                             hintText: 'Map',
                             semanticsLabel: 'Map'))))),
         width: 320);
@@ -328,7 +324,8 @@ void main() {
         t.widget<ColoredBox>(key('family_ground')).color, Colors.transparent);
     await t.tapAt(const Offset(160, 34));
     await advance(t);
-    expect(focus.hasFocus, isTrue);
+    expect(t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+        isTrue);
     expect(find.byType(KubusFamilyHeader), findsNothing);
     await finish(t, errors);
   });
@@ -777,7 +774,7 @@ void main() {
           AppConfig.enableWeb3);
     }
     if (!AppConfig.enableWeb3) {
-      expect(history.getQuickActionScreens(maxItems: 1).single.key, 'studio');
+      expect(history.getQuickActionScreens().single.key, 'studio');
     }
   });
 
@@ -853,7 +850,6 @@ void main() {
       await advance(t);
       final studioScreen = find.byType(ArtistStudio);
       expect(studioScreen, findsOneWidget);
-      expect(find.byType(Web3OnboardingScreen), findsNothing);
       final studioL10n = AppLocalizations.of(t.element(studioScreen))!;
       expect(
         find.byWidgetPredicate(

@@ -47,8 +47,7 @@ List<Widget> kubusSearchGroups(
               : KubusSearchResultsOverlay.resultDetailText(l10n, result),
           person: result.kind == KubusSearchResultKind.profile,
           size: pictureSize,
-          leading: KubusSearchResultLeading(
-              result: result, flat: true, size: pictureSize),
+          leading: KubusSearchResultLeading(result: result, size: pictureSize),
           onTap: () => onTap(result),
         ));
     }
@@ -102,13 +101,10 @@ class KubusSearchLoading extends StatelessWidget {
 /// A search that did not reach the server, with one action beside the sentence.
 class KubusSearchFailure extends StatelessWidget {
   const KubusSearchFailure(
-      {super.key, required this.retry, this.message, this.partly = false});
+      {super.key, required this.retry, this.partly = false});
 
   /// Other parts of the search did answer and stand below.
   final bool partly;
-
-  /// What did not arrive; a search unless said otherwise.
-  final String? message;
 
   final VoidCallback retry;
 
@@ -121,8 +117,7 @@ class KubusSearchFailure extends StatelessWidget {
       spacing: KubusSpace.s13,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        KubusSearchSentence(
-            message ?? (partly ? l10n.searchIncomplete : l10n.searchFailed)),
+        KubusSearchSentence(partly ? l10n.searchIncomplete : l10n.searchFailed),
         TextButton(
           style: TextButton.styleFrom(
             padding: EdgeInsets.zero,

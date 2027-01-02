@@ -50,6 +50,9 @@ void main() {
   const screenChannel = MethodChannel('art.kubus/secure_screen');
   late List<bool> secured;
 
+  /// While set, the server's answers wait for it.
+  Completer<void>? held;
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     installEmptySecureStorage();
@@ -61,6 +64,7 @@ void main() {
     copied = [];
     copiedSensitive = [];
     secured = [];
+    held = null;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(screenChannel,
         (call) async {
       secured.add(call.arguments as bool);
@@ -91,6 +95,7 @@ void main() {
       bodies.add(request.body.isEmpty
           ? <String, dynamic>{}
           : jsonDecode(request.body) as Map<String, dynamic>);
+      await held?.future;
       return answer();
     }));
     api.setAuthTokenForTesting(_session());
@@ -194,6 +199,52 @@ void main() {
     // The clipboard is cleared a minute after the copy.
     await tester.pump(const Duration(seconds: 61));
   });
+
+  for (final size in const [Size(390, 1600), Size(1280, 1600)]) {
+    for (final regenerate in const [false, true]) {
+      for (final answered in const [false, true]) {
+        testWidgets(
+            'Back before the next frame keeps the codes '
+            '(${size.width}, new codes $regenerate, answered $answered)',
+            (tester) async {
+          answers['/api/auth/two-factor/recovery-codes'] =
+              () => jsonAnswer(200, {
+                    'data': {'recoveryCodes': _codes}
+                  });
+          final l = await open(
+              tester,
+              regenerate
+                  ? const TwoStepManageScreen(task: TwoStepTask.newCodes)
+                  : const TwoStepSetupScreen(),
+              size: size);
+          if (!regenerate) await toKey(tester, l);
+          final field = find.byKey(const ValueKey('two_step_code_field'));
+          await tester.tap(field);
+          await tester.pump();
+          final answer = held = Completer<void>();
+          await tester.enterText(field, '123456');
+          if (regenerate) {
+            await tester.pump();
+            await tester.tap(find.text(l.commonContinue));
+          }
+          if (answered) {
+            await tester.idle();
+            answer.complete();
+            await tester.idle();
+          }
+          await tester.tap(find.byKey(const Key('page_back')));
+          await tester.pump(const Duration(seconds: 1));
+          if (!answered) answer.complete();
+          await tester.pumpAndSettle();
+
+          expect(find.text(_codes.join('\n')), findsOneWidget);
+          await tester.tap(find.byKey(const Key('page_back')));
+          await tester.pumpAndSettle();
+          expect(find.text(l.twoStepRecoveryCodesLeaveTitle), findsOneWidget);
+        });
+      }
+    }
+  }
 
   testWidgets('leaving the codes asks first until they are saved',
       (tester) async {

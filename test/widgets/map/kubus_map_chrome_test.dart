@@ -21,7 +21,6 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_map_screen.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
-import 'package:art_kubus/widgets/app_logo.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
@@ -38,9 +37,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/qa_font_loader.dart';
 
-/// Map chrome correction (0.8.2 E): one logo, one flat surface level per
-/// cluster, visible attribution, and a grouped control cluster with a logical
-/// focus order.
+/// Foreground/background contrast ratio (WCAG 2.x) for two opaque colours.
+double _contrastRatio(Color foreground, Color background) {
+  final a = foreground.computeLuminance();
+  final b = background.computeLuminance();
+  final hi = a > b ? a : b;
+  final lo = a > b ? b : a;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/// Map chrome: one logo, one flat surface level per cluster, visible attribution,
+/// and a grouped control cluster with a logical focus order.
 void main() {
   group('map chrome: attribution', () {
     // Worst-case map pixels behind the chrome. The overlay is 90% opaque, so
@@ -98,7 +105,7 @@ void main() {
             roles.surfaceOverlay,
             mapWorst,
           );
-          final ratio = kubusMapChromeContrastRatio(
+          final ratio = _contrastRatio(
             textColor!,
             chromeBackground,
           );
@@ -324,10 +331,9 @@ void main() {
                 onCreateMarker: () {},
                 centerOnMeActive: false,
                 showIsometricViewToggle: true,
-                isometricViewTooltip: 'Switch to 2D',
+                isometricViewTooltipWhenActive: 'Switch to 2D',
                 isometricViewActive: true,
                 onToggleIsometricView: () {},
-                buttonSize: 48,
                 zoomInTooltip: 'Zoom in',
                 zoomOutTooltip: 'Zoom out',
                 centerOnMeTooltip: 'Centre on me',
@@ -454,7 +460,15 @@ void main() {
       expect(find.byType(DesktopMapScreen), findsOneWidget);
       expect(find.byType(MapSearchRow), findsOneWidget);
       expect(find.text('Discover'), findsNothing);
-      expect(find.byType(AppLogo), findsNothing);
+      expect(
+        find.byWidgetPredicate((widget) {
+          if (widget is! Image) return false;
+          final image = widget.image;
+          return image is AssetImage &&
+              image.assetName.startsWith('assets/images/logo');
+        }),
+        findsNothing,
+      );
       // The visible credit is present once in the composition.
       expect(find.byType(MapDesktopCredit), findsOneWidget);
     });

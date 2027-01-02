@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../features/map/controller/map_target_coordinator.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
@@ -51,56 +50,9 @@ class MapDeepLinkProvider extends ChangeNotifier {
   MapDeepLinkIntent? get pending =>
       _pendingQueue.isEmpty ? null : _pendingQueue.first;
 
-  MapDeepLinkClaim? get activeClaim => _activeClaim;
-
-  /// Keeps the established exact-marker entry point for callers that already
-  /// know the authoritative marker identity.
-  void openMarker({
-    required String markerId,
-    LatLng? center,
-    double? zoom,
-  }) {
-    openTarget(
-      exactMarkerId: markerId,
-      preferredPosition: center,
-      minZoom: zoom,
-    );
-  }
-
-  void openArtwork({
-    required String artworkId,
-    String? exactMarkerId,
-    LatLng? preferredPosition,
-    String? preferredLabel,
-    double? minZoom,
-  }) {
-    openTarget(
-      exactMarkerId: exactMarkerId,
-      artworkId: artworkId,
-      preferredPosition: preferredPosition,
-      preferredLabel: preferredLabel,
-      minZoom: minZoom,
-    );
-  }
-
-  void openTarget({
-    String? exactMarkerId,
-    String? artworkId,
-    String? subjectId,
-    String? subjectType,
-    LatLng? preferredPosition,
-    String? preferredLabel,
-    double? minZoom,
-  }) {
-    final next = MapDeepLinkIntent(
-      exactMarkerId: exactMarkerId,
-      artworkId: artworkId,
-      subjectId: subjectId,
-      subjectType: subjectType,
-      preferredPosition: preferredPosition,
-      preferredLabel: preferredLabel,
-      minZoom: minZoom ?? 16,
-    );
+  /// Queues the marker that carries exactly this id.
+  void openMarker({required String markerId}) {
+    final next = MapDeepLinkIntent(exactMarkerId: markerId, minZoom: 16);
     if (!next.hasIdentity) return;
 
     final tailIsClaimed = _activeClaim != null && _pendingQueue.length == 1;
@@ -145,18 +97,6 @@ class MapDeepLinkProvider extends ChangeNotifier {
     _activeClaim = null;
     notifyListeners();
     return true;
-  }
-
-  void clear() {
-    if (_pendingQueue.isEmpty &&
-        _activeClaim == null &&
-        _shellRequest == null) {
-      return;
-    }
-    _shellRequest = null;
-    _pendingQueue.clear();
-    _activeClaim = null;
-    notifyListeners();
   }
 
   int get pendingCount => _pendingQueue.length;

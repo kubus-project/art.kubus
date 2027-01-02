@@ -27,7 +27,6 @@ class AnalyticsPreset {
     required this.metricIds,
     required this.overviewMetricIds,
     required this.defaultMetricId,
-    this.primaryMetricId,
     this.defaultGroupBy,
     this.roleRequirement = AnalyticsRoleRequirement.none,
     this.requiresOwner = false,
@@ -41,7 +40,6 @@ class AnalyticsPreset {
   final List<String> metricIds;
   final List<String> overviewMetricIds;
   final String defaultMetricId;
-  final String? primaryMetricId;
   final AnalyticsGroupBy? defaultGroupBy;
   final AnalyticsRoleRequirement roleRequirement;
   final bool requiresOwner;
@@ -271,15 +269,5 @@ class AnalyticsPresets {
       if (preset.kind == kind) return preset;
     }
     return profile;
-  }
-
-  static AnalyticsPresetKind? tryParseKind(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    for (final value in AnalyticsPresetKind.values) {
-      if (value.name == normalized) return value;
-    }
-    if (normalized == 'home') return AnalyticsPresetKind.profile;
-    if (normalized == 'governance') return AnalyticsPresetKind.dao;
-    return null;
   }
 }

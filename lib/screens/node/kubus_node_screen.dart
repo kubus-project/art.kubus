@@ -376,24 +376,11 @@ class _KubusNodeScreenState extends State<KubusNodeScreen> {
                 ])
                   Padding(
                     padding: const EdgeInsets.only(bottom: KubusSpace.s13),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.only(
-                              top: KubusKindSquare.topBeside(
-                                  context, type.body)),
-                          child: ColoredBox(
-                            color: colors.ink,
-                            child: const SizedBox.square(
-                                dimension: KubusSpace.s13),
-                          ),
-                        ),
-                        const SizedBox(width: KubusSpace.s13),
-                        Expanded(
-                            child: KubusFamilyBrandText(feature,
-                                style: type.body)),
-                      ],
+                    child: KubusSquareLine(
+                      color: colors.ink,
+                      style: type.body,
+                      gap: KubusSpace.s13,
+                      child: KubusFamilyBrandText(feature, style: type.body),
                     ),
                   ),
                 const SizedBox(height: KubusSpace.s21),
@@ -570,7 +557,6 @@ class _PageStatus extends StatelessWidget {
         // The one Labs identity of the Node surface.
         const KubusLabsAdornment.inlinePill(
           feature: KubusLabsFeature.node,
-          emphasized: true,
         ),
       ],
     );
@@ -857,16 +843,15 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    return Row(
-      children: [
-        ColoredBox(
-          color: color,
-          child: const SizedBox.square(dimension: KubusSpace.s13),
-        ),
-        const SizedBox(width: KubusSpace.s8),
-        Expanded(child: KubusFamilyBrandText(label, style: type.small)),
-        Text(value, style: type.smallStrong),
-      ],
+    return KubusSquareLine(
+      color: color,
+      style: type.small,
+      child: Row(
+        children: [
+          Expanded(child: KubusFamilyBrandText(label, style: type.small)),
+          Text(value, style: type.smallStrong),
+        ],
+      ),
     );
   }
 }
@@ -1103,27 +1088,14 @@ class _NodeSettingsPage extends StatelessWidget implements KubusIslandAware {
       BuildContext context, KubusNodeProvider node) async {
     final l10n = AppLocalizations.of(context)!;
     final epoch = node.pairingEpoch;
-    final confirmed = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(l10n.kubusNodeUnpairAction),
-        content: KubusFamilyBrandText(l10n.kubusNodeUnpairBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: kubusDestructiveStyle(dialogContext),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.kubusNodeUnpairAction),
-          ),
-        ],
-      ),
+    final confirmed = await showKubusConfirm(
+      context,
+      title: l10n.kubusNodeUnpairAction,
+      body: l10n.kubusNodeUnpairBody,
+      action: l10n.kubusNodeUnpairAction,
     );
     // Asked about one account's Node: it may no longer be the one shown.
-    if (confirmed != true || epoch != node.pairingEpoch) return;
+    if (!confirmed || epoch != node.pairingEpoch) return;
     await node.unpair();
     if (context.mounted) await Navigator.of(context).maybePop();
   }

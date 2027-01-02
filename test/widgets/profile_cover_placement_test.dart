@@ -14,6 +14,7 @@ import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/profile/profile_cover_placement.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
+import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -586,6 +587,56 @@ void main() {
       expect(key.currentState!.debugFocus, beforeFocus);
       expect(scroll.position.pixels, greaterThan(beforeScroll));
     });
+
+    // Width: desktop view left and width, phone view left and width.
+    for (final (width, desktop, phone) in const [
+      (390.0, (21.0, 348.0), (21.0, 254.0)),
+      (1440.0, (144.0, 832.0), (1010.0, 390.0)),
+    ]) {
+      testWidgets('both views stand in place at $width and show the safe area',
+          (tester) async {
+        tester.view.physicalSize = Size(width, 1500);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_withIslandProviders(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProfileCoverPlacementScreen(
+            bytes: _smallPng(),
+            fileName: 'small.png',
+            portraitBuilder: (_) => const Placeholder(),
+            onUseCover: (_, __, ___) async => true,
+          ),
+        )));
+        await _settle(tester);
+        for (final (view, (left, size)) in [
+          ('desktop', desktop),
+          ('phone', phone),
+        ]) {
+          final rect =
+              tester.getRect(find.byKey(Key('profile_cover_view_$view')));
+          expect(rect.left, closeTo(left, 1), reason: view);
+          expect(rect.width, closeTo(size, 1), reason: view);
+        }
+        expect(find.byType(Placeholder), findsNWidgets(2));
+        for (final on in [false, true]) {
+          if (on) {
+            await tester.tap(find.byKey(const Key('profile_cover_safe_area')));
+            await _settle(tester);
+          }
+          expect(
+              tester
+                  .widget<KubusCheckSquare>(
+                      find.byKey(const Key('profile_cover_safe_area_square')))
+                  .value,
+              on);
+          for (final view in ['desktop', 'phone']) {
+            expect(find.byKey(Key('profile_cover_view_${view}_safe_area')),
+                on ? findsOneWidget : findsNothing);
+          }
+        }
+      });
+    }
 
     testWidgets('a very wide window shows the 1440 page, centred',
         (tester) async {

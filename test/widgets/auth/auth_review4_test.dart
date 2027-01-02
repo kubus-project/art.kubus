@@ -22,7 +22,7 @@ import 'package:art_kubus/widgets/auth_methods_panel.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 import 'package:art_kubus/widgets/google_sign_in_button.dart';
-import 'package:art_kubus/widgets/google_sign_in_web_button_web.dart' as web;
+import 'package:art_kubus/widgets/google_sign_in_web_button.dart';
 import 'package:art_kubus/widgets/kubus_auth_method_button.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
@@ -454,7 +454,7 @@ void main() {
     final busy = <bool>[];
     final results = <GoogleAuthResult>[];
     await tester.pumpWidget(_app(Scaffold(
-      body: web.GoogleSignInWebButton(
+      body: GoogleSignInWebButton(
         onAuthResult: (result) async => results.add(result),
         onBusyChanged: busy.add,
         isLoading: false,

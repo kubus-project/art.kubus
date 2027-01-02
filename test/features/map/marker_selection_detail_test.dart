@@ -115,7 +115,6 @@ void main() {
       reason: 'maximum marker width at zoom 21 (R46)',
     );
     expect(MapMarkerStyleConfig.maxInstitutionSymbolScale, 7.5);
-    expect(MapMarkerStyleConfig.maxArtworkSymbolScale, 3.4);
     for (final (zoom, scale) in <(double, double)>[
       (7, .58),
       (9, .65),

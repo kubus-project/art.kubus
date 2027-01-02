@@ -57,7 +57,6 @@ class _ReadyAuthRedirectController extends AuthRedirectController {
     Object? redirectArguments,
     String? heuristicNextStepId,
     String? persona,
-    bool removeAuthStack = true,
     AuthOrigin origin = AuthOrigin.emailPassword,
     bool requiresWalletSetup = false,
     bool hasKeptAction = false,

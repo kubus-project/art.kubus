@@ -17,7 +17,7 @@ import '../../utils/design_tokens.dart';
 /// **Layering order (when blur is on):**
 /// `ClipRRect → BackdropFilter → DecoratedBox(tint + border) → child`
 ///
-/// All higher-level glass widgets (`LiquidGlassPanel`, `FrostedContainer`,
+/// All higher-level glass widgets (`LiquidGlassPanel`,
 /// `BackdropGlassSheet`, etc.) should compose this widget rather than
 /// reimplementing the blur/fallback logic.
 class GlassSurface extends StatelessWidget {
@@ -27,26 +27,9 @@ class GlassSurface extends StatelessWidget {
   /// Corner radius of the clipping region and decoration.
   final BorderRadius borderRadius;
 
-  /// Blur intensity when blur is active.
-  final double blurSigma;
-
   /// Override tint color. When `null`, uses the theme surface color
   /// ([KubusColors.surfaceDark] / [KubusColors.surfaceLight]).
   final Color? tintColor;
-
-  /// Tint opacity when blur is active. When `null`, uses the design-token
-  /// defaults ([KubusGlassEffects.glassOpacityDark] / `glassOpacityLight`).
-  ///
-  /// In fallback (no blur) mode this opacity is clamped by
-  /// [fallbackMinOpacity] so the surface remains legible without backdrop blur.
-  final double? tintOpacity;
-
-  /// Minimum tint opacity used when blur is disabled.
-  ///
-  /// Use lower values for broad background surfaces (sidebar/header/panels) so
-  /// the global gradient stays visible in low-power mode, and higher values for
-  /// cards/buttons that need stronger legibility.
-  final double fallbackMinOpacity;
 
   /// Whether to draw a thin border around the surface.
   final bool showBorder;
@@ -58,23 +41,14 @@ class GlassSurface extends StatelessWidget {
   /// canonical glass tint/border/shadow logic.
   final bool enableBlur;
 
-  /// Lower bound applied to both gradient stops. The gradient's second stop is
-  /// otherwise dimmed (see the blur/fallback factors in [build]), which can
-  /// drop text contrast over a dark backdrop. Null keeps the default falloff.
-  final double? minimumStopOpacity;
-
   const GlassSurface({
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(KubusRadius.lg)),
-    this.blurSigma = KubusGlassEffects.blurSigma,
     this.tintColor,
-    this.tintOpacity,
-    this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
     this.showBorder = true,
     this.border,
     this.enableBlur = true,
-    this.minimumStopOpacity,
   });
 
   @override
@@ -99,13 +73,10 @@ class GlassSurface extends StatelessWidget {
     final baseTint = useBlur ? blurTint : fallbackTintBase;
 
     // Determine opacity:
-    // 1. Explicit tintOpacity always wins.
-    // 2. If tintColor was provided with an alpha, honour that alpha.
-    // 3. Otherwise fall back to the design-token defaults.
+    // 1. If tintColor was provided with an alpha, honour that alpha.
+    // 2. Otherwise fall back to the design-token defaults.
     final double nominalOpacity;
-    if (tintOpacity != null) {
-      nominalOpacity = tintOpacity!;
-    } else if (tintColor != null) {
+    if (tintColor != null) {
       nominalOpacity = tintColor!.a;
     } else {
       nominalOpacity = isDark
@@ -113,24 +84,16 @@ class GlassSurface extends StatelessWidget {
           : KubusGlassEffects.glassOpacityLight;
     }
 
-    // In fallback mode, ensure the tint is at least `fallbackMinOpacity`
-    // so text stays readable even without the backdrop blur.
-    final resolvedOpacity = useBlur
-        ? nominalOpacity
-        : fallbackMinOpacity
-            .clamp(KubusGlassEffects.fallbackOpaqueOpacity, 1.0)
-            .toDouble();
+    // In fallback mode the tint is nearly opaque, so text stays readable even
+    // without the backdrop blur.
+    final resolvedOpacity =
+        useBlur ? nominalOpacity : KubusGlassEffects.fallbackOpaqueOpacity;
 
     // Keep a slight tonal shift when blur is enabled, but stay more uniform in
     // opaque fallback mode.
-    final stopFloor = minimumStopOpacity ?? 0.0;
-    final primaryStopOpacity =
-        resolvedOpacity > stopFloor ? resolvedOpacity : stopFloor;
-    final secondaryStopOpacity = resolvedOpacity * (useBlur ? 0.85 : 0.94);
-    final tintPrimary = baseTint.withValues(alpha: primaryStopOpacity);
+    final tintPrimary = baseTint.withValues(alpha: resolvedOpacity);
     final tintSecondary = baseTint.withValues(
-      alpha:
-          secondaryStopOpacity > stopFloor ? secondaryStopOpacity : stopFloor,
+      alpha: resolvedOpacity * (useBlur ? 0.85 : 0.94),
     );
 
     // --- Border ---
@@ -179,7 +142,10 @@ class GlassSurface extends StatelessWidget {
       return ClipRRect(
         borderRadius: borderRadius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+          filter: ImageFilter.blur(
+            sigmaX: KubusGlassEffects.blurSigmaLight,
+            sigmaY: KubusGlassEffects.blurSigmaLight,
+          ),
           child: tintedBox,
         ),
       );

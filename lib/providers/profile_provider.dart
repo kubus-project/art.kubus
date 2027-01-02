@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart' as foundation;
-import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intl/intl.dart';
+import '../community/community_interactions.dart';
 import '../config/config.dart';
+import '../models/artwork.dart';
 import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
 import '../models/user_persona.dart';
@@ -21,8 +20,9 @@ import '../utils/usable_public_profile.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
-import '../utils/kubus_count_format.dart';
 import 'wallet_provider.dart';
+import '../utils/uuid.dart';
+import '../utils/media_mime.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
 /// back). [errorCode] is the machine-readable reason from the response body or
@@ -42,6 +42,38 @@ class ProfileRequestFailure implements Exception {
 
 class ProfileOperationCancelled implements Exception {
   const ProfileOperationCancelled();
+}
+
+class ProfileBinding {
+  ProfileProvider? _provider;
+  foundation.VoidCallback? _listener;
+
+  ProfileProvider? get provider => _provider;
+
+  void replace(ProfileProvider next, foundation.VoidCallback changed) {
+    if (identical(_provider, next)) return;
+    _detach();
+    _provider = next;
+    _listener = changed;
+    next.addListener(changed);
+    changed();
+  }
+
+  void dispose() => _detach();
+
+  void _detach() {
+    final provider = _provider;
+    final listener = _listener;
+    if (provider != null && listener != null) {
+      try {
+        provider.removeListener(listener);
+      } catch (_) {
+        // The provider may already be disposed while its owner is detaching.
+      }
+    }
+    _provider = null;
+    _listener = null;
+  }
 }
 
 /// Reduces any thrown request error to a [ProfileRequestFailure].
@@ -88,15 +120,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
   String? _error;
 
   // Real data from backend
-  int _collectionsCount = 0;
   int _realFollowersCount = 0;
   int _realFollowingCount = 0;
-  int _realPostsCount = 0;
   Map<String, int> _knownProfileStats = const <String, int>{};
   SharedPreferences? _prefs;
   final ProfileBackendApi _apiService;
   final StatsApiService _statsApi;
-  Map<String, dynamic>? _lastUploadDebug;
   ProfilePreferences? _cachedPreferences;
   bool _hasHydratedProfile = false;
   bool? _confirmedPrivateProfile;
@@ -243,10 +272,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   void _clearProfileState() {
     _currentUser = null;
-    _collectionsCount = 0;
     _realFollowersCount = 0;
     _realFollowingCount = 0;
-    _realPostsCount = 0;
     _knownProfileStats = const <String, int>{};
     _cachedPreferences = null;
     _confirmedPrivateProfile = null;
@@ -282,9 +309,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return _cachedPreferencesFromPrefs();
   }
 
-  /// Debug info for last upload attempt (raw server response + extraction + verification)
-  Map<String, dynamic>? get lastUploadDebug => _lastUploadDebug;
-
   ProfileRequestFailure? _lastSaveFailure;
 
   /// Reason for the most recent failed [saveProfile] (null after success).
@@ -308,172 +332,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return MediaUrlResolver.resolve(url) ?? '';
   }
 
-  // Convert known SVG avatar providers to raster (PNG) so the app renders images only
-  String _convertSvgToRaster(String url) {
-    if (url.isEmpty) return url;
-    final lower = url.toLowerCase();
-
-    // DiceBear: Use internal proxy instead of direct dicebear URLs for consistent CORS and caching
-    if (lower.contains('dicebear') &&
-        (lower.contains('/svg') ||
-            lower.endsWith('.svg') ||
-            lower.contains('format=svg') ||
-            lower.contains('type=svg') ||
-            lower.contains('/identicon/') ||
-            lower.contains('/api/'))) {
-      try {
-        // Extract seed from known formats:
-        // - https://api.dicebear.com/{style}/svg?seed=FOO
-        // - https://avatars.dicebear.com/api/{style}/FOO.svg
-        String seed = '';
-        String style = 'identicon';
-        try {
-          final uri = Uri.parse(url);
-          if (uri.queryParameters.containsKey('seed')) {
-            seed = uri.queryParameters['seed']!;
-            final pathSegments = uri.pathSegments;
-            // styles may be in the first segment (e.g., 9.x/identicon or api/identicon)
-            if (pathSegments.isNotEmpty) {
-              style = pathSegments.lastWhere(
-                (s) => s.isNotEmpty,
-                orElse: () => 'identicon',
-              );
-            }
-          } else {
-            // Try to get seed from last path segment without extension
-            final last =
-                uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
-            seed = last.replaceAll('.svg', '');
-            if (uri.pathSegments.length >= 2) {
-              style = uri.pathSegments[uri.pathSegments.length - 2];
-            }
-          }
-        } catch (_) {
-          // Fallback: take last slash segment
-          try {
-            final p = url.split('/').last;
-            seed = p.split('?').first.replaceAll('.svg', '');
-          } catch (e) {
-            seed = url;
-          }
-        }
-        final proxy =
-            '/api/avatar/${Uri.encodeComponent(seed)}?style=$style&format=png&raw=true';
-        return _resolveUrl(proxy);
-      } catch (_) {
-        return url;
-      }
-    }
-
-    // Generic .svg -> .png conversion (best-effort, trailing extension only).
-    return MediaUrlResolver.svgAsPngReference(url);
-  }
-
-  // Try to extract a usable URL from various upload response shapes
-  String? _extractUrlFromUploadResult(Map<String, dynamic> resultMap) {
-    try {
-      // Direct normalized field from BackendApiService
-      if (resultMap.containsKey('uploadedUrl') &&
-          resultMap['uploadedUrl'] != null &&
-          resultMap['uploadedUrl'].toString().isNotEmpty) {
-        final url = resultMap['uploadedUrl'].toString();
-        return url;
-      }
-
-      // Common: top-level data.avatar (our backend response)
-      if (resultMap.containsKey('data') &&
-          resultMap['data'] is Map<String, dynamic>) {
-        final data = Map<String, dynamic>.from(
-          resultMap['data'] as Map<String, dynamic>,
-        );
-
-        // Check for avatar field first (our backend returns this)
-        if (data.containsKey('avatar') &&
-            data['avatar'] != null &&
-            (data['avatar'] as String).isNotEmpty) {
-          final url = data['avatar'] as String;
-          return url;
-        }
-
-        if (data.containsKey('url') && (data['url'] as String).isNotEmpty) {
-          return data['url'] as String;
-        }
-        if (data.containsKey('ipfsUrl') &&
-            (data['ipfsUrl'] as String).isNotEmpty) {
-          return data['ipfsUrl'] as String;
-        }
-        if (data.containsKey('httpUrl') &&
-            (data['httpUrl'] as String).isNotEmpty) {
-          return data['httpUrl'] as String;
-        }
-        if (data.containsKey('fileUrl') &&
-            (data['fileUrl'] as String).isNotEmpty) {
-          return data['fileUrl'] as String;
-        }
-        if (data.containsKey('path') && (data['path'] as String).isNotEmpty) {
-          return data['path'] as String;
-        }
-        if (data.containsKey('result') &&
-            data['result'] is Map<String, dynamic>) {
-          final r = Map<String, dynamic>.from(
-            data['result'] as Map<String, dynamic>,
-          );
-          if (r.containsKey('url') && (r['url'] as String).isNotEmpty) {
-            return r['url'] as String;
-          }
-        }
-        // IPFS cid
-        if (data.containsKey('cid') && (data['cid'] as String).isNotEmpty) {
-          return 'ipfs://${data['cid']}';
-        }
-      }
-
-      // Some responses may embed raw body under 'raw'
-      if (resultMap.containsKey('raw') &&
-          resultMap['raw'] is Map<String, dynamic>) {
-        final raw = Map<String, dynamic>.from(
-          resultMap['raw'] as Map<String, dynamic>,
-        );
-        if (raw.containsKey('data') && raw['data'] is Map<String, dynamic>) {
-          final d = Map<String, dynamic>.from(
-            raw['data'] as Map<String, dynamic>,
-          );
-          if (d.containsKey('avatar') && (d['avatar'] as String).isNotEmpty) {
-            return d['avatar'] as String;
-          }
-          if (d.containsKey('url') && (d['url'] as String).isNotEmpty) {
-            return d['url'] as String;
-          }
-          if (d.containsKey('cid') && (d['cid'] as String).isNotEmpty) {
-            return 'ipfs://${d['cid']}';
-          }
-        }
-        if (raw.containsKey('url') && (raw['url'] as String).isNotEmpty) {
-          return raw['url'] as String;
-        }
-      }
-
-      // Top-level url or path
-      if (resultMap.containsKey('url') &&
-          (resultMap['url'] as String).isNotEmpty) {
-        return resultMap['url'] as String;
-      }
-      if (resultMap.containsKey('path') &&
-          (resultMap['path'] as String).isNotEmpty) {
-        return resultMap['path'] as String;
-      }
-
-      return null;
-    } catch (e) {
-      debugPrint('Error extracting upload URL: ${e.runtimeType}');
-      return null;
-    }
-  }
-
-  // Verify that a URL is reachable and points to an image via backend transport.
-  Future<bool> _verifyImageUrl(String url) async {
-    return _apiService.verifyImageUrl(url);
-  }
+  // The app draws raster pictures only; an address that stands for no picture
+  // is none, so the drawn portrait shows.
+  String _convertSvgToRaster(String url) =>
+      UserService.isPlaceholderAvatarUrl(url)
+          ? ''
+          : MediaUrlResolver.svgAsPngReference(url);
 
   /// The credential fact behind [isSignedIn]: a live account session exists and
   /// no profile of another account is held under it. Private on purpose.
@@ -536,6 +400,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
     });
   }
 
+  /// Whether the signed-in account owns [artwork]: the server said so, which is
+  /// the only way for a work without a wallet, or the work's wallet is its own.
+  bool ownsArtwork(Artwork artwork) =>
+      (!isGuest && artwork.viewerIsOwner == true) ||
+      isCurrentAccount(artwork.walletAddress);
+
   /// Whether an actor named by an account id and/or a wallet (a post or
   /// comment author, a message sender, an owner field) is the signed-in
   /// account. The ids decide when both sides carry one; the wallets decide
@@ -552,9 +422,11 @@ class ProfileProvider extends foundation.ChangeNotifier {
     );
   }
 
-  static final RegExp _accountUuid = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-  );
+  /// Whether [post] is the signed-in account's own.
+  bool wrotePost(CommunityPost post) => isCurrentAccountActor(
+        accountId: post.authorUserId,
+        wallet: post.authorWallet,
+      );
 
   static String _identityKey(String? identifier) {
     final value = WalletUtils.canonical(identifier);
@@ -562,7 +434,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     // A UUID is an account ID and is case-insensitive. It must be recognised
     // before the wallet heuristic, which accepts any 32+ character
     // `[a-zA-Z0-9_-]` string (a hyphenated UUID included) and would keep its case.
-    if (_accountUuid.hasMatch(value)) return value.toLowerCase();
+    if (looksLikeUuid(value)) return value.toLowerCase();
     // Wallet keys are case-sensitive; other account IDs are treated as
     // case-insensitive stable identifiers.
     return WalletUtils.looksLikeWallet(value) ? value : value.toLowerCase();
@@ -610,7 +482,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }
 
   void readAccountAgain() =>
-      unawaited(loadAuthenticatedProfile().catchError((Object _) {}));
+      unawaited(loadAuthenticatedProfile().catchError((Object _) {
+        // The caller has no inline result; later profile reads can retry.
+      }));
 
   /// Reads the profile of a session that came back after the start had looked
   /// for one: nobody else reads it then, and it would stay on its way.
@@ -641,6 +515,14 @@ class ProfileProvider extends foundation.ChangeNotifier {
   void _confirmPrivateProfile(bool isPrivate) {
     _confirmedPrivateProfile = isPrivate;
     _confirmedPrivateProfileAccountKey = BackendApiService().authAccountKey;
+  }
+
+  /// Takes the privacy a server answer states, when the held profile is this
+  /// session's own.
+  void _confirmServerPrivacy(Map<String, dynamic> rawProfile) {
+    if (!_heldProfileBelongsToSession) return;
+    final confirmed = _serverConfirmedPrivacy(rawProfile);
+    if (confirmed != null) _confirmPrivateProfile(confirmed);
   }
 
   bool? _serverConfirmedPrivacy(Map<String, dynamic> rawProfile) {
@@ -807,21 +689,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final prefs = await _ensurePrefs();
       if (_disposed) return;
       await prefs.setBool(_personaOnboardedKeyForWallet(resolved), true);
-    } catch (_) {}
+    } catch (_) {
+      // This local onboarding flag can be retried on the next profile visit.
+    }
   }
 
   // Dynamic getters for profile stats (from backend)
   // Counts belong to the account; without a session they read zero.
-  int get artworksCount =>
-      isSignedIn ? _currentUser?.stats?.artworksCreated ?? 0 : 0;
-
-  int get collectionsCount => isSignedIn ? _collectionsCount : 0;
 
   int get followersCount => isSignedIn ? _realFollowersCount : 0;
 
   int get followingCount => isSignedIn ? _realFollowingCount : 0;
-
-  int get postsCount => isSignedIn ? _realPostsCount : 0;
 
   /// Owner-profile figures stay absent until the stats response actually
   /// counted that metric. A counted zero is preserved as a real zero.
@@ -839,11 +717,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
   int? get knownWorksCount =>
       isSignedIn ? _knownProfileStats['artworks'] : null;
 
-  String get formattedFollowersCount => _formatCount(followersCount);
-  String get formattedFollowingCount => _formatCount(followingCount);
-  String get formattedArtworksCount => _formatCount(artworksCount);
-  String get formattedCollectionsCount => _formatCount(collectionsCount);
-  String get formattedPostsCount => _formatCount(postsCount);
+  /// Open pages and the chat learn the account's new name and pictures.
+  void _announceProfile() {
+    if (_currentUser case final profile?) {
+      EventBus().emitProfileUpdated(UserService.personOf(profile));
+    }
+  }
 
   void setCurrentUser(UserProfile user) {
     if (_disposed) return;
@@ -852,9 +731,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _isAccountProfileHydrationPending =
         BackendApiService().hasAuthSession && !_heldProfileBelongsToSession;
     notifyListeners();
-    try {
-      EventBus().emitProfileUpdated(_currentUser);
-    } catch (_) {}
+    _announceProfile();
   }
 
   Future<void> setUserPersona(
@@ -879,7 +756,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       await prefs.setString(_personaKeyForWallet(storageKey), nextValue);
       if (!isCurrentRequest()) return;
       await prefs.setBool(_personaOnboardedKeyForWallet(storageKey), true);
-    } catch (_) {}
+    } catch (_) {
+      // In-memory preferences stay current even if local persistence fails.
+    }
     // The rest writes the account; a session that ended while the prefs
     // loaded keeps none of it.
     if (!isCurrentRequest()) return;
@@ -890,9 +769,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(preferences: nextPrefs);
       notifyListeners();
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
+      _announceProfile();
     }
 
     await _persistPreferences(nextPrefs, sessionEpoch: sessionEpoch);
@@ -928,7 +805,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (walletAddress != null && walletAddress.isNotEmpty) {
       try {
         await UserService.initialize();
-      } catch (_) {}
+      } catch (_) {
+        // The authenticated profile read can continue without the shared user cache.
+      }
       if (!isCurrentSession()) return;
     }
     if (walletAddress != null &&
@@ -943,7 +822,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();
-      } catch (_) {}
+      } catch (_) {
+        // Startup continues; profile screens can retry this authenticated read.
+      }
       if (!isCurrentSession()) return;
     }
 
@@ -1020,10 +901,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
       _knownProfileStats = knownStats;
 
-      _collectionsCount = snapshot.counters['collections'] ?? 0;
       _realFollowersCount = snapshot.counters['followers'] ?? 0;
       _realFollowingCount = snapshot.counters['following'] ?? 0;
-      _realPostsCount = snapshot.counters['posts'] ?? 0;
 
       final existingStats = _currentUser?.stats;
       if (_currentUser != null) {
@@ -1051,16 +930,22 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
+  /// Whether the load of [requestEpoch] is still the one for this account.
+  bool Function() _loadCheck(int requestEpoch) {
+    final sessionEpoch = _accountSessionEpoch;
+    return () =>
+        !_disposed &&
+        requestEpoch == _profileLoadEpoch &&
+        sessionEpoch == _accountSessionEpoch;
+  }
+
   /// Load profile by wallet address
   Future<void> loadAuthenticatedProfile() async {
     if (_disposed) return;
     final requestEpoch = ++_profileLoadEpoch;
     _profileLoadAccountKey = BackendApiService().authAccountKey;
     final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     _isLoading = true;
     _error = null;
     _hasHydratedProfile = false;
@@ -1081,10 +966,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
           ? Map<String, dynamic>.from(response['data'] as Map)
           : Map<String, dynamic>.from(response);
       _currentUser = UserProfile.fromJson(raw);
-      if (_heldProfileBelongsToSession) {
-        final confirmed = _serverConfirmedPrivacy(raw);
-        if (confirmed != null) _confirmPrivateProfile(confirmed);
-      }
+      _confirmServerPrivacy(raw);
       _isAccountProfileHydrationPending = false;
       try {
         final av = _currentUser?.avatar ?? '';
@@ -1092,7 +974,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser?.copyWith(
           avatar: _convertSvgToRaster(resolved),
         );
-      } catch (_) {}
+      } catch (_) {
+        // Keep the original avatar URL when optional raster conversion fails.
+      }
 
       _hasHydratedProfile = true;
       final preferenceKey =
@@ -1142,6 +1026,80 @@ class ProfileProvider extends foundation.ChangeNotifier {
     return 'profile_${user.id}';
   }
 
+  /// The profile a cached user stands for until the server's own is read.
+  UserProfile _profileFromCachedUser(User user) => UserProfile(
+        id: _profileIdForCachedUser(user),
+        userId: user.userId,
+        walletAddress: user.id,
+        username: user.username.replaceFirst(RegExp(r'^@+'), ''),
+        displayName: user.name,
+        bio: user.bio,
+        avatar: user.profileImageUrl ?? '',
+        coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
+        isArtist: user.isArtist,
+        isInstitution: user.isInstitution,
+        artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
+            ? ArtistInfo(
+                verified: user.isVerified,
+                specialty: user.fieldOfWork,
+                yearsActive: user.yearsActive,
+              )
+            : null,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+  Future<void> _loadCachedOrRemoteProfile(
+    String walletAddress, {
+    required bool Function() isCurrentLoad,
+    required bool fallbackOnMalformedProfile,
+  }) async {
+    final user = await UserService.getUserById(walletAddress);
+    if (!isCurrentLoad()) return;
+    if (user != null) {
+      _currentUser = _profileFromCachedUser(user);
+      try {
+        final profileData = await _apiService.getProfileByWallet(walletAddress);
+        if (!isCurrentLoad()) return;
+        _currentUser = UserProfile.fromJson(profileData);
+        _confirmServerPrivacy(profileData);
+      } catch (_) {
+        if (!isCurrentLoad()) return;
+      }
+      return;
+    }
+
+    final profileData = await _apiService.getProfileByWallet(walletAddress);
+    if (!isCurrentLoad()) return;
+    try {
+      _currentUser = UserProfile.fromJson(profileData);
+    } catch (e, st) {
+      if (!fallbackOnMalformedProfile) rethrow;
+      debugPrint(
+        'ProfileProvider.loadProfile: UserProfile.fromJson failed: ${e.runtimeType}',
+      );
+      debugPrint('Stack trace: $st');
+      _currentUser = UserProfile(
+        id: 'profile_fallback_${walletAddress.substring(0, walletAddress.length > 8 ? 8 : walletAddress.length)}',
+        walletAddress: walletAddress,
+        username: _generateUsername(walletAddress),
+        displayName: _shortWallet(walletAddress),
+        bio: profileData['bio']?.toString() ?? '',
+        avatar: profileData['avatar']?.toString() ?? '',
+        coverImage:
+            (profileData['coverImage'] ?? profileData['cover_image_url'])
+                ?.toString(),
+        isArtist:
+            profileData['isArtist'] == true || profileData['is_artist'] == true,
+        isInstitution: profileData['isInstitution'] == true ||
+            profileData['is_institution'] == true,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+    }
+    _confirmServerPrivacy(profileData);
+  }
+
   Future<void> loadProfile(
     String walletAddress, {
     bool allowWalletAutoRegister = false,
@@ -1150,10 +1108,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     final requestEpoch = ++_profileLoadEpoch;
     _profileLoadAccountKey = BackendApiService().authAccountKey;
     final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     _isLoading = true;
     _error = null;
     _hasHydratedProfile = false;
@@ -1170,91 +1125,21 @@ class ProfileProvider extends foundation.ChangeNotifier {
           updatedAt: DateTime.now(),
         );
         _currentUser = provisional;
-      } catch (_) {}
+      } catch (_) {
+        // The authenticated read can replace this optional provisional profile.
+      }
     }
     notifyListeners();
 
     try {
       // Prefer cached user service profile to avoid extra backend calls
       try {
-        final user = await UserService.getUserById(walletAddress);
+        await _loadCachedOrRemoteProfile(
+          walletAddress,
+          isCurrentLoad: isCurrentLoad,
+          fallbackOnMalformedProfile: true,
+        );
         if (!isCurrentLoad()) return;
-        if (user != null) {
-          // Normalize username coming from UserService: strip leading '@' if present
-          final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
-          _currentUser = UserProfile(
-            id: _profileIdForCachedUser(user),
-            userId: user.userId,
-            walletAddress: user.id,
-            username: normalized,
-            displayName: user.name,
-            bio: user.bio,
-            avatar: user.profileImageUrl ?? '',
-            coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
-            isArtist: user.isArtist,
-            isInstitution: user.isInstitution,
-            artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
-                ? ArtistInfo(
-                    verified: user.isVerified,
-                    specialty: user.fieldOfWork,
-                    yearsActive: user.yearsActive,
-                  )
-                : null,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          );
-
-          // Fetch authoritative profile fields (preferences, artistInfo, etc.)
-          // even when UserService already had a cached lightweight user record.
-          try {
-            final profileData = await _apiService.getProfileByWallet(
-              walletAddress,
-            );
-            if (!isCurrentLoad()) return;
-            _currentUser = UserProfile.fromJson(profileData);
-            if (_heldProfileBelongsToSession) {
-              final confirmed = _serverConfirmedPrivacy(profileData);
-              if (confirmed != null) _confirmPrivateProfile(confirmed);
-            }
-          } catch (_) {
-            if (!isCurrentLoad()) return;
-          }
-        } else {
-          final profileData = await _apiService.getProfileByWallet(
-            walletAddress,
-          );
-          if (!isCurrentLoad()) return;
-          try {
-            _currentUser = UserProfile.fromJson(profileData);
-          } catch (e, st) {
-            debugPrint(
-              'ProfileProvider.loadProfile: UserProfile.fromJson failed: ${e.runtimeType}',
-            );
-            debugPrint('Stack trace: $st');
-            // Fallback to a minimal profile to avoid crash in the UI
-            _currentUser = UserProfile(
-              id: 'profile_fallback_${walletAddress.substring(0, walletAddress.length > 8 ? 8 : walletAddress.length)}',
-              walletAddress: walletAddress,
-              username: _generateUsername(walletAddress),
-              displayName: _shortWallet(walletAddress),
-              bio: profileData['bio']?.toString() ?? '',
-              avatar: profileData['avatar']?.toString() ?? '',
-              coverImage:
-                  (profileData['coverImage'] ?? profileData['cover_image_url'])
-                      ?.toString(),
-              isArtist: profileData['isArtist'] == true ||
-                  profileData['is_artist'] == true,
-              isInstitution: profileData['isInstitution'] == true ||
-                  profileData['is_institution'] == true,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            );
-          }
-          if (_heldProfileBelongsToSession) {
-            final confirmed = _serverConfirmedPrivacy(profileData);
-            if (confirmed != null) _confirmPrivateProfile(confirmed);
-          }
-        }
         // Ensure avatar URL is rasterized and absolute
         try {
           final av = _currentUser?.avatar ?? '';
@@ -1262,7 +1147,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
           _currentUser = _currentUser?.copyWith(
             avatar: _convertSvgToRaster(resolved),
           );
-        } catch (_) {}
+        } catch (_) {
+          // Keep the original avatar URL when optional raster conversion fails.
+        }
         _hasHydratedProfile = true;
         // Merge backend preferences with locally cached toggles for offline continuity
         final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
@@ -1299,62 +1186,21 @@ class ProfileProvider extends foundation.ChangeNotifier {
           );
           if (!isCurrentLoad()) return;
           // After registration, prefer cached UserService or fetch profile
-          final user = await UserService.getUserById(walletAddress);
+          await _loadCachedOrRemoteProfile(
+            walletAddress,
+            isCurrentLoad: isCurrentLoad,
+            fallbackOnMalformedProfile: false,
+          );
           if (!isCurrentLoad()) return;
-          if (user != null) {
-            final normalized = user.username.replaceFirst(RegExp(r'^@+'), '');
-            _currentUser = UserProfile(
-              id: _profileIdForCachedUser(user),
-              userId: user.userId,
-              walletAddress: user.id,
-              username: normalized,
-              displayName: user.name,
-              bio: user.bio,
-              avatar: user.profileImageUrl ?? '',
-              coverImage: MediaUrlResolver.resolve(user.coverImageUrl),
-              artistInfo: (user.fieldOfWork.isNotEmpty || user.yearsActive > 0)
-                  ? ArtistInfo(
-                      verified: user.isVerified,
-                      specialty: user.fieldOfWork,
-                      yearsActive: user.yearsActive,
-                    )
-                  : null,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-            );
-
-            // Fetch authoritative profile fields after registration.
-            try {
-              final profileData = await _apiService.getProfileByWallet(
-                walletAddress,
-              );
-              if (!isCurrentLoad()) return;
-              _currentUser = UserProfile.fromJson(profileData);
-              if (_heldProfileBelongsToSession) {
-                final confirmed = _serverConfirmedPrivacy(profileData);
-                if (confirmed != null) _confirmPrivateProfile(confirmed);
-              }
-            } catch (_) {
-              if (!isCurrentLoad()) return;
-            }
-          } else {
-            final profileData = await _apiService.getProfileByWallet(
-              walletAddress,
-            );
-            if (!isCurrentLoad()) return;
-            _currentUser = UserProfile.fromJson(profileData);
-            if (_heldProfileBelongsToSession) {
-              final confirmed = _serverConfirmedPrivacy(profileData);
-              if (confirmed != null) _confirmPrivateProfile(confirmed);
-            }
-          }
           try {
             final av = _currentUser?.avatar ?? '';
             final resolved = _resolveUrl(av);
             _currentUser = _currentUser?.copyWith(
               avatar: _convertSvgToRaster(resolved),
             );
-          } catch (_) {}
+          } catch (_) {
+            // Keep the original avatar URL when optional raster conversion fails.
+          }
           _hasHydratedProfile = true;
           final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
           _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
@@ -1426,7 +1272,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Ensure persistent user cache is initialized on profile save (wallet registration)
       try {
         await UserService.initialize();
-      } catch (_) {}
+      } catch (_) {
+        // Profile save can proceed without warming the shared user cache.
+      }
       if (!isCurrentRequest()) return false;
       // Normalize username: strip any leading '@' characters so stored usernames
       // never contain the '@' prefix. UI can add '@' for display when needed.
@@ -1596,13 +1444,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser?.copyWith(
           avatar: _convertSvgToRaster(resolved),
         );
-      } catch (_) {}
+      } catch (_) {
+        // Keep the original avatar URL when optional raster conversion fails.
+      }
 
       if (reloadStats && walletAddress.isNotEmpty) {
         unawaited(
           _loadBackendStats(
             walletAddress,
-          ).timeout(const Duration(seconds: 5)).catchError((_) {}),
+          ).timeout(const Duration(seconds: 5)).catchError((_) {
+            // Stats refresh is optional; the profile save already succeeded.
+          }),
         );
       }
 
@@ -1615,7 +1467,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         );
         _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
         await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
-      } catch (_) {}
+      } catch (_) {
+        // In-memory preferences stay current even if local persistence fails.
+      }
       if (!isCurrentRequest()) return false;
 
       // Save to SharedPreferences
@@ -1637,10 +1491,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       // Persist to UserService cache (the source of truth for other surfaces)
       _publishSavedProfileToUserCache(sessionEpoch);
-      // Emit an application event indicating the profile was updated
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
+      _announceProfile();
       if (walletAddress.isNotEmpty) {
         ProfilePackageMutationTracker.profileChanged(walletAddress);
       }
@@ -1684,32 +1535,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     try {
       final u = _currentUser;
       if (u == null || u.walletAddress.trim().isEmpty) return;
-      final joinedDate = u.createdAt.toIso8601String();
-      final coverUrl = MediaUrlResolver.resolve(u.coverImage);
-      User userFor(String id) => User(
-            id: id,
-            name: u.displayName,
-            username: u.username,
-            bio: u.bio,
-            profileImageUrl: u.avatar,
-            coverImageUrl: coverUrl,
-            fieldOfWork: u.artistInfo?.specialty ?? const <String>[],
-            yearsActive: u.artistInfo?.yearsActive ?? 0,
-            followersCount: u.stats?.followersCount ?? 0,
-            followingCount: u.stats?.followingCount ?? 0,
-            postsCount: u.stats?.artworksCreated ?? 0,
-            isFollowing: false,
-            // The owner's own profile states all three roles, so a
-            // revocation must reach the shared cache.
-            isVerified: u.artistInfo?.verified ?? false,
-            isVerifiedSpecified: true,
-            joinedDate: joinedDate,
-            achievementProgress: [],
-            isArtist: u.isArtist,
-            isArtistSpecified: true,
-            isInstitution: u.isInstitution,
-            isInstitutionSpecified: true,
-          );
       final wallet = u.walletAddress.trim();
       final accountId = u.id.trim();
       final ids = <String>[
@@ -1717,205 +1542,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
         if (accountId.isNotEmpty && accountId != wallet) accountId,
       ];
       UserService.setUsersInCacheAuthoritative(
-        ids.map(userFor).toList(growable: false),
+        [for (final id in ids) UserService.personOf(u, id: id)],
         sessionEpoch: sessionEpoch,
       );
       UserService.markProfileMediaChanged(ids);
-    } catch (_) {}
-  }
-
-  Future<bool> saveProfileMedia({
-    required String walletAddress,
-    String? avatar,
-    String? coverImage,
-  }) async {
-    if (_disposed) return false;
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
-    _error = null;
-    final effectiveAvatar = ProfileMediaRefUtils.toPersistableAvatarRef(avatar);
-    final effectiveCover = ProfileMediaRefUtils.toPersistableCoverRef(
-      coverImage,
-    );
-    final profileData = <String, dynamic>{
-      'walletAddress': walletAddress,
-      if (effectiveAvatar != null) 'avatar': effectiveAvatar,
-      if (effectiveCover != null) 'coverImage': effectiveCover,
-    };
-
-    try {
-      final savedProfileRaw = await _apiService
-          .saveProfile(profileData)
-          .timeout(AppConfig.requestTimeout);
-      if (!isCurrentRequest()) return false;
-      final raw = Map<String, dynamic>.from(savedProfileRaw);
-      final nested = raw['data'];
-      final candidate = nested is Map ? Map<String, dynamic>.from(nested) : raw;
-      final candidateWallet =
-          (candidate['walletAddress'] ?? candidate['wallet_address'] ?? '')
-              .toString()
-              .trim();
-
-      if (candidateWallet.isNotEmpty) {
-        final current = _currentUser;
-        if (current != null) {
-          candidate.putIfAbsent('id', () => current.id);
-          candidate.putIfAbsent('username', () => current.username);
-          candidate.putIfAbsent('displayName', () => current.displayName);
-          candidate.putIfAbsent('bio', () => current.bio);
-          candidate.putIfAbsent('avatar', () => current.avatar);
-          candidate.putIfAbsent('coverImage', () => current.coverImage);
-          candidate.putIfAbsent('social', () => current.social);
-          candidate.putIfAbsent('isArtist', () => current.isArtist);
-          candidate.putIfAbsent('isInstitution', () => current.isInstitution);
-          candidate.putIfAbsent(
-            'preferences',
-            () => current.preferences?.toJson(),
-          );
-          candidate.putIfAbsent('stats', () => current.stats?.toJson());
-          candidate.putIfAbsent(
-            'createdAt',
-            () => current.createdAt.toIso8601String(),
-          );
-        }
-        candidate.putIfAbsent(
-          'updatedAt',
-          () => DateTime.now().toIso8601String(),
-        );
-        _currentUser = UserProfile.fromJson(candidate);
-      } else {
-        final now = DateTime.now();
-        final current = _currentUser ??
-            UserProfile(
-              id: 'profile_${walletAddress.length > 8 ? walletAddress.substring(0, 8) : walletAddress}',
-              walletAddress: walletAddress,
-              username: '',
-              displayName: '',
-              bio: '',
-              avatar: '',
-              createdAt: now,
-              updatedAt: now,
-            );
-        _currentUser = current.copyWith(
-          avatar: effectiveAvatar ?? current.avatar,
-          coverImage: effectiveCover ?? current.coverImage,
-          updatedAt: now,
-        );
-      }
-
-      if (effectiveAvatar != null) {
-        try {
-          final resolved = _resolveUrl(effectiveAvatar);
-          _currentUser = _currentUser?.copyWith(
-            avatar: _convertSvgToRaster(resolved),
-          );
-        } catch (_) {}
-      }
-
-      // Avatar/cover-only saves must reach the shared cache too, otherwise
-      // other surfaces keep showing the previous image.
-      _publishSavedProfileToUserCache(sessionEpoch);
-      notifyListeners();
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
-      ProfilePackageMutationTracker.profileMediaChanged(walletAddress);
-      return true;
-    } on TimeoutException catch (e) {
-      if (!isCurrentRequest()) return false;
-      _error =
-          'Profile save timed out. Your connection may be slow. Please retry.';
-      debugPrint(
-          'ProfileProvider.saveProfileMedia timed out: ${e.runtimeType}');
-      notifyListeners();
-      return false;
-    } catch (e) {
-      if (!isCurrentRequest()) return false;
-      _error = 'Failed to save profile media';
-      debugPrint('Error saving profile media: ${e.runtimeType}');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Upload avatar image to backend
-  Future<String> uploadAvatar({
-    required String imagePath,
-    required String walletAddress,
-  }) async {
-    if (_disposed) return '';
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
-    try {
-      // Read file bytes
-      final file = File(imagePath);
-      final fileBytes = await file.readAsBytes();
-      if (!isCurrentRequest()) return '';
-      final fileName = path.basename(imagePath);
-
-      final result = await _apiService.uploadAvatarToProfile(
-        fileBytes: fileBytes,
-        fileName: fileName,
-        fileType: 'avatar',
-        metadata: {
-          if (walletAddress.isNotEmpty) 'walletAddress': walletAddress,
-        },
-      );
-      if (!isCurrentRequest()) return '';
-
-      // Normalize response: backend may wrap in { data: { url: ... } }
-      final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      _lastUploadDebug = {'received': true};
-      notifyListeners();
-
-      // Prefer a normalized uploadedUrl if provided by BackendApiService
-      // Try to extract URL from the upload result using helper
-      String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      final url = rawUrl?.toString();
-      final resolved = _resolveUrl(url);
-
-      final raster = resolved.isNotEmpty ? _convertSvgToRaster(resolved) : '';
-
-      // Verify the raster URL is reachable and points to an image
-      final verified = await _verifyImageUrl(raster);
-      if (!isCurrentRequest()) return '';
-      _lastUploadDebug!['verified'] = verified;
-      notifyListeners();
-      if (!verified) {
-        debugPrint(
-          'ProfileProvider.uploadAvatar: uploaded image not verified',
-        );
-        // Don't fail the upload if remote verification fails. Accept the URL
-        // returned by backend so clients can use backend-hosted avatars even
-        // when the URL is not directly reachable from the client (private
-        // networks, proxy, or timing). Keep verification result in debug info.
-      }
-
-      if (raster.isNotEmpty && _currentUser != null) {
-        try {
-          _currentUser = _currentUser!.copyWith(avatar: raster);
-          notifyListeners();
-          try {
-            EventBus().emitProfileUpdated(_currentUser);
-          } catch (_) {}
-        } catch (_) {}
-      }
-
-      return raster;
-    } on TimeoutException catch (e, stackTrace) {
-      if (!isCurrentRequest()) return '';
-      debugPrint('ProfileProvider.uploadAvatar timed out: ${e.runtimeType}');
-      _lastUploadDebug = {
-        'error': 'avatar upload timed out',
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
-      rethrow;
-    } catch (e) {
-      if (!isCurrentRequest()) return '';
-      debugPrint('Error uploading avatar: ${e.runtimeType}');
-      // Return empty string so the UI uses local initials instead of synthetic URLs
-      return '';
+    } catch (_) {
+      // The saved profile remains valid if shared media-cache publication fails.
     }
   }
 
@@ -1932,22 +1564,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
     try {
       debugPrint('ProfileProvider.uploadAvatarBytes: start');
 
-      // Determine MIME type from file extension if not provided
-      String fileType = mimeType ?? 'image/jpeg';
-      if (mimeType == null) {
-        final ext = fileName.toLowerCase().split('.').last;
-        if (ext == 'png') {
-          fileType = 'image/png';
-        } else if (ext == 'jpg' || ext == 'jpeg') {
-          fileType = 'image/jpeg';
-        } else if (ext == 'webp') {
-          fileType = 'image/webp';
-        } else if (ext == 'gif') {
-          fileType = 'image/gif';
-        } else if (ext == 'svg') {
-          fileType = 'image/svg+xml';
-        }
-      }
+      final fileType =
+          mimeType ?? mimeTypeForFileName(fileName) ?? 'image/jpeg';
 
       debugPrint('   determined fileType: $fileType');
       debugPrint('   calling API uploadAvatarToProfile...');
@@ -1964,14 +1582,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
       debugPrint('   API call completed successfully');
 
-      final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      _lastUploadDebug = {'received': true};
-      notifyListeners();
-
-      // Extract and normalize URL
-      String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      final url = rawUrl?.toString();
-      final resolved = _resolveUrl(url);
+      final resolved = _resolveUrl(result['uploadedUrl']?.toString());
       final raster = resolved.isNotEmpty ? _convertSvgToRaster(resolved) : '';
       if (raster.isEmpty) {
         throw const ProfileRequestFailure(
@@ -1979,41 +1590,23 @@ class ProfileProvider extends foundation.ChangeNotifier {
         );
       }
 
-      // Verify reachable image
-      final verified = await _verifyImageUrl(raster);
-      if (!isCurrentRequest()) throw const ProfileOperationCancelled();
-      _lastUploadDebug!['verified'] = verified;
-      notifyListeners();
-      if (!verified) {
-        debugPrint(
-          'ProfileProvider.uploadAvatarBytes: uploaded image not verified',
-        );
-        // Do not throw here; accept the returned URL so the app can display
-        // backend-hosted images even if the quick HEAD/GET check fails.
-      }
-
       if (raster.isNotEmpty && _currentUser != null) {
         try {
           _currentUser = _currentUser!.copyWith(avatar: raster);
           notifyListeners();
-          try {
-            EventBus().emitProfileUpdated(_currentUser);
-          } catch (_) {}
-        } catch (_) {}
+          _announceProfile();
+        } catch (_) {
+          // Return the uploaded raster even if local state notification fails.
+        }
       }
 
       return raster;
     } on ProfileOperationCancelled {
       rethrow;
-    } on TimeoutException catch (e, stackTrace) {
+    } on TimeoutException catch (e) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
       debugPrint(
           'ProfileProvider.uploadAvatarBytes timed out: ${e.runtimeType}');
-      _lastUploadDebug = {
-        'error': 'avatar upload timed out',
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
       rethrow;
     } catch (e, stackTrace) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
@@ -2021,11 +1614,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
         'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: ${e.runtimeType}',
       );
       debugPrint('Stack trace: $stackTrace');
-      _lastUploadDebug = {
-        'error': e.runtimeType.toString(),
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
       // Never report an empty URL as success: surface the reason instead.
       throw profileRequestFailureFrom(e);
     }
@@ -2152,59 +1740,13 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final String? persona = wallet.isNotEmpty
           ? prefs.getString(_personaKeyForWallet(wallet))
           : null;
-      final notificationPreferences = NotificationPreferenceSettings(
-        enabled: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'enabled'),
-                ) ??
-                true)
-            : true,
-        art: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'art'),
-                ) ??
-                true)
-            : true,
-        community: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'community'),
-                ) ??
-                true)
-            : true,
-        dao: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'dao'),
-                ) ??
-                true)
-            : true,
-        artistHub: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'artistHub'),
-                ) ??
-                true)
-            : true,
-        institutionHub: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(
-                    wallet,
-                    'institutionHub',
-                  ),
-                ) ??
-                true)
-            : true,
-        account: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'account'),
-                ) ??
-                true)
-            : true,
-        promotion: wallet.isNotEmpty
-            ? (prefs.getBool(
-                  _notificationPreferenceKeyForWallet(wallet, 'promotion'),
-                ) ??
-                true)
-            : true,
-      );
+      final notificationPreferences = NotificationPreferenceSettings.fromJson({
+        if (wallet.isNotEmpty)
+          for (final key
+              in const NotificationPreferenceSettings().toJson().keys)
+            key:
+                prefs.getBool(_notificationPreferenceKeyForWallet(wallet, key)),
+      });
       return ProfilePreferences(
         privacy: isPrivate ? 'private' : 'public',
         notifications: notificationPreferences.enabled,
@@ -2236,7 +1778,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
           prefs.setString(_personaKeyForWallet(scopedIdentity), currentPersona);
           prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
         }
-      } catch (_) {}
+      } catch (_) {
+        // Keep the current persona if its local onboarding flag cannot be saved.
+      }
       return existing;
     }
 
@@ -2249,7 +1793,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     // Mark onboarding complete when we have a persisted persona.
     try {
       prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
-    } catch (_) {}
+    } catch (_) {
+      // Return the persisted persona even if the onboarding flag cannot be saved.
+    }
     return existing.copyWith(persona: persisted);
   }
 
@@ -2336,41 +1882,18 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
       final wallet = _currentWalletAddress;
       if (wallet != null && wallet.isNotEmpty) {
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'enabled'),
-          preferences.notificationPreferences.enabled,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'art'),
-          preferences.notificationPreferences.art,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'community'),
-          preferences.notificationPreferences.community,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'dao'),
-          preferences.notificationPreferences.dao,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'artistHub'),
-          preferences.notificationPreferences.artistHub,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'institutionHub'),
-          preferences.notificationPreferences.institutionHub,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'account'),
-          preferences.notificationPreferences.account,
-        );
-        await setBool(
-          _notificationPreferenceKeyForWallet(wallet, 'promotion'),
-          preferences.notificationPreferences.promotion,
-        );
+        for (final entry
+            in preferences.notificationPreferences.toJson().entries) {
+          await setBool(
+            _notificationPreferenceKeyForWallet(wallet, entry.key),
+            entry.value as bool,
+          );
+        }
       }
       if (!sessionEnded()) _cachedPreferences = preferences;
-    } catch (_) {}
+    } catch (_) {
+      // The provider keeps the in-memory preferences when local storage fails.
+    }
   }
 
   void _clearPreferenceSyncState() {
@@ -2530,11 +2053,7 @@ class ProfileProvider extends foundation.ChangeNotifier {
     // Capture the load epoch before any await: sign-out or an account switch
     // bumps it, and the late stats response must then be dropped.
     final requestEpoch = _profileLoadEpoch;
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentLoad() =>
-        !_disposed &&
-        requestEpoch == _profileLoadEpoch &&
-        sessionEpoch == _accountSessionEpoch;
+    final isCurrentLoad = _loadCheck(requestEpoch);
     final explicit = walletAddress?.trim();
     String? resolved = (explicit != null && explicit.isNotEmpty)
         ? explicit
@@ -2660,11 +2179,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notificationPreferences: notificationPreferences,
       rollbackOnFailure: rollbackOnFailure,
     );
-  }
-
-  // Helper method to format large numbers
-  String _formatCount(int count) {
-    return formatCompactCount(count, locale: Intl.defaultLocale ?? 'en');
   }
 
   void signOut() {

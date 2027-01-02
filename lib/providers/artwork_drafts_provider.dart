@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../models/artwork.dart';
 import '../services/account_identity.dart';
+import '../utils/map_coordinate_rules.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
 import '../services/telemetry/contribution_type.dart';
@@ -17,7 +18,6 @@ class ArtworkDraftGalleryItem {
   final String fileName;
   final int? width;
   final int? height;
-  final String? mimeType;
   final int? sizeBytes;
 
   const ArtworkDraftGalleryItem({
@@ -25,7 +25,6 @@ class ArtworkDraftGalleryItem {
     required this.fileName,
     this.width,
     this.height,
-    this.mimeType,
     this.sizeBytes,
   });
 }
@@ -110,8 +109,6 @@ class ArtworkDraftState {
   int? poapImageWidth;
   int? poapImageHeight;
   int poapRewardAmount = 1;
-  DateTime? poapValidFrom;
-  DateTime? poapValidTo;
 
   bool arEnabled = false;
 
@@ -205,9 +202,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
   ArtworkDraftState? getDraft(String draftId) => _drafts[draftId];
 
   int get accountGeneration => AccountIdentity.accountEpoch;
-
-  bool isAccountGenerationCurrent(int generation) =>
-      generation == AccountIdentity.accountEpoch;
 
   void clearSubmitError(String draftId) {
     final draft = _drafts[draftId];
@@ -340,8 +334,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
     String? poapDescription,
     int? poapClaimDurationDays,
     int? poapRewardAmount,
-    DateTime? poapValidFrom,
-    DateTime? poapValidTo,
     bool? arEnabled,
     bool? mintNftAfterPublish,
     String? nftSeriesName,
@@ -362,8 +354,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           poapClaimDurationDays < 1 ? 1 : poapClaimDurationDays;
     }
     if (poapRewardAmount != null) draft.poapRewardAmount = poapRewardAmount;
-    draft.poapValidFrom = poapValidFrom ?? draft.poapValidFrom;
-    draft.poapValidTo = poapValidTo ?? draft.poapValidTo;
     if (arEnabled != null) draft.arEnabled = arEnabled;
     if (mintNftAfterPublish != null) {
       draft.mintNftAfterPublish = mintNftAfterPublish;
@@ -497,7 +487,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
       return _feeCache[cacheKey];
     }
 
-    final result = await _api.estimateFees(network: 'none', action: action);
+    final result = await _api.estimateFees(action: action);
     if (result == null) return null;
     _feeCache[cacheKey] = result;
     _feeCacheUpdatedAt[cacheKey] = now;
@@ -571,8 +561,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           .timeout(const Duration(minutes: 3));
       if (epoch != AccountIdentity.accountEpoch) return null;
 
-      final coverUrl = coverUpload['uploadedUrl'] as String? ??
-          coverUpload['data']?['url'] as String?;
+      final coverUrl = coverUpload['uploadedUrl'] as String?;
       if (coverUrl == null || coverUrl.trim().isEmpty) {
         draft.submitError = l10n.artworkDraftCoverUploadFailed;
         return null;
@@ -602,8 +591,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
             .timeout(const Duration(minutes: 3));
         if (epoch != AccountIdentity.accountEpoch) return null;
 
-        final url = uploaded['uploadedUrl'] as String? ??
-            uploaded['data']?['url'] as String?;
+        final url = uploaded['uploadedUrl'] as String?;
         if (url == null || url.trim().isEmpty) {
           draft.submitError = l10n.artworkDraftGalleryUploadFailed;
           return null;
@@ -613,7 +601,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           'url': url,
           if (item.width != null) 'width': item.width,
           if (item.height != null) 'height': item.height,
-          if (item.mimeType != null) 'mimeType': item.mimeType,
           if (item.sizeBytes != null) 'sizeBytes': item.sizeBytes,
           'fileName': item.fileName,
           'order': i,
@@ -666,7 +653,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           draft.submitError = l10n.artworkDraftCoordinatesRequired;
           return null;
         }
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        if (!isUsableMapCoordinate(lat, lng)) {
           draft.submitError = l10n.artworkDraftCoordinatesInvalid;
           return null;
         }
@@ -698,8 +685,7 @@ class ArtworkDraftsProvider extends ChangeNotifier {
               )
               .timeout(const Duration(minutes: 3));
           if (epoch != AccountIdentity.accountEpoch) return null;
-          poapImageUrl = uploaded['uploadedUrl'] as String? ??
-              uploaded['data']?['url'] as String?;
+          poapImageUrl = uploaded['uploadedUrl'] as String?;
           if (poapImageUrl == null || poapImageUrl.trim().isEmpty) {
             draft.submitError = l10n.artworkDraftAttendanceImageUploadFailed;
             return null;
@@ -709,12 +695,12 @@ class ArtworkDraftsProvider extends ChangeNotifier {
         }
       }
 
-      DateTime? poapValidFrom = draft.poapValidFrom;
-      DateTime? poapValidTo = draft.poapValidTo;
+      DateTime? poapValidFrom;
+      DateTime? poapValidTo;
       if (poapMode == ArtworkPoapMode.kubusPoap) {
         final claimDays = max(1, draft.poapClaimDurationDays);
-        poapValidFrom ??= DateTime.now().toUtc();
-        poapValidTo ??= poapValidFrom.add(Duration(days: claimDays));
+        poapValidFrom = DateTime.now().toUtc();
+        poapValidTo = poapValidFrom.add(Duration(days: claimDays));
       }
 
       final poapTitle =

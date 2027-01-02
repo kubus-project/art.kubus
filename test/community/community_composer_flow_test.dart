@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/providers/community_hub_provider.dart';
@@ -26,8 +25,8 @@ import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/common/kubus_square_button.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -41,6 +40,7 @@ import '../support/product_v5_qa_fixtures.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
 import '../helpers/secure_storage_absent.dart';
+import '../support/frames.dart';
 
 /// Mock-authenticated integration test of the real mobile Community composer.
 ///
@@ -134,6 +134,7 @@ class _Api {
   int repostCalls = 0;
   int repostFailures = 0;
   int searchFailures = 0;
+  Completer<void>? holdSearch;
   int trendingFailures = 0;
   Completer<void>? holdRepost;
   final List<String> uploads = <String>[];
@@ -163,6 +164,18 @@ class _Api {
       if (searchFailures > 0) {
         searchFailures--;
         return _json(500, {'success': false, 'error': 'search unavailable'});
+      }
+      final held = holdSearch;
+      if (held != null) {
+        await held.future;
+        return _json(200, {
+          'success': true,
+          'results': {
+            'profiles': [
+              {'id': 'u-ana', 'username': 'ana', 'displayName': 'Ana Kos'},
+            ],
+          },
+        });
       }
       return _json(200, {'success': true, 'results': <String, dynamic>{}});
     }
@@ -316,19 +329,6 @@ Future<void> _press(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
 }
 
-/// A picture of the real screen, for review.
-Future<void> _frame(WidgetTester tester, String name) async {
-  final boundary = tester.binding.rootElement!.renderObject!;
-  final layer = boundary.debugLayer! as OffsetLayer;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(boundary.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    Directory('output/qa/community-composer').createSync(recursive: true);
-    File('output/qa/community-composer/$name.png')
-        .writeAsBytesSync(data!.buffer.asUint8List());
-  });
-}
-
 Finder _postPageTitle([AppLocalizations? l10n]) => find.byWidgetPredicate(
       (widget) =>
           widget is KubusSquareTitle &&
@@ -341,7 +341,7 @@ Finder _postPageTitle([AppLocalizations? l10n]) => find.byWidgetPredicate(
 void main() {
   installEmptySecureStorage();
   // Real letters for the pictures, when they are asked for.
-  if (Platform.environment['KUBUS_COMMUNITY_S1_FRAMES'] == '1') {
+  if (Platform.environment['KUBUS_FRAMES'] != null) {
     setUpAll(QaFontLoader.ensureLoaded);
   }
   for (final surface in ['mobile', 'inline', 'dialog', 'group']) {
@@ -711,6 +711,29 @@ void main() {
         await _settle(tester);
         expect(find.text(_l10n.desktopCommunityMentionDialogTitle),
             findsOneWidget);
+
+        // People found for words that are gone stay away.
+        api.holdSearch = Completer<void>();
+        final field = find.descendant(
+            of: find.byType(KubusAlertDialog),
+            matching: find.byType(TextField));
+        await tester.enterText(field, 'ana');
+        await _settle(tester, 4);
+        await tester.tap(find.byTooltip(_l10n.commonClear));
+        api.holdSearch!.complete();
+        await _settle(tester);
+        expect(find.text('Ana Kos'), findsNothing);
+        await tester.enterText(field, 'ana');
+        await _settle(tester);
+        expect(find.text('Ana Kos'), findsOneWidget);
+
+        api.searchFailures = 1;
+        await tester.enterText(field, 'nina');
+        await _settle(tester);
+        expect(find.text(_l10n.desktopCommunitySearchFailedTryAgain),
+            findsOneWidget);
+        expect(find.text(_l10n.desktopCommunitySearchNoResults), findsNothing);
+
         await tester.tap(find.text(_l10n.commonCancel).last);
         await _settle(tester);
         expect(tester.takeException(), isNull);
@@ -1180,8 +1203,13 @@ void main() {
         AccountIdentity.notifyListenersChanged();
         await _settle(tester, 8);
         expect(find.text(draftText), findsOneWidget);
-        expect(media.isNotEmpty, isTrue);
+        expect(media.length, 1);
         expect(api.creates, hasLength(1));
+        await _press(
+            tester, find.byTooltip(_l10n.communityComposerMediaAddPhotos));
+        await _settle(tester);
+        expect(media.length, 2,
+            reason: 'the post that stayed open still takes pictures');
 
         const revisedDraft = 'A revised post after the session gap.';
         await tester.enterText(bodyField(), revisedDraft);
@@ -1777,7 +1805,7 @@ void main() {
         hub.setDraftSubject(type: 'artwork', id: 'art-a');
         hub.setDraftArtwork(const CommunityArtworkReference(
             id: 'art-a', title: 'Old quay by the river'));
-        hub.setDraftLocation(null, label: 'Old quay by the river');
+        hub.setDraftLocation('Old quay by the river');
         await _settle(tester, 3);
         final page = find
             .ancestor(
@@ -1788,9 +1816,7 @@ void main() {
         await tester.drag(page, const Offset(0, 4000));
         await _settle(tester, 3);
         for (var i = 0; i < 7; i++) {
-          if (Platform.environment['KUBUS_COMMUNITY_S1_FRAMES'] == '1') {
-            await _frame(tester, 's5r-real-phone-320-textscale2-$i');
-          }
+          await saveFrame(tester, 'composer-320-text2-$i');
           await tester.drag(page, const Offset(0, -400));
           await _settle(tester, 3);
         }

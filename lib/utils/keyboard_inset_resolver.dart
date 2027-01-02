@@ -35,10 +35,7 @@ class KeyboardInsetResolver {
     return editableTextFound;
   }
 
-  static double effectiveBottomInset(
-    BuildContext context, {
-    double maxInset = double.infinity,
-  }) {
+  static double effectiveBottomInset(BuildContext context) {
     final rawInset = MediaQuery.viewInsetsOf(context).bottom;
     var inset = rawInset.isFinite ? rawInset : 0.0;
     if (inset < 0) inset = 0;
@@ -46,22 +43,10 @@ class KeyboardInsetResolver {
     if (_isMobileWeb && !_hasEditableTextFocus()) {
       inset = 0;
     }
-
-    if (maxInset.isFinite) {
-      inset = inset.clamp(0.0, maxInset).toDouble();
-    }
     return inset;
   }
 
-  static bool isKeyboardVisible(
-    BuildContext context, {
-    double maxInset = double.infinity,
-    double threshold = 1,
-  }) {
-    return effectiveBottomInset(
-          context,
-          maxInset: maxInset,
-        ) >
-        threshold;
+  static bool isKeyboardVisible(BuildContext context) {
+    return effectiveBottomInset(context) > 1;
   }
 }

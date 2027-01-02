@@ -76,7 +76,7 @@ Future<List<Map<String, dynamic>>> kubusBuildMarkerFeatureList({
     // Even without zoom-based clustering, group markers that occupy the
     // exact same coordinates so the map shows one icon with a count badge
     // instead of overlapping icons.
-    final groups = _groupByExactPosition(markers);
+    final groups = groupMarkersByCoordinateKey(markers).values;
 
     for (final group in groups) {
       if (shouldAbort()) return const <Map<String, dynamic>>[];
@@ -102,11 +102,4 @@ Future<List<Map<String, dynamic>>> kubusBuildMarkerFeatureList({
 
   // Defensive: ensure the list is not modified from the outside.
   return List<Map<String, dynamic>>.unmodifiable(features);
-}
-
-/// Groups markers that share the exact same latitude and longitude.
-///
-/// Returns a list of groups; each group contains one or more markers.
-List<List<ArtMarker>> _groupByExactPosition(List<ArtMarker> markers) {
-  return groupMarkersByCoordinateKey(markers).values.toList();
 }

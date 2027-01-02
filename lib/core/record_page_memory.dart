@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../services/account_identity.dart';
 import '../services/share/share_types.dart';
@@ -170,6 +170,19 @@ class RecordPageMemory extends ChangeNotifier {
     final result = _unsaidFailure;
     _unsaidFailure = null;
     return result;
+  }
+
+  void presentUnsaidFailure(
+    bool Function() current,
+    ValueChanged<RecordPageUnsaidFailure> show,
+  ) {
+    if (_unsaidFailure == null || !current()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Taken only by a page that still shows this record, so it is not lost.
+      if (!current()) return;
+      final failure = takeUnsaidFailure();
+      if (failure != null) show(failure);
+    });
   }
 
   bool countsNow(String effect) {

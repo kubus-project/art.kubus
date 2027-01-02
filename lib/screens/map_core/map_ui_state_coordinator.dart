@@ -177,7 +177,7 @@ class MapUiStateCoordinator {
     _publish(next);
   }
 
-  void dismissMarkerSelection({int? nextSelectionToken}) {
+  void dismissMarkerSelection() {
     final currentSelection = value.markerSelection;
     final nextSurface = value.contextSurface.requiresMarkerSelection
         ? MapContextSurface.none
@@ -188,7 +188,6 @@ class MapUiStateCoordinator {
             : value.suspendedSurface;
     final next = value.copyWith(
       markerSelection: currentSelection.copyWith(
-        selectionToken: nextSelectionToken ?? currentSelection.selectionToken,
         selectedMarkerId: null,
         selectedMarker: null,
         stackedMarkers: const <ArtMarker>[],
@@ -286,22 +285,6 @@ class MapUiStateCoordinator {
     _setSurface(MapContextSurface.none, suspendedSurface: null);
   }
 
-  /// Opens [surface], or closes it when it is already dominant.
-  void toggleSurface(
-    MapContextSurface surface, {
-    MapSurfaceTransitionIntent intent = MapSurfaceTransitionIntent.replace,
-  }) {
-    if (surface == MapContextSurface.none) {
-      closeActiveSurface();
-      return;
-    }
-    if (value.contextSurface == surface) {
-      closeActiveSurface();
-      return;
-    }
-    openSurface(surface, intent: intent);
-  }
-
   /// Restores the one suspended surface and consumes the restore point.
   bool restoreSuspendedSurface() {
     final suspended = _validatedSuspendedSurface(
@@ -360,9 +343,9 @@ class MapUiStateCoordinator {
   }
 
   /// Implements Close from details by clearing all map context and selection.
-  void closeMarkerDetails({int? nextSelectionToken}) {
+  void closeMarkerDetails() {
     if (value.contextSurface != MapContextSurface.markerDetails) return;
-    dismissToMap(nextSelectionToken: nextSelectionToken);
+    dismissToMap();
   }
 
   /// Clears active and suspended surfaces plus marker selection.

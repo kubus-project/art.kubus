@@ -75,35 +75,6 @@ void main() {
     AccountIdentity.setAccountKey('');
   });
 
-  testWidgets(
-    'public artwork keeps its normal fallback and skips preview transport',
-    (tester) async {
-      final api = _PreviewApi();
-      final client = ArtworkPrivatePreviewClient(
-        api: api,
-        listenForIdentityChanges: false,
-      );
-      const fallback = Text('public media');
-
-      await tester.pumpWidget(
-        _app(
-          ArtworkPrivatePreviewImage(
-            artworkId: _artworkId,
-            isPublic: true,
-            slot: 'cover',
-            publicFallback: fallback,
-            client: client,
-          ),
-        ),
-      );
-
-      expect(find.text('public media'), findsOneWidget);
-      expect(api.detailCalls, 0);
-      expect(api.byteCalls, 0);
-      client.dispose();
-    },
-  );
-
   testWidgets('without a descriptor the detail decides about the picture',
       (tester) async {
     Widget preview(ArtworkPrivatePreviewClient client,
@@ -111,9 +82,7 @@ void main() {
         _app(
           ArtworkPrivatePreviewImage(
             artworkId: _artworkId,
-            isPublic: false,
             slot: 'cover',
-            publicFallback: const Text('public media'),
             missingFallback: const Text('drawing'),
             descriptor: named,
             descriptorProvided: named != null,
@@ -152,43 +121,7 @@ void main() {
   });
 
   testWidgets(
-    'a supplied private descriptor overrides a missing public flag',
-    (tester) async {
-      final api = _PreviewApi()
-        ..onBytes = () async => base64Decode(
-              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/yL8AAAAASUVORK5CYII=',
-            );
-      final client = ArtworkPrivatePreviewClient(
-        api: api,
-        listenForIdentityChanges: false,
-      );
-
-      await tester.pumpWidget(
-        _app(
-          ArtworkPrivatePreviewImage(
-            artworkId: _artworkId,
-            isPublic: true,
-            slot: 'cover',
-            descriptor: _draftArtwork().mediaPreview,
-            publicFallback: const Text('unsafe public fallback'),
-            client: client,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(api.byteCalls, 1);
-      expect(
-        find.byKey(const ValueKey('private-artwork-preview-bytes')),
-        findsOneWidget,
-      );
-      expect(find.text('unsafe public fallback'), findsNothing);
-      client.dispose();
-    },
-  );
-
-  testWidgets(
-    'a denied private preview shows unavailable copy without public fallback',
+    'a denied private preview shows unavailable copy',
     (tester) async {
       final api = _PreviewApi()
         ..onBytes = () async => throw const BackendApiRequestException(
@@ -204,17 +137,14 @@ void main() {
         _app(
           ArtworkPrivatePreviewImage(
             artworkId: _artworkId,
-            isPublic: false,
             slot: 'cover',
             descriptor: _draftArtwork().mediaPreview,
-            publicFallback: const Text('unsafe public fallback'),
             client: client,
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('unsafe public fallback'), findsNothing);
       expect(find.bySemanticsLabel('This preview is not available.'),
           findsOneWidget);
       expect(api.byteCalls, 1);
@@ -237,10 +167,8 @@ void main() {
       _app(
         ArtworkPrivatePreviewImage(
           artworkId: _artworkId,
-          isPublic: false,
           slot: 'cover',
           descriptor: _draftArtwork().mediaPreview,
-          publicFallback: const Text('unsafe public fallback'),
           client: client,
         ),
       ),
@@ -252,7 +180,6 @@ void main() {
     );
     expect(image.image, isA<MemoryImage>());
     expect(api.byteCalls, 1);
-    expect(find.text('unsafe public fallback'), findsNothing);
     client.dispose();
   });
 
@@ -266,10 +193,8 @@ void main() {
       _app(
         ArtworkPrivatePreviewImage(
           artworkId: _artworkId,
-          isPublic: false,
           slot: 'cover',
           descriptor: _draftArtwork().mediaPreview,
-          publicFallback: const Text('unsafe public fallback'),
           client: client,
         ),
       ),
@@ -277,7 +202,7 @@ void main() {
     await tester.pump();
 
     AccountIdentity.setAccountKey('preview-other-account');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     bytesFuture.complete(<int>[1, 2, 3]);
     await tester.pumpAndSettle();
 
@@ -285,7 +210,6 @@ void main() {
       find.byKey(const ValueKey('private-artwork-preview-bytes')),
       findsNothing,
     );
-    expect(find.text('unsafe public fallback'), findsNothing);
     expect(
       find.bySemanticsLabel('This preview is not available.'),
       findsOneWidget,
@@ -308,10 +232,8 @@ void main() {
       _app(
         ArtworkPrivatePreviewImage(
           artworkId: _artworkId,
-          isPublic: false,
           slot: 'cover',
           descriptor: _draftArtwork().mediaPreview,
-          publicFallback: const Text('unsafe public fallback'),
           client: client,
         ),
       ),

@@ -9,6 +9,7 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/download_app_screen.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
+import 'package:art_kubus/utils/app_language.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -102,8 +103,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
-  test('reward, collection and system notices carry an id Android accepts',
-      () async {
+  test('reward and invitation notices carry an id Android accepts', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -120,10 +120,14 @@ void main() {
     try {
       await service.showRewardNotification(
           title: 'Reward', amount: 4, reasonCode: 'masterwork');
-      await service.showCollectionNotification(
-          type: 'added', artworkTitle: 'Artwork', collectorName: 'Ana');
-      await service.showSystemNotification(title: 'Notice', message: 'Hello');
-      expect(calls.where((c) => c.method == 'show'), hasLength(3));
+      await service.showCollabInviteNotification(
+        inviteId: 'invite-1',
+        entityType: 'event',
+        entityId: 'event-1',
+        role: 'member',
+        inviterName: 'Ana',
+      );
+      expect(calls.where((c) => c.method == 'show'), hasLength(2));
     } finally {
       service.permissionGrantedForTesting = false;
       messenger.setMockMethodCallHandler(channel, null);
@@ -145,8 +149,8 @@ void main() {
       return null;
     });
     final service = PushNotificationService()
-      ..permissionGrantedForTesting = true
-      ..setAppLanguageCode('sl');
+      ..permissionGrantedForTesting = true;
+    AppLanguage.code = 'sl';
     try {
       await service.showFollowerNotification(userId: 'u1', userName: 'Ana');
       final sent = calls.lastWhere((c) => c.method == 'show').arguments
@@ -157,9 +161,8 @@ void main() {
       expect(android['channelAction'],
           AndroidNotificationChannelAction.update.index);
     } finally {
-      service
-        ..permissionGrantedForTesting = false
-        ..setAppLanguageCode('en');
+      service.permissionGrantedForTesting = false;
+      AppLanguage.code = 'en';
       messenger.setMockMethodCallHandler(channel, null);
       debugDefaultTargetPlatformOverride = null;
     }

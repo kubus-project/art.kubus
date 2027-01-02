@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/profile_media_ref_utils.dart';
 import '../support/account_session_fixture.dart';
 
@@ -17,9 +21,6 @@ class _FakeProfileApi implements ProfileBackendApi {
   Object? updateError;
   Object? uploadError;
   int updateProfileCalls = 0;
-
-  @override
-  String get baseUrl => 'https://api.kubus.site';
 
   @override
   Future<Map<String, dynamic>> registerWallet({
@@ -94,16 +95,28 @@ class _FakeProfileApi implements ProfileBackendApi {
   }
 
   @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<bool> isFollowing(String walletAddress) async => false;
+}
+
+/// No profile until the wallet is registered, and the provider's own read of
+/// it keeps failing: the cached user is all there is.
+class _RegisteringApi extends _FakeProfileApi {
+  bool registered = false;
+
+  @override
+  Future<Map<String, dynamic>> registerWallet({
+    required String walletAddress,
+    String? username,
+  }) async {
+    registered = true;
+    return <String, dynamic>{'success': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> getProfileByWallet(String walletAddress) async {
+    throw const BackendApiRequestException(
+        statusCode: 404, path: '/api/profiles', body: '');
+  }
 }
 
 void main() {
@@ -160,14 +173,14 @@ void main() {
     expect(ProfileMediaRefUtils.isGeneratedAvatarRef('/uploads/avatar.png'),
         isFalse);
     expect(
-      ProfileMediaRefUtils.isPersistableAvatarRef('/uploads/avatar.png'),
-      isTrue,
+      ProfileMediaRefUtils.toPersistableAvatarRef('/uploads/avatar.png'),
+      '/uploads/avatar.png',
     );
     expect(
-      ProfileMediaRefUtils.isPersistableAvatarRef(
+      ProfileMediaRefUtils.toPersistableAvatarRef(
         'https://api.kubus.site/api/avatar/abc?style=identicon&format=png',
       ),
-      isFalse,
+      isNull,
     );
     expect(
       ProfileMediaRefUtils.toPersistableAvatarRef(
@@ -386,8 +399,7 @@ void main() {
         '/uploads/profiles/cover/current.png');
   });
 
-  test('ProfileProvider avatar upload timeout remains typed and debuggable',
-      () async {
+  test('ProfileProvider avatar upload timeout remains typed', () async {
     final api = _FakeProfileApi()
       ..uploadError = TimeoutException('avatar upload timed out');
     final provider = ProfileProvider(apiService: api);
@@ -400,8 +412,61 @@ void main() {
       ),
       throwsA(isA<TimeoutException>()),
     );
+  });
 
-    expect(provider.lastUploadDebug?['error'],
-        contains('avatar upload timed out'));
+  test('a registered wallet keeps the artist and institution roles', () async {
+    const wallet = 'NewArtistWallet11111111111111111111111111111';
+    final api = _RegisteringApi();
+    BackendApiService().setHttpClient(MockClient((request) async {
+      if (!api.registered || !request.url.path.contains('/api/profiles/')) {
+        return http.Response('{}', 404);
+      }
+      return http.Response(
+        jsonEncode({
+          'success': true,
+          'data': {
+            'walletAddress': wallet,
+            'username': 'newartist',
+            'isArtist': true,
+            'isInstitution': true,
+          },
+        }),
+        200,
+        headers: const {'content-type': 'application/json'},
+      );
+    }));
+    addTearDown(
+        () => BackendApiService().setHttpClient(createPlatformHttpClient()));
+    final provider = ProfileProvider(apiService: api);
+
+    await provider.loadProfile(wallet, allowWalletAutoRegister: true);
+
+    expect(api.registered, isTrue);
+    expect(provider.heldProfile?.username, 'newartist');
+    expect(provider.heldProfile?.isArtist, isTrue);
+    expect(provider.heldProfile?.isInstitution, isTrue);
+  });
+
+  test('a legacy dicebear address shows the drawn portrait for its owner too',
+      () async {
+    final api = _FakeProfileApi();
+    final provider = ProfileProvider(apiService: api);
+    api.nextSaveResponse = <String, dynamic>{
+      'walletAddress': 'ArtistWallet111111111111111111111111111111111',
+      'username': 'artist_user',
+      'displayName': 'Artist User',
+      'avatar': 'https://api.dicebear.com/9.x/identicon/svg?seed=legacy',
+    };
+
+    await provider.saveProfile(
+      walletAddress: 'ArtistWallet111111111111111111111111111111111',
+      username: 'artist_user',
+      displayName: 'Artist User',
+      bio: '',
+      reloadStats: false,
+    );
+
+    expect(provider.heldProfile?.username, 'artist_user');
+    expect(provider.heldProfile?.avatar, '');
   });
 }

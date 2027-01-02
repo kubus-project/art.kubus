@@ -12,68 +12,51 @@ class ProfileMediaRefUtils {
     final raw = (value ?? '').trim();
     if (raw.isEmpty || isGeneratedAvatarRef(raw)) return null;
 
-    if (raw.startsWith('/uploads/') ||
-        raw.startsWith('/profiles/') ||
-        raw.startsWith('/avatars/')) {
-      return raw;
-    }
-
-    if (raw.startsWith('uploads/') ||
-        raw.startsWith('profiles/') ||
-        raw.startsWith('avatars/')) {
-      return '/$raw';
-    }
-
-    try {
-      final uri = Uri.parse(raw);
-      if (uri.hasScheme && (uri.scheme == 'http' || uri.scheme == 'https')) {
-        final path = uri.path;
-        if (path.startsWith('/uploads/') ||
-            path.startsWith('/profiles/') ||
-            path.startsWith('/avatars/')) {
-          return path;
-        }
-        return raw;
-      }
-    } catch (_) {}
+    final resolved = _persistableLocalPath(raw);
+    final path = resolved.path;
+    if (path != null) return path;
+    if (resolved.isHttpUrl) return raw;
 
     return raw.startsWith('/')
         ? raw
         : '/uploads/${raw.replaceFirst(RegExp(r'^/+'), '')}';
   }
 
-  static bool isPersistableAvatarRef(String? value) {
-    return toPersistableAvatarRef(value) != null;
-  }
-
   static String? toPersistableCoverRef(String? value) {
     final raw = (value ?? '').trim();
     if (raw.isEmpty || isGeneratedAvatarRef(raw)) return null;
 
+    return _persistableLocalPath(raw).path;
+  }
+
+  static ({String? path, bool isHttpUrl}) _persistableLocalPath(String raw) {
     if (raw.startsWith('/uploads/') ||
         raw.startsWith('/profiles/') ||
         raw.startsWith('/avatars/')) {
-      return raw;
+      return (path: raw, isHttpUrl: false);
     }
-
     if (raw.startsWith('uploads/') ||
         raw.startsWith('profiles/') ||
         raw.startsWith('avatars/')) {
-      return '/$raw';
+      return (path: '/$raw', isHttpUrl: false);
     }
 
     try {
       final uri = Uri.parse(raw);
       if (uri.hasScheme && (uri.scheme == 'http' || uri.scheme == 'https')) {
         final path = uri.path;
-        if (path.startsWith('/uploads/') ||
-            path.startsWith('/profiles/') ||
-            path.startsWith('/avatars/')) {
-          return path;
-        }
+        return (
+          path: path.startsWith('/uploads/') ||
+                  path.startsWith('/profiles/') ||
+                  path.startsWith('/avatars/')
+              ? path
+              : null,
+          isHttpUrl: true,
+        );
       }
-    } catch (_) {}
-
-    return null;
+    } catch (_) {
+      return (path: null, isHttpUrl: false);
+    }
+    return (path: null, isHttpUrl: false);
   }
 }

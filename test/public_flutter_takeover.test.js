@@ -1809,18 +1809,20 @@ test('the app deep-link contract routes the institution URLs to the institution 
   const builder = read('lib', 'services', 'share', 'share_link_builder.dart');
   const navigation = read('lib', 'utils', 'share_deep_link_navigation.dart');
   const screen = read('lib', 'screens', 'web3', 'institution', 'institution_detail_screen.dart');
-  assert.match(parser, /'en\/institutions': AppRouteIntentType\.institution/);
-  assert.match(parser, /'sl\/institucije': AppRouteIntentType\.institution/);
+  // One table holds the words of every kind; the parser reads both languages from it, the builder and the takeover
+  // write the path with it.
   assert.match(types, /enum ShareEntityType \{[^}]*institution/);
-  assert.match(builder, /ShareEntityType\.institution: \{'en': 'institutions', 'sl': 'institucije'\}/);
-  // The takeover wire type, the localized segment and the institution screen's readiness signal.
-  assert.match(provider, /ShareEntityType\.institution => 'institution'/);
-  assert.match(provider, /ShareEntityType\.institution =>\s*locale == 'sl' \? 'institucije' : 'institutions'/);
+  assert.match(types, /ShareEntityType\.institution => \('institutions', 'institucije'\)/);
+  assert.match(parser, /'en\/\$\{type\.publicWords\.\$1\}': AppRouteIntentType\.values\.byName\(type\.name\)/);
+  assert.match(parser, /'sl\/\$\{type\.publicWords\.\$2\}': AppRouteIntentType\.values\.byName\(type\.name\)/);
+  assert.match(builder, /target\.type\.publicPath\(/);
+  assert.match(provider, /target\.type\.publicPath\(/);
+  // The takeover wire type and the institution screen's readiness signal.
+  assert.match(provider, /type == ShareEntityType\.nft \? 'collectible' : type\.name/);
   assert.match(navigation, /case ShareEntityType\.institution:/);
   assert.match(screen, /type: ShareEntityType\.institution,/);
   // The profile route stays the only profile-shaped takeover.
-  assert.match(parser, /'en\/profiles': AppRouteIntentType\.profile/);
-  assert.match(parser, /'sl\/profili': AppRouteIntentType\.profile/);
+  assert.match(types, /ShareEntityType\.profile => \('profiles', 'profili'\)/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -18,7 +18,6 @@ class PageProgress {
   final int consecutiveDroppedPages;
 
   PageProgress afterPage({
-    required bool succeeded,
     required int returnedCount,
     required int newItemCount,
     int droppedCount = 0,
@@ -28,7 +27,7 @@ class PageProgress {
     bool shortPageEndsList = false,
     int? nextConsumedCountOverride,
   }) {
-    if (!succeeded || !hasMore) return this;
+    if (!hasMore) return this;
 
     final nextConsumedCount =
         nextConsumedCountOverride ?? consumedCount + returnedCount;

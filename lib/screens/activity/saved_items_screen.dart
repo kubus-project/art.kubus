@@ -63,6 +63,7 @@ import '../../widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../community/post_detail_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
+import '../../widgets/common/kubus_cached_image.dart';
 
 /// The day a thing was saved: a date, never a clock time.
 String _formatDay(AppLocalizations l10n, DateTime time) =>
@@ -836,12 +837,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           child: child,
         );
     Widget snapshot(SavedItemType type, List<SavedItemRecord> records) =>
-        _buildSnapshotSection(
+        _buildSavedRecordsSection(
           context: context,
           l10n: l10n,
           savedProvider: savedProvider,
           type: type,
           records: records,
+          buildTile: (record) => _buildSnapshotTile(l10n, type, record),
         );
 
     return KubusPersonalPage(
@@ -990,7 +992,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: artworkProvider.getArtworkById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () => openArtwork(context, record.id, source: 'saved_items'),
+            onTap: () => _openSavedRecord(record, _keptTitle(l10n, record)),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],
@@ -1396,8 +1398,8 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
         recordId: record.id,
         glyph:
             postFilmWithoutStill ? KubusGlyph.video : _savedGlyph(record.type),
-        onOpen: _opensDesktopRecord(record.type)
-            ? () => _openDesktopSavedRecord(record, title)
+        onOpen: _opensRecord(record.type)
+            ? () => _openSavedRecord(record, title)
             : null,
         onRemove: () => _removeSavedItem(record: record),
         removeLabel: l10n.savedItemsRemoveNamed(removeName ?? title),
@@ -1506,9 +1508,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
       };
 
   /// A saved group has no page that opens from its id alone.
-  bool _opensDesktopRecord(SavedItemType type) => type != SavedItemType.group;
+  bool _opensRecord(SavedItemType type) => type != SavedItemType.group;
 
-  void _openDesktopSavedRecord(SavedItemRecord record, String title) {
+  void _openSavedRecord(SavedItemRecord record, String title) {
     switch (record.type) {
       case SavedItemType.artwork:
         openArtwork(context, record.id, source: 'saved_items');
@@ -1583,16 +1585,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: eventsProvider.eventById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () {
-              final event = eventsProvider.eventById(record.id);
-              unawaited(
-                CreatorShellNavigation.openEventDetailWorkspace(
-                  context,
-                  eventId: record.id,
-                  initialEvent: event,
-                ),
-              );
-            },
+            onTap: () => _openSavedRecord(record, _keptTitle(l10n, record)),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],
@@ -1635,12 +1628,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: collectionsProvider.getCollectionById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () => unawaited(
-              CreatorShellNavigation.openCollectionDetailWorkspace(
-                context,
-                collectionId: record.id,
-              ),
-            ),
+            onTap: () => _openSavedRecord(record, _keptTitle(l10n, record)),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],
@@ -1683,16 +1671,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
             missing: exhibitionsProvider.exhibitionById(record.id) == null
                 ? _missingLine(l10n, record)
                 : null,
-            onTap: () {
-              final exhibition = exhibitionsProvider.exhibitionById(record.id);
-              unawaited(
-                CreatorShellNavigation.openExhibitionDetailWorkspace(
-                  context,
-                  exhibitionId: record.id,
-                  initialExhibition: exhibition,
-                ),
-              );
-            },
+            onTap: () => _openSavedRecord(record, _keptTitle(l10n, record)),
             onRemove: () => _removeSavedItem(record: record),
           ),
       ],
@@ -1757,9 +1736,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           : display.subtitle(l10n, post!.timestamp, title),
       imageUrl: display?.imageUrl,
       hasVideo: display?.hasVideo ?? false,
-      onTap: () {
-        unawaited(PostDetailScreen.openById(context, record.id));
-      },
+      onTap: () => _openSavedRecord(record, title),
       onRemove: () => _removeSavedItem(record: record),
       removeLabel: l10n.savedItemsRemoveNamed(
         _savedPostRemovalName(post, title),
@@ -1767,12 +1744,13 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     );
   }
 
-  Widget _buildSnapshotSection({
+  Widget _buildSavedRecordsSection({
     required BuildContext context,
     required AppLocalizations l10n,
     required SavedItemsProvider savedProvider,
     required SavedItemType type,
     required List<SavedItemRecord> records,
+    required Widget Function(SavedItemRecord record) buildTile,
   }) {
     if (records.isEmpty) {
       return _buildEmptySection(
@@ -1786,10 +1764,7 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
     final visibleRecords = records.take(_visibleLimit(type)).toList();
     return _buildTileGrid(
       context: context,
-      children: [
-        for (final record in visibleRecords)
-          _buildSnapshotTile(l10n, type, record),
-      ],
+      children: [for (final record in visibleRecords) buildTile(record)],
       footer: _buildLoadMoreButton(
         l10n: l10n,
         savedProvider: savedProvider,
@@ -1828,7 +1803,9 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
           : _kindName(l10n, type),
       resolvedTitle: resolvedTitle,
       resolvedImageUrl: resolvedImageUrl,
-      onTap: () => _openSnapshotRecord(record),
+      onTap: _opensRecord(type)
+          ? () => _openSavedRecord(record, _keptTitle(l10n, record))
+          : null,
       onRemove: () => _removeSavedItem(record: record),
     );
   }
@@ -1841,33 +1818,17 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
   }) {
     const type = SavedItemType.institution;
     final records = savedProvider.savedInstitutionItems;
-    if (records.isEmpty) {
-      return _buildEmptySection(
+    return _buildSavedRecordsSection(
+      context: context,
+      l10n: l10n,
+      savedProvider: savedProvider,
+      type: type,
+      records: records,
+      buildTile: (record) => _buildInstitutionSavedTile(
         context: context,
         l10n: l10n,
-        itemTypeLabel: _localizedTypeLabel(l10n, type),
-        type: type,
-      );
-    }
-
-    final visibleRecords = records.take(_visibleLimit(type)).toList();
-    return _buildTileGrid(
-      context: context,
-      children: [
-        for (final record in visibleRecords)
-          _buildInstitutionSavedTile(
-            context: context,
-            l10n: l10n,
-            record: record,
-            institutionProvider: institutionProvider,
-          ),
-      ],
-      footer: _buildLoadMoreButton(
-        l10n: l10n,
-        savedProvider: savedProvider,
-        type: type,
-        totalVisible: visibleRecords.length,
-        totalKnown: records.length,
+        record: record,
+        institutionProvider: institutionProvider,
       ),
     );
   }
@@ -1957,17 +1918,6 @@ class _SavedItemsScreenState extends State<SavedItemsScreen>
                 totalKnown: totalKnown,
               ),
     );
-  }
-
-  void _openSnapshotRecord(SavedItemRecord record) {
-    if (record.type == SavedItemType.communityPost) {
-      unawaited(PostDetailScreen.openById(context, record.id));
-    } else if (record.type == SavedItemType.institution) {
-      _openInstitutionRecord(
-        record,
-        _keptTitle(AppLocalizations.of(context)!, record),
-      );
-    }
   }
 
   Future<void> _openInstitutionRecord(SavedItemRecord record, String title) {
@@ -2076,43 +2026,29 @@ Future<void> showSavedItemsClearAllDialog(BuildContext context) async {
   final l10n = AppLocalizations.of(context)!;
   final savedProvider = context.read<SavedItemsProvider>();
 
-  await showKubusDialog<void>(
-    context: context,
-    builder: (dialogContext) => KubusAlertDialog(
-      size: KubusDialogSize.compact,
-      title: Text(l10n.savedItemsClearAllDialogTitle),
-      content: Text(l10n.savedItemsClearAllDialogMessage),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          style: kubusDestructiveStyle(dialogContext),
-          onPressed: () async {
-            Navigator.of(dialogContext).pop();
-            try {
-              await savedProvider.clearAll();
-            } on SavedItemsOperationCancelled {
-              return;
-            } catch (_) {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                SnackBar(content: Text(l10n.commonActionFailedToast)),
-              );
-              return;
-            }
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showKubusSnackBar(
-              SnackBar(
-                content: Text(l10n.savedItemsClearedToast),
-                duration: const Duration(seconds: 2),
-              ),
-            );
-          },
-          child: Text(l10n.savedItemsClearAllDialogAction),
-        ),
-      ],
+  final confirmed = await showKubusConfirm(
+    context,
+    title: l10n.savedItemsClearAllDialogTitle,
+    body: l10n.savedItemsClearAllDialogMessage,
+    action: l10n.savedItemsClearAllDialogAction,
+  );
+  if (!confirmed) return;
+  try {
+    await savedProvider.clearAll();
+  } on SavedItemsOperationCancelled {
+    return;
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showKubusSnackBar(
+      SnackBar(content: Text(l10n.commonActionFailedToast)),
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showKubusSnackBar(
+    SnackBar(
+      content: Text(l10n.savedItemsClearedToast),
+      duration: const Duration(seconds: 2),
     ),
   );
 }
@@ -2253,7 +2189,9 @@ class _SavedItemTile extends StatelessWidget {
   /// The record's days, on lines of their own: they wrap and are never cut.
   final String? dates;
   final Widget Function(double size) leadingBuilder;
-  final VoidCallback onTap;
+
+  /// Null for a record that has no page to open: the row is then only words.
+  final VoidCallback? onTap;
   final VoidCallback onRemove;
   final String? removeLabel;
   final String? savedAt;
@@ -2283,6 +2221,13 @@ class _SavedItemTile extends StatelessWidget {
       tooltip: removeLabel ?? l10n.savedItemsRemoveNamed(title),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     );
+    Widget opening(Widget row) => onTap != null
+        ? row
+        : Semantics(
+            label: [title, spoken].where((part) => part.isNotEmpty).join(', '),
+            excludeSemantics: true,
+            child: ExcludeFocus(child: IgnorePointer(child: row)),
+          );
     return LayoutBuilder(builder: (context, box) {
       // Large text on a narrow page: the words take the full width below.
       final stacked =
@@ -2291,7 +2236,7 @@ class _SavedItemTile extends StatelessWidget {
         return Row(
           children: [
             Expanded(
-              child: KubusSearchResultRow(
+              child: opening(KubusSearchResultRow(
                 title: title,
                 detail: spoken,
                 byline: Column(
@@ -2300,8 +2245,8 @@ class _SavedItemTile extends StatelessWidget {
                 person: true,
                 size: kubusSearchPagePicture,
                 leading: leadingBuilder(kubusSearchPagePicture),
-                onTap: onTap,
-              ),
+                onTap: onTap ?? () {},
+              )),
             ),
             const SizedBox(width: KubusSpace.s8),
             remove,
@@ -2310,9 +2255,9 @@ class _SavedItemTile extends StatelessWidget {
       }
       return Stack(
         children: [
-          KubusPressable(
+          opening(KubusPressable(
             label: [title, spoken].where((part) => part.isNotEmpty).join(', '),
-            onPressed: onTap,
+            onPressed: onTap ?? () {},
             child: SizedBox(
               width: double.infinity,
               child: Column(
@@ -2327,7 +2272,7 @@ class _SavedItemTile extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+          )),
           Positioned(
             top: (kubusSearchPagePicture - 48) / 2,
             right: 0,
@@ -2473,8 +2418,7 @@ class _EventSavedTile extends StatelessWidget {
     if (event == null) {
       return missing ?? '';
     }
-    final place = (event.locationName ?? '').trim();
-    return place.isEmpty && days == null ? l10n.commonEvent : place;
+    return event.placeName ?? (days == null ? l10n.commonEvent : '');
   }
 }
 
@@ -2672,7 +2616,7 @@ class _SnapshotSavedTile extends StatelessWidget {
   final String typeLabel;
   final String? resolvedTitle;
   final String? resolvedImageUrl;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback onRemove;
 
   @override
@@ -2759,10 +2703,9 @@ class _InstitutionSavedTile extends StatelessWidget {
         if (photo == null || photo.isEmpty) return drawing;
         return SizedBox.square(
           dimension: size,
-          child: Image.network(
-            photo,
-            fit: BoxFit.cover,
-            errorBuilder: (context, _, __) => drawing,
+          child: KubusCachedImage(
+            imageUrl: photo,
+            placeholderBuilder: (_) => drawing,
           ),
         );
       },
@@ -2794,13 +2737,7 @@ class _MediaThumbnail extends StatelessWidget {
     final image = imageUrl?.trim() ?? '';
     return SizedBox.square(
       dimension: size,
-      child: image.isEmpty
-          ? _blank(context)
-          : Image.network(
-              image,
-              fit: BoxFit.cover,
-              errorBuilder: (context, _, __) => _blank(context),
-            ),
+      child: KubusCachedImage(imageUrl: image, placeholderBuilder: _blank),
     );
   }
 
@@ -3099,19 +3036,15 @@ class _SavedDesktopTile extends StatelessWidget {
                       style: type.rowTitle,
                     ),
                     const SizedBox(height: KubusSpace.s8),
-                    Row(
-                      children: [
-                        KubusKindSquare(kind: entityKind),
-                        const SizedBox(width: KubusSpace.s8),
-                        Expanded(
-                          child: Text(
-                            fact,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: type.small,
-                          ),
-                        ),
-                      ],
+                    KubusSquareLine(
+                      kind: entityKind,
+                      style: type.small,
+                      child: Text(
+                        fact,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: type.small,
+                      ),
                     ),
                   ],
                 ),

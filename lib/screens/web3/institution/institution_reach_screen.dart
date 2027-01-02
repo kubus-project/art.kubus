@@ -31,7 +31,10 @@ import '../../../widgets/inline_loading.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
+import 'institution_hub.dart' show HubReadFailed;
 import '../../../utils/kubus_date_format.dart';
+import '../../../features/analytics/widgets/analytics_period.dart'
+    show analyticsChangeLabel;
 
 const List<String> _reachSnapshotMetrics = <String>[
   'viewsReceived',
@@ -110,7 +113,7 @@ class InstitutionReachScreen extends StatelessWidget
     );
     if (profile.isAccountArriving) return page(loading);
     if (profile.isAccountUnread) {
-      return page(_ReachReadFailure(onRetry: profile.readAccountAgain));
+      return page(HubReadFailed(onRetry: profile.readAccountAgain));
     }
     if (!profile.isSignedIn) {
       return page(
@@ -133,7 +136,7 @@ class InstitutionReachScreen extends StatelessWidget
     }
     if (verification.load == AccountVerificationLoad.unavailable) {
       return page(
-        _ReachReadFailure(onRetry: () => unawaited(verification.refresh())),
+        HubReadFailed(onRetry: () => unawaited(verification.refresh())),
       );
     }
 
@@ -148,9 +151,6 @@ class InstitutionReachScreen extends StatelessWidget
         persona: profile.userPersona,
         artistStatus: verification.artistStatus,
         institutionAccess: verification.institutionAccess,
-        profileIsArtist: false,
-        profileIsInstitution: false,
-        isAdmin: false,
         analyticsBuildAvailable: statsProvider.analyticsBuildAvailable,
         analyticsPreferenceEnabled: configProvider.enableAnalytics,
       ),
@@ -213,32 +213,16 @@ class _InstitutionReachDataPage extends StatelessWidget {
       filters.timeframeFor(AnalyticsFiltersProvider.institutionContextKey),
     );
     final window = AnalyticsTimeWindow.resolve(timeframe: timeframe);
-    final snapshot = stats.getSnapshot(
+    final snapshotRead = stats.snapshot(
       entityType: 'user',
       entityId: accountId,
       metrics: snapshotMetrics,
       scope: AnalyticsScope.private.apiValue,
     );
+    final snapshot = snapshotRead.value;
     final snapshotLoading = snapshot == null &&
-        (stats.snapshotError(
-                  entityType: 'user',
-                  entityId: accountId,
-                  metrics: snapshotMetrics,
-                  scope: AnalyticsScope.private.apiValue,
-                ) ==
-                null ||
-            stats.isSnapshotLoading(
-              entityType: 'user',
-              entityId: accountId,
-              metrics: snapshotMetrics,
-              scope: AnalyticsScope.private.apiValue,
-            ));
-    final snapshotError = stats.snapshotError(
-      entityType: 'user',
-      entityId: accountId,
-      metrics: snapshotMetrics,
-      scope: AnalyticsScope.private.apiValue,
-    );
+        (snapshotRead.error == null || snapshotRead.isLoading);
+    final snapshotError = snapshotRead.error;
     unawaited(
       stats.ensureSnapshot(
         entityType: 'user',
@@ -248,7 +232,7 @@ class _InstitutionReachDataPage extends StatelessWidget {
       ),
     );
 
-    final allTimeProgramSeries = stats.getSeries(
+    final allTimeProgramRead = stats.series(
       entityType: 'user',
       entityId: accountId,
       metric: 'viewsReceived',
@@ -259,41 +243,10 @@ class _InstitutionReachDataPage extends StatelessWidget {
       groupBy: AnalyticsGroupBy.targetType.apiValue,
       scope: AnalyticsScope.private.apiValue,
     );
+    final allTimeProgramSeries = allTimeProgramRead.value;
     final allTimeProgramLoading = allTimeProgramSeries == null &&
-        (stats.seriesError(
-                  entityType: 'user',
-                  entityId: accountId,
-                  metric: 'viewsReceived',
-                  bucket: 'month',
-                  timeframe: 'all',
-                  from: _programViewsFrom(),
-                  to: _programViewsTo(DateTime.now().toUtc()),
-                  groupBy: AnalyticsGroupBy.targetType.apiValue,
-                  scope: AnalyticsScope.private.apiValue,
-                ) ==
-                null ||
-            stats.isSeriesLoading(
-              entityType: 'user',
-              entityId: accountId,
-              metric: 'viewsReceived',
-              bucket: 'month',
-              timeframe: 'all',
-              from: _programViewsFrom(),
-              to: _programViewsTo(DateTime.now().toUtc()),
-              groupBy: AnalyticsGroupBy.targetType.apiValue,
-              scope: AnalyticsScope.private.apiValue,
-            ));
-    final allTimeProgramError = stats.seriesError(
-      entityType: 'user',
-      entityId: accountId,
-      metric: 'viewsReceived',
-      bucket: 'month',
-      timeframe: 'all',
-      from: _programViewsFrom(),
-      to: _programViewsTo(DateTime.now().toUtc()),
-      groupBy: AnalyticsGroupBy.targetType.apiValue,
-      scope: AnalyticsScope.private.apiValue,
-    );
+        (allTimeProgramRead.error == null || allTimeProgramRead.isLoading);
+    final allTimeProgramError = allTimeProgramRead.error;
     unawaited(
       stats.ensureSeries(
         entityType: 'user',
@@ -337,80 +290,47 @@ class _InstitutionReachDataPage extends StatelessWidget {
     final selectedStatsMetric = selectedMetric.statsMetric;
     final groupedViews = selectedStatsMetric == 'viewsReceived';
     final groupBy = groupedViews ? AnalyticsGroupBy.targetType.apiValue : null;
-    final currentSeries = _getSeries(
-      stats: stats,
-      accountId: accountId,
-      metric: selectedStatsMetric,
-      timeframe: timeframe,
-      from: window.currentFrom,
-      to: window.currentTo,
-      groupBy: groupBy,
-    );
-    final previousSeries = _getSeries(
-      stats: stats,
-      accountId: accountId,
-      metric: selectedStatsMetric,
-      timeframe: timeframe,
-      from: window.previousFrom,
-      to: window.previousTo,
-      groupBy: groupBy,
-    );
-    final currentError = _seriesError(
-          stats: stats,
-          accountId: accountId,
+    final scope = AnalyticsScope.private.apiValue;
+    final windows = [
+      (from: window.currentFrom, to: window.currentTo),
+      (from: window.previousFrom, to: window.previousTo),
+    ];
+    final answers = [
+      for (final (:from, :to) in windows)
+        stats.series(
+          entityType: 'user',
+          entityId: accountId,
           metric: selectedStatsMetric,
-          timeframe: timeframe,
-          from: window.currentFrom,
-          to: window.currentTo,
+          bucket: window.bucket,
+          timeframe: window.timeframe,
+          from: from.toIso8601String(),
+          to: to.toIso8601String(),
           groupBy: groupBy,
-        ) ??
-        _seriesError(
-          stats: stats,
-          accountId: accountId,
-          metric: selectedStatsMetric,
-          timeframe: timeframe,
-          from: window.previousFrom,
-          to: window.previousTo,
-          groupBy: groupBy,
-        );
+          scope: scope,
+        ),
+    ];
+    final [currentRead, previousRead] = answers;
+    final currentSeries = currentRead.value;
+    final previousSeries = previousRead.value;
+    final currentError = currentRead.error ?? previousRead.error;
     final currentLoading = currentSeries == null && currentError == null;
-    final previousLoading = previousSeries == null &&
-        _seriesError(
-              stats: stats,
-              accountId: accountId,
-              metric: selectedStatsMetric,
-              timeframe: timeframe,
-              from: window.previousFrom,
-              to: window.previousTo,
-              groupBy: groupBy,
-            ) ==
-            null;
-    unawaited(
-      stats.ensureSeries(
-        entityType: 'user',
-        entityId: accountId,
-        metric: selectedStatsMetric,
-        bucket: window.bucket,
-        timeframe: window.timeframe,
-        from: window.currentFrom.toIso8601String(),
-        to: window.currentTo.toIso8601String(),
-        groupBy: groupBy,
-        scope: AnalyticsScope.private.apiValue,
-      ),
-    );
-    unawaited(
-      stats.ensureSeries(
-        entityType: 'user',
-        entityId: accountId,
-        metric: selectedStatsMetric,
-        bucket: window.bucket,
-        timeframe: window.timeframe,
-        from: window.previousFrom.toIso8601String(),
-        to: window.previousTo.toIso8601String(),
-        groupBy: groupBy,
-        scope: AnalyticsScope.private.apiValue,
-      ),
-    );
+    final previousLoading =
+        previousSeries == null && previousRead.error == null;
+    for (final (:from, :to) in windows) {
+      unawaited(
+        stats.ensureSeries(
+          entityType: 'user',
+          entityId: accountId,
+          metric: selectedStatsMetric,
+          bucket: window.bucket,
+          timeframe: window.timeframe,
+          from: from.toIso8601String(),
+          to: to.toIso8601String(),
+          groupBy: groupBy,
+          scope: scope,
+        ),
+      );
+    }
 
     final filteredCurrent = _filterSeries(currentSeries, selectedMetric);
     final filteredPrevious = _filterSeries(previousSeries, selectedMetric);
@@ -547,7 +467,7 @@ class _InstitutionReachDataPage extends StatelessWidget {
         SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final failure = _ReachReadFailure(
+              final failure = HubReadFailed(
                 onRetry: () => _retry(
                   stats,
                   accountId,
@@ -678,48 +598,6 @@ class _InstitutionReachDataPage extends StatelessWidget {
     return page;
   }
 }
-
-StatsSeries? _getSeries({
-  required StatsProvider stats,
-  required String accountId,
-  required String metric,
-  required String timeframe,
-  required DateTime from,
-  required DateTime to,
-  required String? groupBy,
-}) =>
-    stats.getSeries(
-      entityType: 'user',
-      entityId: accountId,
-      metric: metric,
-      bucket: AnalyticsTimeWindow.bucketForTimeframe(timeframe),
-      timeframe: timeframe,
-      from: from.toIso8601String(),
-      to: to.toIso8601String(),
-      groupBy: groupBy,
-      scope: AnalyticsScope.private.apiValue,
-    );
-
-Object? _seriesError({
-  required StatsProvider stats,
-  required String accountId,
-  required String metric,
-  required String timeframe,
-  required DateTime from,
-  required DateTime to,
-  required String? groupBy,
-}) =>
-    stats.seriesError(
-      entityType: 'user',
-      entityId: accountId,
-      metric: metric,
-      bucket: AnalyticsTimeWindow.bucketForTimeframe(timeframe),
-      timeframe: timeframe,
-      from: from.toIso8601String(),
-      to: to.toIso8601String(),
-      groupBy: groupBy,
-      scope: AnalyticsScope.private.apiValue,
-    );
 
 /// What the server's total of all views counts: works and posts. The series
 /// also holds events and exhibitions, which have their own number.
@@ -869,7 +747,8 @@ Future<void> _openShareSheet(
                   metricLabel: subject,
                   timeframe: window.timeframe,
                   totalValue: summary.currentTotal.toStringAsFixed(0),
-                  changeValue: _formatChange(l10n, summary.changePercent),
+                  changeValue: analyticsChangeLabel(l10n, summary.changePercent,
+                      missing: l10n.reachNotAvailable),
                 ),
               );
             },
@@ -937,15 +816,6 @@ Future<void> _openPeriodSheet(
   );
 }
 
-String _formatChange(AppLocalizations l10n, double? value) {
-  if (value == null) return l10n.reachNotAvailable;
-  final percent = NumberFormat.decimalPercentPattern(
-    locale: l10n.localeName,
-    decimalDigits: 1,
-  ).format(value / 100);
-  return value > 0 ? '+$percent' : percent;
-}
-
 /// The start of every counted step, in the reader's own way of writing it.
 List<String> _periodLabels(AnalyticsTimeWindow window, String locale) {
   final format = switch (window.timeframe) {
@@ -993,6 +863,11 @@ class _ReachMetric {
   }
 }
 
+String _spokenReachLabel(_ReachCount item, String locale) => <String>[
+      if (item.value != null) _formatReachCount(item.value!, locale),
+      item.label,
+    ].join(', ');
+
 class _ReachCount {
   _ReachCount({
     required this.id,
@@ -1031,7 +906,7 @@ class _ReachTotals extends StatelessWidget {
     final media = MediaQuery.of(context);
     final oneColumn =
         media.size.width < 360 || media.textScaler.scale(16) >= 30;
-    final wide = media.size.width >= 1024;
+    final wide = media.size.width >= KubusGrid.desktopFrom;
     final all = <_ReachCount>[...counts, ...secondaryCounts];
     if (all.isEmpty && isLoading) {
       return const InlineLoading(tileSize: 10);
@@ -1112,10 +987,7 @@ class _ReachTotalCell extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final l10n = AppLocalizations.of(context)!;
     final value = item.value;
-    final spoken = <String>[
-      if (value != null) _formatReachCount(value, l10n.localeName),
-      item.label,
-    ].join(', ');
+    final spoken = _spokenReachLabel(item, l10n.localeName);
     return Semantics(
       button: onPressed != null,
       selected: selected,
@@ -1179,10 +1051,7 @@ class _ReachSmallTotal extends StatelessWidget {
     final type = KubusFamilyType.of(context);
     final locale = AppLocalizations.of(context)!.localeName;
     final value = item.value;
-    final spoken = <String>[
-      if (value != null) _formatReachCount(value, locale),
-      item.label,
-    ].join(', ');
+    final spoken = _spokenReachLabel(item, locale);
     return Semantics(
       button: onPressed != null,
       selected: selected,
@@ -1205,25 +1074,6 @@ class _ReachSmallTotal extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ReachReadFailure extends StatelessWidget {
-  const _ReachReadFailure({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: KubusSpace.s13,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: <Widget>[
-          Text(
-            AppLocalizations.of(context)!.hubLoadFailed,
-            style: KubusFamilyType.of(context).body,
-          ),
-          HomeLink(AppLocalizations.of(context)!.commonRetry, onRetry),
-        ],
-      );
 }
 
 class _ReachFacts extends StatelessWidget {
@@ -1265,7 +1115,11 @@ class _ReachFacts extends StatelessWidget {
         l10n.reachBefore,
         _formatReachCount(summary.previousTotal.round(), l10n.localeName),
       ),
-      (l10n.reachChange, _formatChange(l10n, summary.changePercent)),
+      (
+        l10n.reachChange,
+        analyticsChangeLabel(l10n, summary.changePercent,
+            missing: l10n.reachNotAvailable),
+      ),
       (
         l10n.reachAverage,
         (NumberFormat.decimalPattern(l10n.localeName)

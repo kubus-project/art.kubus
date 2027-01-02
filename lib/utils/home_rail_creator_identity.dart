@@ -11,11 +11,9 @@ import 'wallet_utils.dart';
 /// the localized "Unknown artist", exactly like the detail page.
 class HomeRailCreatorIdentity {
   final CreatorDisplay display;
-  final bool isRecordedArtist;
 
   const HomeRailCreatorIdentity({
     required this.display,
-    required this.isRecordedArtist,
   });
 
   String get label => display.primary;
@@ -24,7 +22,6 @@ class HomeRailCreatorIdentity {
   bool get canOpenProfile => false;
 
   String? get userId => null;
-  String? get username => null;
 }
 
 HomeRailCreatorIdentity? resolveArtworkHomeRailCreator(
@@ -37,7 +34,6 @@ HomeRailCreatorIdentity? resolveArtworkHomeRailCreator(
       _recordedArtist(item.creatorArtistName) ?? _recordedArtist(item.subtitle);
   return HomeRailCreatorIdentity(
     display: CreatorDisplay(primary: artist ?? fallbackLabel),
-    isRecordedArtist: artist != null,
   );
 }
 

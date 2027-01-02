@@ -325,6 +325,7 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
     bool noPhoto = false,
     bool? viewerOwns,
     bool? viewerSignedIn,
+    bool walletlessOwner = false,
     bool viewerArriving = false,
     Future<void>? savedAnswer,
     int spatialCaptureCount = 0,
@@ -350,8 +351,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
   }
   final desktop = size.width >= 1024;
   final profile = ArtworkPageViewer(
-    viewerOwns ?? !sparse,
-    signedIn: viewerSignedIn,
+    !walletlessOwner && (viewerOwns ?? !sparse),
+    signedIn: walletlessOwner ? true : viewerSignedIn,
   )..arriving = viewerArriving;
   if (initialProfile != null) profile.setCurrentUser(initialProfile);
   final provider = sample ?? SampleProvider();
@@ -402,7 +403,6 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         timestampMs: DateTime.now().millisecondsSinceEpoch);
   provider.visit = attendance;
   attendance.stateFor(marker).challenge = AttendanceChallengeDto(
-      markerId: marker,
       alreadyAttended: false,
       challengeToken: 'fake',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)));
@@ -462,7 +462,8 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
             ? null
             : const ArtworkAuthorProfile(
                 profileId: 'maker', username: '', displayName: 'Miron Milić'),
-        walletAddress: 'fixture-owner',
+        walletAddress: walletlessOwner ? null : 'fixture-owner',
+        viewerIsOwner: walletlessOwner ? true : null,
         description: description ??
             (sparse
                 ? ''

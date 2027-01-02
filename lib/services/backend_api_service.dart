@@ -30,6 +30,7 @@ import '../models/account_verification.dart';
 import '../models/artist_application.dart';
 import '../models/institution_claim.dart';
 import '../models/community_subject.dart';
+import '../utils/community_search_results.dart';
 import '../models/profile_artworks_page.dart';
 import '../models/profile_identity_data.dart';
 import '../models/saved_item.dart';
@@ -39,10 +40,13 @@ import '../models/collab_member.dart';
 import '../models/collab_invite.dart';
 import '../models/street_art_claim.dart';
 import '../community/community_interactions.dart';
+import '../utils/public_record.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/search_suggestions.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/http_retry_after.dart';
+import '../utils/record_values.dart';
+import '../utils/map_viewport_utils.dart';
 import 'share/share_types.dart';
 import '../config/config.dart';
 import 'encrypted_wallet_backup_service.dart';
@@ -63,13 +67,16 @@ import 'media_upload_optimizer.dart';
 import 'telemetry/browser_privacy_signal.dart';
 import 'telemetry/kubus_client_context.dart';
 import 'telemetry/optional_analytics_consent.dart';
-import 'telemetry/telemetry_uuid.dart';
 import 'node/turn_configuration.dart';
 import 'account_identity.dart';
 
 import '../models/spatial_upload_draft.dart';
 import '../models/spatial_source_intake.dart';
 import '../models/spatial_mask_review.dart';
+import '../utils/uuid.dart';
+import 'storage_config.dart';
+import '../utils/secure_bytes.dart';
+import '../utils/media_mime.dart';
 
 part 'backend_api_service_auth_helpers.dart';
 part 'backend_api_service_institution_follow.dart';
@@ -77,7 +84,6 @@ part 'backend_api_service_auth_account_helpers.dart';
 part 'backend_api_service_auth_transport.dart';
 part 'backend_api_service_domain_transports.dart';
 part 'backend_api_service_recovery_transport.dart';
-part 'backend_api_service_public_object_transport.dart';
 part 'backend_api_service_availability_transport.dart';
 part 'backend_api_service_spatial_transport.dart';
 part 'backend_api_service_signed_action_transport.dart';
@@ -133,18 +139,6 @@ class PostLikeMutationResult {
   final int? likeCount;
 }
 
-/// True when a 404 body is the account artist-application "not found" answer.
-/// A non-JSON body (for example a route missing on an older backend) is not
-/// that answer, so it must not be read as "no application".
-bool _isNoArtistApplicationBody(String body) {
-  try {
-    final decoded = jsonDecode(body);
-    return decoded is Map && decoded['error'] == 'Artist application not found';
-  } catch (_) {
-    return false;
-  }
-}
-
 /// A preflight refusal (including snapshot mode) and a definite server
 /// rejection have no missing acknowledgement to check.
 bool isUncertainCommentResponse(Object error) => switch (error) {
@@ -166,6 +160,12 @@ class BackendApiRequestException implements Exception {
     this.body,
     this.retryAfter,
   });
+
+  /// What the server answered instead of doing the work.
+  BackendApiRequestException.of(http.Response response, this.path)
+      : statusCode = response.statusCode,
+        body = response.body,
+        retryAfter = null;
 
   /// The wait a limit named, in whole minutes, for the page to say.
   int? get retryAfterMinutes => statusCode != 429 || retryAfter == null
@@ -392,8 +392,6 @@ Never _throwTypedMutationFailure({
 /// binding to a real HTTP server.
 abstract class ArtworkBackendApi {
   Future<List<Artwork>> getArtworks({
-    String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -412,13 +410,10 @@ abstract class ArtworkBackendApi {
   Future<Artwork?> unpublishArtwork(String artworkId);
   Future<int?> likeArtwork(String artworkId);
   Future<int?> unlikeArtwork(String artworkId);
-  Future<int?> discoverArtworkWithCount(String artworkId);
   Future<int?> recordArtworkView(String artworkId);
 
   Future<List<ArtworkComment>> getArtworkComments({
     required String artworkId,
-    int page = 1,
-    int limit = 50,
   });
 
   Future<ArtworkComment> createArtworkComment({
@@ -471,8 +466,6 @@ abstract class ArtworkCurrentMediaApi {
 
 /// Minimal contract for profile endpoints used by providers.
 abstract class ProfileBackendApi {
-  String get baseUrl;
-
   Future<Map<String, dynamic>> registerWallet({
     required String walletAddress,
     String? username,
@@ -494,17 +487,12 @@ abstract class ProfileBackendApi {
     Map<String, String>? metadata,
   });
 
-  Future<bool> verifyImageUrl(String url);
-
-  Future<void> followUser(String walletAddress);
-  Future<void> unfollowUser(String walletAddress);
   Future<bool> isFollowing(String walletAddress);
 }
 
 /// Minimal contract for marker endpoints used by providers.
 abstract class MarkerBackendApi {
   String? getAuthToken();
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId);
   Future<List<ArtMarker>> getMyArtMarkers();
   Future<ArtMarker?> createArtMarkerRecord(Map<String, dynamic> payload);
   Future<ArtMarker?> updateArtMarkerRecord(
@@ -529,47 +517,19 @@ abstract class MarkerBackendApi {
 
 enum AuthSignInMethod { unknown, email, google, wallet, passkey }
 
-String _authSignInMethodToStorageValue(AuthSignInMethod method) {
-  switch (method) {
-    case AuthSignInMethod.email:
-      return 'email';
-    case AuthSignInMethod.google:
-      return 'google';
-    case AuthSignInMethod.wallet:
-      return 'wallet';
-    case AuthSignInMethod.passkey:
-      return 'passkey';
-    case AuthSignInMethod.unknown:
-      return '';
-  }
-}
+String _authSignInMethodToStorageValue(AuthSignInMethod method) =>
+    method == AuthSignInMethod.unknown ? '' : method.name;
 
-AuthSignInMethod _authSignInMethodFromStorageValue(String? value) {
-  final normalized = (value ?? '').trim().toLowerCase();
-  switch (normalized) {
-    case 'email':
-      return AuthSignInMethod.email;
-    case 'google':
-      return AuthSignInMethod.google;
-    case 'wallet':
-      return AuthSignInMethod.wallet;
-    case 'passkey':
-      return AuthSignInMethod.passkey;
-    default:
-      return AuthSignInMethod.unknown;
-  }
-}
-
-final RegExp _accountIdPattern = RegExp(
-  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-);
+AuthSignInMethod _authSignInMethodFromStorageValue(String? value) =>
+    AuthSignInMethod.values.asNameMap()[(value ?? '').trim().toLowerCase()] ??
+    AuthSignInMethod.unknown;
 
 /// Query key the collections list expects for a profile owner identifier:
 /// `ownerId` for a profile/account id (walletless artist), `walletAddress`
 /// otherwise.
 @visibleForTesting
 String collectionsOwnerQueryKey(String identifier) =>
-    _accountIdPattern.hasMatch(identifier.trim()) ? 'ownerId' : 'walletAddress';
+    looksLikeUuid(identifier.trim()) ? 'ownerId' : 'walletAddress';
 
 /// Whether a snapshot collection entry belongs to the profile/account [ownerId].
 /// Mirrors the live `ownerId` filter: profile id or account id, case-insensitive
@@ -705,7 +665,6 @@ class BackendApiService
       throw GalleryRequestException(
         response.statusCode,
         code: payload?['errorCode'] as String?,
-        currentRevision: payload?['currentRevision'] as int?,
       );
     }
     if (!(response.headers['cache-control'] ?? '')
@@ -901,7 +860,6 @@ class BackendApiService
   // platform client returned by [createPlatformHttpClient()].
   bool get _webCredentialsExpected => kIsWeb;
 
-  @override
   final String baseUrl = AppConfig.baseApiUrl;
   final PublicFallbackService _publicFallbackService = PublicFallbackService();
   final PublicActionOutboxService _publicActionOutboxService =
@@ -924,11 +882,9 @@ class BackendApiService
   String? _lastRequestId;
 
   bool? _exhibitionsApiAvailable;
-  bool? _institutionsApiAvailable;
   bool? _eventsApiAvailable;
 
   bool? get exhibitionsApiAvailable => _exhibitionsApiAvailable;
-  bool? get institutionsApiAvailable => _institutionsApiAvailable;
   bool? get eventsApiAvailable => _eventsApiAvailable;
   String? get lastRequestId => _lastRequestId;
 
@@ -1044,23 +1000,11 @@ class BackendApiService
   /// The canonical wallet currently preferred for wallet-scoped API requests.
   String? get preferredWalletAddress => _preferredWalletCanonical;
 
-  Map<String, dynamic>? _tryDecodeJwtPayload(String token) {
-    try {
-      final parts = token.split('.');
-      if (parts.length < 2) return null;
-      final payload = base64Url.normalize(parts[1]);
-      final decoded = utf8.decode(base64Url.decode(payload));
-      final parsed = jsonDecode(decoded);
-      if (parsed is Map<String, dynamic>) return parsed;
-    } catch (_) {}
-    return null;
-  }
-
   String? _tryExtractWalletFromToken(String? token) {
     if (!AppConfig.web3Enabled) return null;
     final t = (token ?? '').trim();
     if (t.isEmpty) return null;
-    final payload = _tryDecodeJwtPayload(t);
+    final payload = tokenPayload(t);
     if (payload == null) return null;
 
     // Prefer explicit wallet claims first.
@@ -1086,8 +1030,8 @@ class BackendApiService
     return null;
   }
 
-  AuthSignInMethod inferSignInMethodFromClaims([Map<String, dynamic>? claims]) {
-    final resolvedClaims = claims ?? getCurrentAuthTokenClaims();
+  AuthSignInMethod inferSignInMethodFromClaims() {
+    final resolvedClaims = getCurrentAuthTokenClaims();
     if (resolvedClaims == null) return AuthSignInMethod.unknown;
 
     final provider = (resolvedClaims['authProvider'] ??
@@ -1182,11 +1126,9 @@ class BackendApiService
     return inferSignInMethodFromClaims();
   }
 
-  Future<AuthSignInMethod> resolveLastSignInMethod({
-    bool inferFromToken = true,
-  }) async {
+  Future<AuthSignInMethod> resolveLastSignInMethod() async {
     final stored = await getLastSignInMethod();
-    if (stored != AuthSignInMethod.unknown || !inferFromToken) {
+    if (stored != AuthSignInMethod.unknown) {
       return stored;
     }
     final inferred = inferSignInMethodFromClaims();
@@ -1333,12 +1275,8 @@ class BackendApiService
     return true;
   }
 
-  void _markRateLimited(
-    String key,
-    http.Response response, {
-    int defaultWindowMs = 60000,
-  }) {
-    int windowMs = defaultWindowMs;
+  void _markRateLimited(String key, http.Response response) {
+    int windowMs = 900000;
     final retryAfter = parseHttpRetryAfter(response.headers['retry-after']);
     if (retryAfter != null) {
       windowMs = retryAfter.inMilliseconds;
@@ -1356,7 +1294,9 @@ class BackendApiService
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // The default retry window remains when body parsing fails.
+    }
     final resetAt = DateTime.now().add(Duration(milliseconds: windowMs));
     _rateLimitResets[key] = resetAt;
     _debugLogThrottled(
@@ -1465,9 +1405,6 @@ class BackendApiService
     return queryStart < 0 ? rawPath : rawPath.substring(0, queryStart);
   }
 
-  static final RegExp _diagnosticsUuidSegment = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-  );
   static final RegExp _diagnosticsNumericSegment = RegExp(r'^\d+$');
   static final RegExp _diagnosticsHexSegment = RegExp(
     r'^0x[0-9a-fA-F]+$',
@@ -1482,7 +1419,7 @@ class BackendApiService
   static String _diagnosticsDedupePath(String path) {
     return _diagnosticsPathWithoutQuery(path).split('/').map((segment) {
       if (segment.isEmpty) return segment;
-      if (_diagnosticsUuidSegment.hasMatch(segment) ||
+      if (looksLikeUuid(segment) ||
           _diagnosticsNumericSegment.hasMatch(segment) ||
           _diagnosticsHexSegment.hasMatch(segment) ||
           _diagnosticsBase58Segment.hasMatch(segment)) {
@@ -1531,7 +1468,7 @@ class BackendApiService
       try {
         final context = KubusClientContext.instance.snapshot;
         final payload = <String, dynamic>{
-          'eventId': TelemetryUuid.v4(),
+          'eventId': randomUuid(),
           'source': 'flutter_http',
           'severity': status >= 500 ? 'error' : 'warning',
           'message': 'HTTP $status ${method.toUpperCase()} $path',
@@ -1552,7 +1489,9 @@ class BackendApiService
         final jsonBody = jsonEncode(payload);
         if (utf8.encode(jsonBody).length > 16 * 1024) return;
         await postClientDiagnostics(jsonBody);
-      } catch (_) {}
+      } catch (_) {
+        // Diagnostics do not alter the original request result.
+      }
     }));
   }
 
@@ -1598,6 +1537,14 @@ class BackendApiService
     // Try to load token from storage
     await loadAuthToken();
     if ((_authToken ?? '').isNotEmpty) return;
+  }
+
+  /// [_ensureAuthWithStoredWallet] for a request that itself reports a missing
+  /// session.
+  Future<void> _tryAuthWithStoredWallet() async {
+    try {
+      await _ensureAuthWithStoredWallet();
+    } catch (_) {}
   }
 
   Future<void> _ensureAuthBeforeRequest({String? walletAddress}) async {
@@ -1689,7 +1636,7 @@ class BackendApiService
   /// The account a token belongs to: its wallet and user id from the payload.
   /// Empty when the token cannot be read.
   String _authIdentityOf(String? token) {
-    final payload = _tryDecodeJwtPayload((token ?? '').trim());
+    final payload = tokenPayload((token ?? '').trim());
     if (payload == null) return '';
     final wallet = _tryExtractWalletFromToken(token) ?? '';
     final userId = (payload['user_id'] ?? payload['id'] ?? payload['sub'] ?? '')
@@ -1700,7 +1647,7 @@ class BackendApiService
 
   // A wallet address is not proof of an account. Reject conflicting claims.
   String? _tokenAccountId(String? token) {
-    final claims = _tryDecodeJwtPayload(token ?? '');
+    final claims = tokenPayload(token ?? '');
     String? id;
     for (final name in const ['id', 'user_id', 'sub']) {
       final value = claims?[name];
@@ -1718,7 +1665,7 @@ class BackendApiService
   /// The stable id of the account a token belongs to, for the device records
   /// kept per account. Empty when the token cannot be read (a guest).
   String _accountKeyOf(String? token) {
-    final payload = _tryDecodeJwtPayload((token ?? '').trim());
+    final payload = tokenPayload((token ?? '').trim());
     if (payload == null) return '';
     for (final claim in const ['user_id', 'id', 'sub']) {
       final value = (payload[claim] ?? '').toString().trim();
@@ -1853,6 +1800,10 @@ class BackendApiService
   /// guest has no account and a token with no account id cannot be told apart.
   bool isSessionOfAccount(String accountKey) =>
       accountKey.isNotEmpty && pendingAuthAccountKey == accountKey;
+
+  /// [isSessionOfAccount] with the live token already being this account's.
+  bool speaksForAccount(String accountKey) =>
+      isSessionOfAccount(accountKey) && authAccountKey == accountKey;
 
   /// Native secure persistence; browser credentials remain in memory only.
   ///
@@ -2046,33 +1997,6 @@ class BackendApiService
     }
   }
 
-  Future<void> setRefreshToken(
-    String token, {
-    required String forAccessToken,
-  }) async {
-    if (token.trim().isEmpty || !_hasInitializedBinding) return;
-    final epoch = _authSessionEpoch;
-    bool current() =>
-        epoch == _authSessionEpoch &&
-        _credentialTargetToken == forAccessToken &&
-        _authToken == forAccessToken;
-    if (!current()) return;
-    try {
-      await _credentialStore
-          .save('refresh_token', token.trim(), isCurrent: current)
-          .timeout(const Duration(seconds: 3));
-    } catch (_) {
-      if (current()) await clearAuth();
-      rethrow;
-    }
-  }
-
-  Future<bool> refreshAuthTokenFromStorage() async {
-    // There is no backend refresh endpoint. Never infer a usable session from
-    // a refresh credential or a preference hint.
-    return false;
-  }
-
   Future<void> loadAuthToken() async {
     if ((_authToken ?? '').isNotEmpty || _sessionEnded) return;
     try {
@@ -2205,9 +2129,13 @@ class BackendApiService
         if (epoch != _authSessionEpoch) return;
         try {
           await prefs.remove(key);
-        } catch (_) {}
+        } catch (_) {
+          // One failed metadata removal does not stop remaining cleanup.
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Preference metadata cleanup is best effort after credential cleanup.
+    }
   }
 
   /// Loads a stored backend account session without issuing a new account token
@@ -2216,7 +2144,6 @@ class BackendApiService
   /// This never restores signer authority. Callers that need wallet-proofed
   /// authority must upgrade through ensureSessionForActiveSigner.
   Future<bool> restoreExistingSession({
-    bool allowRefresh = true,
     String? expectedBrowserSessionToken,
   }) async {
     try {
@@ -2289,7 +2216,7 @@ class BackendApiService
   /// suspended (socket `auth:error` / handshake rejection). Goes through the
   /// same coordinator as a REST `403 ACCOUNT_INACTIVE`, so there is one path
   /// that ends the session. Returns whether a coordinator took it.
-  Future<bool> reportAccountInactive({required String source}) async {
+  Future<bool> reportAccountInactive() async {
     final coordinator = _authCoordinator;
     if (coordinator == null) {
       // Production binds the SecurityGateProvider at startup; without one the
@@ -2301,7 +2228,7 @@ class BackendApiService
     await coordinator.handleAuthFailure(
       AuthFailureContext(
         statusCode: 403,
-        method: source,
+        method: 'SOCKET',
         path: '/socket.io',
         body: jsonEncode(<String, Object>{
           'success': false,
@@ -2525,10 +2452,6 @@ class BackendApiService
               await _client.get(uri, headers: resolvedHeaders).timeout(timeout);
         }
         break;
-      case 'HEAD':
-        receivedResponse =
-            await _client.head(uri, headers: resolvedHeaders).timeout(timeout);
-        break;
       case 'POST':
         receivedResponse = await _client
             .post(
@@ -2662,6 +2585,25 @@ class BackendApiService
       throw StateError(_authUnavailableRefusal);
     }
 
+    Future<http.Response> again(String? writerToken) => _request(
+          method,
+          uri,
+          includeAuth: includeAuth,
+          headers: headers,
+          body: body,
+          encoding: encoding,
+          isIdempotent: isIdempotent,
+          timeout: timeout,
+          retriedAfterReauth: true,
+          boundedBody: boundedBody,
+          allowRestrictionReadRetry: allowRestrictionReadRetry,
+          expectedSessionEpoch: expectedSessionEpoch,
+          abort: abort,
+          onBindResponse: onBindResponse,
+          onDispatch: onDispatch,
+          writerToken: writerToken,
+        );
+
     if (response.statusCode == 401 &&
         includeAuth &&
         isIdempotent &&
@@ -2675,24 +2617,7 @@ class BackendApiService
           this,
           resolvedHeaders['Authorization'],
         )) {
-      return _request(
-        method,
-        uri,
-        includeAuth: includeAuth,
-        headers: headers,
-        body: body,
-        encoding: encoding,
-        isIdempotent: isIdempotent,
-        timeout: timeout,
-        retriedAfterReauth: true,
-        boundedBody: boundedBody,
-        allowRestrictionReadRetry: allowRestrictionReadRetry,
-        expectedSessionEpoch: expectedSessionEpoch,
-        abort: abort,
-        onBindResponse: onBindResponse,
-        onDispatch: onDispatch,
-        writerToken: startedWith,
-      );
+      return again(startedWith);
     }
 
     // A public read that merely carries the session never prompts for one: a
@@ -2722,18 +2647,14 @@ class BackendApiService
 
     if (!isAuthFailure) {
       // Only an answer from the configured API counts towards leaving the
-      // snapshot mode: `verifyImageUrl` sends this request to media hosts too.
+      // snapshot mode; other hosts are asked through here too.
       if (_isSuccessStatus(response.statusCode) && _isConfiguredApiUri(uri)) {
         AuthAttempt.announce(_publicFallbackService.recordBackendSuccess);
       }
 
       if (_isNodeNotWritableResponse(response) &&
           method.toUpperCase() != 'GET') {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: _loggablePath(uri.path),
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, _loggablePath(uri.path));
       }
 
       return response;
@@ -2763,24 +2684,7 @@ class BackendApiService
       if ((_authToken ?? '').isEmpty) {
         await loadAuthToken();
       }
-      return _request(
-        method,
-        uri,
-        includeAuth: includeAuth,
-        headers: headers,
-        body: body,
-        encoding: encoding,
-        isIdempotent: isIdempotent,
-        timeout: timeout,
-        retriedAfterReauth: true,
-        boundedBody: boundedBody,
-        allowRestrictionReadRetry: allowRestrictionReadRetry,
-        expectedSessionEpoch: expectedSessionEpoch,
-        abort: abort,
-        onBindResponse: onBindResponse,
-        onDispatch: onDispatch,
-        writerToken: _writerAfterReauth(startedWith),
-      );
+      return again(_writerAfterReauth(startedWith));
     }
 
     return response;
@@ -2842,11 +2746,7 @@ class BackendApiService
       return response.statusCode == 401 &&
           epoch == _authSessionEpoch &&
           token == (_authToken ?? '').trim() &&
-          BackendApiRequestException(
-                statusCode: response.statusCode,
-                path: '',
-                body: response.body,
-              ).apiCode ==
+          BackendApiRequestException.of(response, '').apiCode ==
               'AUTH_REQUIRED';
     } catch (_) {
       return false;
@@ -2881,7 +2781,9 @@ class BackendApiService
     if (declared != null && declared > bounded.maxBytes) {
       // Release the body unread: listening and cancelling closes the response
       // now rather than leaving it open until it times out.
-      unawaited(streamed.stream.listen(null).cancel().catchError((_) {}));
+      unawaited(streamed.stream.listen(null).cancel().catchError((_) {
+        // Stream cancellation is best effort cleanup.
+      }));
       throw const FormatException('Invalid private media size');
     }
     final bytes = await _collectBoundedBody(
@@ -2917,7 +2819,11 @@ class BackendApiService
       builder.clear();
       final active = subscription;
       subscription = null;
-      if (active != null) unawaited(active.cancel().catchError((_) {}));
+      if (active != null) {
+        unawaited(active.cancel().catchError((_) {
+          // Stream cancellation is best effort cleanup.
+        }));
+      }
     }
 
     void fail(Object error, [StackTrace? stack]) {
@@ -2975,28 +2881,11 @@ class BackendApiService
     );
   }
 
-  Future<http.Response> _head(
-    Uri uri, {
-    bool includeAuth = true,
-    Map<String, String>? headers,
-    Duration timeout = AppConfig.requestTimeout,
-  }) {
-    return _request(
-      'HEAD',
-      uri,
-      includeAuth: includeAuth,
-      headers: headers,
-      isIdempotent: true,
-      timeout: timeout,
-    );
-  }
-
   Future<http.Response> _post(
     Uri uri, {
     bool includeAuth = true,
     Map<String, String>? headers,
     Object? body,
-    Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
   }) {
@@ -3006,7 +2895,6 @@ class BackendApiService
       includeAuth: includeAuth,
       headers: headers,
       body: body,
-      encoding: encoding,
       isIdempotent: isIdempotent,
       timeout: timeout,
     );
@@ -3017,7 +2905,6 @@ class BackendApiService
     bool includeAuth = true,
     Map<String, String>? headers,
     Object? body,
-    Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
   }) {
@@ -3027,7 +2914,6 @@ class BackendApiService
       includeAuth: includeAuth,
       headers: headers,
       body: body,
-      encoding: encoding,
       isIdempotent: isIdempotent,
       timeout: timeout,
     );
@@ -3035,20 +2921,17 @@ class BackendApiService
 
   Future<http.Response> _patch(
     Uri uri, {
-    bool includeAuth = true,
     Map<String, String>? headers,
     Object? body,
-    Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
   }) {
     return _request(
       'PATCH',
       uri,
-      includeAuth: includeAuth,
+      includeAuth: true,
       headers: headers,
       body: body,
-      encoding: encoding,
       isIdempotent: isIdempotent,
       timeout: timeout,
     );
@@ -3073,6 +2956,27 @@ class BackendApiService
       isIdempotent: isIdempotent,
       timeout: timeout,
     );
+  }
+
+  /// Deletes what stands at [path] and throws the server's refusal.
+  Future<void> _deleteAt(
+    String path, {
+    Object? body,
+    bool isIdempotent = false,
+    bool goneIsDeleted = false,
+  }) async {
+    final response = await _delete(
+      Uri.parse('$baseUrl$path'),
+      headers: _getHeaders(),
+      body: body,
+      isIdempotent: isIdempotent,
+    );
+    final status = response.statusCode;
+    if (_isSuccessStatus(status) ||
+        goneIsDeleted && (status == 404 || status == 410)) {
+      return;
+    }
+    throw BackendApiRequestException.of(response, path);
   }
 
   Future<http.Response> _sendMultipart(
@@ -3124,11 +3028,7 @@ class BackendApiService
 
     if (_isNodeNotWritableResponse(response) &&
         request.method.toUpperCase() != 'GET') {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: request.url.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, request.url.path);
     }
 
     final coordinator = _authCoordinator;
@@ -3218,14 +3118,6 @@ class BackendApiService
         attempt: AuthAttempt.active,
       );
 
-  Map<String, dynamic> _responsePayload(Map<String, dynamic> body) {
-    return _backendApiResponsePayload(body);
-  }
-
-  Map<String, dynamic>? _mapOrNull(Object? value) {
-    return _backendApiMapOrNull(value);
-  }
-
   Future<void> _persistSecureAccountStatus({
     required bool hasEmail,
     required bool hasPassword,
@@ -3242,10 +3134,6 @@ class BackendApiService
       emailAuthEnabled: emailAuthEnabled,
       sessionEpoch: sessionEpoch,
     );
-  }
-
-  Map<String, dynamic> _normalizeSecurityStatusMap(Map<String, dynamic> data) {
-    return _backendApiNormalizeSecurityStatusMap(data);
   }
 
   ({String account, String? email})? _liveSecurityEmail;
@@ -3406,7 +3294,7 @@ class BackendApiService
         if (status == 429) {
           final retryAfter =
               parseHttpRetryAfter(primaryResponse.headers['retry-after']);
-          _markRateLimited(key, primaryResponse, defaultWindowMs: 900000);
+          _markRateLimited(key, primaryResponse);
           throw BackendApiRequestException(
             statusCode: 429,
             path: uri.path,
@@ -3473,7 +3361,7 @@ class BackendApiService
     if (fallbackResponse.statusCode == 429) {
       final retryAfter =
           parseHttpRetryAfter(fallbackResponse.headers['retry-after']);
-      _markRateLimited(key, fallbackResponse, defaultWindowMs: 900000);
+      _markRateLimited(key, fallbackResponse);
       throw BackendApiRequestException(
         statusCode: 429,
         path: uri.path,
@@ -3512,21 +3400,13 @@ class BackendApiService
     );
   }
 
-  String _normalizeApiBaseUrl(String rawBaseUrl) {
-    final trimmed = rawBaseUrl.trim();
-    if (trimmed.endsWith('/')) {
-      return trimmed.substring(0, trimmed.length - 1);
-    }
-    return trimmed;
-  }
-
   Uri _buildApiUri(
     String rawBaseUrl,
     String path, {
     Map<String, String>? queryParameters,
   }) {
     return Uri.parse(
-      '${_normalizeApiBaseUrl(rawBaseUrl)}$path',
+      '${StorageConfig.normalizeBaseUrl(rawBaseUrl)}$path',
     ).replace(queryParameters: queryParameters);
   }
 
@@ -3577,9 +3457,6 @@ class BackendApiService
       milliseconds: requested.inMilliseconds.clamp(1000, 5000).toInt(),
     );
   }
-
-  Duration _minimumDuration(Duration first, Duration second) =>
-      first <= second ? first : second;
 
   Future<http.Response> _retryRestrictionReadSingleFlight({
     required Uri uri,
@@ -3657,7 +3534,9 @@ class BackendApiService
           includeAuth: includeAuth,
           headers: headers,
           isIdempotent: true,
-          timeout: _minimumDuration(AppConfig.requestTimeout, requestBudget),
+          timeout: AppConfig.requestTimeout <= requestBudget
+              ? AppConfig.requestTimeout
+              : requestBudget,
           allowRestrictionReadRetry: false,
           expectedSessionEpoch: sessionEpoch,
           abort: abort,
@@ -3728,7 +3607,7 @@ class BackendApiService
 
   Future<R> _performPublicRead<R>({
     required Future<R> Function(String baseUrl) liveRead,
-    required Future<R> Function() snapshotRead,
+    Future<R> Function()? snapshotRead,
     bool allowSnapshot = true,
     bool snapshotMissIsFailure = false,
   }) async {
@@ -3753,7 +3632,7 @@ class BackendApiService
       _publicFallbackService.recordBackendFailure();
     }
 
-    if (allowSnapshot) {
+    if (allowSnapshot && snapshotRead != null) {
       final R snapshotResult;
       try {
         snapshotResult = await snapshotRead();
@@ -3798,10 +3677,7 @@ class BackendApiService
       datasetKey,
     );
     if (records == null) return null;
-    return records
-        .whereType<Map>()
-        .map((entry) => Map<String, dynamic>.from(entry))
-        .toList(growable: false);
+    return RecordValues.maps(records);
   }
 
   static const _proofRoutes = {
@@ -3837,7 +3713,6 @@ class BackendApiService
     bool includeAuth = false,
     Map<String, String>? headers,
     Object? body,
-    Encoding? encoding,
     bool isIdempotent = false,
     Duration timeout = AppConfig.requestTimeout,
     AuthAttempt? attempt,
@@ -3874,7 +3749,6 @@ class BackendApiService
       includeAuth: includeAuth,
       headers: sentHeaders,
       body: sentBody,
-      encoding: encoding,
       isIdempotent: isIdempotent || normalizedMethod == 'GET',
       onBindResponse: onBindResponse,
       onDispatch: onDispatch,
@@ -3939,9 +3813,6 @@ class BackendApiService
 
   void _throwIfIpfsFallbackUnavailable(String featureLabel) =>
       _backendApiThrowIfIpfsFallbackUnavailable(this, featureLabel);
-
-  Map<String, dynamic>? _decodeResponseMap(http.Response response) =>
-      _backendApiDecodeResponseMap(response);
 
   List<dynamic> _requireListPayload(
     Map<String, dynamic> decoded, {
@@ -4035,22 +3906,12 @@ class BackendApiService
         decoded;
   }
 
-  bool? _tryBoolValue(dynamic value) => _backendApiTryBoolValue(value);
-
-  int? _extractIntFromResponse(http.Response response, List<String> keys) =>
-      _backendApiExtractIntFromResponse(response, keys);
-
   Future<http.Response?> _sendQueueablePublicAction({
     required String method,
     required String path,
     required String actionType,
     required String entityType,
     required String entityId,
-    String? walletAddress,
-    Map<String, dynamic> payload = const <String, dynamic>{},
-    Object? body,
-    Encoding? encoding,
-    bool isIdempotent = false,
   }) =>
       _backendApiSendQueueablePublicAction(
         this,
@@ -4059,11 +3920,6 @@ class BackendApiService
         actionType: actionType,
         entityType: entityType,
         entityId: entityId,
-        walletAddress: walletAddress,
-        payload: payload,
-        body: body,
-        encoding: encoding,
-        isIdempotent: isIdempotent,
       );
 
   /// Normalize search suggestion payloads from various backend shapes into a
@@ -4076,60 +3932,7 @@ class BackendApiService
     return normalizeSearchSuggestionsPayload(raw);
   }
 
-  /// Fetch backend server version from health endpoint.
-  ///
-  /// Returns null when unavailable/unreachable and never throws.
-  Future<String?> fetchServerVersion({
-    Duration timeout = const Duration(seconds: 3),
-  }) async {
-    try {
-      return await _performPublicRead<String?>(
-        liveRead: (candidateBaseUrl) async {
-          final response = await _get(
-            _buildApiUri(candidateBaseUrl, '/health'),
-            includeAuth: false,
-            headers: _getHeaders(includeAuth: false),
-            timeout: timeout,
-          );
-          if (response.statusCode < 200 || response.statusCode >= 300) {
-            throw Exception('Request failed: ${response.statusCode}');
-          }
-          final decoded = jsonDecode(response.body);
-          if (decoded is! Map) {
-            return null;
-          }
-          final map = Map<String, dynamic>.from(decoded);
-          final rawVersion = (map['version'] ?? '').toString().trim();
-          return rawVersion.isEmpty ? null : rawVersion;
-        },
-        snapshotRead: () async => null,
-        allowSnapshot: false,
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.fetchServerVersion failed: $e');
-      return null;
-    }
-  }
-
   // ==================== User/Profile Endpoints ====================
-
-  /// Create a new user profile with wallet
-  /// POST /api/profiles (uses saveProfile)
-  Future<Map<String, dynamic>> createProfile({
-    required String walletAddress,
-    required String publicKey,
-    String? username,
-    String? email,
-  }) async {
-    // Use saveProfile which calls /api/profiles and doesn't require email/password
-    return await saveProfile({
-      'walletAddress': walletAddress,
-      if (username != null) 'username': username,
-      'displayName': username ?? 'User ${walletAddress.substring(0, 8)}',
-      'bio': '',
-      'isArtist': false,
-    });
-  }
 
   /// Bootstrap a wallet-root user/profile via auth endpoint.
   ///
@@ -4583,22 +4386,6 @@ class BackendApiService
         prfSupported: prfSupported,
       );
 
-  Future<Map<String, dynamic>> getWalletBackupPasskeyAuthOptions({
-    required String walletAddress,
-  }) =>
-      _backendApiGetWalletBackupPasskeyAuthOptions(
-        this,
-        walletAddress: walletAddress,
-      );
-
-  Future<Map<String, dynamic>> getWalletBackupPasskeyRecoveryStatus({
-    String? walletAddress,
-  }) =>
-      _backendApiGetWalletBackupPasskeyRecoveryStatus(
-        this,
-        walletAddress: walletAddress,
-      );
-
   Future<List<WalletBackupPasskeyDefinition>> getWalletRecoveryPasskeys({
     String? walletAddress,
   }) =>
@@ -4632,16 +4419,6 @@ class BackendApiService
         responsePayload: responsePayload,
       );
 
-  Future<Map<String, dynamic>> verifyWalletBackupPasskeyAuth({
-    required String walletAddress,
-    required Map<String, dynamic> responsePayload,
-  }) =>
-      _backendApiVerifyWalletBackupPasskeyAuth(
-        this,
-        walletAddress: walletAddress,
-        responsePayload: responsePayload,
-      );
-
   Future<void> emitWalletBackupEvent({
     required String walletAddress,
     required String eventType,
@@ -4666,11 +4443,7 @@ class BackendApiService
           'Email preferences endpoint not available on the backend (received 404). Ensure the server is updated.',
         );
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.getMyEmailPreferences failed: $e',
@@ -4699,11 +4472,7 @@ class BackendApiService
           'Email preferences endpoint not available on the backend (received 404). Ensure the server is updated.',
         );
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.updateMyEmailPreferences failed: $e',
@@ -4726,11 +4495,7 @@ class BackendApiService
     );
     final response = await _get(uri, headers: _getHeaders());
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
@@ -4764,11 +4529,7 @@ class BackendApiService
       body: jsonEncode(item.toJson()),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
     final decoded = jsonDecode(response.body);
     final payload =
@@ -4778,19 +4539,9 @@ class BackendApiService
         : item;
   }
 
-  Future<void> deleteSavedItem(SavedItemType type, String id) async {
-    final uri = Uri.parse(
-      '$baseUrl/api/saved/${Uri.encodeComponent(type.storageKey)}/${Uri.encodeComponent(id)}',
-    );
-    final response = await _delete(uri, headers: _getHeaders());
-    if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
+  Future<void> deleteSavedItem(SavedItemType type, String id) => _deleteAt(
+        '/api/saved/${Uri.encodeComponent(type.storageKey)}/${Uri.encodeComponent(id)}',
       );
-    }
-  }
 
   Future<Map<String, bool>> getSavedBatchStatus(
     Iterable<SavedItemRecord> items,
@@ -4807,11 +4558,7 @@ class BackendApiService
       }),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
     final decoded = jsonDecode(response.body);
     final raw = decoded is Map ? (decoded['status'] ?? decoded['data']) : null;
@@ -4833,7 +4580,7 @@ class BackendApiService
   Map<String, dynamic>? getCurrentAuthTokenClaims() {
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) return null;
-    return _tryDecodeJwtPayload(token);
+    return tokenPayload(token);
   }
 
   /// Returns normalized email claim from current auth token, if present.
@@ -4922,15 +4669,13 @@ class BackendApiService
 
   Future<Map<String, dynamic>> fetchMessages(
     String conversationId, {
-    int page = 1,
-    int limit = 50,
     String? before,
   }) =>
       _backendApiFetchMessagesImpl(
         this,
         conversationId,
-        page: page,
-        limit: limit,
+        page: 1,
+        limit: 50,
         before: before,
       );
 
@@ -4965,7 +4710,6 @@ class BackendApiService
     String contentType, {
     bool compress = true,
     String? clientTempId,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
       _backendApiUploadMessageAttachmentImpl(
@@ -4976,7 +4720,6 @@ class BackendApiService
         contentType,
         compress: compress,
         clientTempId: clientTempId,
-        compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
 
@@ -5001,7 +4744,6 @@ class BackendApiService
     String filename,
     String contentType, {
     bool compress = true,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) =>
       _backendApiUploadConversationAvatarImpl(
@@ -5011,7 +4753,6 @@ class BackendApiService
         filename,
         contentType,
         compress: compress,
-        compressionPolicy: compressionPolicy,
         onCompressionProgress: onCompressionProgress,
       );
 
@@ -5140,13 +4881,11 @@ class BackendApiService
   /// List artists
   /// GET /api/profiles/artists/list
   Future<List<Map<String, dynamic>>> listArtists({
-    bool? verified,
     int limit = 50,
     int offset = 0,
   }) =>
       _backendApiListArtistsImpl(
         this,
-        verified: verified,
         limit: limit,
         offset: offset,
       );
@@ -5273,11 +5012,7 @@ class BackendApiService
       final uri = Uri.parse('$baseUrl/api/app/promotion-config');
       final response = await _get(uri, headers: _getHeaders());
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
@@ -5323,11 +5058,7 @@ class BackendApiService
         body: jsonEncode(payload),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
@@ -5355,11 +5086,7 @@ class BackendApiService
       );
       final response = await _post(uri, headers: _getHeaders(), body: '{}');
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
@@ -5414,11 +5141,7 @@ class BackendApiService
         body: jsonEncode(payload),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
@@ -5472,11 +5195,7 @@ class BackendApiService
         );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       if (decoded is Map<String, dynamic>) {
         final data = decoded['data'] ?? decoded;
@@ -5532,13 +5251,9 @@ class BackendApiService
   /// GET /api/public/home-rails?locale=en|sl
   Future<HomeRailsResponse> getPublicHomeRails({
     String locale = 'en',
-    int? limitPerRail,
   }) async {
     try {
       final query = <String, String>{'locale': locale};
-      if (limitPerRail != null) {
-        query['limit'] = limitPerRail.toString();
-      }
       final uri = Uri.parse(
         '$baseUrl/api/public/home-rails',
       ).replace(queryParameters: query);
@@ -5560,51 +5275,6 @@ class BackendApiService
     }
   }
 
-  /// Get artist artworks
-  /// GET /api/profiles/:walletAddress/artworks
-  Future<List<Map<String, dynamic>>> getArtistArtworks(
-    String walletAddress, {
-    String? status,
-    int limit = 20,
-    int offset = 0,
-  }) async {
-    try {
-      final queryParams = <String, String>{
-        'limit': limit.toString(),
-        'offset': offset.toString(),
-      };
-      if (status != null) queryParams['status'] = status;
-
-      final uri = Uri.parse(
-        '$baseUrl/api/profiles/$walletAddress/artworks',
-      ).replace(queryParameters: queryParams);
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-        );
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body) as Map<String, dynamic>;
-          return List<Map<String, dynamic>>.from(data['data'] as List);
-        }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        throw Exception(
-          'Failed to get artist artworks: ${response.statusCode}',
-        );
-      });
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getArtistArtworks failed: $e');
-      rethrow;
-    }
-  }
-
   /// Get a public profile's artworks scoped by relationship.
   /// GET /api/profiles/:walletAddress/artworks?relationship=authored|documented|managed
   ///
@@ -5619,7 +5289,6 @@ class BackendApiService
     required String relationship,
     int limit = 20,
     int offset = 0,
-    String? status,
     bool includeAuth = false,
   }) async {
     try {
@@ -5628,8 +5297,6 @@ class BackendApiService
         'limit': limit.toString(),
         'offset': offset.toString(),
       };
-      if (status != null) queryParams['status'] = status;
-
       final uri = Uri.parse(
         '$baseUrl/api/profiles/$walletAddress/artworks',
       ).replace(queryParameters: queryParams);
@@ -5648,11 +5315,7 @@ class BackendApiService
           );
         }
         if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
+          throw BackendApiRequestException.of(response, uri.path);
         }
         throw Exception(
           'Failed to get profile artworks: ${response.statusCode}',
@@ -5666,36 +5329,6 @@ class BackendApiService
     }
   }
 
-  /// Get user stats
-  /// GET /api/profiles/:walletAddress/stats
-  Future<Map<String, dynamic>> getUserStats(String walletAddress) async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/profiles/$walletAddress/stats');
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-        );
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body) as Map<String, dynamic>;
-          return data['data'] as Map<String, dynamic>;
-        }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        throw Exception('Failed to get user stats: ${response.statusCode}');
-      });
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getUserStats failed: $e');
-      rethrow;
-    }
-  }
-
   /// Read public metric definitions for the signed-in profile owner. This is
   /// intentionally uncached: the shared snapshot cache does not include the
   /// viewer identity in its key.
@@ -5703,14 +5336,10 @@ class BackendApiService
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
-    String? groupBy,
   }) async {
     final queryParams = <String, String>{};
     if (metrics.isNotEmpty) queryParams['metrics'] = metrics.join(',');
     queryParams['scope'] = 'public';
-    if (groupBy != null && groupBy.trim().isNotEmpty) {
-      queryParams['groupBy'] = groupBy.trim();
-    }
     final encodedId = Uri.encodeComponent(entityId);
     final uri = Uri.parse(
       '$baseUrl/api/stats/$entityType/$encodedId',
@@ -5732,78 +5361,10 @@ class BackendApiService
         throw Exception('Unexpected stats snapshot payload');
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       throw Exception('Failed to get stats snapshot (${response.statusCode})');
     });
-  }
-
-  /// Get aggregate storage statistics through the central backend transport.
-  /// GET /api/storage/stats
-  Future<Map<String, dynamic>> getStorageStats() async {
-    try {
-      final response = await _get(
-        Uri.parse('$baseUrl/api/storage/stats'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        timeout: const Duration(seconds: 10),
-      );
-
-      if (response.statusCode != 200) return <String, dynamic>{};
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) return decoded;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getStorageStats failed: $e');
-    }
-    return <String, dynamic>{};
-  }
-
-  /// Best-effort image probe for URLs returned by backend upload endpoints.
-  @override
-  Future<bool> verifyImageUrl(String url) async {
-    final trimmed = url.trim();
-    if (trimmed.isEmpty) return false;
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null || !uri.hasScheme) return false;
-
-    try {
-      try {
-        final headResponse = await _head(
-          uri,
-          includeAuth: false,
-          headers: _getHeaders(includeAuth: false),
-          timeout: const Duration(seconds: 5),
-        );
-        if (headResponse.statusCode >= 200 && headResponse.statusCode < 400) {
-          final contentType = headResponse.headers['content-type'] ?? '';
-          if (contentType.toLowerCase().startsWith('image/')) return true;
-          final contentLength = headResponse.headers['content-length'];
-          final parsedLength =
-              contentLength == null ? null : int.tryParse(contentLength);
-          if (parsedLength != null && parsedLength > 0) return true;
-        }
-      } catch (_) {
-        // Some storage backends block HEAD; fall through to GET.
-      }
-
-      final getResponse = await _get(
-        uri,
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        timeout: const Duration(seconds: 7),
-      );
-      if (getResponse.statusCode != 200) return false;
-      final contentType = getResponse.headers['content-type'] ?? '';
-      return contentType.toLowerCase().startsWith('image/') ||
-          getResponse.bodyBytes.isNotEmpty;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.verifyImageUrl failed: $e');
-      return false;
-    }
   }
 
   /// Get canonical stats snapshot
@@ -5819,9 +5380,7 @@ class BackendApiService
       // Public scope must remain a genuinely anonymous read. A stale local
       // account must not let an optional stats request invoke global re-auth.
       if (scope.trim().toLowerCase() != 'public') {
-        try {
-          await _ensureAuthWithStoredWallet();
-        } catch (_) {}
+        await _tryAuthWithStoredWallet();
       }
       final includeAuth =
           scope.trim().toLowerCase() != 'public' && hasAuthSession;
@@ -5877,9 +5436,7 @@ class BackendApiService
   }) async {
     try {
       if (scope.trim().toLowerCase() != 'public') {
-        try {
-          await _ensureAuthWithStoredWallet();
-        } catch (_) {}
+        await _tryAuthWithStoredWallet();
       }
       final includeAuth =
           scope.trim().toLowerCase() != 'public' && hasAuthSession;
@@ -5948,27 +5505,7 @@ class BackendApiService
       };
       return await _performPublicRead<List<ArtMarker>>(
         allowSnapshot: allowSnapshot,
-        liveRead: (candidateBaseUrl) async {
-          final data = await _readWithOptionalSession(
-            (includeAuth) => _fetchJsonFromBaseUrl(
-              candidateBaseUrl,
-              '/api/art-markers',
-              queryParameters: qp,
-              includeAuth: includeAuth,
-              allowOrbitFallback: true,
-            ),
-          );
-          final dynamic maybeList =
-              data['data'] ?? data['markers'] ?? data['artMarkers'];
-          final List<dynamic> markerList =
-              maybeList is List ? maybeList : const <dynamic>[];
-          return markerList
-              .map(
-                (json) =>
-                    _artMarkerFromBackendJson(json as Map<String, dynamic>),
-              )
-              .toList(growable: false);
-        },
+        liveRead: (baseUrl) => _readArtMarkers(baseUrl, qp),
         snapshotRead: () async {
           const distance = Distance();
           final center = LatLng(latitude, longitude);
@@ -5999,6 +5536,27 @@ class BackendApiService
     }
   }
 
+  Future<List<ArtMarker>> _readArtMarkers(
+    String baseUrl,
+    Map<String, String> query,
+  ) async {
+    final data = await _readWithOptionalSession(
+      (includeAuth) => _fetchJsonFromBaseUrl(
+        baseUrl,
+        '/api/art-markers',
+        queryParameters: query,
+        includeAuth: includeAuth,
+        allowOrbitFallback: true,
+      ),
+    );
+    final list = data['data'] ?? data['markers'] ?? data['artMarkers'];
+    return [
+      if (list is List)
+        for (final json in list)
+          _artMarkerFromBackendJson(json as Map<String, dynamic>),
+    ];
+  }
+
   /// The low-zoom map overview: truthful aggregate nodes for a viewport.
   ///
   /// GET /api/art-markers/overview?minLat=&maxLat=&minLng=&maxLng=&zoom=
@@ -6021,7 +5579,6 @@ class BackendApiService
       'zoom': zoom.toStringAsFixed(2),
     };
     return _performPublicRead<MapMarkerOverview>(
-      allowSnapshot: false,
       liveRead: (candidateBaseUrl) async {
         final data = await _fetchJsonFromBaseUrl(
           candidateBaseUrl,
@@ -6036,8 +5593,6 @@ class BackendApiService
         }
         return overview;
       },
-      snapshotRead: () async =>
-          throw UnsupportedError('The marker overview has no snapshot'),
     );
   }
 
@@ -6053,7 +5608,6 @@ class BackendApiService
     required double minLng,
     required double maxLng,
     int? limit,
-    bool allowSnapshot = true,
   }) async {
     try {
       final qp = <String, String>{
@@ -6066,29 +5620,8 @@ class BackendApiService
         if (limit != null) 'limit': limit.toString(),
       };
       return await _performPublicRead<List<ArtMarker>>(
-        allowSnapshot: allowSnapshot,
-        liveRead: (candidateBaseUrl) async {
-          final data = await _readWithOptionalSession(
-            (includeAuth) => _fetchJsonFromBaseUrl(
-              candidateBaseUrl,
-              '/api/art-markers',
-              queryParameters: qp,
-              includeAuth: includeAuth,
-              allowOrbitFallback: true,
-            ),
-          );
-          final dynamic maybeList =
-              data['data'] ?? data['markers'] ?? data['artMarkers'];
-          final List<dynamic> markerList =
-              maybeList is List ? maybeList : const <dynamic>[];
-
-          return markerList
-              .map(
-                (json) =>
-                    _artMarkerFromBackendJson(json as Map<String, dynamic>),
-              )
-              .toList(growable: false);
-        },
+        allowSnapshot: false,
+        liveRead: (baseUrl) => _readArtMarkers(baseUrl, qp),
         snapshotRead: () async {
           bool withinBounds(ArtMarker marker) {
             final lat = marker.position.latitude;
@@ -6184,86 +5717,33 @@ class BackendApiService
     );
   }
 
-  /// Get map markers linked through the authoritative artwork relation.
+  /// Get map markers linked through the authoritative artwork relation. Only a
+  /// live answer can confirm an empty relation, so a failed read throws.
   /// GET /api/art-markers/by-artwork/:artworkId
-  @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) =>
-      _readArtworkMarkers(artworkId, requireLive: false);
-
-  /// Only a live answer can confirm an empty relation for direct map entry.
-  Future<List<ArtMarker>> getArtMarkersByArtworkOrThrow(String artworkId) =>
-      _readArtworkMarkers(artworkId, requireLive: true);
-
-  Future<List<ArtMarker>> _readArtworkMarkers(
-    String artworkId, {
-    required bool requireLive,
-  }) async {
+  Future<List<ArtMarker>> getArtMarkersByArtworkOrThrow(
+    String artworkId,
+  ) async {
     final id = artworkId.trim();
     if (id.isEmpty) return const <ArtMarker>[];
-
-    Future<List<ArtMarker>> readSnapshot() async {
-      final markers = await _loadSnapshotDatasetMaps('markers');
-      return markers
-          .map(_artMarkerFromBackendJson)
-          .where(
-            (marker) =>
-                marker.isPublic &&
-                marker.isActive &&
-                (marker.artworkId ?? '').trim() == id,
-          )
-          .toList(growable: false);
-    }
-
-    try {
-      return await _performPublicRead<List<ArtMarker>>(
-        allowSnapshot: !requireLive,
-        liveRead: (candidateBaseUrl) async {
-          final data = await _readWithOptionalSession(
-            (includeAuth) => _fetchJsonFromBaseUrl(
-              candidateBaseUrl,
-              '/api/art-markers/by-artwork/${Uri.encodeComponent(id)}',
-              includeAuth: includeAuth,
-              // This additive relation endpoint is not guaranteed to be
-              // present on every deployed API version. If it is unavailable,
-              // _performPublicRead can deterministically use the public marker
-              // snapshot below rather than treating a 404 as an empty result.
-              allowOrbitFallback: false,
-            ),
-          );
-          final dynamic payload =
-              data['data'] ?? data['markers'] ?? data['artMarkers'];
-          if (requireLive && payload is! List) {
-            throw const FormatException('Missing artwork marker list');
-          }
-          final markerList = payload is List ? payload : const <dynamic>[];
-          return markerList
-              .whereType<Map>()
-              .map(
-                (entry) =>
-                    _artMarkerFromBackendJson(Map<String, dynamic>.from(entry)),
-              )
-              .toList(growable: false);
-        },
-        snapshotRead: readSnapshot,
-      );
-    } catch (e) {
-      if (requireLive) rethrow;
-      // This endpoint is additive. During a rolling deployment an older API
-      // can legitimately not expose it yet, while the public marker snapshot
-      // still contains the authoritative artwork relation.
-      final status = _tryParseRequestFailedStatus(e);
-      if (status == 404 || status == 405 || status == 501) {
-        try {
-          return await readSnapshot();
-        } catch (_) {
-          // Fall through to the existing safe empty-state behavior.
+    return _performPublicRead<List<ArtMarker>>(
+      liveRead: (candidateBaseUrl) async {
+        final data = await _readWithOptionalSession(
+          (includeAuth) => _fetchJsonFromBaseUrl(
+            candidateBaseUrl,
+            '/api/art-markers/by-artwork/${Uri.encodeComponent(id)}',
+            includeAuth: includeAuth,
+            allowOrbitFallback: false,
+          ),
+        );
+        final payload = data['data'] ?? data['markers'] ?? data['artMarkers'];
+        if (payload is! List) {
+          throw const FormatException('Missing artwork marker list');
         }
-      }
-      AppConfig.debugPrint(
-        'BackendApiService.getArtMarkersByArtwork failed: $e',
-      );
-      return const <ArtMarker>[];
-    }
+        return RecordValues.maps(payload)
+            .map(_artMarkerFromBackendJson)
+            .toList(growable: false);
+      },
+    );
   }
 
   /// Get markers owned by the authenticated user (includes drafts/private)
@@ -6330,18 +5810,10 @@ class BackendApiService
             if (parsed.id.trim().isNotEmpty) return parsed;
           }
         }
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.createArtMarkerRecord failed: $e',
@@ -6393,19 +5865,7 @@ class BackendApiService
       final lngRaw = requested['longitude'] ??
           requested['lng'] ??
           requested['position']?['lng'];
-      final expectedLat = latRaw is num
-          ? latRaw.toDouble()
-          : double.tryParse(latRaw?.toString() ?? '');
-      final expectedLng = lngRaw is num
-          ? lngRaw.toDouble()
-          : double.tryParse(lngRaw?.toString() ?? '');
-
-      if (expectedLat != null &&
-          (marker.position.latitude - expectedLat).abs() > 0.000001) {
-        return false;
-      }
-      if (expectedLng != null &&
-          (marker.position.longitude - expectedLng).abs() > 0.000001) {
+      if (!MapViewportUtils.matchesPosition(marker.position, latRaw, lngRaw)) {
         return false;
       }
 
@@ -6423,11 +5883,7 @@ class BackendApiService
       );
 
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
       if (kDebugMode) {
@@ -6504,30 +5960,10 @@ class BackendApiService
   /// DELETE /api/art-markers/:id
   @override
   Future<bool> deleteArtMarkerRecord(String markerId) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/art-markers/$markerId');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        timeout: const Duration(seconds: 15),
-      );
-      // Treat deletes as idempotent: if the marker is already gone (404/410),
-      // we still want to evict it locally to avoid UI "resurrection".
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      if (response.statusCode == 404 || response.statusCode == 410) return true;
-
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.deleteArtMarkerRecord failed: $e',
-      );
-      rethrow;
-    }
+    await _ensureAuthBeforeWrite();
+    // A marker that is already gone is deleted here too, or it would come back.
+    await _deleteAt('/api/art-markers/$markerId', goneIsDeleted: true);
+    return true;
   }
 
   /// Submit a street-art ownership claim for a marker.
@@ -6558,34 +5994,24 @@ class BackendApiService
         timeout: const Duration(seconds: 20),
       );
 
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
-      }
-
-      final decoded = _decodeResponseMap(response);
-      final payload = decoded == null
-          ? null
-          : (decoded['data'] ?? decoded['claim'] ?? decoded);
-      if (payload is Map<String, dynamic>) {
-        return StreetArtClaim.fromJson(payload);
-      }
-      if (payload is Map) {
-        return StreetArtClaim.fromJson(Map<String, dynamic>.from(payload));
-      }
-
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      final claim = _claimFrom(response, uri.path);
+      if (claim != null) return claim;
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.submitStreetArtClaim failed: $e');
       rethrow;
     }
+  }
+
+  StreetArtClaim? _claimFrom(http.Response response, String path) {
+    if (!_isSuccessStatus(response.statusCode)) {
+      throw BackendApiRequestException.of(response, path);
+    }
+    final decoded = _decodeResponseMap(response);
+    final payload = decoded?['data'] ?? decoded?['claim'] ?? decoded;
+    return payload is Map
+        ? StreetArtClaim.fromJson(Map<String, dynamic>.from(payload))
+        : null;
   }
 
   /// List street-art claims visible to the requester for a marker.
@@ -6604,11 +6030,7 @@ class BackendApiService
       );
 
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
       final decoded = _decodeResponseMap(response);
@@ -6653,90 +6075,16 @@ class BackendApiService
         uri,
         headers: _getHeaders(),
         body: jsonEncode(<String, dynamic>{
-          'action': action.apiValue,
+          'action': action.name,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
         }),
         timeout: const Duration(seconds: 20),
       );
 
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
-      }
-
-      final decoded = _decodeResponseMap(response);
-      final payload = decoded == null
-          ? null
-          : (decoded['data'] ?? decoded['claim'] ?? decoded);
-      if (payload is Map<String, dynamic>) {
-        return StreetArtClaim.fromJson(payload);
-      }
-      if (payload is Map) {
-        return StreetArtClaim.fromJson(Map<String, dynamic>.from(payload));
-      }
-
-      return null;
+      return _claimFrom(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.reviewStreetArtClaim failed: $e');
       rethrow;
-    }
-  }
-
-  /// Create a new art marker
-  /// POST /api/art-markers
-  Future<ArtMarker> createArtMarker({
-    required String title,
-    required String description,
-    required double latitude,
-    required double longitude,
-    required String modelCID,
-    String? modelURL,
-    String? artworkId,
-    String storageProvider = 'ipfs',
-  }) async {
-    try {
-      final response = await _post(
-        Uri.parse('$baseUrl/api/art-markers'),
-        headers: _getHeaders(),
-        body: jsonEncode({
-          'title': title,
-          'description': description,
-          'latitude': latitude,
-          'longitude': longitude,
-          'modelCID': modelCID,
-          if (modelURL != null) 'modelURL': modelURL,
-          if (artworkId != null) 'artworkId': artworkId,
-          'storageProvider': storageProvider,
-        }),
-      );
-
-      if (response.statusCode == 201) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final payload = (data['data'] ?? data['marker'] ?? data['artMarker'])
-            as Map<String, dynamic>;
-        return _artMarkerFromBackendJson(payload);
-      } else {
-        throw Exception('Failed to create marker: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.createArtMarker failed: $e');
-      rethrow;
-    }
-  }
-
-  /// Increment marker views
-  /// POST /api/art-markers/:id/view
-  Future<void> incrementMarkerViews(String markerId) async {
-    try {
-      await _post(
-        Uri.parse('$baseUrl/api/art-markers/$markerId/view'),
-        headers: _getHeaders(),
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.incrementMarkerViews failed: $e');
     }
   }
 
@@ -6762,61 +6110,15 @@ class BackendApiService
         if (fallback.statusCode == 200) {
           return jsonDecode(fallback.body) as Map<String, dynamic>;
         }
-        throw BackendApiRequestException(
-          statusCode: fallback.statusCode,
-          path: fallbackUri.path,
-          body: fallback.body,
-        );
+        throw BackendApiRequestException.of(fallback, fallbackUri.path);
       }
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.getAttendanceChallenge failed: $e',
-      );
-      rethrow;
-    }
-  }
-
-  /// Issue a short-lived scan handoff token for marker QR/AR payloads.
-  /// POST /api/attestations/scan-handoffs
-  Future<Map<String, dynamic>> createScanHandoffToken({
-    required String markerId,
-    required String subjectType,
-    required String subjectId,
-    required String proofSource,
-    String? walletAddress,
-  }) async {
-    try {
-      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
-      final uri = Uri.parse('$baseUrl/api/attestations/scan-handoffs');
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        body: jsonEncode({
-          'markerId': markerId.trim(),
-          'subjectType': subjectType.trim(),
-          'subjectId': subjectId.trim(),
-          'proofSource': proofSource.trim(),
-        }),
-      );
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.createScanHandoffToken failed: $e',
       );
       rethrow;
     }
@@ -6830,10 +6132,9 @@ class BackendApiService
     required String subjectId,
     required String proofSource,
     required String handoffToken,
-    String? walletAddress,
   }) async {
     try {
-      await _ensureAuthBeforeWrite(walletAddress: walletAddress);
+      await _ensureAuthBeforeWrite();
       final uri = Uri.parse('$baseUrl/api/attestations/scan-proofs');
       final response = await _post(
         uri,
@@ -6849,11 +6150,7 @@ class BackendApiService
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.createScanClaimProof failed: $e');
       rethrow;
@@ -6897,22 +6194,14 @@ class BackendApiService
           return jsonDecode(fallbackResponse.body) as Map<String, dynamic>;
         }
 
-        throw BackendApiRequestException(
-          statusCode: fallbackResponse.statusCode,
-          path: fallbackUri.path,
-          body: fallbackResponse.body,
-        );
+        throw BackendApiRequestException.of(fallbackResponse, fallbackUri.path);
       }
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
 
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.confirmAttendance failed: $e');
       rethrow;
@@ -6922,22 +6211,14 @@ class BackendApiService
   /// Get unified attestation graph for current user.
   /// GET /api/attestations/me
   Future<List<UnifiedAttestation>> getMyAttestations({
-    int limit = 100,
     String? walletAddress,
   }) async {
     try {
       await _ensureAuthBeforeRequest(walletAddress: walletAddress);
-      final safeLimit = limit.clamp(1, 250);
-      final uri = Uri.parse(
-        '$baseUrl/api/attestations/me',
-      ).replace(queryParameters: <String, String>{'limit': '$safeLimit'});
+      final uri = Uri.parse('$baseUrl/api/attestations/me?limit=100');
       final response = await _get(uri, headers: _getHeaders());
       if (response.statusCode != 200) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final payload = decoded['data'] ?? decoded;
@@ -6957,72 +6238,6 @@ class BackendApiService
     }
   }
 
-  /// Claim an exhibition participation attestation (POAP-backed when configured).
-  /// POST /api/attestations/exhibitions/:id/claim
-  Future<UnifiedAttestation?> claimExhibitionAttestation(
-    String exhibitionId, {
-    String? attendanceMarkerId,
-    String? claimProofToken,
-    String? proofSource,
-  }) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse(
-        '$baseUrl/api/attestations/exhibitions/$exhibitionId/claim',
-      );
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        body: jsonEncode({
-          if ((attendanceMarkerId ?? '').trim().isNotEmpty)
-            'attendanceMarkerId': attendanceMarkerId!.trim(),
-          if ((claimProofToken ?? '').trim().isNotEmpty)
-            'claimProofToken': claimProofToken!.trim(),
-          if ((proofSource ?? '').trim().isNotEmpty)
-            'proofSource': proofSource!.trim(),
-        }),
-      );
-      if (response.statusCode != 200) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
-      }
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final payload = decoded['data'] ?? decoded;
-      if (payload is! Map<String, dynamic>) return null;
-      final attestations = payload['attestations'];
-      if (attestations is List && attestations.isNotEmpty) {
-        final first = attestations.first;
-        if (first is Map) {
-          return UnifiedAttestation.fromJson(Map<String, dynamic>.from(first));
-        }
-      }
-      return null;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.claimExhibitionAttestation failed: $e',
-      );
-      rethrow;
-    }
-  }
-
-  /// Increment marker interactions
-  /// POST /api/art-markers/:id/interact
-  Future<void> incrementMarkerInteractions(String markerId) async {
-    try {
-      await _post(
-        Uri.parse('$baseUrl/api/art-markers/$markerId/interact'),
-        headers: _getHeaders(),
-      );
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.incrementMarkerInteractions failed: $e',
-      );
-    }
-  }
-
   // ==================== Artwork Endpoints ====================
 
   /// The Nodes that offer their GPU for a job of this size.
@@ -7031,16 +6246,14 @@ class BackendApiService
   /// handed to a paired Node for a search.
   Future<List<KubusComputeCandidate>> getAvailableComputeNodes({
     required int inputBytes,
-    int minimumVramBytes = 0,
-    String type = 'spatial.reconstruct',
   }) async {
     final response = await _fetchJsonFromBaseUrl(
       baseUrl,
       '/api/compute/nodes/available',
       queryParameters: {
-        'type': type,
+        'type': 'spatial.reconstruct',
         'inputBytes': '$inputBytes',
-        'minimumVramBytes': '$minimumVramBytes',
+        'minimumVramBytes': '0',
       },
     );
     final data = response['data'] as Map<String, dynamic>? ?? const {};
@@ -7054,8 +6267,6 @@ class BackendApiService
   /// GET /api/artworks
   @override
   Future<List<Artwork>> getArtworks({
-    String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -7067,8 +6278,7 @@ class BackendApiService
     try {
       final normalizedAuthorProfileId = authorProfileId?.trim().toLowerCase();
       if (normalizedAuthorProfileId != null &&
-          !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-              .hasMatch(normalizedAuthorProfileId)) {
+          !looksLikeUuid(normalizedAuthorProfileId)) {
         throw ArgumentError.value(authorProfileId, 'authorProfileId');
       }
       if (includePrivateForWallet || mine) {
@@ -7091,8 +6301,6 @@ class BackendApiService
         queryParams['ids'] = requestedIds.take(100).join(',');
       }
 
-      if (category != null) queryParams['category'] = category;
-      if (arEnabled != null) queryParams['arEnabled'] = arEnabled.toString();
       final hasWalletFilter = walletAddress != null && walletAddress.isNotEmpty;
       if (hasWalletFilter) {
         queryParams['wallet'] = walletAddress;
@@ -7162,21 +6370,6 @@ class BackendApiService
             if (idFilter.isNotEmpty &&
                 !idFilter.contains((entry['id'] ?? '').toString().trim())) {
               return false;
-            }
-            if (category != null &&
-                entry['category']?.toString().trim().toLowerCase() !=
-                    category.trim().toLowerCase()) {
-              return false;
-            }
-
-            if (arEnabled != null) {
-              final snapshotArEnabled = _tryBoolValue(
-                    entry['arEnabled'] ?? entry['is_ar_enabled'],
-                  ) ??
-                  false;
-              if (snapshotArEnabled != arEnabled) {
-                return false;
-              }
             }
 
             if (hasWalletFilter) {
@@ -7351,11 +6544,8 @@ class BackendApiService
     final artwork = parseArtworkFromBackendJson(
       Map<String, dynamic>.from(payload),
     );
-    final canonicalArtworkUuid = RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-    );
-    final isUuid = canonicalArtworkUuid.hasMatch(id);
-    final resolvedIdIsUuid = canonicalArtworkUuid.hasMatch(artwork.id);
+    final isUuid = looksLikeRfcUuid(id);
+    final resolvedIdIsUuid = looksLikeRfcUuid(artwork.id);
     if (!resolvedIdIsUuid ||
         (isUuid && artwork.id.toLowerCase() != id.toLowerCase()) ||
         (!isUuid && (!artwork.isNft || artwork.nftMintAddress?.trim() != id))) {
@@ -7492,11 +6682,7 @@ class BackendApiService
             path: path,
             body: response.body,
           ) ??
-          BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: path,
-            body: response.body,
-          );
+          BackendApiRequestException.of(response, path);
     } catch (error, stackTrace) {
       _throwTypedMutationFailure(
         error: error,
@@ -7510,128 +6696,78 @@ class BackendApiService
   /// Publish an artwork
   /// POST /api/artworks/:id/publish
   @override
-  Future<Artwork?> publishArtwork(String artworkId) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-      final uri = Uri.parse('$baseUrl/api/artworks/$artworkId/publish');
-      final response = await _post(uri, headers: _getHeaders());
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (response.statusCode == 200) {
-        if (decoded is Map<String, dynamic>) {
-          final payload = decoded['data'] ?? decoded['artwork'] ?? decoded;
-          if (payload is Map<String, dynamic>) {
-            return parseArtworkFromBackendJson(payload);
-          }
-        }
-        try {
-          return await getArtwork(artworkId);
-        } catch (_) {
-          // Keep successful publish operations from surfacing a false failure
-          // when the backend returns an empty or non-standard success body.
-        }
-        return null;
-      }
-      // An editorial hold is a decision, not a failure to retry.
-      final hold = ArtworkEditorialHoldException.tryParse(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
-      if (hold != null) throw hold;
-      throw Exception(
-        'Failed to publish artwork: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.publishArtwork failed: $e');
-      rethrow;
-    }
-  }
+  Future<Artwork?> publishArtwork(String artworkId) =>
+      _setArtworkPublished(artworkId, 'publish');
 
   /// Unpublish an artwork
   /// POST /api/artworks/:id/unpublish
   @override
-  Future<Artwork?> unpublishArtwork(String artworkId) async {
+  Future<Artwork?> unpublishArtwork(String artworkId) =>
+      _setArtworkPublished(artworkId, 'unpublish');
+
+  Future<Artwork?> _setArtworkPublished(String artworkId, String change) async {
     try {
       await _ensureAuthWithStoredWallet();
-      final uri = Uri.parse('$baseUrl/api/artworks/$artworkId/unpublish');
-      final response = await _post(uri, headers: _getHeaders());
+      final path = '/api/artworks/$artworkId/$change';
+      final response = await _post(
+        Uri.parse('$baseUrl$path'),
+        headers: _getHeaders(),
+      );
+      if (response.statusCode != 200) {
+        // An editorial hold is a decision, not a failure to retry.
+        throw ArtworkEditorialHoldException.tryParse(
+              statusCode: response.statusCode,
+              path: path,
+              body: response.body,
+            ) ??
+            Exception(
+              'Failed to $change artwork: ${response.statusCode} ${response.body}',
+            );
+      }
       final decoded =
           response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (response.statusCode == 200) {
-        if (decoded is Map<String, dynamic>) {
-          final payload = decoded['data'] ?? decoded['artwork'] ?? decoded;
-          if (payload is Map<String, dynamic>) {
-            return parseArtworkFromBackendJson(payload);
-          }
-        }
-        try {
-          return await getArtwork(artworkId);
-        } catch (_) {
-          // Keep successful unpublish operations from surfacing a false failure
-          // when the backend returns an empty or non-standard success body.
-        }
+      final payload = decoded is Map<String, dynamic>
+          ? decoded['data'] ?? decoded['artwork'] ?? decoded
+          : null;
+      if (payload is Map<String, dynamic>) {
+        return parseArtworkFromBackendJson(payload);
+      }
+      try {
+        return await getArtwork(artworkId);
+      } catch (_) {
+        // The change happened; an empty or unusual answer is not its failure.
         return null;
       }
-      throw Exception(
-        'Failed to unpublish artwork: ${response.statusCode} ${response.body}',
-      );
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unpublishArtwork failed: $e');
+      AppConfig.debugPrint('BackendApiService: $change artwork failed: $e');
       rethrow;
     }
   }
 
   /// Soft-delete (deactivate) an artwork
   /// DELETE /api/artworks/:id
-  Future<bool> deleteArtwork(String artworkId) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-      final uri = Uri.parse('$baseUrl/api/artworks/$artworkId');
-      final response = await _delete(uri, headers: _getHeaders());
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete artwork: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteArtwork failed: $e');
-      rethrow;
-    }
+  Future<void> deleteArtwork(String artworkId) async {
+    await _ensureAuthWithStoredWallet();
+    await _deleteAt('/api/artworks/$artworkId');
   }
 
   /// Approximate network fee estimate for UX surfaces.
   /// GET /api/fees/estimate?network=...&action=...
   Future<Map<String, dynamic>?> estimateFees({
-    required String network,
     required String action,
   }) async {
-    final normalizedNetwork = network.trim();
     final normalizedAction = action.trim();
-    if (normalizedNetwork.isEmpty || normalizedAction.isEmpty) return null;
+    if (normalizedAction.isEmpty) return null;
 
     try {
       final uri = Uri.parse('$baseUrl/api/fees/estimate').replace(
         queryParameters: {
-          'network': normalizedNetwork,
+          'network': 'none',
           'action': normalizedAction,
         },
       );
       final response = await _get(uri, headers: _getHeaders());
-      if (response.statusCode != 200) return null;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        final data = decoded['data'];
-        if (data is Map<String, dynamic>) {
-          return data;
-        }
-      }
-      return null;
+      return _okData(response);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.estimateFees failed: $e');
       return null;
@@ -7647,19 +6783,10 @@ class BackendApiService
     if (id.isEmpty) return null;
 
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final uri = Uri.parse('$baseUrl/api/ar/$id/content');
       final response = await _get(uri, headers: _getHeaders());
-      if (response.statusCode != 200) return null;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        final data = decoded['data'];
-        if (data is Map<String, dynamic>) return data;
-      }
-      return null;
+      return _okData(response);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getArContent failed: $e');
       return null;
@@ -7673,7 +6800,6 @@ class BackendApiService
     required String? walletAddress,
     String? subjectColor,
     int? markerSizePx,
-    bool regenerate = false,
   }) async {
     final id = artworkId.trim();
     if (id.isEmpty) return null;
@@ -7685,23 +6811,15 @@ class BackendApiService
         if (subjectColor != null && subjectColor.trim().isNotEmpty)
           'subjectColor': subjectColor.trim(),
         if (markerSizePx != null) 'markerSizePx': markerSizePx,
-        if (regenerate) 'regenerate': true,
       };
 
       final response = await _post(
         uri,
         headers: _getHeaders(),
         body: jsonEncode(body),
-        isIdempotent: !regenerate,
+        isIdempotent: true,
       );
-      if (response.statusCode != 200) return null;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        final data = decoded['data'];
-        if (data is Map<String, dynamic>) return data;
-      }
-      return null;
+      return _okData(response);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.autogenerateArMarker failed: $e');
       return null;
@@ -7739,14 +6857,7 @@ class BackendApiService
       }
 
       final response = await _sendMultipart(buildRequest, includeAuth: true);
-      if (response.statusCode != 200) return null;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        final data = decoded['data'];
-        if (data is Map<String, dynamic>) return data;
-      }
-      return null;
+      return _okData(response);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.uploadArMarker failed: $e');
       return null;
@@ -7758,8 +6869,6 @@ class BackendApiService
   Future<Map<String, dynamic>?> updateArConfig({
     required String arConfigId,
     required String? walletAddress,
-    String? status,
-    Map<String, dynamic>? markerMeta,
   }) async {
     final id = arConfigId.trim();
     if (id.isEmpty) return null;
@@ -7768,8 +6877,7 @@ class BackendApiService
       await _ensureAuthBeforeWrite(walletAddress: walletAddress);
       final uri = Uri.parse('$baseUrl/api/ar/$id');
       final body = <String, dynamic>{
-        if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
-        if (markerMeta != null) 'markerMeta': markerMeta,
+        'status': 'READY',
       };
       final response = await _put(
         uri,
@@ -7777,14 +6885,7 @@ class BackendApiService
         body: jsonEncode(body),
         isIdempotent: true,
       );
-      if (response.statusCode != 200) return null;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        final data = decoded['data'];
-        if (data is Map<String, dynamic>) return data;
-      }
-      return null;
+      return _okData(response);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.updateArConfig failed: $e');
       return null;
@@ -7798,7 +6899,6 @@ class BackendApiService
     required String description,
     required String imageUrl,
     required String walletAddress,
-    String? imageCid,
     String? artistName,
     // Self-declared authorship of the acting account. A bare flag: the
     // backend resolves the account from the session, no id is ever sent.
@@ -7806,19 +6906,12 @@ class BackendApiService
     String? imageAuthor,
     String? imageLicense,
     String? imageAttribution,
-    String? imageSourceUrl,
     String category = 'General',
     List<String> tags = const [],
     List<String> galleryUrls = const [],
     List<Map<String, dynamic>>? galleryMeta,
     bool isPublic = true,
     bool enableAR = false,
-    String? modelUrl,
-    String? modelCid,
-    double arScale = 1,
-    bool mintAsNFT = false,
-    double? price,
-    double? royaltyPercent,
     ArtworkPoapMode poapMode = ArtworkPoapMode.none,
     bool poapEnabled = false,
     String? poapEventId,
@@ -7842,7 +6935,6 @@ class BackendApiService
         'title': title,
         'description': description,
         'imageUrl': imageUrl,
-        if (imageCid != null) 'imageCid': imageCid,
         // A walletless account publishes under its session: the backend takes
         // the owner from the token and never needs a wallet in the body.
         if (walletAddress.trim().isNotEmpty) 'walletAddress': walletAddress,
@@ -7855,8 +6947,6 @@ class BackendApiService
           'imageLicense': imageLicense.trim(),
         if (imageAttribution != null && imageAttribution.trim().isNotEmpty)
           'imageAttribution': imageAttribution.trim(),
-        if (imageSourceUrl != null && imageSourceUrl.trim().isNotEmpty)
-          'imageSourceUrl': imageSourceUrl.trim(),
         'category': category,
         'tags': tags,
         if (galleryUrls.isNotEmpty) 'galleryUrls': galleryUrls,
@@ -7864,12 +6954,8 @@ class BackendApiService
           'galleryMeta': galleryMeta,
         'isPublic': isPublic,
         'isAREnabled': enableAR,
-        if (modelUrl != null) 'model3DURL': modelUrl,
-        if (modelCid != null) 'model3DCID': modelCid,
-        'arScale': arScale,
-        'isNFT': mintAsNFT,
-        if (royaltyPercent != null) 'royaltyPercent': royaltyPercent,
-        if (price != null) 'price': price,
+        'arScale': 1,
+        'isNFT': false,
         'currency': 'KUB8',
         if (poapMode != ArtworkPoapMode.none) 'poapMode': poapMode.apiValue,
         if (poapMode != ArtworkPoapMode.none || poapEnabled)
@@ -7933,17 +7019,9 @@ class BackendApiService
             // context for malformed mutation responses.
           }
         }
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     } on BackendApiRequestException catch (e) {
       AppConfig.debugPrint('BackendApiService.createArtworkRecord failed: $e');
       rethrow;
@@ -7980,20 +7058,6 @@ class BackendApiService
     }
   }
 
-  /// Record artwork discovery
-  /// POST /api/artworks/:id/discover
-  Future<void> discoverArtwork(String artworkId) async {
-    try {
-      await _post(
-        Uri.parse('$baseUrl/api/artworks/$artworkId/discover'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.discoverArtwork failed: $e');
-    }
-  }
-
   /// Like an artwork
   /// POST /api/artworks/:id/like
   @override
@@ -8005,7 +7069,6 @@ class BackendApiService
         actionType: 'like',
         entityType: 'artwork',
         entityId: artworkId,
-        isIdempotent: true,
       );
       if (response == null || !_isSuccessStatus(response.statusCode)) {
         return null;
@@ -8028,7 +7091,6 @@ class BackendApiService
         actionType: 'unlike',
         entityType: 'artwork',
         entityId: artworkId,
-        isIdempotent: true,
       );
       if (response == null || !_isSuccessStatus(response.statusCode)) {
         return null;
@@ -8118,8 +7180,6 @@ class BackendApiService
   @override
   Future<List<ArtworkComment>> getArtworkComments({
     required String artworkId,
-    int page = 1,
-    int limit = 50,
   }) async {
     return _performPublicRead<List<ArtworkComment>>(
       liveRead: (candidateBaseUrl) async {
@@ -8127,27 +7187,11 @@ class BackendApiService
           candidateBaseUrl,
           '/api/artworks/$artworkId/comments',
           queryParameters: <String, String>{
-            'page': page.toString(),
-            'limit': limit.toString(),
+            'page': '1',
+            'limit': '100',
           },
         );
-        final response = await _readWithOptionalSession((includeAuth) async {
-          final response = await _request(
-            'GET',
-            uri,
-            includeAuth: includeAuth,
-            headers: _getHeaders(includeAuth: includeAuth),
-            isIdempotent: true,
-          );
-          if (response.statusCode != 200) {
-            throw BackendApiRequestException(
-              statusCode: response.statusCode,
-              path: uri.path,
-              body: response.body,
-            );
-          }
-          return response;
-        });
+        final response = await _getWithOptionalSession(uri);
         final payload = jsonDecode(response.body);
         final raw = payload is Map<String, dynamic>
             ? payload['data'] as List<dynamic>? ?? const <dynamic>[]
@@ -8168,9 +7212,7 @@ class BackendApiService
             })
             .map(ArtworkComment.fromMap)
             .toList(growable: false);
-        final start = ((page - 1) * limit).clamp(0, matching.length).toInt();
-        final end = (start + limit).clamp(0, matching.length).toInt();
-        return matching.sublist(start, end);
+        return matching.take(100).toList();
       },
     );
   }
@@ -8207,11 +7249,7 @@ class BackendApiService
       );
     }
 
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   }
 
   /// Edit an artwork comment
@@ -8221,9 +7259,7 @@ class BackendApiService
     required String commentId,
     required String content,
   }) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-    } catch (_) {}
+    await _tryAuthWithStoredWallet();
     final uri = Uri.parse('$baseUrl/api/artworks/comments/$commentId');
     final response = await _patch(
       uri,
@@ -8242,11 +7278,7 @@ class BackendApiService
       );
     }
 
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   }
 
   /// Delete an artwork comment
@@ -8254,9 +7286,7 @@ class BackendApiService
   /// Returns updated commentsCount when provided by backend.
   @override
   Future<int?> deleteArtworkComment(String commentId) async {
-    try {
-      await _ensureAuthWithStoredWallet();
-    } catch (_) {}
+    await _tryAuthWithStoredWallet();
     final uri = Uri.parse('$baseUrl/api/artworks/comments/$commentId');
     final response = await _delete(uri, headers: _getHeaders());
     if (response.statusCode == 200) {
@@ -8266,105 +7296,10 @@ class BackendApiService
       }
       return null;
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
-
-  /// Discover an artwork and return updated discovery count if available.
-  /// POST /api/artworks/:id/discover
-  @override
-  Future<int?> discoverArtworkWithCount(String artworkId) async {
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/artworks/$artworkId/discover',
-        actionType: 'discover',
-        entityType: 'artwork',
-        entityId: artworkId,
-        isIdempotent: true,
-      );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return null;
-      }
-      return _extractIntFromResponse(response, const <String>[
-        'discoveryCount',
-      ]);
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.discoverArtworkWithCount failed: $e',
-      );
-      return null;
-    }
+    throw BackendApiRequestException.of(response, uri.path);
   }
 
   // ==================== Community Endpoints ====================
-
-  bool _isPublicProfilePost(Map<String, dynamic> post) {
-    for (final key in const <String>[
-      'isPublic',
-      'is_public',
-      'public',
-      'published',
-      'isPublished',
-      'is_published',
-      'isActive',
-      'is_active',
-    ]) {
-      final value = post[key]?.toString().trim().toLowerCase();
-      if (const {'false', '0', 'no'}.contains(value)) return false;
-    }
-    for (final key in const <String>[
-      'isPrivate',
-      'is_private',
-      'private',
-      'isDraft',
-      'is_draft',
-      'draft',
-      'isHidden',
-      'is_hidden',
-      'deleted',
-      'isDeleted',
-      'is_deleted',
-    ]) {
-      final value = post[key];
-      if (value == true ||
-          value == 1 ||
-          value?.toString().trim().toLowerCase() == 'true' ||
-          value?.toString().trim() == '1') {
-        return false;
-      }
-    }
-    final visibility = (post['visibility'] ?? post['privacy'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    if (visibility.isNotEmpty &&
-        visibility != 'public' &&
-        visibility != 'published') {
-      return false;
-    }
-    final status = (post['status'] ??
-            post['publicationStatus'] ??
-            post['publication_status'] ??
-            post['moderationStatus'] ??
-            post['moderation_status'] ??
-            '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    return !const <String>{
-      'draft',
-      'private',
-      'unpublished',
-      'pending',
-      'rejected',
-      'hidden',
-      'deleted',
-    }.contains(status);
-  }
 
   /// Get community posts
   /// GET /api/community/posts
@@ -8400,7 +7335,9 @@ class BackendApiService
       if (!publicOnly && hasAuthorFilter && followingOnly != true) {
         try {
           await ensureAuthLoaded();
-        } catch (_) {}
+        } catch (_) {
+          // The request below reports the authorization result.
+        }
       }
       if (normalizedAuthorUserId.isNotEmpty) {
         // Older backends ignore unknown parameters; callers that cannot
@@ -8470,7 +7407,7 @@ class BackendApiService
           final visiblePosts = publicOnly
               ? validPosts.where((row) {
                   if (row is! Map) return false;
-                  return _isPublicProfilePost(
+                  return isPublicRecord(
                     Map<String, dynamic>.from(row),
                   );
                 })
@@ -8501,7 +7438,7 @@ class BackendApiService
           final visibleSnapshots = publicOnly
               ? validSnapshots.where((row) {
                   if (row is! Map) return false;
-                  return _isPublicProfilePost(
+                  return isPublicRecord(
                     Map<String, dynamic>.from(row),
                   );
                 })
@@ -8575,19 +7512,12 @@ class BackendApiService
 
   /// Get trending community tags (real tag counts from community_posts.tags)
   /// GET /api/community/tags/trending
-  Future<List<Map<String, dynamic>>> getTrendingCommunityTags({
-    int limit = 12,
-    int timeframeDays = 30,
-    bool preferOrbit = false,
-  }) async {
+  Future<List<Map<String, dynamic>>> getTrendingCommunityTags() async {
     try {
       final queryParams = <String, String>{
-        'limit': limit.toString(),
-        'timeframe': timeframeDays.toString(),
+        'limit': '24',
+        'timeframe': '30',
       };
-      if (preferOrbit) {
-        queryParams['source'] = 'orbit';
-      }
 
       final uri = Uri.parse(
         '$baseUrl/api/community/tags/trending',
@@ -8653,7 +7583,6 @@ class BackendApiService
     void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
-    Iterable<String> artworkIds = const <String>[],
   }) async {
     final normalizedPostIds = postIds
         .map((id) => id.trim())
@@ -8667,16 +7596,7 @@ class BackendApiService
         .toSet()
         .take(100)
         .toList(growable: false);
-    final normalizedArtworkIds = artworkIds
-        .map((id) => id.trim())
-        .where((id) => id.isNotEmpty)
-        .toSet()
-        .take(100)
-        .toList(growable: false);
-
-    if (normalizedPostIds.isEmpty &&
-        normalizedCommentIds.isEmpty &&
-        normalizedArtworkIds.isEmpty) {
+    if (normalizedPostIds.isEmpty && normalizedCommentIds.isEmpty) {
       return const CommunityInteractionStateBatch();
     }
 
@@ -8691,8 +7611,6 @@ class BackendApiService
           'postIds': normalizedPostIds.join(','),
         if (normalizedCommentIds.isNotEmpty)
           'commentIds': normalizedCommentIds.join(','),
-        if (normalizedArtworkIds.isNotEmpty)
-          'artworkIds': normalizedArtworkIds.join(','),
       };
 
       final data = await _fetchJson(
@@ -8765,7 +7683,7 @@ class BackendApiService
         locationLng: locationLng,
       );
 
-      requestBody['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
+      requestBody['idempotencyKey'] = idempotencyKey ?? randomUuid();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts'),
         headers: _getHeaders(),
@@ -8818,21 +7736,12 @@ class BackendApiService
     required String postId,
     required String content,
     required List<String> mediaUrls,
-    List<String>? mediaCids,
     String? subjectType,
     String? subjectId,
     String? artworkId,
-    bool includeSubject = false,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
-
-      final shouldIncludeSubject = includeSubject ||
-          subjectType != null ||
-          subjectId != null ||
-          artworkId != null;
+      await _tryAuthWithStoredWallet();
 
       final response = await _put(
         Uri.parse('$baseUrl/api/community/posts/$postId'),
@@ -8840,10 +7749,9 @@ class BackendApiService
         body: jsonEncode({
           'content': content,
           'mediaUrls': mediaUrls,
-          if (mediaCids != null) 'mediaCids': mediaCids,
-          if (shouldIncludeSubject) 'subjectType': subjectType?.trim(),
-          if (shouldIncludeSubject) 'subjectId': subjectId?.trim(),
-          if (shouldIncludeSubject) 'artworkId': artworkId?.trim(),
+          'subjectType': subjectType?.trim(),
+          'subjectId': subjectId?.trim(),
+          'artworkId': artworkId?.trim(),
         }),
       );
 
@@ -8860,28 +7768,8 @@ class BackendApiService
   /// Delete a community post
   /// DELETE /api/community/posts/:id
   Future<void> deleteCommunityPost(String postId) async {
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
-
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/posts/$postId'),
-        headers: _getHeaders(),
-      );
-
-      // 200/202/204 all mean the server removed the post. Anything else is
-      // surfaced with its status so callers can tell 401/403/404/409/5xx apart.
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/posts/$postId',
-          body: response.body,
-        );
-      }
-    } catch (_) {
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt('/api/community/posts/$postId');
   }
 
   /// Like a post
@@ -8901,7 +7789,6 @@ class BackendApiService
         actionType: 'like',
         entityType: 'post',
         entityId: postId,
-        isIdempotent: true,
       );
       if (response == null) {
         return const PostLikeMutationResult(pending: true);
@@ -8922,42 +7809,6 @@ class BackendApiService
     }
   }
 
-  /// Bookmark a public post
-  /// POST /api/community/posts/:id/bookmark
-  Future<void> bookmarkPost(String postId) async {
-    try {
-      await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/community/posts/$postId/bookmark',
-        actionType: 'bookmark',
-        entityType: 'post',
-        entityId: postId,
-        isIdempotent: true,
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.bookmarkPost failed: $e');
-      rethrow;
-    }
-  }
-
-  /// Remove public post bookmark
-  /// DELETE /api/community/posts/:id/bookmark
-  Future<void> unbookmarkPost(String postId) async {
-    try {
-      await _sendQueueablePublicAction(
-        method: 'DELETE',
-        path: '/api/community/posts/$postId/bookmark',
-        actionType: 'unbookmark',
-        entityType: 'post',
-        entityId: postId,
-        isIdempotent: true,
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unbookmarkPost failed: $e');
-      rethrow;
-    }
-  }
-
   /// Share a post (increment share counter)
   /// POST /api/community/posts/:id/share
   /// Throws when the share is not counted (for example a 404 for a post the
@@ -8969,11 +7820,8 @@ class BackendApiService
         headers: _getHeaders(),
       );
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/posts/$postId/share',
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(
+            response, '/api/community/posts/$postId/share');
       }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.sharePost failed: $e');
@@ -8988,9 +7836,7 @@ class BackendApiService
     String? content,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts/repost'),
         headers: _getHeaders(),
@@ -9017,16 +7863,13 @@ class BackendApiService
   }
 
   /// Load art-centric feed filtered by geolocation
-  /// [onRawPageCount] receives the live page length before ID filtering.
   Future<List<CommunityPost>> getCommunityArtFeed({
     required double latitude,
     required double longitude,
     double radiusKm = 3,
     int limit = 20,
-    int page = 1,
     String sort = 'hybrid',
     bool includeGeneral = false,
-    void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
       final params = <String, String>{
@@ -9034,7 +7877,6 @@ class BackendApiService
         'lng': longitude.toString(),
         'radiusKm': radiusKm.toStringAsFixed(2),
         'limit': limit.toString(),
-        'page': page.toString(),
         'sort': sort.trim().toLowerCase(),
         // Also public posts that are not reviews, drops or events but sit in
         // the area. Servers that predate the flag ignore it.
@@ -9051,10 +7893,9 @@ class BackendApiService
         ),
       );
       final posts = data['data'] as List<dynamic>? ?? <dynamic>[];
-      onRawPageCount?.call(posts.length);
       return filterRowsWithNonEmptyStringIds(
         posts,
-        'community art feed page $page',
+        'community art feed',
       )
           .map(
             (json) =>
@@ -9084,14 +7925,13 @@ class BackendApiService
   /// List community groups with pagination/search
   Future<List<CommunityGroupSummary>> listCommunityGroups({
     int page = 1,
-    int limit = 20,
     String? search,
     void Function()? onDispatch,
   }) async {
     try {
       final queryParams = <String, String>{
         'page': page.toString(),
-        'limit': limit.toString(),
+        'limit': '20',
         if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
       };
       final uri = Uri.parse(
@@ -9133,15 +7973,12 @@ class BackendApiService
     required String name,
     String? description,
     bool isPublic = true,
-    String? coverImage,
   }) async {
     try {
       final body = {
         'name': name,
         if (description != null) 'description': description,
         'isPublic': isPublic,
-        if (coverImage != null && coverImage.isNotEmpty)
-          'coverImage': coverImage,
       };
       final response = await _post(
         Uri.parse('$baseUrl/api/groups'),
@@ -9215,11 +8052,10 @@ class BackendApiService
     String groupId, {
     void Function()? onDispatch,
     int page = 1,
-    int limit = 50,
     void Function(int rawPageCount)? onRawPageCount,
   }) async {
     try {
-      final qp = {'page': page.toString(), 'limit': limit.toString()};
+      final qp = {'page': page.toString(), 'limit': '30'};
       final uri = Uri.parse(
         '$baseUrl/api/groups/$groupId/posts',
       ).replace(queryParameters: qp);
@@ -9251,9 +8087,7 @@ class BackendApiService
     String groupId, {
     required String content,
     String? idempotencyKey,
-    String? imageUrl,
     List<String>? mediaUrls,
-    List<String>? mediaCids,
     String? artworkId,
     String? subjectType,
     String? subjectId,
@@ -9264,19 +8098,12 @@ class BackendApiService
     List<String>? mentions,
     CommunityLocation? location,
     String? locationName,
-    double? locationLat,
-    double? locationLng,
   }) async {
     final actionScope = AccountCacheScope.capture();
     _throwIfIpfsFallbackUnavailable('Posting');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final aggregatedMedia = <String>[];
-      if (imageUrl != null && imageUrl.isNotEmpty) {
-        aggregatedMedia.add(imageUrl);
-      }
       if (mediaUrls != null && mediaUrls.isNotEmpty) {
         aggregatedMedia.addAll(mediaUrls.where((url) => url.trim().isNotEmpty));
       }
@@ -9285,7 +8112,6 @@ class BackendApiService
         content: content,
         category: category,
         mediaUrls: aggregatedMedia.isEmpty ? null : aggregatedMedia,
-        mediaCids: mediaCids,
         artworkId: artworkId,
         subjectType: subjectType,
         subjectId: subjectId,
@@ -9295,11 +8121,9 @@ class BackendApiService
         mentions: mentions,
         location: location,
         locationName: locationName,
-        locationLat: locationLat,
-        locationLng: locationLng,
       );
 
-      body['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
+      body['idempotencyKey'] = idempotencyKey ?? randomUuid();
       final response = await _post(
         Uri.parse('$baseUrl/api/groups/$groupId/posts'),
         headers: _getHeaders(),
@@ -9383,9 +8207,7 @@ class BackendApiService
     String? message,
   }) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/messages/share'),
         headers: _getHeaders(),
@@ -9397,11 +8219,8 @@ class BackendApiService
       );
 
       if (response.statusCode != 201 && response.statusCode != 200) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/messages/share',
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(
+            response, '/api/community/messages/share');
       }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.sharePostViaDM failed: $e');
@@ -9429,9 +8248,7 @@ class BackendApiService
     }
 
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/messages/share'),
         headers: _getHeaders(),
@@ -9448,11 +8265,8 @@ class BackendApiService
       );
 
       if (response.statusCode != 201 && response.statusCode != 200) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/messages/share',
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(
+            response, '/api/community/messages/share');
       }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.shareEntityViaDM failed: $e');
@@ -9464,13 +8278,11 @@ class BackendApiService
   /// GET /api/community/posts/:id/reposts
   Future<List<Map<String, dynamic>>> getPostReposts({
     required String postId,
-    int page = 1,
-    int limit = 50,
   }) async {
     try {
       final response = await _get(
         Uri.parse(
-          '$baseUrl/api/community/posts/$postId/reposts?page=$page&limit=$limit',
+          '$baseUrl/api/community/posts/$postId/reposts?page=1&limit=50',
         ),
         headers: _getHeaders(),
       );
@@ -9491,25 +8303,11 @@ class BackendApiService
   /// Delete a repost (unrepost)
   /// DELETE /api/community/posts/:id/repost
   Future<void> deleteRepost(String repostId) async {
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/posts/$repostId/repost'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to delete repost: ${response.statusCode} - ${response.body}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteRepost failed: $e');
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt(
+      '/api/community/posts/$repostId/repost',
+      isIdempotent: true,
+    );
   }
 
   /// Track analytics event
@@ -9558,7 +8356,6 @@ class BackendApiService
         actionType: 'unlike',
         entityType: 'post',
         entityId: postId,
-        isIdempotent: true,
       );
       if (response == null || !_isSuccessStatus(response.statusCode)) {
         return null;
@@ -9595,9 +8392,7 @@ class BackendApiService
   }) async {
     _throwIfIpfsFallbackUnavailable('Comments');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts/$postId/comments'),
         headers: _getHeaders(),
@@ -9630,9 +8425,7 @@ class BackendApiService
   }) async {
     _throwIfIpfsFallbackUnavailable('Comments');
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final uri = Uri.parse('$baseUrl/api/community/comments/$commentId');
       final response = await _patch(
         uri,
@@ -9644,11 +8437,7 @@ class BackendApiService
         return _commentAcknowledgement(response);
       }
 
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.editComment failed: $e');
       rethrow;
@@ -9676,23 +8465,7 @@ class BackendApiService
               'limit': limit.toString(),
             },
           );
-          final response = await _readWithOptionalSession((includeAuth) async {
-            final response = await _request(
-              'GET',
-              uri,
-              includeAuth: includeAuth,
-              headers: _getHeaders(includeAuth: includeAuth),
-              isIdempotent: true,
-            );
-            if (response.statusCode != 200) {
-              throw BackendApiRequestException(
-                statusCode: response.statusCode,
-                path: uri.path,
-                body: response.body,
-              );
-            }
-            return response;
-          });
+          final response = await _getWithOptionalSession(uri);
           final parsed = jsonDecode(response.body);
           final raw =
               parsed is Map<String, dynamic> && parsed['success'] != false
@@ -9746,26 +8519,8 @@ class BackendApiService
   /// DELETE /api/community/comments/:id
   Future<void> deleteComment(String commentId) async {
     _throwIfIpfsFallbackUnavailable('Comments');
-    try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/community/comments/$commentId'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/comments/$commentId',
-          body: response.body,
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteComment failed: $e');
-      rethrow;
-    }
+    await _tryAuthWithStoredWallet();
+    await _deleteAt('/api/community/comments/$commentId', isIdempotent: true);
   }
 
   /// Like a comment
@@ -9773,9 +8528,7 @@ class BackendApiService
   @override
   Future<int?> likeComment(String commentId) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/comments/$commentId/like'),
         headers: _getHeaders(),
@@ -9798,9 +8551,7 @@ class BackendApiService
   @override
   Future<int?> unlikeComment(String commentId) async {
     try {
-      try {
-        await _ensureAuthWithStoredWallet();
-      } catch (_) {}
+      await _tryAuthWithStoredWallet();
       final response = await _delete(
         Uri.parse('$baseUrl/api/community/comments/$commentId/like'),
         headers: _getHeaders(),
@@ -9818,97 +8569,27 @@ class BackendApiService
   }
 
   /// Get users who liked a post
-  Future<List<CommunityLikeUser>> getPostLikes(
-    String postId, {
-    int limit = 50,
-    int offset = 0,
-  }) async {
-    try {
-      final uri =
-          Uri.parse('$baseUrl/api/community/posts/$postId/likes').replace(
-        queryParameters: {
-          'limit': limit.toString(),
-          'offset': offset.toString(),
-        },
-      );
-
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-        );
-        if (response.statusCode == 200) {
-          final payload = jsonDecode(response.body);
-          if (payload is Map<String, dynamic> && payload['data'] is List) {
-            final list = payload['data'] as List<dynamic>;
-            return list
-                .whereType<Map<String, dynamic>>()
-                .map(_communityLikeUserFromBackendJson)
-                .toList();
-          }
-          return <CommunityLikeUser>[];
-        }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        throw Exception('Failed to fetch post likes (${response.statusCode})');
-      });
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getPostLikes failed: $e');
-      rethrow;
-    }
-  }
+  Future<List<CommunityLikeUser>> getPostLikes(String postId) =>
+      _likers('/api/community/posts/$postId/likes');
 
   /// Get users who liked a comment
-  Future<List<CommunityLikeUser>> getCommentLikes(
-    String commentId, {
-    int limit = 50,
-    int offset = 0,
-  }) async {
-    try {
-      final uri =
-          Uri.parse('$baseUrl/api/community/comments/$commentId/likes').replace(
-        queryParameters: {
-          'limit': limit.toString(),
-          'offset': offset.toString(),
-        },
-      );
+  Future<List<CommunityLikeUser>> getCommentLikes(String commentId) =>
+      _likers('/api/community/comments/$commentId/likes');
 
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-        );
-        if (response.statusCode == 200) {
-          final payload = jsonDecode(response.body);
-          if (payload is Map<String, dynamic> && payload['data'] is List) {
-            final list = payload['data'] as List<dynamic>;
-            return list
-                .whereType<Map<String, dynamic>>()
-                .map(_communityLikeUserFromBackendJson)
-                .toList();
-          }
-          return <CommunityLikeUser>[];
-        }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        throw Exception(
-          'Failed to fetch comment likes (${response.statusCode})',
-        );
-      });
+  Future<List<CommunityLikeUser>> _likers(String path) async {
+    try {
+      final uri = Uri.parse('$baseUrl$path').replace(
+        queryParameters: {'limit': '50', 'offset': '0'},
+      );
+      final payload = jsonDecode((await _getWithOptionalSession(uri)).body);
+      final list = payload is Map<String, dynamic> ? payload['data'] : null;
+      return [
+        if (list is List)
+          for (final person in list.whereType<Map<String, dynamic>>())
+            _communityLikeUserFromBackendJson(person),
+      ];
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getCommentLikes failed: $e');
+      AppConfig.debugPrint('BackendApiService: $path failed: $e');
       rethrow;
     }
   }
@@ -9931,178 +8612,76 @@ class BackendApiService
 
   /// Follow a user
   /// POST /api/community/follow/:walletAddress
-  Future<FollowMutationRecord?> followUserWithResponse(
-    String walletAddress,
-  ) async {
-    final encoded = Uri.encodeComponent(walletAddress);
-    final canonicalTarget = WalletUtils.canonical(walletAddress);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/community/follow/$encoded',
-        actionType: 'follow',
-        entityType: 'profile',
-        entityId: walletAddress,
-        isIdempotent: true,
-      );
-      if (response == null) {
-        return FollowMutationRecord.fallback(
-          isFollowing: true,
-          targetWallet: canonicalTarget,
-        );
-      }
-      if (!_isSuccessStatus(response.statusCode)) {
-        // The signed-action transport may queue a transient response and
-        // return its original HTTP response. Its body is not confirmation that
-        // the follow was applied, even if it contains an `isFollowing` field.
-        return FollowMutationRecord.fallback(
-          isFollowing: false,
-          targetWallet: canonicalTarget,
-        );
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: true,
-        fallbackTargetWallet: canonicalTarget,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.followUser failed: $e');
-      rethrow;
-    }
-  }
+  Future<FollowMutationRecord?> followUserWithResponse(String walletAddress) =>
+      _follow(Uri.encodeComponent(walletAddress), walletAddress,
+          follow: true, wallet: WalletUtils.canonical(walletAddress));
 
   /// Follow a walletless or wallet-bound account by its canonical users.id.
-  Future<FollowMutationRecord?> followAccountWithResponse(String userId) async {
-    final targetId = userId.trim().toLowerCase();
-    final encoded = Uri.encodeComponent(targetId);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'POST',
-        path: '/api/community/follow/account/$encoded',
-        actionType: 'follow',
-        entityType: 'profile',
-        entityId: targetId,
-        isIdempotent: true,
-      );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return FollowMutationRecord.fallback(isFollowing: false);
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: true,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/account/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.followAccount failed: $e');
-      rethrow;
-    }
-  }
+  Future<FollowMutationRecord?> followAccountWithResponse(String userId) =>
+      _followAccount(userId, follow: true);
 
-  Future<FollowMutationRecord?> unfollowAccountWithResponse(
-    String userId,
-  ) async {
-    final targetId = userId.trim().toLowerCase();
-    final encoded = Uri.encodeComponent(targetId);
-    try {
-      final response = await _sendQueueablePublicAction(
-        method: 'DELETE',
-        path: '/api/community/follow/account/$encoded',
-        actionType: 'unfollow',
-        entityType: 'profile',
-        entityId: targetId,
-        isIdempotent: true,
-      );
-      if (response == null || !_isSuccessStatus(response.statusCode)) {
-        return FollowMutationRecord.fallback(isFollowing: true);
-      }
-      final mutation = _followMutationRecordFromResponse(
-        response,
-        fallbackIsFollowing: false,
-      );
-      if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/account/$encoded',
-          body: response.body,
-        );
-      }
-      return mutation;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unfollowAccount failed: $e');
-      rethrow;
-    }
-  }
-
-  @override
-  Future<void> followUser(String walletAddress) async {
-    await followUserWithResponse(walletAddress);
-  }
+  Future<FollowMutationRecord?> unfollowAccountWithResponse(String userId) =>
+      _followAccount(userId, follow: false);
 
   /// Unfollow a user
   /// DELETE /api/community/follow/:walletAddress
   Future<FollowMutationRecord?> unfollowUserWithResponse(
     String walletAddress,
-  ) async {
-    final encoded = Uri.encodeComponent(walletAddress);
-    final canonicalTarget = WalletUtils.canonical(walletAddress);
+  ) =>
+      _follow(Uri.encodeComponent(walletAddress), walletAddress,
+          follow: false, wallet: WalletUtils.canonical(walletAddress));
+
+  Future<FollowMutationRecord?> _followAccount(String userId,
+      {required bool follow}) {
+    final targetId = userId.trim().toLowerCase();
+    return _follow('account/${Uri.encodeComponent(targetId)}', targetId,
+        follow: follow);
+  }
+
+  Future<FollowMutationRecord?> _follow(
+    String target,
+    String entityId, {
+    required bool follow,
+    String? wallet,
+  }) async {
+    final path = '/api/community/follow/$target';
+    final action = follow ? 'follow' : 'unfollow';
     try {
       final response = await _sendQueueablePublicAction(
-        method: 'DELETE',
-        path: '/api/community/follow/$encoded',
-        actionType: 'unfollow',
+        method: follow ? 'POST' : 'DELETE',
+        path: path,
+        actionType: action,
         entityType: 'profile',
-        entityId: walletAddress,
-        isIdempotent: true,
+        entityId: entityId,
       );
       if (response == null) {
         return FollowMutationRecord.fallback(
-          isFollowing: false,
-          targetWallet: canonicalTarget,
+          isFollowing: wallet != null ? follow : !follow,
+          targetWallet: wallet,
         );
       }
       if (!_isSuccessStatus(response.statusCode)) {
+        // The signed-action transport may queue a transient response and
+        // return its original HTTP response. Its body is not confirmation that
+        // the action was applied, even if it contains an `isFollowing` field.
         return FollowMutationRecord.fallback(
-          isFollowing: true,
-          targetWallet: canonicalTarget,
+          isFollowing: !follow,
+          targetWallet: wallet,
         );
       }
       final mutation = _followMutationRecordFromResponse(
         response,
-        fallbackIsFollowing: false,
-        fallbackTargetWallet: canonicalTarget,
+        fallbackIsFollowing: follow,
+        fallbackTargetWallet: wallet,
       );
       if (mutation.success == false) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: '/api/community/follow/$encoded',
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
       return mutation;
     } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unfollowUser failed: $e');
+      AppConfig.debugPrint('BackendApiService.$action failed: $e');
       rethrow;
     }
-  }
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {
-    await unfollowUserWithResponse(walletAddress);
   }
 
   Map<String, dynamic> _accountBlockResponse(
@@ -10111,11 +8690,7 @@ class BackendApiService
   }) {
     final payload = _decodeResponseMap(response);
     if (!_isSuccessStatus(response.statusCode) || payload?['success'] != true) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     return payload!;
   }
@@ -10170,22 +8745,9 @@ class BackendApiService
     required String walletAddress,
     int page = 1,
     int limit = 50,
-  }) {
-    final int safeLimit = limit.clamp(1, 200).toInt();
-    final int safePage = page.clamp(1, 1000000).toInt();
-    final int offset = (safePage - 1) * safeLimit;
-    final encoded = Uri.encodeComponent(walletAddress);
-    final uri = Uri.parse(
-      '$baseUrl/api/community/followers/$encoded',
-    ).replace(queryParameters: <String, String>{
-      'limit': safeLimit.toString(),
-      'offset': offset.toString(),
-    });
-    return _singleFlightCommunityPeopleRead(uri, 'followers');
-  }
+  }) =>
+      _peoplePage('followers', walletAddress, page, limit);
 
-  /// Get users that a user is following
-  /// GET /api/community/following/:walletAddress
   /// The signed-in account's own data as one JSON document (F03). The server
   /// scopes it to the verified account; nothing here selects whose data it is.
   Future<List<int>> fetchAccountDataExport() async {
@@ -10205,22 +8767,32 @@ class BackendApiService
     );
   }
 
+  /// Get users that a user is following
+  /// GET /api/community/following/:walletAddress
   Future<List<Map<String, dynamic>>> getFollowing({
     required String walletAddress,
     int page = 1,
     int limit = 50,
-  }) {
+  }) =>
+      _peoplePage('following', walletAddress, page, limit);
+
+  Future<List<Map<String, dynamic>>> _peoplePage(
+    String kind,
+    String walletAddress,
+    int page,
+    int limit,
+  ) {
     final int safeLimit = limit.clamp(1, 200).toInt();
     final int safePage = page.clamp(1, 1000000).toInt();
     final int offset = (safePage - 1) * safeLimit;
     final encoded = Uri.encodeComponent(walletAddress);
     final uri = Uri.parse(
-      '$baseUrl/api/community/following/$encoded',
+      '$baseUrl/api/community/$kind/$encoded',
     ).replace(queryParameters: <String, String>{
       'limit': safeLimit.toString(),
       'offset': offset.toString(),
     });
-    return _singleFlightCommunityPeopleRead(uri, 'following');
+    return _singleFlightCommunityPeopleRead(uri, kind);
   }
 
   Future<List<Map<String, dynamic>>> _singleFlightCommunityPeopleRead(
@@ -10321,11 +8893,6 @@ class BackendApiService
     }
   }
 
-  /// Account-id follow state for walletless public profiles (not part of
-  /// [ProfileBackendApi], so existing fakes of that interface stay valid).
-  Future<bool> isFollowingAccount(String userId) async =>
-      await isFollowingAccountAuthoritatively(userId) ?? false;
-
   Future<bool?> isFollowingAccountAuthoritatively(String userId) async {
     final targetId = userId.trim().toLowerCase();
     if (targetId.isEmpty) return null;
@@ -10336,11 +8903,8 @@ class BackendApiService
     );
     final response = await _get(uri, headers: _getHeaders());
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/community/follow/account/$targetId/status',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/community/follow/account/$targetId/status');
     }
     final decoded = _backendApiDecodeJsonMap(response.body);
     if (decoded == null) return null;
@@ -10544,10 +9108,7 @@ class BackendApiService
     if (data is! List) {
       throw FormatException('Unexpected support response shape for $path');
     }
-    return data
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList(growable: false);
+    return RecordValues.maps(data);
   }
 
   /// One support request with its full `messages` conversation (ascending).
@@ -10719,48 +9280,12 @@ class BackendApiService
     );
   }
 
-  /// Unlock an achievement
-  /// POST /api/achievements/unlock
-  Future<Map<String, dynamic>> unlockAchievement({
-    required String achievementType,
-    Map<String, dynamic>? data,
-  }) async {
-    try {
-      final response = await _post(
-        Uri.parse('$baseUrl/api/achievements/unlock'),
-        headers: _getHeaders(),
-        body: jsonEncode({
-          'achievementType': achievementType,
-          if (data != null) 'data': data,
-        }),
-      );
-
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      } else {
-        throw Exception('Failed to unlock achievement: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.unlockAchievement failed: $e');
-      rethrow;
-    }
-  }
-
   // ==================== DAO Endpoints (Provisional) ====================
 
   /// List DAO proposals
   /// GET /api/dao/proposals
-  Future<List<Map<String, dynamic>>> getDAOProposals({
-    int limit = 50,
-    int offset = 0,
-    String? status,
-  }) =>
-      _backendApiGetDAOProposals(
-        this,
-        limit: limit,
-        offset: offset,
-        status: status,
-      );
+  Future<List<Map<String, dynamic>>> getDAOProposals() =>
+      _backendApiGetDAOProposals(this);
 
   /// Create a DAO proposal
   /// POST /api/dao/proposals
@@ -10771,17 +9296,8 @@ class BackendApiService
 
   /// List votes for a proposal or all votes
   /// GET /api/dao/proposals/:id/votes or /api/dao/votes
-  Future<List<Map<String, dynamic>>> getDAOVotes({
-    String? proposalId,
-    int limit = 100,
-    int offset = 0,
-  }) =>
-      _backendApiGetDAOVotes(
-        this,
-        proposalId: proposalId,
-        limit: limit,
-        offset: offset,
-      );
+  Future<List<Map<String, dynamic>>> getDAOVotes() =>
+      _backendApiGetDAOVotes(this);
 
   /// Submit a DAO vote
   /// POST /api/dao/proposals/:id/votes
@@ -10847,13 +9363,11 @@ class BackendApiService
       );
 
       if (response.statusCode == 200) {
-        _institutionsApiAvailable = true;
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final list = (data['institutions'] ?? data['data'] ?? []) as List;
         return List<Map<String, dynamic>>.from(list);
       } else if (response.statusCode == 404 || response.statusCode == 400) {
         // Some deployments do not expose these provisional endpoints.
-        _institutionsApiAvailable = null;
         return [];
       } else {
         throw Exception('Failed to list institutions: ${response.statusCode}');
@@ -11010,11 +9524,7 @@ class BackendApiService
       );
 
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
       final decoded = _decodeResponseMap(response);
@@ -11023,11 +9533,7 @@ class BackendApiService
         data is Map ? (data['claim'] ?? data) : decoded?['claim'],
       );
       if (claim == null) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       return claim;
     } catch (e) {
@@ -11046,11 +9552,7 @@ class BackendApiService
       final uri = Uri.parse('$baseUrl/api/institutions/claims/mine');
       final response = await _get(uri, headers: _getHeaders());
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = _decodeResponseMap(response);
       final data = decoded?['data'];
@@ -11096,11 +9598,7 @@ class BackendApiService
       );
 
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
       final decoded = _decodeResponseMap(response);
@@ -11108,50 +9606,12 @@ class BackendApiService
         decoded?['data'] ?? decoded,
       );
       if (application == null) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       return application;
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.submitArtistApplication failed: $e',
-      );
-      rethrow;
-    }
-  }
-
-  /// The signed-in account's own artist application, or null when the account
-  /// has never applied. GET /api/dao/artist-applications/mine
-  ///
-  /// The backend answers 404 with `error: 'Artist application not found'` for
-  /// "no application yet"; that is a normal answer and returns null. Any other
-  /// non-success status, including a 404 from a backend that predates the
-  /// route, throws [BackendApiRequestException] so the caller can show an
-  /// "unavailable right now" state.
-  Future<ArtistApplicationSummary?> getMyArtistApplication() async {
-    try {
-      await _ensureAuthBeforeRequest();
-      final uri = Uri.parse('$baseUrl/api/dao/artist-applications/mine');
-      final response = await _get(uri, headers: _getHeaders());
-      if (response.statusCode == 404 &&
-          _isNoArtistApplicationBody(response.body)) {
-        return null;
-      }
-      if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
-      }
-      final decoded = _decodeResponseMap(response);
-      return ArtistApplicationSummary.tryParse(decoded?['data'] ?? decoded);
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getMyArtistApplication failed: $e',
       );
       rethrow;
     }
@@ -11171,22 +9631,14 @@ class BackendApiService
       final uri = Uri.parse('$baseUrl/api/verification/me');
       final response = await _get(uri, headers: _getHeaders());
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = _decodeResponseMap(response);
       final state = AccountVerificationState.tryParse(
         decoded?['data'] ?? decoded,
       );
       if (state == null) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       return state;
     } catch (e) {
@@ -11211,7 +9663,6 @@ class BackendApiService
     String? website,
     String? location,
     String? requesterTitle,
-    String? contactEmail,
     String? evidenceUrl,
     bool confirmNotDuplicate = false,
   }) async {
@@ -11237,7 +9688,6 @@ class BackendApiService
           if (clean(location) != null) 'location': clean(location),
           if (clean(requesterTitle) != null)
             'requesterTitle': clean(requesterTitle),
-          if (clean(contactEmail) != null) 'contactEmail': clean(contactEmail),
           if (evidence != null)
             'evidence': <Map<String, String>>[
               <String, String>{'type': 'document_url', 'value': evidence},
@@ -11248,11 +9698,7 @@ class BackendApiService
       );
 
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
 
       final decoded = _decodeResponseMap(response);
@@ -11261,11 +9707,7 @@ class BackendApiService
         data is Map ? data['request'] : null,
       );
       if (request == null) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       return request;
     } catch (e) {
@@ -11291,11 +9733,7 @@ class BackendApiService
         timeout: const Duration(seconds: 20),
       );
       if (!_isSuccessStatus(response.statusCode)) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
     } catch (e) {
       AppConfig.debugPrint(
@@ -11361,11 +9799,7 @@ class BackendApiService
     });
     final response = await _get(uri, headers: _getHeaders());
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     }
     final decoded = jsonDecode(response.body);
     final data = decoded is Map ? decoded['data'] : null;
@@ -11380,23 +9814,15 @@ class BackendApiService
   /// Home needs to distinguish an empty programme from an unavailable read.
   /// Other callers keep [listEvents]'s established empty-on-failure contract.
   Future<List<Map<String, dynamic>>> listEventsForHome({
-    bool? upcoming,
     String? from,
     String? to,
-    double? lat,
-    double? lng,
-    double? radiusKm,
     String? hostUserId,
     int limit = 50,
     int offset = 0,
   }) =>
       _listEvents(
-        upcoming: upcoming,
         from: from,
         to: to,
-        lat: lat,
-        lng: lng,
-        radiusKm: radiusKm,
         hostUserId: hostUserId,
         limit: limit,
         offset: offset,
@@ -11482,7 +9908,7 @@ class BackendApiService
       return await _performPublicRead<List<Map<String, dynamic>>>(
         liveRead: (candidateBaseUrl) async {
           final uri = Uri.parse(
-            '${_normalizeApiBaseUrl(candidateBaseUrl)}/api/events',
+            '${StorageConfig.normalizeBaseUrl(candidateBaseUrl)}/api/events',
           ).replace(queryParameters: query);
           final response = await _get(
             uri,
@@ -11515,11 +9941,7 @@ class BackendApiService
           if (response.statusCode == 404) {
             _eventsApiAvailable = null;
             if (preserveFailure) {
-              throw BackendApiRequestException(
-                statusCode: response.statusCode,
-                path: uri.path,
-                body: response.body,
-              );
+              throw BackendApiRequestException.of(response, uri.path);
             }
             return [];
           }
@@ -11581,20 +10003,12 @@ class BackendApiService
 
             _eventsApiAvailable = null;
             if (preserveFailure) {
-              throw BackendApiRequestException(
-                statusCode: retryRes.statusCode,
-                path: retryUri.path,
-                body: retryRes.body,
-              );
+              throw BackendApiRequestException.of(retryRes, retryUri.path);
             }
             return [];
           }
 
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
+          throw BackendApiRequestException.of(response, uri.path);
         },
         snapshotRead: () async {
           var events = await _loadSnapshotDatasetMaps('events');
@@ -11646,6 +10060,17 @@ class BackendApiService
       'The session could not be checked';
   static const String _expiredSessionRefusal = 'The session has expired';
 
+  Future<http.Response> _getWithOptionalSession(Uri uri) =>
+      _readWithOptionalSession((includeAuth) async {
+        final response = await _get(
+          uri,
+          includeAuth: includeAuth,
+          headers: _getHeaders(includeAuth: includeAuth),
+        );
+        if (response.statusCode == 200) return response;
+        throw BackendApiRequestException.of(response, uri.path);
+      });
+
   /// A public read made as the signed-in account when there is one, so that a
   /// manager gets their draft and their role; a guest stays anonymous. A
   /// session that is refused is read around once as a guest: it never turns a
@@ -11655,7 +10080,9 @@ class BackendApiService
   ) async {
     try {
       await ensureAuthLoaded();
-    } catch (_) {}
+    } catch (_) {
+      // Failed session restoration falls through to the optional public read.
+    }
     // While another account's sign-in is being stored, the live token is the
     // previous account's: it no longer speaks for the reader.
     if (!hasAuthSession || hasPendingAccountSwitch) return read(false);
@@ -11761,11 +10188,7 @@ class BackendApiService
         }
         return null;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.createEvent failed: $e');
       rethrow;
@@ -11804,11 +10227,7 @@ class BackendApiService
         }
         return null;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.updateEvent failed: $e');
       rethrow;
@@ -11817,41 +10236,18 @@ class BackendApiService
 
   /// Delete an event
   /// DELETE /api/events/:id
-  Future<bool> deleteEvent(String id) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/events/$id');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete event: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteEvent failed: $e');
-      rethrow;
-    }
+  Future<void> deleteEvent(String id) async {
+    await _ensureAuthBeforeWrite();
+    await _deleteAt('/api/events/$id', isIdempotent: true);
   }
 
   /// List exhibitions for an event
   /// GET /api/events/:id/exhibitions
-  Future<List<Exhibition>> listEventExhibitions(
-    String eventId, {
-    int limit = 50,
-    int offset = 0,
-  }) async {
+  Future<List<Exhibition>> listEventExhibitions(String eventId) async {
     try {
       final uri = Uri.parse(
         '$baseUrl/api/events/$eventId/exhibitions',
-      ).replace(queryParameters: {'limit': '$limit', 'offset': '$offset'});
+      ).replace(queryParameters: {'limit': '50', 'offset': '0'});
       final decoded = await _readWithOptionalSession(
         (includeAuth) => _fetchJson(
           uri,
@@ -11881,10 +10277,8 @@ class BackendApiService
   /// List exhibitions
   /// GET /api/exhibitions
   Future<List<Exhibition>> listExhibitions({
-    String? eventId,
     bool? mine,
     String? from,
-    String? to,
     double? lat,
     double? lng,
     double? radiusKm,
@@ -11896,12 +10290,8 @@ class BackendApiService
         await _ensureAuthBeforeRequest();
       }
       final qp = <String, String>{'limit': '$limit', 'offset': '$offset'};
-      if (eventId != null && eventId.trim().isNotEmpty) {
-        qp['eventId'] = eventId.trim();
-      }
       if (mine == true) qp['mine'] = 'true';
       if (from != null && from.trim().isNotEmpty) qp['from'] = from.trim();
-      if (to != null && to.trim().isNotEmpty) qp['to'] = to.trim();
       if (lat != null) qp['lat'] = lat.toString();
       if (lng != null) qp['lng'] = lng.toString();
       if (radiusKm != null) qp['radiusKm'] = radiusKm.toString();
@@ -11927,16 +10317,9 @@ class BackendApiService
           return const <Exhibition>[];
         },
         snapshotRead: () async {
-          var exhibitions = (await _loadSnapshotDatasetMaps('exhibitions'))
+          final exhibitions = (await _loadSnapshotDatasetMaps('exhibitions'))
               .map(Exhibition.fromJson)
-              .where((entry) {
-            if (eventId != null &&
-                eventId.trim().isNotEmpty &&
-                (entry.eventId ?? '').trim() != eventId.trim()) {
-              return false;
-            }
-            return true;
-          }).toList(growable: false);
+              .toList(growable: false);
 
           final start = offset.clamp(0, exhibitions.length).toInt();
           final end = (start + limit).clamp(0, exhibitions.length).toInt();
@@ -12094,11 +10477,7 @@ class BackendApiService
       final response = await _get(uri,
           includeAuth: false, headers: _getHeaders(includeAuth: false));
       if (response.statusCode != 200) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: uri.path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, uri.path);
       }
       final decoded = jsonDecode(response.body);
       if (decoded is! Map ||
@@ -12163,11 +10542,7 @@ class BackendApiService
         final exhibition = _parseIdentifiedExhibition(response);
         if (exhibition != null) return exhibition;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     } catch (error, stackTrace) {
       _throwTypedMutationFailure(
         error: error,
@@ -12238,11 +10613,7 @@ class BackendApiService
         // (`exhibitionsService.updateExhibition` -> `ok({ exhibition })`), so
         // an unparseable 2xx is genuinely unconfirmed.
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     } catch (error, stackTrace) {
       _throwTypedMutationFailure(
         error: error,
@@ -12255,28 +10626,39 @@ class BackendApiService
 
   /// Delete exhibition
   /// DELETE /api/exhibitions/:id
-  Future<bool> deleteExhibition(String id) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/exhibitions/$id');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (response.statusCode == 200 || response.statusCode == 204) return true;
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (decoded is Map<String, dynamic> && decoded['success'] == true) {
-        return true;
-      }
-      throw Exception(
-        'Failed to delete exhibition: ${response.statusCode} ${response.body}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteExhibition failed: $e');
-      rethrow;
-    }
+  Future<void> deleteExhibition(String id) async {
+    await _ensureAuthBeforeWrite();
+    await _deleteAt('/api/exhibitions/$id', isIdempotent: true);
+  }
+
+  /// A write that may be sent again without doing its work twice. Gives the
+  /// server's answer once it accepted, and throws its refusal.
+  Future<http.Response> _repeatableWrite(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    await _ensureAuthBeforeWrite();
+    final response = await _request(
+      method,
+      Uri.parse('$baseUrl$path'),
+      headers: _getHeaders(),
+      body: body == null ? null : jsonEncode(body),
+      isIdempotent: true,
+    );
+    if (_isSuccessStatus(response.statusCode)) return response;
+    throw BackendApiRequestException.of(response, path);
+  }
+
+  Future<Map<String, dynamic>> _linkWrite(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final answer = (await _repeatableWrite(method, path, body)).body;
+    return answer.isEmpty
+        ? {'success': true}
+        : jsonDecode(answer) as Map<String, dynamic>;
   }
 
   /// Link artworks to an exhibition
@@ -12284,98 +10666,35 @@ class BackendApiService
   Future<Map<String, dynamic>> linkExhibitionArtworks(
     String exhibitionId,
     List<String> artworkIds,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/artworks');
-    final response = await _post(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode({'artworkIds': artworkIds}),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw Exception(
-      'Failed to link exhibition artworks: ${response.statusCode} ${response.body}',
-    );
-  }
+  ) =>
+      _linkWrite('POST', '/api/exhibitions/$exhibitionId/artworks',
+          {'artworkIds': artworkIds});
 
   /// Unlink a single artwork from an exhibition
   /// DELETE /api/exhibitions/:id/artworks/:artworkId
   Future<Map<String, dynamic>> unlinkExhibitionArtwork(
     String exhibitionId,
     String artworkId,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse(
-      '$baseUrl/api/exhibitions/$exhibitionId/artworks/$artworkId',
-    );
-    final response = await _delete(
-      uri,
-      headers: _getHeaders(),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw Exception(
-      'Failed to unlink exhibition artwork: ${response.statusCode} ${response.body}',
-    );
-  }
+  ) =>
+      _linkWrite(
+          'DELETE', '/api/exhibitions/$exhibitionId/artworks/$artworkId');
 
   /// Link markers to an exhibition
   /// POST /api/exhibitions/:id/markers { markerIds: [...] }
   Future<Map<String, dynamic>> linkExhibitionMarkers(
     String exhibitionId,
     List<String> markerIds,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/markers');
-    final response = await _post(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode({'markerIds': markerIds}),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw Exception(
-      'Failed to link exhibition markers: ${response.statusCode} ${response.body}',
-    );
-  }
+  ) =>
+      _linkWrite('POST', '/api/exhibitions/$exhibitionId/markers',
+          {'markerIds': markerIds});
 
   /// Unlink a single marker from an exhibition
   /// DELETE /api/exhibitions/:id/markers/:markerId
   Future<Map<String, dynamic>> unlinkExhibitionMarker(
     String exhibitionId,
     String markerId,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse(
-      '$baseUrl/api/exhibitions/$exhibitionId/markers/$markerId',
-    );
-    final response = await _delete(
-      uri,
-      headers: _getHeaders(),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw Exception(
-      'Failed to unlink exhibition marker: ${response.statusCode} ${response.body}',
-    );
-  }
+  ) =>
+      _linkWrite('DELETE', '/api/exhibitions/$exhibitionId/markers/$markerId');
 
   /// Fetch exhibition POAP status
   /// GET /api/exhibitions/:id/poap
@@ -12383,7 +10702,9 @@ class BackendApiService
     try {
       try {
         await ensureAuthLoaded();
-      } catch (_) {}
+      } catch (_) {
+        // POAP reads can continue without an optional session.
+      }
       final includeAuth = hasAuthSession;
       final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/poap');
       final decoded = await _fetchJson(
@@ -12402,6 +10723,35 @@ class BackendApiService
     }
   }
 
+  Future<T?> _claimPoap<T>(
+    String path,
+    Map<String, String?> proof,
+    T Function(Map<String, dynamic> json) read,
+  ) async {
+    try {
+      await _ensureAuthBeforeWrite();
+      final response = await _post(
+        Uri.parse('$baseUrl$path'),
+        headers: _getHeaders(),
+        body: jsonEncode({
+          for (final MapEntry(:key, :value) in proof.entries)
+            if ((value ?? '').trim().isNotEmpty) key: value!.trim(),
+        }),
+      );
+      if (!_isSuccessStatus(response.statusCode)) {
+        throw BackendApiRequestException.of(response, path);
+      }
+      final decoded =
+          response.body.isNotEmpty ? jsonDecode(response.body) : null;
+      final payload =
+          decoded is Map<String, dynamic> ? decoded['data'] ?? decoded : null;
+      return payload is Map<String, dynamic> ? read(payload) : null;
+    } catch (e) {
+      AppConfig.debugPrint('BackendApiService: $path failed: $e');
+      rethrow;
+    }
+  }
+
   /// Claim exhibition POAP
   /// POST /api/exhibitions/:id/poap/claim
   Future<ExhibitionPoapStatus?> claimExhibitionPoap(
@@ -12409,45 +10759,16 @@ class BackendApiService
     String? attendanceMarkerId,
     String? claimProofToken,
     String? proofSource,
-  }) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse(
-        '$baseUrl/api/exhibitions/$exhibitionId/poap/claim',
+  }) =>
+      _claimPoap(
+        '/api/exhibitions/$exhibitionId/poap/claim',
+        {
+          'attendanceMarkerId': attendanceMarkerId,
+          'claimProofToken': claimProofToken,
+          'proofSource': proofSource,
+        },
+        ExhibitionPoapStatus.fromJson,
       );
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        body: jsonEncode({
-          if ((attendanceMarkerId ?? '').trim().isNotEmpty)
-            'attendanceMarkerId': attendanceMarkerId!.trim(),
-          if ((claimProofToken ?? '').trim().isNotEmpty)
-            'claimProofToken': claimProofToken!.trim(),
-          if ((proofSource ?? '').trim().isNotEmpty)
-            'proofSource': proofSource!.trim(),
-        }),
-      );
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (_isSuccessStatus(response.statusCode)) {
-        if (decoded is Map<String, dynamic>) {
-          final payload = decoded['data'] ?? decoded;
-          if (payload is Map<String, dynamic>) {
-            return ExhibitionPoapStatus.fromJson(payload);
-          }
-        }
-        return null;
-      }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.claimExhibitionPoap failed: $e');
-      rethrow;
-    }
-  }
 
   /// List linked program events for an exhibition
   /// GET /api/exhibitions/:id/events
@@ -12491,58 +10812,21 @@ class BackendApiService
     List<String> eventIds, {
     String? relationType,
     int? sortOrder,
-  }) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/events');
-    final response = await _post(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode({
+  }) =>
+      _linkWrite('POST', '/api/exhibitions/$exhibitionId/events', {
         'eventIds': eventIds,
         if ((relationType ?? '').trim().isNotEmpty)
           'relationType': relationType!.trim(),
         if (sortOrder != null) 'sortOrder': sortOrder,
-      }),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+      });
 
   /// Unlink an event from an exhibition program
   /// DELETE /api/exhibitions/:id/events/:eventId
   Future<Map<String, dynamic>> unlinkExhibitionEvent(
     String exhibitionId,
     String eventId,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse(
-      '$baseUrl/api/exhibitions/$exhibitionId/events/$eventId',
-    );
-    final response = await _delete(
-      uri,
-      headers: _getHeaders(),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+  ) =>
+      _linkWrite('DELETE', '/api/exhibitions/$exhibitionId/events/$eventId');
 
   /// Link exhibitions to an event
   /// POST /api/events/:id/exhibitions { exhibitionIds, relationType? }
@@ -12550,57 +10834,20 @@ class BackendApiService
     String eventId,
     List<String> exhibitionIds, {
     String? relationType,
-  }) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/events/$eventId/exhibitions');
-    final response = await _post(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode({
+  }) =>
+      _linkWrite('POST', '/api/events/$eventId/exhibitions', {
         'exhibitionIds': exhibitionIds,
         if ((relationType ?? '').trim().isNotEmpty)
           'relationType': relationType!.trim(),
-      }),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+      });
 
   /// Unlink an exhibition from an event
   /// DELETE /api/events/:id/exhibitions/:exhibitionId
   Future<Map<String, dynamic>> unlinkEventExhibition(
     String eventId,
     String exhibitionId,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse(
-      '$baseUrl/api/events/$eventId/exhibitions/$exhibitionId',
-    );
-    final response = await _delete(
-      uri,
-      headers: _getHeaders(),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+  ) =>
+      _linkWrite('DELETE', '/api/events/$eventId/exhibitions/$exhibitionId');
 
   /// Fetch first-class event POAP status
   /// GET /api/events/:id/poap
@@ -12608,7 +10855,9 @@ class BackendApiService
     try {
       try {
         await ensureAuthLoaded();
-      } catch (_) {}
+      } catch (_) {
+        // POAP reads can continue without an optional session.
+      }
       final includeAuth = hasAuthSession;
       final uri = Uri.parse('$baseUrl/api/events/$eventId/poap');
       final decoded = await _fetchJson(
@@ -12634,95 +10883,32 @@ class BackendApiService
     String? attendanceMarkerId,
     String? claimProofToken,
     String? proofSource,
-  }) async {
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl/api/events/$eventId/poap/claim');
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        body: jsonEncode({
-          if ((attendanceMarkerId ?? '').trim().isNotEmpty)
-            'attendanceMarkerId': attendanceMarkerId!.trim(),
-          if ((claimProofToken ?? '').trim().isNotEmpty)
-            'claimProofToken': claimProofToken!.trim(),
-          if ((proofSource ?? '').trim().isNotEmpty)
-            'proofSource': proofSource!.trim(),
-        }),
+  }) =>
+      _claimPoap(
+        '/api/events/$eventId/poap/claim',
+        {
+          'attendanceMarkerId': attendanceMarkerId,
+          'claimProofToken': claimProofToken,
+          'proofSource': proofSource,
+        },
+        EventPoapStatus.fromJson,
       );
-      final decoded =
-          response.body.isNotEmpty ? jsonDecode(response.body) : null;
-      if (_isSuccessStatus(response.statusCode)) {
-        if (decoded is Map<String, dynamic>) {
-          final payload = decoded['data'] ?? decoded;
-          if (payload is Map<String, dynamic>) {
-            return EventPoapStatus.fromJson(payload);
-          }
-        }
-        return null;
-      }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.claimEventPoap failed: $e');
-      rethrow;
-    }
-  }
 
   /// Configure event POAP badge (owner/editor only)
   /// PUT /api/events/:id/poap
   Future<Map<String, dynamic>> upsertEventPoap(
     String eventId,
     Map<String, dynamic> payload,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/events/$eventId/poap');
-    final response = await _put(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode(payload),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+  ) =>
+      _linkWrite('PUT', '/api/events/$eventId/poap', payload);
 
   /// Configure exhibition POAP badge (owner/editor only)
   /// PUT /api/exhibitions/:id/poap
   Future<Map<String, dynamic>> upsertExhibitionPoap(
     String exhibitionId,
     Map<String, dynamic> payload,
-  ) async {
-    await _ensureAuthBeforeWrite();
-    final uri = Uri.parse('$baseUrl/api/exhibitions/$exhibitionId/poap');
-    final response = await _put(
-      uri,
-      headers: _getHeaders(),
-      body: jsonEncode(payload),
-      isIdempotent: true,
-    );
-    if (_isSuccessStatus(response.statusCode)) {
-      return response.body.isNotEmpty
-          ? (jsonDecode(response.body) as Map<String, dynamic>)
-          : {'success': true};
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  }
+  ) =>
+      _linkWrite('PUT', '/api/exhibitions/$exhibitionId/poap', payload);
 
   // ==================== Collaboration ====================
 
@@ -12774,11 +10960,7 @@ class BackendApiService
               .contains(_decodeResponseMap(response)?['error'])) {
         return null;
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, path);
     } catch (error, stackTrace) {
       _throwTypedMutationFailure(
         error: error,
@@ -12798,7 +10980,9 @@ class BackendApiService
     try {
       try {
         await ensureAuthLoaded();
-      } catch (_) {}
+      } catch (_) {
+        // Collaborator reads can continue without an optional session.
+      }
       final includeAuth = hasAuthSession;
       final uri = Uri.parse(
         '$baseUrl/api/collab/$entityType/$entityId/members',
@@ -12858,71 +11042,40 @@ class BackendApiService
             .map(CollabInvite.fromJson)
             .toList(growable: false);
       }
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       rethrow;
     }
   }
 
-  /// Accept an invite
-  /// POST /api/collab/invites/:inviteId/accept
-  Future<bool> acceptInvite(String inviteId) async {
-    final path = '/api/collab/invites/$inviteId/accept';
+  Future<bool> _collabWrite(
+    String operation,
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
     try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl$path');
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (_isSuccessStatus(response.statusCode)) return true;
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
+      await _repeatableWrite(method, path, body);
+      return true;
     } catch (error, stackTrace) {
       _throwTypedMutationFailure(
         error: error,
         stackTrace: stackTrace,
-        operation: 'BackendApiService.acceptInvite',
+        operation: 'BackendApiService.$operation',
         path: path,
       );
     }
   }
 
+  /// Accept an invite
+  /// POST /api/collab/invites/:inviteId/accept
+  Future<bool> acceptInvite(String inviteId) => _collabWrite(
+      'acceptInvite', 'POST', '/api/collab/invites/$inviteId/accept');
+
   /// Decline an invite
   /// POST /api/collab/invites/:inviteId/decline
-  Future<bool> declineInvite(String inviteId) async {
-    final path = '/api/collab/invites/$inviteId/decline';
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl$path');
-      final response = await _post(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (_isSuccessStatus(response.statusCode)) return true;
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
-    } catch (error, stackTrace) {
-      _throwTypedMutationFailure(
-        error: error,
-        stackTrace: stackTrace,
-        operation: 'BackendApiService.declineInvite',
-        path: path,
-      );
-    }
-  }
+  Future<bool> declineInvite(String inviteId) => _collabWrite(
+      'declineInvite', 'POST', '/api/collab/invites/$inviteId/decline');
 
   /// Update collaborator role
   /// PATCH /api/collab/:entityType/:entityId/members/:memberUserId
@@ -12931,32 +11084,12 @@ class BackendApiService
     String entityId,
     String memberUserId,
     String role,
-  ) async {
-    final path = '/api/collab/$entityType/$entityId/members/$memberUserId';
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl$path');
-      final response = await _patch(
-        uri,
-        headers: _getHeaders(),
-        body: jsonEncode({'role': role}),
-        isIdempotent: true,
-      );
-      if (_isSuccessStatus(response.statusCode)) return true;
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
-    } catch (error, stackTrace) {
-      _throwTypedMutationFailure(
-        error: error,
-        stackTrace: stackTrace,
-        operation: 'BackendApiService.updateCollaboratorRole',
-        path: path,
-      );
-    }
-  }
+  ) =>
+      _collabWrite(
+          'updateCollaboratorRole',
+          'PATCH',
+          '/api/collab/$entityType/$entityId/members/$memberUserId',
+          {'role': role});
 
   /// Remove a collaborator
   /// DELETE /api/collab/:entityType/:entityId/members/:memberUserId
@@ -12964,31 +11097,9 @@ class BackendApiService
     String entityType,
     String entityId,
     String memberUserId,
-  ) async {
-    final path = '/api/collab/$entityType/$entityId/members/$memberUserId';
-    try {
-      await _ensureAuthBeforeWrite();
-      final uri = Uri.parse('$baseUrl$path');
-      final response = await _delete(
-        uri,
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-      if (_isSuccessStatus(response.statusCode)) return true;
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: path,
-        body: response.body,
-      );
-    } catch (error, stackTrace) {
-      _throwTypedMutationFailure(
-        error: error,
-        stackTrace: stackTrace,
-        operation: 'BackendApiService.removeCollaborator',
-        path: path,
-      );
-    }
-  }
+  ) =>
+      _collabWrite('removeCollaborator', 'DELETE',
+          '/api/collab/$entityType/$entityId/members/$memberUserId');
 
   /// Get all available achievements
   /// GET /api/achievements
@@ -13007,104 +11118,6 @@ class BackendApiService
       }
     } catch (e) {
       AppConfig.debugPrint('BackendApiService.getAchievements failed: $e');
-      return [];
-    }
-  }
-
-  /// Update achievement progress
-  /// POST /api/achievements/progress
-  Future<Map<String, dynamic>> updateAchievementProgress({
-    required String achievementId,
-    required int progress,
-  }) async {
-    try {
-      final response = await _post(
-        Uri.parse('$baseUrl/api/achievements/progress'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-        body: jsonEncode({
-          'achievementId': achievementId,
-          'progress': progress,
-        }),
-      );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      } else {
-        throw Exception(
-          'Failed to update achievement progress: ${response.statusCode}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.updateAchievementProgress failed: $e',
-      );
-      rethrow;
-    }
-  }
-
-  /// Get achievement statistics for a user
-  /// GET /api/achievements/stats/:walletAddress
-  Future<Map<String, dynamic>> getAchievementStats(String walletAddress) async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/achievements/stats/$walletAddress');
-      return await _readWithOptionalSession((includeAuth) async {
-        final response = await _get(
-          uri,
-          includeAuth: includeAuth,
-          headers: _getHeaders(includeAuth: includeAuth),
-        );
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body) as Map<String, dynamic>;
-          return data['stats'] as Map<String, dynamic>;
-        }
-        if (response.statusCode == 401 || response.statusCode == 403) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: uri.path,
-            body: response.body,
-          );
-        }
-        throw Exception(
-          'Failed to get achievement stats: ${response.statusCode}',
-        );
-      });
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getAchievementStats failed: $e');
-      return {
-        'total': 0,
-        'unlocked': 0,
-        'totalTokens': 0,
-        'byRarity': [],
-        'recent': [],
-      };
-    }
-  }
-
-  /// Get achievement leaderboard
-  /// GET /api/achievements/leaderboard
-  Future<List<Map<String, dynamic>>> getAchievementLeaderboard({
-    int limit = 10,
-    String type = 'tokens',
-  }) async {
-    try {
-      final response = await _get(
-        Uri.parse(
-          '$baseUrl/api/achievements/leaderboard?limit=$limit&type=$type',
-        ),
-        headers: _getHeaders(),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return List<Map<String, dynamic>>.from(data['leaderboard'] ?? []);
-      } else {
-        throw Exception('Failed to get leaderboard: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getAchievementLeaderboard failed: $e',
-      );
       return [];
     }
   }
@@ -13145,9 +11158,6 @@ class BackendApiService
     String fileType = 'image',
     String? walletAddress,
     String source = 'map_marker',
-    bool compress = true,
-    UploadCompressionPolicy? compressionPolicy,
-    void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) async {
     return _backendApiUploadMarkerCoverImageImpl(
       this,
@@ -13156,9 +11166,6 @@ class BackendApiService
       fileType: fileType,
       walletAddress: walletAddress,
       source: source,
-      compress: compress,
-      compressionPolicy: compressionPolicy,
-      onCompressionProgress: onCompressionProgress,
     );
   }
 
@@ -13171,7 +11178,6 @@ class BackendApiService
     required String fileType,
     Map<String, String>? metadata,
     bool compress = true,
-    UploadCompressionPolicy? compressionPolicy,
     void Function(UploadCompressionProgress progress)? onCompressionProgress,
   }) async {
     return _backendApiUploadAvatarToProfileImpl(
@@ -13181,7 +11187,6 @@ class BackendApiService
       fileType: fileType,
       metadata: metadata,
       compress: compress,
-      compressionPolicy: compressionPolicy,
       onCompressionProgress: onCompressionProgress,
     );
   }
@@ -13232,58 +11237,22 @@ class BackendApiService
     }
   }
 
-  /// Check backend health
-  /// GET /health
-  Future<bool> checkHealth() async {
-    try {
-      final response = await _get(
-        Uri.parse('$baseUrl/health'),
-        includeAuth: false,
-        headers: _getHeaders(includeAuth: false),
-        timeout: const Duration(seconds: 5),
-      );
-
-      return response.statusCode == 200;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.checkHealth failed: $e');
-      return false;
-    }
-  }
-
   // ==================== Collections Endpoints ====================
 
-  /// Get user's collections
-  /// GET /api/collections?walletAddress=xxx
+  /// The first page of what one profile shows.
   ///
-  /// [walletAddress] is the owner key: a profile/account id (`ownerId`) or a
-  /// wallet. Collections created before the account became their owner have no
+  /// Collections created before the account became their owner have no
   /// `owner_id` (the backend never guessed legacy ownership), so an id lookup
   /// alone would hide them from a wallet artist. [legacyWalletAddress] is that
   /// same profile's own wallet: when the key is an id, the wallet lookup is
   /// merged in (deduplicated by collection id). It is never taken from anyone
   /// else, and a walletless profile simply has none.
-  ///
-  /// Throws on a failed read: an empty list always means there is nothing.
-  Future<List<Map<String, dynamic>>> getCollections({
-    String? walletAddress,
-    int page = 1,
+  Future<List<Map<String, dynamic>>> getCollectionsForProfile({
+    required String walletAddress,
     int limit = 20,
     String? legacyWalletAddress,
-  }) =>
-      _getOwnerCollections(
-        walletAddress: walletAddress,
-        page: page,
-        limit: limit,
-        legacyWalletAddress: legacyWalletAddress,
-      );
-
-  Future<List<Map<String, dynamic>>> _getOwnerCollections({
-    required String? walletAddress,
-    required int page,
-    required int limit,
-    required String? legacyWalletAddress,
   }) async {
-    final key = (walletAddress ?? '').trim();
+    final key = walletAddress.trim();
     final legacy = (legacyWalletAddress ?? '').trim();
     final hasLegacyWalletLookup = key.isNotEmpty &&
         legacy.isNotEmpty &&
@@ -13292,9 +11261,8 @@ class BackendApiService
     var primary = const <Map<String, dynamic>>[];
     (Object, StackTrace)? primaryFailure;
     try {
-      primary = await _getCollectionsByKey(
+      primary = await getCollections(
         walletAddress: walletAddress,
-        page: page,
         limit: limit,
       );
     } catch (error, stack) {
@@ -13305,9 +11273,8 @@ class BackendApiService
     if (!hasLegacyWalletLookup) {
       return primary;
     }
-    final legacyRows = await _getCollectionsByKey(
+    final legacyRows = await getCollections(
       walletAddress: legacy,
-      page: page,
       limit: limit,
     );
     // A failed account read with nothing under the wallet is a failure, never
@@ -13318,20 +11285,14 @@ class BackendApiService
     return mergeCollectionLists(primary, legacyRows, limit: limit);
   }
 
-  /// The first page of what one profile shows.
-  Future<List<Map<String, dynamic>>> getCollectionsForProfile({
-    required String walletAddress,
-    int limit = 20,
-    String? legacyWalletAddress,
-  }) =>
-      _getOwnerCollections(
-        walletAddress: walletAddress,
-        page: 1,
-        limit: limit,
-        legacyWalletAddress: legacyWalletAddress,
-      );
-
-  Future<List<Map<String, dynamic>>> _getCollectionsByKey({
+  /// Get user's collections
+  /// GET /api/collections?walletAddress=xxx
+  ///
+  /// [walletAddress] is the owner key: a profile/account id (`ownerId`) or a
+  /// wallet.
+  ///
+  /// Throws on a failed read: an empty list always means there is nothing.
+  Future<List<Map<String, dynamic>>> getCollections({
     String? walletAddress,
     int page = 1,
     int limit = 20,
@@ -13580,39 +11541,21 @@ class BackendApiService
 
   /// Delete collection
   /// DELETE /api/collections/:id
-  Future<void> deleteCollection(String collectionId) async {
-    try {
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/collections/$collectionId'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to delete collection: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteCollection failed: $e');
-      rethrow;
-    }
-  }
+  Future<void> deleteCollection(String collectionId) =>
+      _deleteAt('/api/collections/$collectionId', isIdempotent: true);
 
   /// Add artwork to collection
   /// POST /api/collections/:id/artworks
   Future<void> addArtworkToCollection({
     required String collectionId,
     required String artworkId,
-    String? notes,
   }) async {
     try {
       final response = await _post(
         Uri.parse('$baseUrl/api/collections/$collectionId/artworks'),
         headers: _getHeaders(),
         isIdempotent: true,
-        body: jsonEncode({
-          'artworkId': artworkId,
-          if (notes != null) 'notes': notes,
-        }),
+        body: jsonEncode({'artworkId': artworkId}),
       );
 
       if (response.statusCode != 200) {
@@ -13633,26 +11576,11 @@ class BackendApiService
   Future<void> removeArtworkFromCollection({
     required String collectionId,
     required String artworkId,
-  }) async {
-    try {
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/collections/$collectionId/artworks/$artworkId'),
-        headers: _getHeaders(),
+  }) =>
+      _deleteAt(
+        '/api/collections/$collectionId/artworks/$artworkId',
         isIdempotent: true,
       );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to remove artwork from collection: ${response.statusCode}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.removeArtworkFromCollection failed: $e',
-      );
-      rethrow;
-    }
-  }
 
   // ==================== Notifications Endpoints ====================
 
@@ -13714,29 +11642,6 @@ class BackendApiService
     }
   }
 
-  /// Get unread notification count
-  /// GET /api/notifications/unread-count
-  Future<int> getUnreadNotificationCount() async {
-    try {
-      final response = await _get(
-        Uri.parse('$baseUrl/api/notifications/unread-count'),
-        headers: _getHeaders(),
-      );
-
-      if (response.statusCode == 200) {
-        final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
-        return jsonData['unreadCount'] as int? ?? 0;
-      } else {
-        return 0;
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getUnreadNotificationCount failed: $e',
-      );
-      return 0;
-    }
-  }
-
   /// Fetches the authoritative account-scoped notification and message
   /// unread totals. A null result means the snapshot could not be fetched;
   /// callers should retain their last known values rather than display zero.
@@ -13761,29 +11666,6 @@ class BackendApiService
     }
   }
 
-  /// Mark notification as read
-  /// PUT /api/notifications/:id/read
-  Future<void> markNotificationAsRead(String notificationId) async {
-    try {
-      final response = await _put(
-        Uri.parse('$baseUrl/api/notifications/$notificationId/read'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to mark notification as read: ${response.statusCode}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.markNotificationAsRead failed: $e',
-      );
-      rethrow;
-    }
-  }
-
   /// Mark all notifications as read
   /// PUT /api/notifications/read-all
   Future<void> markAllNotificationsAsRead() async {
@@ -13803,27 +11685,6 @@ class BackendApiService
       AppConfig.debugPrint(
         'BackendApiService.markAllNotificationsAsRead failed: $e',
       );
-      rethrow;
-    }
-  }
-
-  /// Delete notification
-  /// DELETE /api/notifications/:id
-  Future<void> deleteNotification(String notificationId) async {
-    try {
-      final response = await _delete(
-        Uri.parse('$baseUrl/api/notifications/$notificationId'),
-        headers: _getHeaders(),
-        isIdempotent: true,
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-          'Failed to delete notification: ${response.statusCode}',
-        );
-      }
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.deleteNotification failed: $e');
       rethrow;
     }
   }
@@ -13939,13 +11800,6 @@ class BackendApiService
     _closureReceiptLoaded = true;
   }
 
-  /// An uncertain closure must never regain authority by deleting its receipt.
-  Future<void> clearAccountClosureReceipt() async {
-    if (await _storedClosureReceipt() != null) {
-      throw StateError('Closure status must remain available');
-    }
-  }
-
   /// The device keeps one receipt. Another account's gives way only once the
   /// server has said what became of that closure; without an answer it stays.
   Future<AccountClosureReceipt?> _makeRoomForClosureReceipt() async {
@@ -14002,14 +11856,10 @@ class BackendApiService
     String path,
   ) async {
     if (response.statusCode == 200 || response.statusCode == 204) {
-      await _recordClosureAccepted(receipt, restoreIfMissing: true);
+      await _recordClosureAccepted(receipt);
       return;
     }
-    if (_refusedDelete(BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: path,
-      body: response.body,
-    ))) {
+    if (_refusedDelete(BackendApiRequestException.of(response, path))) {
       try {
         await _discardClosureReceipt(
           receipt,
@@ -14021,10 +11871,7 @@ class BackendApiService
     }
   }
 
-  Future<void> _recordClosureAccepted(
-    AccountClosureReceipt receipt, {
-    required bool restoreIfMissing,
-  }) async {
+  Future<void> _recordClosureAccepted(AccountClosureReceipt receipt) async {
     _acceptedClosureOperationIds.add(receipt.operationId);
     if (receipt.accepted) return;
     _closureReceiptLoaded = false;
@@ -14033,7 +11880,7 @@ class BackendApiService
         _credentialStore.restoreClosureReceiptIfEmpty(
           receipt.copyWith(accepted: true).encode(),
           replacing: receipt.encode(),
-          restoreIfMissing: restoreIfMissing,
+          restoreIfMissing: true,
         ),
       );
     } catch (_) {
@@ -14097,17 +11944,14 @@ class BackendApiService
       isIdempotent: true,
     );
     if (response.statusCode != 200) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/auth/account-closure/status',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/auth/account-closure/status');
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     final status = AccountClosureStatus.fromJson(
       Map<String, dynamic>.from(body['data'] as Map),
     );
-    await _recordClosureAccepted(receipt, restoreIfMissing: true);
+    await _recordClosureAccepted(receipt);
     return status;
   }
 
@@ -14266,11 +12110,7 @@ class BackendApiService
           ),
         );
         if (response.statusCode != 200 && response.statusCode != 204) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: '/api/auth/me',
-            body: response.body,
-          );
+          throw BackendApiRequestException.of(response, '/api/auth/me');
         }
       } on BackendApiRequestException catch (refusal) {
         if (_refusedDelete(refusal)) {
@@ -14293,40 +12133,6 @@ class BackendApiService
       rethrow;
     }
   }
-
-  /// Existing wallet-scoped entry point for account closure.
-  ///
-  /// This closes the authenticated account through [deleteMyAccount], including
-  /// its receipt protocol. The optional wallet only validates the current
-  /// signed-in wallet; it never selects an account or changes authentication.
-  /// Wallet-signed authority remains required for callers of this old entry.
-  Future<void> deleteMyWalletScopedData({String? walletAddress}) async {
-    if ((_authToken ?? '').trim().isEmpty) await loadAuthToken();
-    final payload = _tryDecodeJwtPayload((_authToken ?? '').trim());
-    final currentWallet = _tryExtractWalletFromToken(_authToken) ?? '';
-    final requestedWallet = WalletUtils.canonical(walletAddress);
-    final level = (payload?['authLevel'] ?? payload?['walletAuthority'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    final provider =
-        (payload?['authProvider'] ?? '').toString().trim().toLowerCase();
-    if (currentWallet.isEmpty ||
-        (level != 'wallet_signed' && provider != 'wallet_signature')) {
-      throw StateError('Wallet-signed account authentication is required');
-    }
-    if (requestedWallet.isNotEmpty && requestedWallet != currentWallet) {
-      throw StateError(
-        'Account closure wallet does not match the signed-in account',
-      );
-    }
-    await deleteMyAccount();
-  }
-
-  /// Existing deprecated name; this closes the authenticated account.
-  @Deprecated('Use deleteMyAccount for account closure and its status receipt.')
-  Future<void> deleteMyAccountData({String? walletAddress}) =>
-      deleteMyWalletScopedData(walletAddress: walletAddress);
 
   // ==================== Search Endpoints ====================
 
@@ -14372,6 +12178,20 @@ class BackendApiService
     }
   }
 
+  /// The people [query] finds. Throws when the server refuses, cannot be
+  /// reached or could not look people up, so that never reads as nobody.
+  Future<List<Map<String, dynamic>>> searchProfiles(
+    String query, {
+    int limit = 20,
+  }) async {
+    final response = await search(query: query, type: 'profiles', limit: limit);
+    if (response['success'] != true ||
+        communitySearchKindDegraded(response, 'profiles')) {
+      throw StateError('Profile search did not load.');
+    }
+    return communitySearchRows(response, 'profiles');
+  }
+
   /// Get search suggestions (autocomplete)
   /// GET /api/search/suggestions?q=xxx
   Future<List<Map<String, dynamic>>> getSearchSuggestions({
@@ -14410,7 +12230,7 @@ class BackendApiService
           return jsonDecode(response.body);
         }
         if (response.statusCode == 429) {
-          _markRateLimited(key, response, defaultWindowMs: 900000);
+          _markRateLimited(key, response);
           throw Exception(_rateLimitMessage(key));
         }
         return null;
@@ -14445,7 +12265,7 @@ class BackendApiService
     }
   }
 
-  /// Get trending search terms
+  /// The tags people use most, as `{tag, count, post_count}`.
   /// GET /api/search/trending
   Future<List<Map<String, dynamic>>> getTrendingSearches({
     int limit = 10,
@@ -14466,7 +12286,16 @@ class BackendApiService
       if (response.statusCode == 200) {
         final jsonData = jsonDecode(response.body) as Map<String, dynamic>;
         final trending = jsonData['trending'] as List<dynamic>;
-        return trending.map((e) => e as Map<String, dynamic>).toList();
+        // The answer also names artworks and artists; only tags are tags.
+        return [
+          for (final item in trending.cast<Map<String, dynamic>>())
+            if (item['type'] == 'tag')
+              {
+                'tag': item['tag'],
+                'count': item['count'] ?? item['post_count'],
+                'post_count': item['post_count'],
+              },
+        ];
       } else {
         if (throwOnFailure) {
           throw StateError('Trending searches did not load.');
@@ -14514,27 +12343,12 @@ class BackendApiService
     String conversationId,
     String messageId,
     String emoji,
-  ) async {
-    try {
-      final response = await _delete(
-        Uri.parse(
-          '$baseUrl/api/messages/$conversationId/messages/$messageId/reactions',
-        ),
-        headers: _getHeaders(),
+  ) =>
+      _deleteAt(
+        '/api/messages/$conversationId/messages/$messageId/reactions',
         body: jsonEncode({'emoji': emoji}),
         isIdempotent: true,
       );
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to remove reaction: ${response.statusCode}');
-      }
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.removeMessageReaction failed: $e',
-      );
-      rethrow;
-    }
-  }
 }
 
 // Helper functions for model conversions
@@ -14667,56 +12481,17 @@ ArtMarker _artMarkerFromBackendJson(Map<String, dynamic> json) {
 }
 
 Map<String, dynamic>? _mergeMarkerMetadata(Map<String, dynamic> json) {
-  Map<String, dynamic>? metadata;
-
-  void merge(dynamic source) {
-    if (source is Map<String, dynamic>) {
-      metadata ??= <String, dynamic>{};
-      metadata!.addAll(source);
-    } else if (source is Map) {
-      metadata ??= <String, dynamic>{};
-      metadata!.addAll(Map<String, dynamic>.from(source));
-    }
-  }
-
-  merge(json['metadata']);
-  merge(json['meta']);
-  merge(json['marker_data'] ?? json['markerData']);
-  if (json['promotion'] is Map) {
-    merge({'promotion': json['promotion']});
-  }
-
-  final subjectType = json['subjectType'] ?? json['subject_type'];
-  final subjectId = json['subjectId'] ?? json['subject_id'];
-  final subjectTitle = json['subjectTitle'] ?? json['subject_title'];
-  final subjectLabel = json['subjectLabel'] ?? json['subject_label'];
-  final subjectCategory = json['subjectCategory'] ?? json['subject_category'];
-  if (subjectType != null &&
-      (metadata?['subjectType'] ?? metadata?['subject_type']) == null) {
-    merge({'subjectType': subjectType});
-  }
-  if (subjectId != null &&
-      (metadata?['subjectId'] ?? metadata?['subject_id']) == null) {
-    merge({'subjectId': subjectId});
-  }
-  if (subjectTitle != null &&
-      (metadata?['subjectTitle'] ?? metadata?['subject_title']) == null) {
-    merge({'subjectTitle': subjectTitle});
-  }
-  if (subjectLabel != null &&
-      (metadata?['subjectLabel'] ?? metadata?['subject_label']) == null) {
-    merge({'subjectLabel': subjectLabel});
-  }
-  if (subjectCategory != null &&
-      (metadata?['subjectCategory'] ?? metadata?['subject_category']) == null) {
-    merge({'subjectCategory': subjectCategory});
-  }
-
+  var metadata = ArtMarker.subjectMetadata(json, <Object?>[
+    json['metadata'],
+    json['meta'],
+    json['marker_data'] ?? json['markerData'],
+    if (json['promotion'] is Map) {'promotion': json['promotion']},
+  ]);
   final artworkPreview = json['artwork'];
   if (artworkPreview is Map) {
-    merge({'artwork': artworkPreview});
+    metadata ??= <String, dynamic>{};
+    metadata['artwork'] = artworkPreview;
   }
-
   return metadata;
 }
 
@@ -15051,7 +12826,9 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
                 .where((e) => e.isNotEmpty)
                 .toList();
           }
-        } catch (_) {}
+        } catch (_) {
+          // Invalid JSON lists fall back to comma-separated values.
+        }
       }
       return trimmed
           .split(',')
@@ -15074,10 +12851,7 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
 
   List<Map<String, dynamic>> parseGalleryMeta(dynamic raw) {
     if (raw is List) {
-      return raw
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList(growable: false);
+      return RecordValues.maps(raw);
     }
     if (raw is String) {
       final trimmed = raw.trim();
@@ -15085,10 +12859,7 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is List) {
-          return decoded
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList(growable: false);
+          return RecordValues.maps(decoded);
         }
       } catch (_) {
         return const <Map<String, dynamic>>[];
@@ -15406,46 +13177,6 @@ Artwork parseArtworkFromBackendJson(Map<String, dynamic> json) {
   );
 }
 
-CommunityLikeUser _communityLikeUserFromBackendJson(Map<String, dynamic> json) {
-  return _backendApiCommunityLikeUserFromBackendJson(json);
-}
-
-Map<String, dynamic> _buildCommunityPostPayload({
-  required String content,
-  String category = 'post',
-  List<String>? mediaUrls,
-  List<String>? mediaCids,
-  String? artworkId,
-  String? subjectType,
-  String? subjectId,
-  List<CommunitySubjectRef>? subjects,
-  String? postType,
-  List<String>? tags,
-  List<String>? mentions,
-  CommunityLocation? location,
-  String? locationName,
-  double? locationLat,
-  double? locationLng,
-}) {
-  return _backendApiBuildCommunityPostPayload(
-    content: content,
-    category: category,
-    mediaUrls: mediaUrls,
-    mediaCids: mediaCids,
-    artworkId: artworkId,
-    subjectType: subjectType,
-    subjectId: subjectId,
-    subjects: subjects,
-    postType: postType,
-    tags: tags,
-    mentions: mentions,
-    location: location,
-    locationName: locationName,
-    locationLat: locationLat,
-    locationLng: locationLng,
-  );
-}
-
 /// Keeps list rows with a usable raw string ID before strict model parsing.
 /// Non-map rows remain for each caller's existing shape validation to handle.
 List<dynamic> filterRowsWithNonEmptyStringIds(
@@ -15472,26 +13203,4 @@ List<dynamic> filterRowsWithNonEmptyStringIds(
     );
   }
   return kept;
-}
-
-CommunityPost _communityPostFromBackendJson(Map<String, dynamic> json) {
-  return _backendApiCommunityPostFromBackendJson(json);
-}
-
-GroupPostPreview? _groupPostPreviewFromJson(dynamic raw) {
-  return _backendApiGroupPostPreviewFromJson(raw);
-}
-
-CommunityGroupSummary _communityGroupSummaryFromJson(
-  Map<String, dynamic> json,
-) {
-  return _backendApiCommunityGroupSummaryFromJson(json);
-}
-
-Comment _commentFromBackendJson(Map<String, dynamic> json) {
-  return _backendApiCommentFromBackendJson(json);
-}
-
-List<Comment> _nestComments(List<Comment> comments) {
-  return _backendApiNestComments(comments);
 }

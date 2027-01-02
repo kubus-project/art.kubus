@@ -8,7 +8,7 @@ DateTime? _parseDateTime(dynamic value) {
   return DateTime.tryParse(raw);
 }
 
-bool _parseBool(dynamic value, bool fallback) {
+bool _parseBool(dynamic value) {
   if (value is bool) return value;
   if (value is num) return value != 0;
   if (value is String) {
@@ -20,7 +20,7 @@ bool _parseBool(dynamic value, bool fallback) {
       return false;
     }
   }
-  return fallback;
+  return true;
 }
 
 int _parseInt(dynamic value, int fallback) {
@@ -40,9 +40,6 @@ class CollectionArtworkRecord {
   final String? imageCid;
   final String? artistName;
   final ArtworkAuthorProfile? authorProfile;
-  final List<String> tags;
-  final DateTime? addedAt;
-  final String? notes;
 
   const CollectionArtworkRecord({
     required this.id,
@@ -52,17 +49,9 @@ class CollectionArtworkRecord {
     this.imageCid,
     this.artistName,
     this.authorProfile,
-    this.tags = const <String>[],
-    this.addedAt,
-    this.notes,
   });
 
   factory CollectionArtworkRecord.fromMap(Map<String, dynamic> map) {
-    final tagsRaw = map['tags'];
-    final tags = tagsRaw is List
-        ? tagsRaw.map((e) => e.toString()).toList(growable: false)
-        : const <String>[];
-
     String? nonEmptyString(dynamic value) {
       if (value == null) return null;
       final s = value.toString().trim();
@@ -130,9 +119,6 @@ class CollectionArtworkRecord {
           map['author_profile'] ??
           nestedArtwork?['authorProfile'] ??
           nestedArtwork?['author_profile']),
-      tags: tags,
-      addedAt: _parseDateTime(map['addedAt'] ?? map['added_at']),
-      notes: map['notes']?.toString(),
     );
   }
 }
@@ -196,7 +182,7 @@ class CollectionRecord {
       ownerUsername: ownerText('username'),
       name: _stringOrEmpty(map['name'] ?? map['title']),
       description: map['description']?.toString(),
-      isPublic: _parseBool(map['isPublic'] ?? map['is_public'], true),
+      isPublic: _parseBool(map['isPublic'] ?? map['is_public']),
       artworkCount: _parseInt(
           map['artworkCount'] ?? map['artwork_count'], artworks.length),
       thumbnailUrl: (map['thumbnailUrl'] ??

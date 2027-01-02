@@ -82,20 +82,6 @@ void main() {
     expect(requests, 0);
   });
 
-  test('self wallet is skipped', () async {
-    var requests = 0;
-    BackendApiService().setHttpClient(MockClient((request) async {
-      requests += 1;
-      return _mockResponse(request, wallet: wallet);
-    }));
-
-    ProfilePackagePrefetcher.prefetchVisible(wallet, selfWallet: wallet);
-    ProfilePackagePrefetcher.prefetchHighIntent(wallet, selfWallet: wallet);
-    await Future<void>.delayed(const Duration(milliseconds: 180));
-
-    expect(requests, 0);
-  });
-
   test('recent-window duplicate is skipped', () async {
     var profileRequests = 0;
     BackendApiService().setHttpClient(MockClient((request) async {

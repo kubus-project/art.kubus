@@ -1,6 +1,7 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/presence_provider.dart';
 import 'package:art_kubus/services/presence_api.dart';
+import 'package:art_kubus/widgets/profile/profile_portrait_photo_visibility.dart';
 import 'package:art_kubus/widgets/user_activity_status_line.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,14 +108,15 @@ void main() {
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: presenceProvider,
-          child: const MaterialApp(
-            locale: Locale('en'),
+          child: MaterialApp(
+            locale: const Locale('en'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             home: Scaffold(
-              body: UserActivityStatusLine(
-                walletAddress: wallet,
-                portraitIsDrawing: true,
+              body: ProfilePortraitPhotoVisibility(
+                photoOnShow: false,
+                onChanged: (_) {},
+                child: const UserActivityStatusLine(walletAddress: wallet),
               ),
             ),
           ),

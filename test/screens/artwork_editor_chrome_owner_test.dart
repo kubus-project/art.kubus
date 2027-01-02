@@ -41,8 +41,8 @@ class _FakeArtworkApi implements ArtworkBackendApi, ArtworkCurrentMediaApi {
 ///
 /// The desktop Artist Studio used to produce two titles and two back buttons
 /// for one artwork: the shell wrapped the editor in a `DesktopSubScreen`
-/// header, and the editor — seeing a wide window — built its own
-/// `DesktopCreatorShell` header inside it. The ownership is now an explicit
+/// header, and the editor — seeing a wide window — built its own header
+/// inside it. The ownership is now an explicit
 /// [ArtworkEditChrome] decision made by the caller, so this is a guard against
 /// anything inferring it from screen width again.
 void main() {

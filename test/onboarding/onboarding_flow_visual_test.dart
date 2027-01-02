@@ -143,7 +143,6 @@ void main() {
         await tester.pumpWidget(
           _buildTestApp(
             child: OnboardingFlowScreen(
-              forceDesktop: size.width >= 1024,
               initialStepId: 'walletBackupIntro',
             ),
             size: size,
@@ -168,7 +167,6 @@ void main() {
 
         expect(find.byType(KubusAlertDialog), findsOneWidget);
         expect(find.text(l10n.mnemonicRevealTitle), findsOneWidget);
-        expect(find.byType(LiquidGlassCard), findsNothing);
         expect(find.byType(LiquidGlassPanel), findsNothing);
         expect(tester.takeException(), isNull);
       }
@@ -213,7 +211,6 @@ void main() {
         find.byKey(const Key('onboarding_wallet_recovery_phrase')),
         findsOneWidget,
       );
-      expect(find.byType(LiquidGlassCard), findsNothing);
       expect(find.byType(LiquidGlassPanel), findsNothing);
       // This native test build has no Reown project ID, so the unavailable
       // external-wallet action must stay hidden after disclosure.
@@ -247,7 +244,6 @@ void main() {
       await tester.pumpWidget(
         _buildTestApp(
           child: const OnboardingFlowScreen(
-            forceDesktop: true,
             initialStepId: 'walletConnect',
           ),
           size: const Size(1440, 900),
@@ -278,7 +274,6 @@ void main() {
         await tester.pumpWidget(
           _buildTestApp(
             child: OnboardingFlowScreen(
-              forceDesktop: desktop,
               initialStepId: 'walletConnect',
             ),
             size: size,

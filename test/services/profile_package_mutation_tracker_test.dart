@@ -1,5 +1,5 @@
 import 'package:art_kubus/community/community_interactions.dart';
-import 'package:art_kubus/models/achievement_progress.dart' as legacy_progress;
+import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' as achievements;
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
@@ -34,18 +34,6 @@ void main() {
     expect(
       ProfilePackageMutationTracker.debugEvents.single.kind,
       ProfilePackageMutationKind.profileChanged,
-    );
-  });
-
-  test('profileMediaChanged invalidates full package', () {
-    ProfilePackageService.setCachedPackageForTesting(_package(wallet));
-
-    ProfilePackageMutationTracker.profileMediaChanged(wallet);
-
-    expect(ProfilePackageService.getCachedPackage(wallet), isNull);
-    expect(
-      ProfilePackageMutationTracker.debugEvents.single.kind,
-      ProfilePackageMutationKind.profileMediaChanged,
     );
   });
 
@@ -239,7 +227,7 @@ ProfilePackage _package(String wallet) {
     rarity: 'common',
     requiredCount: 3,
   );
-  final progress = legacy_progress.AchievementProgress(
+  final progress = AchievementProgress(
     achievementId: 'backend_milestone',
     currentProgress: 1,
     isCompleted: false,
@@ -255,14 +243,14 @@ ProfilePackage _package(String wallet) {
     isFollowing: false,
     isVerified: false,
     joinedDate: 'Joined 5/2026',
-    achievementProgress: <legacy_progress.AchievementProgress>[progress],
+    achievementProgress: <AchievementProgress>[progress],
     achievementDefinitions: <achievements.AchievementDefinition>[definition],
   );
 
   return ProfilePackage.fromParts(
     critical: ProfileCriticalPackage(
       user: user,
-      achievementProgress: <legacy_progress.AchievementProgress>[progress],
+      achievementProgress: <AchievementProgress>[progress],
       achievementDefinitions: <achievements.AchievementDefinition>[definition],
       publicStats: const <String, int>{'followers': 1, 'posts': 1},
       fetchedAt: DateTime.now(),
@@ -278,10 +266,12 @@ ProfilePackage _package(String wallet) {
 CommunityPost _post(String wallet) {
   return CommunityPost(
     id: 'post-1',
-    authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+    authorIdentityData: ProfileIdentityData.fromIdentityPayload(
       {
-        'walletAddress': wallet,
-        'displayName': 'Tracker User',
+        'author': {
+          'walletAddress': wallet,
+          'displayName': 'Tracker User',
+        }
       },
       fallbackLabel: 'Unknown author',
     ),
@@ -292,11 +282,10 @@ CommunityPost _post(String wallet) {
 
 achievements.AchievementEventResult _achievementResult() {
   return achievements.AchievementEventResult(
-    progress: const <achievements.AchievementProgress>[
-      achievements.AchievementProgress(
-        achievementCode: 'backend_milestone',
+    progress: const <AchievementProgress>[
+      AchievementProgress(
+        achievementId: 'backend_milestone',
         currentProgress: 2,
-        requiredCount: 3,
         isCompleted: false,
       ),
     ],

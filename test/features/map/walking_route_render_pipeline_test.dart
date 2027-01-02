@@ -216,6 +216,87 @@ void main() {
   });
 
   group('WalkingNavigationMapCoordinator', () {
+    for (final held in <String>['source', 'visibility']) {
+      for (final epoch in <int>[1, 2]) {
+        for (final syncedWhileHeld in <bool>[true, false]) {
+          test(
+              'a map replaced during the $held write gets the walking line '
+              '(epoch $epoch, synced while held: $syncedWhileHeld)', () async {
+            final first = _FakeMapLayersController();
+            final second = _FakeMapLayersController();
+            var manager = await _initializedManager(first, ids);
+            final replacement =
+                await _initializedManager(second, ids, styleEpoch: epoch);
+            var fits = 0;
+            final coordinator = WalkingNavigationMapCoordinator(
+              layersManager: () => manager,
+              isStyleReady: () => true,
+              shouldFollow: () => false,
+              followCamera: (_) async {},
+              fitRouteBounds: (_) async => fits += 1,
+            );
+            addTearDown(coordinator.dispose);
+            final navigation = await _activeNavigation();
+
+            final gate = Completer<void>();
+            if (held == 'source') first.sourceGate = gate;
+            if (held == 'visibility') first.visibilityGate = gate;
+            final stale = coordinator.sync(navigation);
+            await pumpEventQueue();
+
+            manager = replacement;
+            coordinator.resetForMapController();
+            if (syncedWhileHeld) await coordinator.sync(navigation);
+            gate.complete();
+            await stale;
+            if (!syncedWhileHeld) await coordinator.sync(navigation);
+            await pumpEventQueue();
+
+            expect(
+                second.updatedSourceData[ids.walkingRouteSourceId], isNotNull);
+            expect(second.visibilityWrites[ids.walkingRouteLayerId], isTrue);
+            expect(coordinator.isRouteVisuallyReady, isTrue);
+            expect(fits, 1);
+          });
+        }
+      }
+    }
+
+    test('a disposed coordinator neither finishes nor retries a walk',
+        () async {
+      final controller = _FakeMapLayersController();
+      final manager = await _initializedManager(controller, ids);
+      var ready = true;
+      var fits = 0;
+      var asked = 0;
+      final coordinator = WalkingNavigationMapCoordinator(
+        layersManager: () {
+          asked += 1;
+          return manager;
+        },
+        isStyleReady: () => ready,
+        shouldFollow: () => false,
+        followCamera: (_) async {},
+        fitRouteBounds: (_) async => fits += 1,
+      );
+      final navigation = await _activeNavigation();
+      final gate = Completer<void>();
+      controller.visibilityGate = gate;
+      final waiting = coordinator.sync(navigation);
+      await pumpEventQueue();
+
+      coordinator.dispose();
+      gate.complete();
+      await waiting;
+      expect(coordinator.isRouteVisuallyReady, isFalse);
+      expect(fits, 0);
+
+      ready = false;
+      asked = 0;
+      await coordinator.sync(navigation);
+      expect(asked, 0, reason: 'nothing is read and no retry is armed');
+    });
+
     test('retries the route write after the first write fails', () async {
       final controller = _FakeMapLayersController()
         ..failSetGeoJsonSource = true;
@@ -549,8 +630,9 @@ void main() {
 
 Future<MapLayersManager> _initializedManager(
   _FakeMapLayersController controller,
-  MapLayersIds ids,
-) async {
+  MapLayersIds ids, {
+  int styleEpoch = 1,
+}) async {
   final manager = MapLayersManager(
     controller: controller,
     ids: ids,
@@ -561,7 +643,7 @@ Future<MapLayersManager> _initializedManager(
         locationStroke: Color(0xFFFFFFFF),
       ),
     );
-  await manager.ensureInitialized(styleEpoch: 1);
+  await manager.ensureInitialized(styleEpoch: styleEpoch);
   controller.updatedSourceData.clear();
   controller.setGeoJsonSourceCalls = 0;
   controller.visibilityWrites.clear();
@@ -661,6 +743,8 @@ class _FakeMapLayersController implements MapLayersController {
   bool failSetLayerVisibility = false;
   bool holdSetGeoJsonSource = false;
   bool failWalkingRouteInstall = false;
+  Completer<void>? sourceGate;
+  Completer<void>? visibilityGate;
   int setGeoJsonSourceCalls = 0;
   final Set<String> installedLayerIds = <String>{};
 
@@ -691,17 +775,6 @@ class _FakeMapLayersController implements MapLayersController {
       throw StateError('style is mutating');
     }
   }
-
-  @override
-  Future<void> addFillLayer(String sourceId, String layerId,
-      ml.FillLayerProperties properties) async {}
-
-  @override
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  ) async {}
 
   @override
   Future<void> addSymbolLayer(
@@ -754,6 +827,7 @@ class _FakeMapLayersController implements MapLayersController {
       _heldWrites.add(completer);
       await completer.future;
     }
+    await sourceGate?.future;
     if (failSetGeoJsonSource) {
       throw StateError('style not ready');
     }
@@ -762,6 +836,7 @@ class _FakeMapLayersController implements MapLayersController {
 
   @override
   Future<void> setLayerVisibility(String layerId, bool visible) async {
+    await visibilityGate?.future;
     if (failSetLayerVisibility) {
       throw StateError('layer not ready');
     }

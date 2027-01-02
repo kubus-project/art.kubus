@@ -1,10 +1,7 @@
 // The community's leftovers in the family look: the subject picker (what is
 // linked stands on top, a failed list says so once), the comments under a post
-// and the video parts. With KUBUS_RUN_VISUAL_QA=1 it also writes frames to
-// output/qa/community-leftovers/.
+// and the video parts.
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -20,7 +17,6 @@ import 'package:art_kubus/widgets/community/community_inline_comments.dart';
 import 'package:art_kubus/widgets/community/community_subject_picker.dart';
 import 'package:art_kubus/widgets/community/community_video_controls.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -30,27 +26,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/product_surface_harness.dart';
 import '../../support/qa_font_loader.dart';
-
-final _frames = Platform.environment['KUBUS_RUN_VISUAL_QA'] == '1';
-const _out = 'output/qa/community-leftovers';
-final _boundary = GlobalKey();
+import '../../support/frames.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var frame = 0; frame < 12; frame++) {
     await tester.pump(const Duration(milliseconds: 250));
   }
-}
-
-Future<void> _shoot(WidgetTester tester, String name) async {
-  if (!_frames) return;
-  final boundary =
-      _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  Directory(_out).createSync(recursive: true);
-  await tester.runAsync(() async {
-    final image = await boundary.toImage();
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('$_out/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
-  });
 }
 
 void _serve(bool Function() failing) {
@@ -100,7 +81,7 @@ Future<List<String>> _pump(
   Brightness brightness = Brightness.light,
   double textScale = 1.0,
 }) async {
-  if (_frames) await tester.runAsync(QaFontLoader.ensureLoaded);
+  await tester.runAsync(QaFontLoader.ensureLoaded);
   final handler = FlutterError.onError;
   final errors = await pumpProductSurface(
     tester,
@@ -109,13 +90,10 @@ Future<List<String>> _pump(
     locale: locale,
     brightness: brightness,
     textScale: textScale,
-    builder: (context, app) => RepaintBoundary(
-      key: _boundary,
-      child: MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: app!,
-      ),
+    builder: (context, app) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: app!,
     ),
   );
   FlutterError.onError = handler;
@@ -174,7 +152,7 @@ void main() {
       expect(find.text(l10n.communitySubjectSelectTitle), findsOneWidget);
       expect(find.text('Rooms for listening'), findsOneWidget);
       expect(find.text('Open rooms'), findsOneWidget);
-      await _shoot(tester, 'picker-${size.width.toInt()}-$locale');
+      await saveFrame(tester, 'picker-${size.width.toInt()}-$locale');
       await tester.tap(find.text(l10n.commonRemove));
       await _settle(tester);
       expect(result?.cleared, isTrue);
@@ -193,7 +171,7 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
     expect(find.text(l10n.communitySubjectPickerEmptyExhibition), findsNothing);
-    await _shoot(tester, 'picker-390-failed');
+    await saveFrame(tester, 'picker-390-failed');
     failing = false;
     await tester.tap(find.text(l10n.commonRetry));
     await _settle(tester);
@@ -257,7 +235,7 @@ void main() {
       expect(find.text('0'), findsNothing);
       await tester.tap(find.text(l10n.commonReply).last);
       expect(replied, 'b');
-      await _shoot(tester, 'comments-${size.width.toInt()}');
+      await saveFrame(tester, 'comments-${size.width.toInt()}');
     });
   }
 
@@ -359,7 +337,7 @@ void main() {
       size: const Size(390, 520),
     );
     expect(errors, isEmpty);
-    await _shoot(tester, 'video-parts-390');
+    await saveFrame(tester, 'video-parts-390');
     final l10n = lookupAppLocalizations(const Locale('en'));
     await tester.tap(find.text(l10n.communityMediaVideoRetry));
     expect(retried, 1);

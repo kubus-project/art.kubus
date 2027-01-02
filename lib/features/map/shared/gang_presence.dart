@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/institution.dart';
+import '../../../utils/programme_schedule.dart';
 
 enum GangAnimal { billy, rolli }
 
@@ -28,11 +29,9 @@ class GangPresence {
     required this.markerId,
     required this.venueId,
     required this.animals,
-    this.modelKey = '',
   });
 
   final String markerId;
-  final String modelKey;
   final String venueId;
   final List<GangAnimal> animals;
 
@@ -191,10 +190,7 @@ List<GangAnimal> gangAnimalsForShareSlot(int slot) {
 }
 
 int gangShareSlotForVenue(String venueId, DateTime localDay) {
-  final day = '${localDay.year.toString().padLeft(4, '0')}-'
-      '${localDay.month.toString().padLeft(2, '0')}-'
-      '${localDay.day.toString().padLeft(2, '0')}';
-  final input = utf8.encode('$venueId|$day');
+  final input = utf8.encode('$venueId|${dayText(localDay)}');
   var hash = 0x811c9dc5;
   for (final byte in input) {
     hash ^= byte;
@@ -222,13 +218,11 @@ List<GangAnimal> gangAnimalsForVenue({
   required DateTime localDay,
   required String recordedKind,
   required String markerModelKey,
-  String markerType = 'institution',
   bool showGang = true,
-  bool hasPhotoCover = false,
   bool reduceMotion = false,
 }) {
   final id = venueId.trim();
-  if (!showGang || id.isEmpty || markerType != 'institution' || hasPhotoCover) {
+  if (!showGang || id.isEmpty) {
     return const <GangAnimal>[];
   }
   if (!gangVenueKindMayCarry(recordedKind) ||
@@ -391,9 +385,8 @@ GangTipContent? gangTipContentFor({
   required GangVenueFact fact,
   required String plainFact,
   required AppLocalizations l10n,
-  bool showGang = true,
 }) {
-  if (!showGang || animals.isEmpty) return null;
+  if (animals.isEmpty) return null;
   final line = _approvedGangLine(animals, fact, l10n);
   if (line == null) return null;
   if (line.trim().isNotEmpty) {

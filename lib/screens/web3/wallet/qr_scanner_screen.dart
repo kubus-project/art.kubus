@@ -18,6 +18,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../../../widgets/common/kubus_scan_corners.dart';
 
 class QRScannerScreen extends StatefulWidget {
   const QRScannerScreen({super.key});
@@ -177,7 +178,7 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
           aspectRatio: 4 / 3,
           child: CustomPaint(
             foregroundPainter:
-                _ScanCornerMarks(KubusFamilyColors.of(context).ink),
+                KubusScanCorners(KubusFamilyColors.of(context).ink),
             child: MobileScanner(
               controller: _controller,
               fit: BoxFit.cover,
@@ -430,33 +431,17 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
 
     try {
       if (!mounted) return;
-      final confirm = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          final confirmL10n = AppLocalizations.of(dialogContext)!;
-          return KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            title: Text(confirmL10n.exhibitionDetailPoapEligibilityVerified),
-            content: Text(
-              confirmL10n.exhibitionDetailPoapEligibilityClaimReadyHint,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(confirmL10n.commonCancel),
-              ),
-              KubusButton(
-                form: true,
-                label: confirmL10n.commonContinue,
-                onPressed: () => Navigator.pop(dialogContext, true),
-              ),
-            ],
-          );
-        },
+      final l10n = AppLocalizations.of(context)!;
+      final confirm = await showKubusConfirm(
+        context,
+        title: l10n.exhibitionDetailPoapEligibilityVerified,
+        body: l10n.exhibitionDetailPoapEligibilityClaimReadyHint,
+        action: l10n.commonContinue,
+        destructive: false,
       );
 
       if (!mounted) return;
-      if (confirm != true) {
+      if (!confirm) {
         return;
       }
 
@@ -536,37 +521,4 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       );
     }
   }
-}
-
-class _ScanCornerMarks extends CustomPainter {
-  const _ScanCornerMarks(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.square;
-    final inset = 13.0;
-    final length = size.shortestSide * 0.14;
-    final left = inset;
-    final top = inset;
-    final right = size.width - inset;
-    final bottom = size.height - inset;
-    canvas
-      ..drawLine(Offset(left, top), Offset(left + length, top), paint)
-      ..drawLine(Offset(left, top), Offset(left, top + length), paint)
-      ..drawLine(Offset(right, top), Offset(right - length, top), paint)
-      ..drawLine(Offset(right, top), Offset(right, top + length), paint)
-      ..drawLine(Offset(left, bottom), Offset(left + length, bottom), paint)
-      ..drawLine(Offset(left, bottom), Offset(left, bottom - length), paint)
-      ..drawLine(Offset(right, bottom), Offset(right - length, bottom), paint)
-      ..drawLine(Offset(right, bottom), Offset(right, bottom - length), paint);
-  }
-
-  @override
-  bool shouldRepaint(_ScanCornerMarks oldDelegate) =>
-      oldDelegate.color != color;
 }

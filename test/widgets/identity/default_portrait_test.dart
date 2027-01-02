@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../support/frames.dart';
 
 void main() {
   test('the complete SVG matches the shared Node artwork byte for byte', () {
@@ -60,7 +59,6 @@ void main() {
             ),
           ),
         );
-    const boundary = ValueKey('portrait-sheet');
     tester.view.physicalSize = const Size(960, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -68,13 +66,10 @@ void main() {
       textDirection: TextDirection.ltr,
       child: MediaQuery(
         data: const MediaQueryData(disableAnimations: true),
-        child: RepaintBoundary(
-          key: boundary,
-          child: Column(children: [
-            for (final mode in [Brightness.light, Brightness.dark])
-              for (final place in [false, true]) row(mode, place),
-          ]),
-        ),
+        child: Column(children: [
+          for (final mode in [Brightness.light, Brightness.dark])
+            for (final place in [false, true]) row(mode, place),
+        ]),
       ),
     ));
     await tester.pumpAndSettle();
@@ -86,16 +81,6 @@ void main() {
       expect(tiles, findsNWidgets(24));
       expect(tester.getSize(tiles.first), Size.square(side));
     }
-    const proof = String.fromEnvironment('PORTRAIT_PROOF');
-    if (proof.isNotEmpty) {
-      final region =
-          tester.renderObject<RenderRepaintBoundary>(find.byKey(boundary));
-      await tester.runAsync(() async {
-        final image = await region.toImage();
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        File(proof).writeAsBytesSync(bytes!.buffer.asUint8List());
-        image.dispose();
-      });
-    }
+    await saveFrame(tester, 'default-portraits');
   });
 }

@@ -59,7 +59,6 @@ void main() {
     (1920, KubusDialogSize.compact),
     (1440, KubusDialogSize.standard),
     (1920, KubusDialogSize.standard),
-    (1920, KubusDialogSize.wide),
   ]) {
     testWidgets(
         '${c.$2.name} dialog stays within ${c.$2.maxWidth} on ${c.$1}px',

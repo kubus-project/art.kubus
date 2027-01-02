@@ -202,7 +202,6 @@ class SecurityGateProvider extends ChangeNotifier
 
   bool get isLocked => _locked;
   SecurityLockReason? get lockReason => _lockReason;
-  AuthFailureContext? get authFailureContext => _authFailureContext;
   bool get isBusy => _busy || _loggingOut;
   bool get hasLocalAccount => _hasLocalAccount;
 
@@ -266,9 +265,6 @@ class SecurityGateProvider extends ChangeNotifier
     _resetInactivityTimer();
     notifyListeners();
   }
-
-  Future<void> refreshLocalAccountState({SharedPreferences? prefs}) =>
-      _refreshLocalAccountState(isCurrent: _alwaysCurrent, prefs: prefs);
 
   Future<void> _refreshLocalAccountState({
     required bool Function() isCurrent,
@@ -399,7 +395,7 @@ class SecurityGateProvider extends ChangeNotifier
       if (kDebugMode) {
         debugPrint('SecurityGateProvider lock decision bounded: $e');
       }
-      await _lockAfterUnreadableDecision(SecurityLockReason.autoLock);
+      await _lockAfterUnreadableDecision();
     } finally {
       _endLockDecision();
     }
@@ -426,7 +422,7 @@ class SecurityGateProvider extends ChangeNotifier
       if (kDebugMode) {
         debugPrint('SecurityGateProvider._enforceColdStartLock failed: $e');
       }
-      await _lockAfterUnreadableDecision(SecurityLockReason.autoLock);
+      await _lockAfterUnreadableDecision();
     }
   }
 
@@ -434,27 +430,27 @@ class SecurityGateProvider extends ChangeNotifier
   /// known settings required a PIN, or, with no settings loaded, when the
   /// persisted flag says so or cannot be read. Ignores [_hasLocalAccount]:
   /// that flag is exactly what may be unreadable here.
-  Future<void> _lockAfterUnreadableDecision(SecurityLockReason reason) async {
+  Future<void> _lockAfterUnreadableDecision() async {
     try {
-      await _lockAfterUnreadableDecisionUnbounded(reason)
+      await _lockAfterUnreadableDecisionUnbounded()
           .timeout(_lockDecisionTimeout);
     } catch (_) {
       // The fallback itself hung (its prefs read or PIN check). Lock directly,
       // without awaiting anything, unless loaded settings say no PIN is needed.
       final loaded = _settings;
       if (loaded == null || _appLockRequired(loaded)) {
-        _engageLockDirectly(reason);
+        _engageLockDirectly();
       }
     }
   }
 
   /// Sets the locked state without awaiting the wallet. Only the fail-closed
   /// fallback uses it, when the PIN check itself cannot complete.
-  void _engageLockDirectly(SecurityLockReason reason) {
+  void _engageLockDirectly() {
     if (_locked) return;
     _locked = true;
     _automaticBiometricPromptAttempted = false;
-    _lockReason = reason;
+    _lockReason = SecurityLockReason.autoLock;
     _authFailureContext = null;
     _forgetSignInFromLock();
     _heldAccountKey = AccountIdentity.accountKey;
@@ -463,8 +459,7 @@ class SecurityGateProvider extends ChangeNotifier
     notifyListeners();
   }
 
-  Future<void> _lockAfterUnreadableDecisionUnbounded(
-      SecurityLockReason reason) async {
+  Future<void> _lockAfterUnreadableDecisionUnbounded() async {
     try {
       final loaded = _settings;
       final bool wantLock;
@@ -477,12 +472,12 @@ class SecurityGateProvider extends ChangeNotifier
               SettingsState.defaults().requirePin;
         } catch (_) {
           // Unreadable flag: a PIN is presumed to exist, so lock.
-          await _applyLock(reason);
+          await _applyLock(SecurityLockReason.autoLock);
           return;
         }
       }
       if (!wantLock) return;
-      await _applyLock(reason);
+      await _applyLock(SecurityLockReason.autoLock);
     } catch (_) {
       // The lock itself could not be applied; nothing further to do here.
     }
@@ -531,7 +526,7 @@ class SecurityGateProvider extends ChangeNotifier
       if (kDebugMode) {
         debugPrint('SecurityGateProvider._handleResumed failed: $e');
       }
-      await _lockAfterUnreadableDecision(SecurityLockReason.autoLock);
+      await _lockAfterUnreadableDecision();
     }
   }
 
@@ -575,7 +570,9 @@ class SecurityGateProvider extends ChangeNotifier
       _hasLocalAccount = hasAccount;
       _settings = stored;
       if (!_shouldAutoLock()) return;
-    } catch (_) {}
+    } catch (_) {
+      // A settings read failure must not skip the already requested lock.
+    }
     await lock(SecurityLockReason.autoLock);
   }
 
@@ -829,7 +826,9 @@ class SecurityGateProvider extends ChangeNotifier
       _hasLocalAccount = AuthGatingService.hasLocalAccountSync(prefs: prefs);
       // Read each time: signing out may have cleared the lock settings.
       _settings = SettingsState.fromPrefs(prefs);
-    } catch (_) {}
+    } catch (_) {
+      // Reauthentication continues with the last in-memory gate snapshot.
+    }
 
     // While a registration/account-link transaction is in flight the
     // onboarding flow owns auth-error UX (inline retry, guards, recovery).
@@ -876,21 +875,6 @@ class SecurityGateProvider extends ChangeNotifier
       if (api.signInIsUnderWay) _cooldownUntil = null;
       return const AuthReauthResult(AuthReauthOutcome.notEnabled,
           message: 'Session still valid; not an expiry');
-    }
-
-    if (prefs != null) {
-      final sessionStatus =
-          AuthGatingService.evaluateStoredSession(prefs: prefs);
-      if (sessionStatus == StoredSessionStatus.refreshRequired) {
-        final restored = await BackendApiService().restoreExistingSession(
-          allowRefresh: false,
-        );
-        if (!_isCurrent(epoch)) return _staleReauth;
-        if (restored) {
-          _cooldownUntil = DateTime.now().add(_promptCooldown);
-          return const AuthReauthResult(AuthReauthOutcome.success);
-        }
-      }
     }
 
     // Only prompt for re-auth if:
@@ -1298,7 +1282,6 @@ class SecurityGateProvider extends ChangeNotifier
       }
     } else if (reason == SecurityLockReason.autoLock) {
       await _attemptManagedWalletReconnect(
-        refreshBackendSession: false,
         expectedAuthEpoch: authEpoch,
       );
       if (!_isCurrent(epoch)) return false;
@@ -1311,7 +1294,6 @@ class SecurityGateProvider extends ChangeNotifier
   }
 
   Future<void> _attemptManagedWalletReconnect({
-    required bool refreshBackendSession,
     required int expectedAuthEpoch,
   }) async {
     final wallet = _walletProvider;
@@ -1322,7 +1304,7 @@ class SecurityGateProvider extends ChangeNotifier
       final walletAddress = await _resolveWalletAddress();
       await wallet.recoverManagedWalletSession(
         walletAddress: walletAddress?.trim(),
-        refreshBackendSession: refreshBackendSession,
+        refreshBackendSession: false,
         expectedAuthEpoch: expectedAuthEpoch,
       );
     } catch (e) {
@@ -1361,12 +1343,11 @@ class SecurityGateProvider extends ChangeNotifier
             expectedAuthEpoch: authEpoch,
           );
           if (!renewed) {
-            await BackendApiService()
-                .restoreExistingSession(allowRefresh: false);
+            await BackendApiService().restoreExistingSession();
           }
         }
       } else {
-        await BackendApiService().restoreExistingSession(allowRefresh: false);
+        await BackendApiService().restoreExistingSession();
       }
       return BackendApiService().hasAuthSession &&
           AuthGatingService.isAccessTokenValid(
@@ -1395,7 +1376,9 @@ class SecurityGateProvider extends ChangeNotifier
       final prefs = await SharedPreferences.getInstance();
       return StoredWalletAddress.read(
           prefs, const <String>['wallet_address', 'wallet', 'walletAddress']);
-    } catch (_) {}
+    } catch (_) {
+      // No stored address is available to this lookup.
+    }
     return null;
   }
 

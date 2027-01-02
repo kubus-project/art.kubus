@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -177,6 +178,7 @@ void main() {
     Map<String, dynamic>? set,
     int setStatus = 200,
     String locale = 'en',
+    Size size = const Size(800, 1400),
     Future<void>? setGate,
     Future<void>? imageGate,
     Future<void>? postGate,
@@ -191,7 +193,7 @@ void main() {
     // A tall surface keeps an image and its decisions on screen together, so
     // the finders see them without scrolling.
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);
     http.Response answerSet(Map<String, dynamic> value) {
       lastReadDigest = value['manifestSha256'] as String?;
@@ -393,6 +395,32 @@ void main() {
     expect(find.text('Not a face: part of the artwork'), findsNothing);
     expect(find.text('This person gave permission'), findsNothing);
     expect(find.byType(TextFormField), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the review is a family page with its content on the edge',
+      (tester) async {
+    await mount(tester, size: const Size(390, 1400));
+    await finishRoute(tester);
+    expectFamilyPage();
+    final tiles = find.byWidgetPredicate((widget) =>
+        widget.key is ValueKey<String> &&
+        (widget.key! as ValueKey<String>).value.startsWith('mask-tile-'));
+    expect(
+        [for (var i = 0; i < tiles.evaluate().length; i++) tiles.at(i)]
+            .map((tile) => tester.getTopLeft(tile).dx)
+            .reduce(math.min),
+        moreOrLessEquals(21, epsilon: .5));
+    expect(
+        tester.getTopLeft(find.byKey(const ValueKey('mask-notice-square'))).dx,
+        moreOrLessEquals(21, epsilon: .5));
+    await openImage(tester, 'photo_00002');
+    final squares = find.byType(KubusCheckSquare);
+    expect(squares, findsWidgets);
+    for (var i = 0; i < squares.evaluate().length; i++) {
+      expect(tester.getTopLeft(squares.at(i)).dx,
+          moreOrLessEquals(21, epsilon: .5));
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

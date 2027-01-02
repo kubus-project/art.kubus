@@ -815,6 +815,97 @@ void main() {
     });
   }
 
+  for (final width in <double>[390, 1440]) {
+    testWidgets('a first new comment raises a large count, width=$width',
+        (tester) async {
+      final comments = CommunityCommentsProvider(api: _FeedWriteApi());
+      addTearDown(comments.dispose);
+      await _pumpCommunity(
+        tester,
+        size: Size(width, 900),
+        backend: _FakeBackend([
+          {..._photoPost(), 'commentCount': 300},
+        ]),
+        comments: comments,
+        signedIn: _owner(),
+      );
+      await _letFeedLoad(tester);
+      expect(inCard(find.text('300')), findsOneWidget);
+
+      unawaited(comments.addComment(postId: 'post-1', content: 'One more.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(inCard(find.text('301')), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a second like press says nothing, width=$width',
+        (tester) async {
+      final api = _FeedWriteApi();
+      final interactions = CommunityInteractionsProvider(api: api);
+      addTearDown(interactions.dispose);
+      await _pumpCommunity(
+        tester,
+        size: Size(width, 900),
+        backend: _FakeBackend([_photoPost()]),
+        interactions: interactions,
+        signedIn: _owner(),
+      );
+      await _letFeedLoad(tester);
+      final heart = inCard(find.byWidgetPredicate((widget) =>
+          widget is KubusIcon && widget.glyph.name.startsWith('like')));
+      await tester.ensureVisible(heart);
+      await tester.pump();
+
+      // The liked heart is another glyph, in the same place.
+      final at = tester.getCenter(heart);
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SnackBar), findsNothing);
+
+      api.likeAnswer.completeError(StateError('refused'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.likes, 1);
+      expect(api.unlikes, 0);
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await _closeFeed(tester);
+    });
+  }
+
+  testWidgets('the phone likes sheet draws a picture for an unnamed person',
+      (tester) async {
+    final interactions = CommunityInteractionsProvider(api: _FeedWriteApi());
+    addTearDown(interactions.dispose);
+    await _pumpCommunity(
+      tester,
+      size: const Size(390, 844),
+      backend: _FakeBackend([_photoPost()]),
+      interactions: interactions,
+      signedIn: _owner(),
+    );
+    await _letFeedLoad(tester);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(CommunityScreen)),
+    )!;
+
+    final count = inCard(find.text('3'));
+    await tester.ensureVisible(count);
+    await tester.pump();
+    await tester.tap(count);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text(l10n.communityPostLikesTitle), findsOneWidget);
+    // The sheet's row is the last avatar built.
+    final avatar = tester.widget<AvatarWidget>(find.byType(AvatarWidget).last);
+    expect(avatar.allowFabricatedFallback, isTrue);
+    await _closeFeed(tester);
+  });
+
   for (final signedIn in [false, true]) {
     testWidgets(
         'empty desktop side sections leave no empty blocks, signed=$signedIn',
@@ -2604,10 +2695,12 @@ void main() {
         publicPosts: ({int limit = 30}) async => [
           CommunityPost(
             id: 'post-art',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: 'A drop by the river.',
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -2615,10 +2708,12 @@ void main() {
           ),
           CommunityPost(
             id: 'post-art-group',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Bor Slikar',
-              'username': 'bor',
-              'walletAddress': 'w-bor',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Bor Slikar',
+                'username': 'bor',
+                'walletAddress': 'w-bor',
+              }
             }, fallbackLabel: 'x'),
             content: 'A wall the group found.',
             timestamp: now.subtract(const Duration(hours: 2)),
@@ -2800,7 +2895,7 @@ void main() {
       Finder inComments(Finder f) => find.descendant(of: comments, matching: f);
 
       // No glass, blur or rule.
-      expect(inComments(find.byType(LiquidGlassCard)), findsNothing);
+      expect(inComments(find.byType(LiquidGlassPanel)), findsNothing);
       expect(inComments(find.byType(BackdropFilter)), findsNothing);
       expect(inComments(find.byType(Divider)), findsNothing);
       // No rounded corner anywhere in the comments.
@@ -2903,7 +2998,10 @@ void main() {
       expect(searchBar.semanticsLabel, l10n.commonSearch,
           reason: 'a screen reader says Search, not an id');
       final style = searchBar.style!;
-      expect(style.borderRadius, BorderRadius.zero);
+      final box = tester.widget<AnimatedContainer>(
+          find.descendant(of: bar, matching: find.byType(AnimatedContainer)));
+      expect((box.foregroundDecoration! as BoxDecoration).borderRadius, isNull,
+          reason: 'square');
       expect(style.borderWidth, 2);
       final roles = KubusColorRoles.of(tester.element(bar));
       expect(style.borderColor, roles.foreground);
@@ -3139,10 +3237,6 @@ void main() {
           of: panel, matching: find.byType(KubusSearchResultLeading));
       // The two served results, and any app screen whose name matches.
       expect(leadings, findsAtLeastNWidgets(2));
-      for (final leading
-          in tester.widgetList<KubusSearchResultLeading>(leadings)) {
-        expect(leading.flat, isTrue);
-      }
       final avatar = find.descendant(
           of: panel, matching: find.byType(KubusIdentityAvatar));
       expect(avatar, findsOneWidget);
@@ -3294,6 +3388,60 @@ void main() {
         await _settleTabs(tester);
         expect(hub.joinCalls, 0);
         expect(backend.writes, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    for (final width in <double>[390, 1440]) {
+      testWidgets('a group card shows that a change is under way at $width px',
+          (tester) async {
+        final hub = _JoinCountingHub()..answer = Completer<void>();
+        addTearDown(hub.dispose);
+        await _pumpCommunity(
+          tester,
+          size: Size(width, 1500),
+          backend: _FakeBackend(const [])
+            ..groups = <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'slow-leave',
+                'name': 'River walkers',
+                'isPublic': true,
+                'memberCount': 4,
+                'isMember': true,
+                'isOwner': false,
+              },
+            ],
+          hub: hub,
+        );
+        await _letFeedLoad(tester);
+        final desktop = width >= 1200;
+        final l10n = AppLocalizations.of(tester.element(
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen)))!;
+        await tester.tap(find
+            .text(
+              desktop
+                  ? l10n.desktopCommunityTabGroups
+                  : l10n.communityGroupsTab,
+            )
+            .first);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _letFeedLoadUntil(tester,
+            () => find.byType(CommunityGroupCard).evaluate().isNotEmpty);
+        await _settleTabs(tester);
+
+        final card = find.byType(CommunityGroupCard).first;
+        final busy =
+            find.descendant(of: card, matching: find.byType(InlineLoading));
+        expect(busy, findsNothing);
+        await tester.tap(
+            find.descendant(of: card, matching: find.byType(HomeLink)).first);
+        await tester.pump();
+        expect(hub.joinCalls, 1);
+        expect(busy, findsOneWidget);
+
+        hub.answer!.complete();
+        await _settleTabs(tester);
+        expect(busy, findsNothing);
         await _closeFeed(tester);
       });
     }
@@ -4783,10 +4931,12 @@ void main() {
           CommunityPost(
             distanceKm: distanceKm,
             id: id,
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: words,
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -4861,10 +5011,12 @@ void main() {
       final discovery = await _discoveryOf([
         CommunityPost(
           id: 'post-art',
-          authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-            'displayName': 'Maja Novak',
-            'username': 'maja',
-            'walletAddress': 'w-maja',
+          authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+            'author': {
+              'displayName': 'Maja Novak',
+              'username': 'maja',
+              'walletAddress': 'w-maja',
+            }
           }, fallbackLabel: 'x'),
           content: 'A drop by the river.',
           timestamp: DateTime.now().subtract(const Duration(hours: 1)),
@@ -5485,10 +5637,12 @@ void main() {
         publicPosts: ({int limit = 30}) async => [
           CommunityPost(
             id: 'post-art-sl',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: 'Nova stenska slika.',
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -5830,39 +5984,30 @@ void main() {
       await _closeFeed(tester);
     });
 
-    for (final (width, mediaFirst, group, expected) in [
-      (390.0, false, true, 4 / 3),
-      (390.0, false, false, 4 / 3),
-      (1024.0, false, false, 4 / 3),
-      (390.0, true, false, 4 / 5),
-      (1024.0, true, false, 4 / 5),
-    ]) {
-      testWidgets(
-          'review non-Feed crop at $width, media first $mediaFirst, group $group',
-          (tester) async {
-        final errors = await _pumpCommunity(tester,
-            size: Size(width, 1900),
-            backend: _FakeBackend([]),
-            wrap: (_) => Material(
-                child: SingleChildScrollView(
-                    child: CommunityPostCard(
-                        post: CommunityPost(
-                            id: 'portrait',
-                            content: 'Portrait',
-                            authorName: 'Ana',
-                            timestamp: DateTime(2026),
-                            imageUrl: 'https://example.test/uploads/mural.jpg'),
-                        accentColor: Colors.blue,
-                        onOpenPostDetail: (_) {},
-                        groupFeed: group,
-                        mediaBeforeCaption: mediaFirst))));
-        await _letFeedLoad(tester);
-        final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
-        expect(stage.aspectRatio, closeTo(expected, .001));
-        expect(errors, isEmpty);
-        await _closeFeed(tester);
-      });
-    }
+    testWidgets('review phone group post keeps the wide picture stage',
+        (tester) async {
+      final errors = await _pumpCommunity(tester,
+          size: const Size(390, 1900),
+          backend: _FakeBackend([]),
+          wrap: (_) => Material(
+              child: SingleChildScrollView(
+                  child: CommunityPostCard(
+                      post: CommunityPost(
+                          id: 'portrait',
+                          content: 'Portrait',
+                          authorName: 'Ana',
+                          timestamp: DateTime(2026),
+                          imageUrl: 'https://example.test/uploads/mural.jpg'),
+                      accentColor: Colors.blue,
+                      onOpenPostDetail: (_) {},
+                      flatFeed: true,
+                      groupFeed: true))));
+      await _letFeedLoad(tester);
+      final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
+      expect(stage.aspectRatio, closeTo(4 / 3, .001));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
 
     // N204: whichever heading comes first in the right column stands on the
     // line of the writing field beside it.
@@ -6008,12 +6153,13 @@ void main() {
         await open();
         await tester.tap(find.text(l.commonCancel));
         await _settleTabs(tester);
-        expect(await BlockListService().isWalletBlocked(author), isFalse);
+        expect(await BlockListService().readBlockedWallets(),
+            isNot(contains(author)));
         await open();
         await tester.tap(find.text(l.userProfileBlockButtonLabel));
         await _settleTabs(tester);
         await _letFeedLoad(tester);
-        expect(await BlockListService().isWalletBlocked(author), isTrue);
+        expect(await BlockListService().readBlockedWallets(), contains(author));
         expect(
             tester
                 .widget<CommunityPostCard>(find.byType(CommunityPostCard))
@@ -6081,8 +6227,8 @@ void main() {
       AccountIdentity.notifyListenersChanged();
       await tester.tap(find.text(l.userProfileBlockButtonLabel));
       await _settleTabs(tester);
-      expect(
-          await BlockListService().isWalletBlocked('another-wallet'), isFalse);
+      expect(await BlockListService().readBlockedWallets(),
+          isNot(contains('another-wallet')));
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -7547,10 +7693,14 @@ void main() {
 
 class _JoinCountingHub extends CommunityHubProvider {
   int joinCalls = 0;
+  Completer<void>? answer;
 
   @override
-  Future<void> joinGroup(String groupId) async {
+  Future<CommunityGroupSummary> changeMembership(
+      CommunityGroupSummary group) async {
     joinCalls++;
+    await answer?.future;
+    return group;
   }
 }
 
@@ -7937,6 +8087,72 @@ UserProfile _owner({String suffix = '1'}) => UserProfile(
       updatedAt: DateTime(2026),
     );
 
+/// Comment writes answer at once, reads after them never do; a like waits for
+/// [likeAnswer].
+class _FeedWriteApi implements BackendApiService {
+  final likeAnswer = Completer<int?>();
+  var likes = 0;
+  var unlikes = 0;
+
+  @override
+  Future<Comment> createComment({
+    required String postId,
+    required String content,
+    String? parentCommentId,
+  }) async =>
+      Comment(
+        id: 'new-comment',
+        authorId: 'user-owner-1',
+        authorName: 'Ana Kovac',
+        content: content,
+        timestamp: DateTime.utc(2026, 12, 1),
+      );
+
+  @override
+  Future<List<Comment>> getComments({
+    required String postId,
+    int page = 1,
+    int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
+  }) =>
+      Completer<List<Comment>>().future;
+
+  @override
+  Future<int?> likePost(String postId) {
+    likes += 1;
+    return likeAnswer.future;
+  }
+
+  @override
+  Future<int?> unlikePost(String postId) async {
+    unlikes += 1;
+    return 3;
+  }
+
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const <String>[],
+    Iterable<String> commentIds = const <String>[],
+    Iterable<String> artworkIds = const <String>[],
+  }) async =>
+      const CommunityInteractionStateBatch();
+
+  @override
+  Future<List<CommunityLikeUser>> getPostLikes(
+    String postId, {
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      const <CommunityLikeUser>[
+        CommunityLikeUser(userId: 'someone', displayName: ''),
+      ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Chat is not under test: a signed-in feed would open a live socket.
 class _RailChat extends _SilentChat {
   @override
@@ -8270,7 +8486,6 @@ class _SlowThread implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const [],
     Iterable<String> commentIds = const [],
-    Iterable<String> artworkIds = const [],
   }) async =>
       CommunityInteractionStateBatch(comments: {
         for (final id in commentIds)

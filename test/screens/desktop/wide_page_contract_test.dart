@@ -20,7 +20,6 @@ import 'package:art_kubus/widgets/profile/profile_gone_body.dart';
 import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/public_entity_not_found_body.dart';
 import 'package:art_kubus/widgets/security/two_step_entry_page.dart';
-import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/widgets/profile/family_page_measure.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
@@ -213,19 +212,9 @@ void main() {
     ),
     (
       'a person who is gone',
-      const Scaffold(body: ProfileGoneBody()),
+      const Scaffold(body: SingleChildScrollView(child: ProfileGoneBody())),
       back: false,
       stateText: 'Oops',
-    ),
-    (
-      'a page that did not load',
-      Scaffold(
-          body: KubusStateView.reading(
-              kind: KubusFailureKind.server,
-              title: 'This did not load',
-              onRetry: () {})),
-      back: false,
-      stateText: 'This did not load',
     ),
   ];
 

@@ -11,7 +11,6 @@ class IntroductionOptionRow {
     required this.description,
     required this.actionLabel,
     required this.onAction,
-    this.icon,
     this.statusLabel,
   });
 
@@ -20,7 +19,6 @@ class IntroductionOptionRow {
   final String description;
   final String actionLabel;
   final IntroductionAsyncCallback? onAction;
-  final Widget? icon;
   final String? statusLabel;
 }
 
@@ -133,10 +131,6 @@ class IntroductionOptionList extends StatelessWidget {
     final content = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (row.icon != null) ...<Widget>[
-          SizedBox.square(dimension: KubusSpace.s34, child: row.icon),
-          const SizedBox(width: KubusSpace.s13),
-        ],
         Expanded(child: details),
         if (!narrow) ...<Widget>[
           const SizedBox(width: KubusSpace.s13),

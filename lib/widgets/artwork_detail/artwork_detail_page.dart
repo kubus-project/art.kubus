@@ -8,14 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../community/community_inline_comments.dart';
 import '../../config/config.dart';
 import '../../core/document_title_observer.dart';
 import '../../core/public_entry_navigation.dart';
 import '../../core/record_page_memory.dart';
 import '../../features/map/detail/work_category_label.dart';
-import '../../features/map/shared/map_screen_shared_helpers.dart';
 import '../../models/artwork.dart';
 import '../../models/artwork_comment.dart';
 import '../../models/collectible.dart';
@@ -37,10 +36,8 @@ import '../../screens/desktop/desktop_shell_scope.dart';
 import '../../screens/web3/artist/artwork_ar_manager_screen.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
-import '../../services/map_data_controller.dart';
 import '../../services/meta/meta_conversion_adapter.dart';
 import '../../services/nft_minting_service.dart';
-import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -52,7 +49,6 @@ import '../../utils/artwork_location_actions.dart';
 import '../../utils/artwork_media_resolver.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/artwork_navigation.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/restoring_scroll_controller.dart';
@@ -60,6 +56,7 @@ import '../../utils/user_profile_navigation.dart';
 import '../../utils/wallet_action_guard.dart';
 import '../artwork_author_line.dart';
 import 'artwork_comment_edit_dialog.dart';
+import 'artwork_deletion.dart';
 import '../artwork_gallery_view.dart';
 import '../artwork_private_preview_image.dart';
 import '../collaboration_panel.dart';
@@ -106,6 +103,7 @@ import '../creator/flat/creator_fields.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_stock_icon.dart';
 import '../../utils/kubus_date_format.dart';
+import '../../utils/external_link_opener.dart';
 
 part 'composition.dart';
 part 'conversation.dart';
@@ -321,25 +319,13 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
 
   bool get _sending => _memory.draft?.sending ?? false;
 
-  void _takeUnsaidFailure(RecordPageMemory memory) {
-    if (!identical(memory, _memory)) return;
-    final failure = memory.takeUnsaidFailure();
-    if (failure == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(memory, _memory)) return;
-      final l10n = AppLocalizations.of(context);
-      if (l10n == null) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            failure == RecordPageUnsaidFailure.unconfirmed
-                ? l10n.postDetailCommentSendUnconfirmed
-                : l10n.commonSomethingWentWrong,
-          ),
-        ),
+  void _takeUnsaidFailure(RecordPageMemory memory) =>
+      presentUnsaidCommentFailure(
+        context,
+        memory,
+        current: () => mounted && identical(memory, _memory),
+        failed: (l10n) => l10n.commonSomethingWentWrong,
       );
-    });
-  }
 
   bool _isArtworkReadyForView(Artwork? artwork, String artworkId) {
     if (_artworkLoading ||
@@ -403,7 +389,6 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
         ActivationPromptProvider.recordEntityViewFor(context);
         unawaited(
           MetaConversionAdapter.instance.trackViewContent(
-            contentType: 'artwork',
             contentId: artworkId,
           ),
         );
@@ -487,6 +472,24 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       await WidgetsBinding.instance.endOfFrame;
       if (!_isCommentsScrollCurrent(generation, session)) return;
     }
+  }
+
+  /// The notice's way to sign in and come back to this artwork.
+  SnackBarAction _signInToReturn(String artworkId, String? markerId) {
+    final navigator = Navigator.of(context);
+    return SnackBarAction(
+      label: AppLocalizations.of(context)!.commonSignIn,
+      onPressed: () => navigator.pushNamed(
+        '/sign-in',
+        arguments: {
+          'redirectRoute': _publicReturnRoute(context),
+          'redirectArguments': {
+            'artworkId': artworkId,
+            if (markerId != null) 'attendanceMarkerId': markerId,
+          },
+        },
+      ),
+    );
   }
 
   String _publicReturnRoute(BuildContext context) {
@@ -692,7 +695,7 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
       }
       _session = session;
       // Owning an artwork is an account fact: nobody owns it without a session.
-      final isOwner = profileProvider.isCurrentAccount(artwork?.walletAddress);
+      final isOwner = artwork != null && profileProvider.ownsArtwork(artwork);
       final teamScope = (
         artworkId: widget.artworkId,
         ownerWallet: artwork?.walletAddress?.trim().toLowerCase(),

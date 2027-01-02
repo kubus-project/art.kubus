@@ -92,6 +92,5 @@ void main() {
     expect(result.state, PostAuthRouteState.ready);
     expect(result.routeName, '/main');
     // Should not have any special Google-specific flows
-    expect(result.error, isNull);
   });
 }

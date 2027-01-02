@@ -22,7 +22,7 @@ void main() {
   void reachPreviewing() {
     controller.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
     controller.setTracking(true);
-    controller.setSurfaceAvailable(true);
+    controller.setSurfaceAvailable();
   }
 
   void reachPlaced() {
@@ -72,7 +72,7 @@ void main() {
       controller.setTracking(true);
       expect(controller.state, ArPlacementState.searchingSurface);
 
-      controller.setSurfaceAvailable(true);
+      controller.setSurfaceAvailable();
 
       expect(controller.state, ArPlacementState.previewing);
     });
@@ -80,7 +80,7 @@ void main() {
     test('selecting while already tracking with a surface previews at once',
         () {
       controller.setTracking(true);
-      controller.setSurfaceAvailable(true);
+      controller.setSurfaceAvailable();
 
       controller.selectArtwork(artworkId: 'art-1', modelPath: 'm.glb');
 
@@ -184,7 +184,7 @@ void main() {
       reachPlaced();
       controller.beginAdjusting();
 
-      final moved = controller.repositionTo(pose(Vector3(5, 0, -5)));
+      final moved = controller.applyHitTest(pose(Vector3(5, 0, -5)));
 
       expect(moved, isTrue);
       expect(controller.transform!.anchor.position.x, 5);
@@ -279,7 +279,6 @@ void main() {
       controller.setTracking(false);
 
       expect(controller.canAdjust, isFalse);
-      expect(controller.canConfirm, isFalse);
 
       controller.rotateBy(1);
       controller.scaleBy(2);
@@ -311,37 +310,13 @@ void main() {
     });
   });
 
-  group('errors', () {
-    test('an error is recoverable back to the placed state', () {
-      reachPlaced();
-
-      controller.reportError('anchor_failed');
-      expect(controller.state, ArPlacementState.error);
-      expect(controller.errorCode, 'anchor_failed');
-
-      controller.clearError();
-
-      expect(controller.state, ArPlacementState.placed);
-      expect(controller.errorCode, isNull);
-    });
-
-    test('an error with nothing placed returns to previewing', () {
-      reachPreviewing();
-
-      controller.reportError('hit_failed');
-      controller.clearError();
-
-      expect(controller.state, ArPlacementState.previewing);
-    });
-  });
-
   test('listeners are notified on every meaningful transition', () {
     var notifications = 0;
     controller.addListener(() => notifications++);
 
     controller.selectArtwork(artworkId: 'a', modelPath: 'm');
     controller.setTracking(true);
-    controller.setSurfaceAvailable(true);
+    controller.setSurfaceAvailable();
     controller.applyHitTest(pose(Vector3(1, 0, 0)));
     controller.beginAdjusting();
     controller.rotateBy(0.2);

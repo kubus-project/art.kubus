@@ -121,10 +121,6 @@ class MapDestination {
     }
   }
 
-  /// Apple Maps has a safe web fallback, so keep it available alongside the
-  /// other external navigation providers on every platform.
-  static bool shouldShowAppleMaps(TargetPlatform platform) => true;
-
   static bool shouldShowPlatformDefaultMaps(
     TargetPlatform platform, {
     required bool isWeb,
@@ -147,16 +143,14 @@ class MapDestination {
                 scheme: 'google.navigation',
                 queryParameters: <String, String>{'q': coordinates},
               )
-            : shouldShowAppleMaps(platform)
-                ? Uri(
-                    scheme: 'comgooglemaps',
-                    queryParameters: <String, String>{'q': coordinates},
-                  )
-                : null;
+            : Uri(
+                scheme: 'comgooglemaps',
+                queryParameters: <String, String>{'q': coordinates},
+              );
         // Web fallback is the directions form, so desktop opens route
         // planning rather than a bare search pin.
         return <Uri>[
-          if (appUri != null) appUri,
+          appUri,
           _googleDirectionsWebUri(),
         ];
       case ArtworkExternalMapDestination.appleMaps:
@@ -248,12 +242,12 @@ class MapDestination {
         label: l10n.artDetailNavigationGoogleMaps,
         failureMessage: l10n.artDetailNavigationCouldNotOpenGoogleMaps,
       ),
-      if (shouldShowAppleMaps(resolvedPlatform))
-        _NavigationOptionDefinition(
-          destination: ArtworkExternalMapDestination.appleMaps,
-          label: l10n.artDetailNavigationAppleMaps,
-          failureMessage: l10n.artDetailNavigationCouldNotOpenAppleMaps,
-        ),
+      // Apple Maps has a web fallback, so every platform offers it.
+      _NavigationOptionDefinition(
+        destination: ArtworkExternalMapDestination.appleMaps,
+        label: l10n.artDetailNavigationAppleMaps,
+        failureMessage: l10n.artDetailNavigationCouldNotOpenAppleMaps,
+      ),
       if (shouldShowPlatformDefaultMaps(
         resolvedPlatform,
         isWeb: resolvedIsWeb,

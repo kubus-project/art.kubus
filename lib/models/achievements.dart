@@ -1,3 +1,6 @@
+import 'achievement_progress.dart';
+import '../utils/record_values.dart';
+
 class AchievementDefinition {
   final String code;
   final String title;
@@ -48,7 +51,6 @@ class AchievementDefinition {
             json['required_count'] ??
             ruleMap['requiredCount'] ??
             ruleMap['required_count'],
-        fallback: 1,
       ),
       eventType: (json['eventType'] ??
               json['event_type'] ??
@@ -70,39 +72,6 @@ class AchievementDefinition {
                       json['tokenReward'] ??
                       json['token_reward'],
                 ),
-    );
-  }
-}
-
-class AchievementProgress {
-  final String achievementCode;
-  final int currentProgress;
-  final int requiredCount;
-  final bool isCompleted;
-  final DateTime? completedAt;
-
-  const AchievementProgress({
-    required this.achievementCode,
-    required this.currentProgress,
-    required this.requiredCount,
-    required this.isCompleted,
-    this.completedAt,
-  });
-
-  factory AchievementProgress.fromJson(Map<String, dynamic> json) {
-    return AchievementProgress(
-      achievementCode:
-          (json['achievementCode'] ?? json['achievement_code'] ?? json['code'])
-              .toString(),
-      currentProgress: _intValue(
-        json['currentProgress'] ?? json['current_progress'] ?? json['progress'],
-      ),
-      requiredCount: _intValue(
-        json['requiredCount'] ?? json['required_count'],
-        fallback: 1,
-      ),
-      isCompleted: _boolValue(json['isCompleted'] ?? json['is_completed']),
-      completedAt: _dateValue(json['completedAt'] ?? json['completed_at']),
     );
   }
 }
@@ -143,7 +112,10 @@ class UserAchievement {
       rewardCurrency:
           (json['rewardCurrency'] ?? json['reward_currency'] ?? 'KUB8')
               .toString(),
-      unlockedAt: _dateValue(json['unlockedAt'] ?? json['unlocked_at']),
+      unlockedAt: RecordValues.date(
+        json['unlockedAt'] ?? json['unlocked_at'],
+        trim: false,
+      ),
     );
   }
 }
@@ -152,32 +124,27 @@ class AchievementEventResult {
   final List<AchievementProgress> progress;
   final List<UserAchievement> unlocked;
   final double totalKub8Earned;
-  final bool duplicate;
 
   const AchievementEventResult({
     this.progress = const <AchievementProgress>[],
     this.unlocked = const <UserAchievement>[],
     this.totalKub8Earned = 0,
-    this.duplicate = false,
   });
-
-  bool get hasUnlocks => unlocked.isNotEmpty;
 
   factory AchievementEventResult.fromJson(Map<String, dynamic> json) {
     final payload = json['achievements'] is Map
         ? Map<String, dynamic>.from(json['achievements'] as Map)
         : json;
     return AchievementEventResult(
-      progress: _listOfMaps(payload['progress'])
-          .map(AchievementProgress.fromJson)
+      progress: RecordValues.maps(payload['progress'])
+          .map(AchievementProgress.fromResponse)
           .toList(growable: false),
-      unlocked: _listOfMaps(payload['unlocked'])
+      unlocked: RecordValues.maps(payload['unlocked'])
           .map(UserAchievement.fromJson)
           .toList(growable: false),
       totalKub8Earned: _doubleValue(
         payload['totalKub8Earned'] ?? payload['total_kub8_earned'],
       ),
-      duplicate: _boolValue(payload['duplicate']),
     );
   }
 }
@@ -197,13 +164,14 @@ class UserAchievementsSummary {
 
   factory UserAchievementsSummary.fromJson(Map<String, dynamic> json) {
     return UserAchievementsSummary(
-      definitions: _listOfMaps(json['definitions'] ?? json['achievements'])
-          .map(AchievementDefinition.fromJson)
+      definitions:
+          RecordValues.maps(json['definitions'] ?? json['achievements'])
+              .map(AchievementDefinition.fromJson)
+              .toList(growable: false),
+      progress: RecordValues.maps(json['progress'])
+          .map(AchievementProgress.fromResponse)
           .toList(growable: false),
-      progress: _listOfMaps(json['progress'])
-          .map(AchievementProgress.fromJson)
-          .toList(growable: false),
-      unlocked: _listOfMaps(json['unlocked'])
+      unlocked: RecordValues.maps(json['unlocked'])
           .map(UserAchievement.fromJson)
           .toList(growable: false),
       totalKub8Earned: _doubleValue(
@@ -214,14 +182,6 @@ class UserAchievementsSummary {
       ),
     );
   }
-}
-
-List<Map<String, dynamic>> _listOfMaps(dynamic raw) {
-  if (raw is! List) return const <Map<String, dynamic>>[];
-  return raw
-      .whereType<Map>()
-      .map((item) => Map<String, dynamic>.from(item))
-      .toList(growable: false);
 }
 
 bool _boolValue(dynamic raw) {
@@ -238,20 +198,14 @@ bool _hasFalseValue(dynamic raw) {
   return value == 'false' || value == '0' || value == 'no';
 }
 
-int _intValue(dynamic raw, {int fallback = 0}) {
+int _intValue(dynamic raw) {
   if (raw is int) return raw;
   if (raw is num) return raw.toInt();
-  return int.tryParse(raw?.toString() ?? '') ?? fallback;
+  return int.tryParse(raw?.toString() ?? '') ?? 1;
 }
 
 double _doubleValue(dynamic raw) {
   if (raw is double) return raw;
   if (raw is num) return raw.toDouble();
   return double.tryParse(raw?.toString() ?? '') ?? 0;
-}
-
-DateTime? _dateValue(dynamic raw) {
-  if (raw is DateTime) return raw;
-  if (raw == null) return null;
-  return DateTime.tryParse(raw.toString());
 }

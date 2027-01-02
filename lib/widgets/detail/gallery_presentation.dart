@@ -26,13 +26,14 @@ import '../common/programme_load_failure.dart';
 import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../../widgets/common/kubus_account_watch.dart';
-import '../creator/flat/creator_fields.dart';
 import 'record_columns.dart';
 import '../common/kubus_stock_icon.dart';
 import '../common/kubus_dropdown.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_check_square.dart';
 import '../common/kubus_pressable.dart';
+import '../../utils/uuid.dart';
+import '../common/kubus_problem_line.dart';
 
 class _GalleryMedia {
   _GalleryMedia() : epoch = BackendApiService().authSessionEpoch;
@@ -124,10 +125,6 @@ class GalleryHostScope extends StatefulWidget {
 }
 
 class _GalleryHostScopeState extends State<GalleryHostScope> {
-  static final _uuid = RegExp(
-    r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
   final _api = BackendApiService();
   GalleryController? _controller;
   _GalleryMedia? _media;
@@ -150,7 +147,7 @@ class _GalleryHostScopeState extends State<GalleryHostScope> {
   void _bind(bool signedIn) {
     final id = widget.hostId?.trim();
     final current = _controller;
-    if (id == null || !_uuid.hasMatch(id)) {
+    if (id == null || !looksLikeUuid(id)) {
       current?.dispose();
       _controller = null;
       _media = null;
@@ -1050,9 +1047,6 @@ class _GalleryEditor extends StatelessWidget {
       // actions stack when a localized label does not fit a phone.
       child: KubusAlertDialog(
         size: KubusDialogSize.standard,
-        // Solid panel: the reorder rows and the three actions sit over page
-        // text otherwise.
-        opaque: true,
         semanticLabel: l10n.galleryCurate,
         title: Text(l10n.galleryCurate),
         insetPadding: const EdgeInsets.symmetric(
@@ -1198,7 +1192,7 @@ class _GalleryEditor extends StatelessWidget {
               ),
             ),
             if (controller.refreshFailed) ...[
-              CreatorProblem(l10n.galleryRefreshFailed),
+              KubusProblemLine(l10n.galleryRefreshFailed),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
@@ -1208,7 +1202,7 @@ class _GalleryEditor extends StatelessWidget {
               ),
             ],
             if (error != null) ...[
-              CreatorProblem(
+              KubusProblemLine(
                   error is GalleryRequestException && error.isRevisionConflict
                       ? l10n.galleryConflict
                       : l10n.galleryUnavailable),
@@ -1249,25 +1243,11 @@ class _GalleryEditor extends StatelessWidget {
   Future<bool> _discard(BuildContext context) async {
     if (!controller.dirty) return true;
     final l10n = AppLocalizations.of(context)!;
-    return await showAccountDialog<bool>(
-          context: context,
-          builder: (context) => KubusAlertDialog(
-            title: Text(l10n.galleryDiscardPrompt),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child:
-                    Text(MaterialLocalizations.of(context).cancelButtonLabel),
-              ),
-              FilledButton(
-                style: kubusDestructiveStyle(context),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l10n.galleryDiscard),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    return showKubusConfirm(
+      context,
+      title: l10n.galleryDiscardPrompt,
+      action: l10n.galleryDiscard,
+    );
   }
 
   Future<void> _reload(BuildContext context) async {

@@ -22,7 +22,8 @@ Widget _app() => ChangeNotifierProvider(
       locale: Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
-      home: Scaffold(body: InstitutionProgramme(institutionId: 'venue')),
+      home:
+          Scaffold(body: VenueProgramme(institutionId: 'venue', shows: false)),
     ));
 
 class _EditingApi extends Fake implements BackendApiService {
@@ -101,7 +102,7 @@ void main() {
           closeFunctionsPanel: () {},
           canPop: true,
           child: const Scaffold(
-              body: InstitutionProgramme(institutionId: 'venue')),
+              body: VenueProgramme(institutionId: 'venue', shows: false)),
         ),
       ),
     ));
@@ -213,9 +214,8 @@ void main() {
     await tester.pumpAndSettle();
     // R48.5: nothing is written for an ordinary future event.
     expect(find.text('Scheduled'), findsNothing);
-    final provider = tester
-        .element(find.byType(InstitutionProgramme))
-        .read<EventsProvider>();
+    final provider =
+        tester.element(find.byType(VenueProgramme)).read<EventsProvider>();
     expect(provider.events, isEmpty,
         reason: 'Opening a venue must not populate the ordinary search result');
     final full = await provider.fetchEvent('e1', force: true);

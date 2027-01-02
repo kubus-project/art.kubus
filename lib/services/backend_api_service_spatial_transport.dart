@@ -10,11 +10,8 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       headers: _getHeaders(),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/artworks/$artworkId/spatial',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/artworks/$artworkId/spatial');
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final data = decoded['data'] is Map
@@ -39,11 +36,8 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       }),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/publications/spatial/cid',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/publications/spatial/cid');
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return decoded['data'] is Map<String, dynamic>
@@ -68,11 +62,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
       return PreparedScan.fromJson(
           Map<String, dynamic>.from(decoded['data'] as Map));
     }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
+    throw BackendApiRequestException.of(response, uri.path);
   }
 
   /// The owner's private read of a prepared scan. Never cached on disk.
@@ -132,11 +122,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
 
   SpatialUploadDraft? _spatialDraftResponse(http.Response response, Uri uri) {
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
     final body = jsonDecode(response.body) as Map<String, dynamic>;
     if (body['success'] != true || !body.containsKey('data')) {
@@ -496,11 +482,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
     if (!isCurrent()) throw StateError('Authentication session changed');
     if (response.statusCode != 200) {
       // The body is kept: its code tells a replaced set from any other refusal.
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
     final contentType = (response.headers['content-type'] ?? '').toLowerCase();
     final cacheControl =
@@ -554,11 +536,7 @@ extension BackendApiServiceSpatialTransport on BackendApiService {
         _spatialDraftUri(draft.artworkId, '/${Uri.encodeComponent(draft.id)}');
     final response = await _request('DELETE', uri);
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     }
   }
 }

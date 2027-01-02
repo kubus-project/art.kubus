@@ -190,10 +190,17 @@ void main() {
             backgroundColor: KubusColorRoles.dark.surface,
             body: Padding(
               padding: const EdgeInsets.all(100),
-              child: KubusFormTextField(
+              child: KubusFieldFrame(
                 label: 'Email',
-                controller: controller,
-                errorText: 'Enter a valid email address',
+                child: Builder(
+                  builder: (context) => TextFormField(
+                    controller: controller,
+                    decoration: kubusFieldDecoration(
+                      context,
+                      errorText: 'Enter a valid email address',
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

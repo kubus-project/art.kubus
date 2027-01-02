@@ -124,7 +124,8 @@ class PriceSummaryCard extends StatelessWidget {
         ],
         const SizedBox(height: KubusSpace.s21),
         Text(
-          '${_formatDate(context, quote.schedule.startDate)} → ${_formatDate(context, quote.schedule.endDate)}',
+          '${promotionDate(context, quote.schedule.startDate)} → '
+          '${promotionDate(context, quote.schedule.endDate)}',
           style: muted,
         ),
         Text(
@@ -135,15 +136,6 @@ class PriceSummaryCard extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  String _formatDate(BuildContext context, String dateStr) {
-    try {
-      final date = DateTime.parse(dateStr);
-      return MaterialLocalizations.of(context).formatMediumDate(date);
-    } catch (_) {
-      return dateStr;
-    }
   }
 }
 

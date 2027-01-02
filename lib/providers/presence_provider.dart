@@ -42,8 +42,7 @@ class PresenceProvider extends ChangeNotifier {
 
   AppRefreshProvider? _boundRefreshProvider;
   VoidCallback? _refreshListener;
-  ProfileProvider? _profileProvider;
-  VoidCallback? _profileListener;
+  final ProfileBinding _profileBinding = ProfileBinding();
   String? _lastAuthWalletLower;
 
   bool _initialized = false;
@@ -73,10 +72,6 @@ class PresenceProvider extends ChangeNotifier {
   String? _lastAuthSignature;
   AccountCacheScope? _lastScope;
 
-  int _debugAutoRefreshTicks = 0;
-  int _debugAutoRefreshSkipped = 0;
-  int _debugHeartbeats = 0;
-
   final Map<String, _PresenceCacheEntry> _cacheByWalletLower =
       <String, _PresenceCacheEntry>{};
 
@@ -97,7 +92,9 @@ class PresenceProvider extends ChangeNotifier {
     if (_boundRefreshProvider != null && _refreshListener != null) {
       try {
         _boundRefreshProvider!.removeListener(_refreshListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Rebinding continues when the old refresh provider already detached.
+      }
     }
 
     _boundRefreshProvider = refreshProvider;
@@ -140,24 +137,11 @@ class PresenceProvider extends ChangeNotifier {
   }
 
   void bindProfileProvider(ProfileProvider profileProvider) {
-    if (identical(_profileProvider, profileProvider)) return;
-
-    if (_profileProvider != null && _profileListener != null) {
-      try {
-        _profileProvider!.removeListener(_profileListener!);
-      } catch (_) {}
-    }
-
-    _profileProvider = profileProvider;
-    _profileListener = () {
-      _handleAuthChange();
-    };
-    profileProvider.addListener(_profileListener!);
-    _handleAuthChange();
+    _profileBinding.replace(profileProvider, _handleAuthChange);
   }
 
   void _handleAuthChange() {
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     if (profile == null) return;
 
     final wallet = (profile.currentUser?.walletAddress ?? '').trim();
@@ -259,24 +243,6 @@ class PresenceProvider extends ChangeNotifier {
     return cached?.presence;
   }
 
-  bool isPresenceVisible(String wallet) {
-    final p = presenceForWallet(wallet);
-    if (p == null) return false;
-    return p.visible;
-  }
-
-  UserPresenceEntry? presenceFor(String walletOrKey) {
-    return presenceForWallet(walletOrKey);
-  }
-
-  bool isOnlineFresh(String walletOrKey, {DateTime? now}) {
-    return presenceFor(walletOrKey)?.isFreshOnline(now: now) == true;
-  }
-
-  bool shouldShowOnlineBadge(String walletOrKey, {DateTime? now}) {
-    return isOnlineFresh(walletOrKey, now: now);
-  }
-
   Future<void> activateCurrentUserPresence({
     required String walletAddress,
     String? userId,
@@ -314,7 +280,6 @@ class PresenceProvider extends ChangeNotifier {
         applyPresenceUpdate(returned.copyWith(source: PresenceSource.api));
       }
       _lastHeartbeatAt = DateTime.now();
-      _debugHeartbeats++;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('PresenceProvider: activate current user failed: $e');
@@ -325,7 +290,7 @@ class PresenceProvider extends ChangeNotifier {
   }
 
   Future<void> heartbeatCurrentUserPresence() async {
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     final wallet = (profile?.currentUser?.walletAddress ?? '').trim();
     if (profile?.isSignedIn != true || wallet.isEmpty) return;
     if (profile?.preferences.showActivityStatus != true) return;
@@ -333,24 +298,6 @@ class PresenceProvider extends ChangeNotifier {
       walletAddress: wallet,
       userId: profile?.currentUser?.id,
     );
-  }
-
-  Future<void> markCurrentUserAwayOrOffline({bool offline = false}) async {
-    final profile = _profileProvider;
-    final wallet = (profile?.currentUser?.walletAddress ?? '').trim();
-    if (wallet.isEmpty) return;
-    final now = DateTime.now();
-    applyLocalCurrentUserPresence(UserPresenceEntry(
-      walletAddress: wallet,
-      exists: true,
-      visible: true,
-      isOnline: offline ? false : null,
-      lastSeenAt: now,
-      observedAt: now,
-      source: PresenceSource.localOptimistic,
-      lastVisited: null,
-      lastVisitedTitle: null,
-    ));
   }
 
   void applyLocalCurrentUserPresence(UserPresenceEntry presence) {
@@ -384,25 +331,6 @@ class PresenceProvider extends ChangeNotifier {
     _scheduleBatchFetch();
   }
 
-  Future<void> refreshWallet(String wallet) async {
-    if (!AppConfig.isFeatureEnabled('presence')) return;
-    final key = _walletLowerOrNull(wallet);
-    if (key == null) return;
-    final existing = _cacheByWalletLower[key];
-    if (existing != null) {
-      _cacheByWalletLower[key] = existing.copyWith(
-        fetchedAt: DateTime.fromMillisecondsSinceEpoch(0),
-      );
-    }
-    _pendingWalletsLower.add(key);
-    _watchedWalletsLower.add(key);
-    _watchedWalletLastRequestedAt[key] = DateTime.now();
-    _prunePresenceCache(DateTime.now());
-    _ensureAutoRefreshTimer();
-    _ensureHeartbeatTimer();
-    await _flushBatchFetch();
-  }
-
   void _ensureAutoRefreshTimer() {
     if (!AppConfig.isFeatureEnabled('presence')) return;
     final interval = _computeAutoRefreshInterval();
@@ -428,7 +356,6 @@ class PresenceProvider extends ChangeNotifier {
     _autoRefreshTimer = Timer.periodic(interval, (_) {
       if (!AppConfig.isFeatureEnabled('presence')) return;
       if (!_isForeground) {
-        _debugAutoRefreshSkipped++;
         return;
       }
       if (_watchedWalletsLower.isEmpty) {
@@ -447,7 +374,6 @@ class PresenceProvider extends ChangeNotifier {
         return;
       }
 
-      _debugAutoRefreshTicks++;
       final cutoff = now.subtract(_watchedWalletTtl);
       for (final key in _watchedWalletsLower) {
         final lastRequested = _watchedWalletLastRequestedAt[key];
@@ -469,7 +395,8 @@ class PresenceProvider extends ChangeNotifier {
       return null;
     }
 
-    final wallet = (_profileProvider?.currentUser?.walletAddress ?? '').trim();
+    final wallet =
+        (_profileBinding.provider?.currentUser?.walletAddress ?? '').trim();
     final socketHealthy =
         wallet.isNotEmpty && _isSocketHealthyForPresence(wallet);
     if (socketHealthy) {
@@ -637,7 +564,7 @@ class PresenceProvider extends ChangeNotifier {
       return;
     }
 
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     final signedIn = profile?.isSignedIn == true;
     final wallet = (profile?.currentUser?.walletAddress ?? '').trim();
     final prefs = profile?.preferences;
@@ -675,14 +602,11 @@ class PresenceProvider extends ChangeNotifier {
     await heartbeatCurrentUserPresence();
   }
 
-  Future<void> _sendHeartbeat({bool force = false}) async {
-    if (force) {
-      _lastHeartbeatAt = null;
-    }
+  Future<void> _sendHeartbeat() async {
     if (_heartbeatInFlight) return;
     if (!AppConfig.isFeatureEnabled('presence')) return;
 
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     if (profile?.isSignedIn != true) return;
     final wallet = (profile?.currentUser?.walletAddress ?? '').trim();
     if (wallet.isEmpty) return;
@@ -748,7 +672,7 @@ class PresenceProvider extends ChangeNotifier {
     final normalizedId = id.trim();
     if (normalizedType.isEmpty || normalizedId.isEmpty) return;
 
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     final prefs = profile?.preferences;
     if (prefs != null) {
       if (prefs.showActivityStatus != true) return;
@@ -870,42 +794,18 @@ class PresenceProvider extends ChangeNotifier {
       clearWatchedWallets: true,
       clearLastVisitHistory: true,
     );
-    if (_profileProvider != null && _profileListener != null) {
-      try {
-        _profileProvider!.removeListener(_profileListener!);
-      } catch (_) {}
-    }
-    _profileProvider = null;
-    _profileListener = null;
+    _profileBinding.dispose();
     if (_boundRefreshProvider != null && _refreshListener != null) {
       try {
         _boundRefreshProvider!.removeListener(_refreshListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Disposal continues when the refresh provider already detached.
+      }
     }
     _boundRefreshProvider = null;
     _refreshListener = null;
     super.dispose();
   }
-
-  Map<String, int> get debugCounters => <String, int>{
-        'autoRefreshTicks': _debugAutoRefreshTicks,
-        'autoRefreshSkipped': _debugAutoRefreshSkipped,
-        'heartbeats': _debugHeartbeats,
-      };
-
-  Map<String, Object> get debugSnapshot => <String, Object>{
-        'initialized': _initialized,
-        'presenceAvailable': _lastAuthWalletLower != null,
-        'watchedWallets': _watchedWalletsLower.length,
-        'pendingWallets': _pendingWalletsLower.length,
-        'cachedWallets': _cacheByWalletLower.length,
-        'visitDedupeEntries': _lastVisitSentAt.length,
-        'refreshBound': _refreshListener != null,
-        'profileBound': _profileListener != null,
-        'batchTimerActive': _batchTimer?.isActive ?? false,
-        'autoRefreshTimerActive': _autoRefreshTimer?.isActive ?? false,
-        'heartbeatTimerActive': _heartbeatTimer?.isActive ?? false,
-      };
 
   Future<void> _flushVisit() async {
     final pending = _pendingVisit;
@@ -914,7 +814,7 @@ class PresenceProvider extends ChangeNotifier {
     if (!AppConfig.isFeatureEnabled('presence')) return;
     if (!AppConfig.isFeatureEnabled('presenceLastVisitedLocation')) return;
 
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     final wallet = profile?.currentUser?.walletAddress;
     if (profile?.isSignedIn != true || (wallet ?? '').trim().isEmpty) return;
 
@@ -987,10 +887,9 @@ class _PresenceCacheEntry {
     required this.fetchedAt,
   });
 
-  _PresenceCacheEntry copyWith(
-      {UserPresenceEntry? presence, DateTime? fetchedAt}) {
+  _PresenceCacheEntry copyWith({DateTime? fetchedAt}) {
     return _PresenceCacheEntry(
-      presence: presence ?? this.presence,
+      presence: presence,
       fetchedAt: fetchedAt ?? this.fetchedAt,
     );
   }

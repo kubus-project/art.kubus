@@ -229,15 +229,8 @@ class MapMarkerOverlayViewportPlan {
     required this.layoutRevision,
     required this.isStale,
     required this.correctionAlreadyApplied,
-    required this.pairLeft,
-    required this.pairRight,
-    required this.pairTop,
-    required this.pairBottom,
-    required this.safeLeft,
-    required this.safeRight,
     required this.safeTop,
     required this.safeBottom,
-    required this.diagnostics,
   });
 
   final bool needsNudge;
@@ -252,15 +245,8 @@ class MapMarkerOverlayViewportPlan {
   final int layoutRevision;
   final bool isStale;
   final bool correctionAlreadyApplied;
-  final double pairLeft;
-  final double pairRight;
-  final double pairTop;
-  final double pairBottom;
-  final double safeLeft;
-  final double safeRight;
   final double safeTop;
   final double safeBottom;
-  final String diagnostics;
 
   /// Whether this plan may perform its one automatic camera correction.
   bool get canApplyCorrection =>
@@ -415,31 +401,7 @@ MapMarkerOverlayViewportPlan planSelectedMarkerOverlayViewport({
     layoutRevision: layoutRevision,
     isStale: isStale,
     correctionAlreadyApplied: correctionAlreadyApplied,
-    pairLeft: pairLeft,
-    pairRight: pairRight,
-    pairTop: pairTop,
-    pairBottom: pairBottom,
-    safeLeft: safeLeft,
-    safeRight: safeRight,
     safeTop: safeTop,
     safeBottom: safeBottom,
-    diagnostics: 'pairLeft=${pairLeft.toStringAsFixed(1)}, '
-        'pairRight=${pairRight.toStringAsFixed(1)}, '
-        'pairTop=${pairTop.toStringAsFixed(1)}, '
-        'pairBottom=${pairBottom.toStringAsFixed(1)}, '
-        'safeLeft=${safeLeft.toStringAsFixed(1)}, '
-        'safeRight=${safeRight.toStringAsFixed(1)}, '
-        'safeTop=${safeTop.toStringAsFixed(1)}, '
-        'safeBottom=${safeBottom.toStringAsFixed(1)}, '
-        'targetY=${targetAnchorY.toStringAsFixed(1)}, '
-        'composition=${verticalComposition.name}, '
-        'oversized=$oversizedCard, '
-        'revision=$layoutRevision, '
-        'stale=$isStale, '
-        'applied=$correctionAlreadyApplied, '
-        'raw=${rawNudge.toStringAsFixed(1)}, '
-        'rawX=${rawOverlayShift.toStringAsFixed(1)}, '
-        'shiftX=${overlayShiftXPx.toStringAsFixed(1)}, '
-        'clamped=${compositionYOffsetPx.toStringAsFixed(1)}',
   );
 }

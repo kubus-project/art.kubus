@@ -9,6 +9,7 @@ import '../../widgets/common/kubus_pressable.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/common/kubus_stock_icon.dart';
+import '../../widgets/common/kubus_kind_square.dart';
 
 /// One entry in the mode bar.
 @immutable
@@ -120,7 +121,7 @@ class ArStatusHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1024;
+    final wide = MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         wide ? 34 : 21,
@@ -188,6 +189,13 @@ class ArStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
+    final style = type.body.copyWith(
+      color: colors.ink,
+      fontSize: 17,
+      height: 24 / 17,
+      fontWeight: FontWeight.w800,
+    );
+    final words = Text(label, softWrap: true, style: style);
     return Semantics(
       liveRegion: true,
       label: label,
@@ -200,26 +208,12 @@ class ArStatusPill extends StatelessWidget {
             horizontal: KubusSpace.s13,
             vertical: KubusSpace.s8,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              if (isError) ...[
-                Container(width: 13, height: 13, color: accent),
-                const SizedBox(width: KubusSpace.s8),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  softWrap: true,
-                  style: type.body.copyWith(
-                    color: colors.ink,
-                    fontSize: 17,
-                    height: 24 / 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: isError
+                ? KubusSquareLine(color: accent, style: style, child: words)
+                : words,
           ),
         ),
       ),
@@ -278,7 +272,6 @@ class ArContextualGuidance extends StatefulWidget {
     this.modeLabel,
     this.linkLabel,
     this.onLink,
-    this.liveRegion = false,
   });
 
   final String? message;
@@ -287,7 +280,6 @@ class ArContextualGuidance extends StatefulWidget {
   final String? modeLabel;
   final String? linkLabel;
   final VoidCallback? onLink;
-  final bool liveRegion;
 
   bool get isEmpty =>
       message == null &&
@@ -365,7 +357,7 @@ class _ArContextualGuidanceState extends State<ArContextualGuidance>
             ),
           if (widget.message != null)
             Semantics(
-              liveRegion: widget.liveRegion,
+              liveRegion: true,
               label: widget.message,
               child: ExcludeSemantics(
                 child: Text(
@@ -814,7 +806,7 @@ class ArScreenChrome extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final wide = size.width >= 1024;
+    final wide = size.width >= KubusGrid.desktopFrom;
     final camera = cameraLabel == null
         ? cameraSurface
         : Semantics(label: cameraLabel, image: true, child: cameraSurface);

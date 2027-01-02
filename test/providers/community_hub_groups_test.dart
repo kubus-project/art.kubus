@@ -142,9 +142,7 @@ void main() {
         await hub.loadGroups(loadMore: false);
         var notifications = 0;
         hub.addListener(() => notifications++);
-        final pending = operation == 'join'
-            ? hub.joinGroup('g-open')
-            : hub.leaveGroup('g-open');
+        final pending = hub.changeMembership(hub.groups.single);
         await started.future;
 
         AccountIdentity.setAccountKey(_accountB);
@@ -186,8 +184,6 @@ void main() {
     await hub.loadArtFeed(
       latitude: 46.05,
       longitude: 14.5,
-      loadMore: false,
-      refresh: true,
     );
 
     expect(api.requests, hasLength(requestCountAtDispose));
@@ -668,7 +664,7 @@ void main() {
       await hub.loadGroups(loadMore: false);
       expect(hub.discoverableGroups.map((g) => g.id), ['g-open']);
 
-      await hub.joinGroup('g-open');
+      await hub.changeMembership(hub.groups.single);
 
       expect(hub.discoverableGroups, isEmpty);
       expect(hub.joinedGroups.single.id, 'g-open');
@@ -692,7 +688,7 @@ void main() {
       addTearDown(hub.dispose);
       await hub.loadGroups(loadMore: false);
 
-      await hub.joinGroup('g-open');
+      await hub.changeMembership(hub.groups.single);
 
       expect(hub.discoverableGroups, isEmpty);
       expect(hub.joinedGroups.single.isMember, isTrue);
@@ -711,7 +707,10 @@ void main() {
       addTearDown(hub.dispose);
       await hub.loadGroups(loadMore: false);
 
-      await expectLater(hub.joinGroup('g-open'), throwsA(anything));
+      await expectLater(
+        hub.changeMembership(hub.groups.single),
+        throwsA(anything),
+      );
 
       expect(hub.joinedGroups, isEmpty);
       expect(hub.discoverableGroups.single.id, 'g-open');
@@ -719,6 +718,78 @@ void main() {
       expect(hub.discoverableGroups.single.memberCount, 3);
     });
   });
+
+  test('membership keeps its captured group when the directory refreshes',
+      () async {
+    final leaveResponse = Completer<http.Response>();
+    final leaveStarted = Completer<void>();
+    var listCalls = 0;
+    var leaveCalls = 0;
+    final api = _GroupsApi((request) async {
+      if (request.method == 'POST' && request.url.path.endsWith('/leave')) {
+        leaveCalls += 1;
+        leaveStarted.complete();
+        return leaveResponse.future;
+      }
+      if (request.method == 'GET' && request.url.path.endsWith('/api/groups')) {
+        listCalls += 1;
+        return _groupList([
+          _groupJson(
+            listCalls == 1 ? 'g-open' : 'g-other',
+            isMember: listCalls == 1,
+          ),
+        ]);
+      }
+      return _groupList(const []);
+    });
+    final hub = _hubFor(api);
+    addTearDown(hub.dispose);
+    await hub.loadGroups(loadMore: false);
+
+    final leaving = hub.changeMembership(hub.groups.single);
+    await leaveStarted.future;
+    await hub.loadGroups(refresh: true, loadMore: false, search: 'other');
+    leaveResponse.complete(_json({'data': _groupJson('g-open')}));
+    await leaving;
+
+    final leaveRequest = api.requests.singleWhere(
+      (request) => request.url.path.endsWith('/g-open/leave'),
+    );
+    expect(leaveCalls, 1);
+    expect(leaveRequest.method, 'POST');
+    expect(hub.groups.map((g) => g.id), ['g-other']);
+  });
+
+  for (final joining in [true, false]) {
+    test(
+        'a directory read sent before '
+        '${joining ? 'joining' : 'leaving'} does not undo it', () async {
+      final stale = Completer<http.Response>();
+      var reads = 0;
+      final api = _GroupsApi((request) async {
+        if (request.method == 'POST') {
+          return _json({'data': _groupJson('g-open', isMember: joining)});
+        }
+        reads++;
+        if (reads == 2) return stale.future;
+        return _groupList([
+          _groupJson('g-open', isMember: reads == 1 ? !joining : joining),
+        ]);
+      });
+      final hub = _hubFor(api);
+      addTearDown(hub.dispose);
+      await hub.loadGroups(loadMore: false);
+      final early = hub.loadGroups(refresh: true, loadMore: false);
+
+      await hub.changeMembership(hub.groups.single);
+      stale.complete(_groupList([_groupJson('g-open', isMember: !joining)]));
+      await early;
+      await pumpEventQueue();
+
+      expect(reads, 3);
+      expect(hub.groups.single.isMember, joining);
+    });
+  }
 
   group('account switch', () {
     test('signing in as another account shows none of the previous groups',

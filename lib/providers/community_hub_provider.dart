@@ -114,7 +114,6 @@ class CommunityHubProvider extends CommunitySession {
   void dispose() {
     _artFeedSession.start();
     _artFeedRequest = null;
-    _artFeedRequestPage = null;
     AccountIdentity.removeAnotherAccountListener(_forgetDraft);
     super.dispose();
   }
@@ -228,13 +227,12 @@ class CommunityHubProvider extends CommunitySession {
         (page, dispatch) => _apiService.getGroupPosts(
               id,
               page: page,
-              limit: 30,
               onDispatch: dispatch,
               onRawPageCount: (count) => rawPageCount = count,
             ),
         rawPageCount: () => rawPageCount < 0 ? null : rawPageCount,
         prepare: (posts) async {
-          await _interactions?.refreshPostStates(posts, force: true);
+          await _interactions?.refreshPostStates(posts);
         },
         prime: (rows) => _subjectProvider?.primeFromPosts(rows));
   }
@@ -373,7 +371,6 @@ class CommunityHubProvider extends CommunitySession {
     required String name,
     String? description,
     bool isPublic = true,
-    String? coverImage,
   }) async {
     if (isDisposed) throw const CommunitySessionChanged();
     final epoch = _accountEpoch;
@@ -383,7 +380,6 @@ class CommunityHubProvider extends CommunitySession {
         name: name,
         description: description,
         isPublic: isPublic,
-        coverImage: coverImage,
       );
     } catch (_) {
       if (epoch != _accountEpoch) return null;
@@ -404,41 +400,37 @@ class CommunityHubProvider extends CommunitySession {
     return summary;
   }
 
-  /// A successful join always leaves the caller a member, even when the
-  /// response carries no group row to replace the cached one with.
-  Future<void> joinGroup(String groupId) async {
+  /// The group as it stands after joining or leaving it.
+  Future<CommunityGroupSummary> changeMembership(
+      CommunityGroupSummary group) async {
     if (isDisposed) throw const CommunitySessionChanged();
+    final joining = !group.isMember;
     final epoch = _accountEpoch;
-    final summary = await _apiService.joinCommunityGroup(groupId);
+    final summary = joining
+        ? await _apiService.joinCommunityGroup(group.id)
+        : await _apiService.leaveCommunityGroup(group.id);
     if (epoch != _accountEpoch) throw const CommunitySessionChanged();
-    if (summary != null) {
-      _replaceGroupSummary(summary.copyWith(isMember: true));
-      return;
+    final row = _groups.where((g) => g.id == group.id).firstOrNull;
+    final held = row ?? group;
+    final updated = (joining ? summary?.copyWith(isMember: true) : summary) ??
+        held.copyWith(
+          isMember: joining,
+          memberCount: held.memberCount + (joining && !held.isMember ? 1 : 0),
+        );
+    // A search holds what it matched, so a group is not added to one.
+    if (row != null ||
+        (summary != null &&
+            requestedGroupSearchQuery.isEmpty &&
+            currentGroupSearchQuery.isEmpty)) {
+      _replaceGroupSummary(updated);
     }
-    final idx = _groups.indexWhere((g) => g.id == groupId);
-    if (idx != -1 && !_groups[idx].isMember) {
-      _groups[idx] = _groups[idx].copyWith(
-        isMember: true,
-        memberCount: _groups[idx].memberCount + 1,
-      );
-      notifyListeners();
+    // A first page sent before the change would overwrite it: read it again.
+    // Later pages keep the rows already held.
+    if (_directory.request != null && _directory.page == 1) {
+      _directory.request = null;
+      unawaited(loadGroups(loadMore: false, refresh: true));
     }
-  }
-
-  Future<void> leaveGroup(String groupId) async {
-    if (isDisposed) throw const CommunitySessionChanged();
-    final epoch = _accountEpoch;
-    final summary = await _apiService.leaveCommunityGroup(groupId);
-    if (epoch != _accountEpoch) throw const CommunitySessionChanged();
-    if (summary != null) {
-      _replaceGroupSummary(summary);
-    } else {
-      final idx = _groups.indexWhere((g) => g.id == groupId);
-      if (idx != -1) {
-        _groups[idx] = _groups[idx].copyWith(isMember: false);
-        notifyListeners();
-      }
-    }
+    return updated;
   }
 
   @override
@@ -483,29 +475,18 @@ class CommunityHubProvider extends CommunitySession {
     _threads.clear();
     _artFeedSession.start();
     _artFeedRequest = null;
-    _artFeedRequestPage = null;
     _artFeed = const <CommunityPost>[];
     _artFeedLoading = false;
     _artFeedError = null;
     _artFeedCenter = null;
     _artFeedRadiusKm = 3;
-    _artFeedProgress = const PageProgress();
-    _nextArtFeedPage = 1;
-    _artFeedPageSize = 20;
-    _requestedArtFeedCenter = null;
-    _requestedArtFeedRadiusKm = 3;
-    _requestedArtFeedPageSize = 20;
-    _requestedArtFeedSort = 'hybrid';
-    _hasRequestedArtFeedFilters = false;
   }
 
   Future<CommunityPost?> submitGroupPost(
     String groupId, {
     required String content,
     String? idempotencyKey,
-    String? imageUrl,
     List<String>? mediaUrls,
-    List<String>? mediaCids,
     String? artworkId,
     String? subjectType,
     String? subjectId,
@@ -523,9 +504,7 @@ class CommunityHubProvider extends CommunitySession {
       groupId,
       content: content,
       idempotencyKey: idempotencyKey,
-      imageUrl: imageUrl,
       mediaUrls: mediaUrls,
-      mediaCids: mediaCids,
       artworkId: artworkId,
       subjectType: subjectType,
       subjectId: subjectId,
@@ -615,25 +594,15 @@ class CommunityHubProvider extends CommunitySession {
   String? _artFeedError;
   CommunityLocation? _artFeedCenter;
   double _artFeedRadiusKm = 3;
-  PageProgress _artFeedProgress = const PageProgress();
   final PageSession _artFeedSession = PageSession();
   Future<void>? _artFeedRequest;
-  int? _artFeedRequestPage;
-  CommunityLocation? _requestedArtFeedCenter;
-  double _requestedArtFeedRadiusKm = 3;
-  int _requestedArtFeedPageSize = 20;
-  String _requestedArtFeedSort = 'hybrid';
-  bool _hasRequestedArtFeedFilters = false;
-  int _nextArtFeedPage = 1;
-  int _artFeedPageSize = 20;
+  (double, double, double, int, String)? _artFeedAsked;
 
   List<CommunityPost> get artFeedPosts => _artFeed;
   bool get artFeedLoading => _artFeedLoading;
   String? get artFeedError => _artFeedError;
   CommunityLocation? get artFeedCenter => _artFeedCenter;
   double get artFeedRadiusKm => _artFeedRadiusKm;
-  bool get artFeedHasMore => _artFeedProgress.hasMore;
-  int get artFeedPageSize => _artFeedPageSize;
 
   void removeArtFeedPost(String postId) {
     if (isDisposed) return;
@@ -644,133 +613,57 @@ class CommunityHubProvider extends CommunitySession {
     notifyListeners();
   }
 
-  /// Loads an art-feed page; [loadMore] is true only for pagination intent.
+  /// Reads the art feed round a place. A second call for the same place while
+  /// one is on its way shares it; another place replaces it.
   Future<void> loadArtFeed({
     required double latitude,
     required double longitude,
     double radiusKm = 3,
     int limit = 20,
     String sort = 'hybrid',
-    required bool loadMore,
-    bool refresh = false,
   }) {
     if (isDisposed) return Future<void>.value();
-    final pageSize = limit > 0 ? limit : _artFeedPageSize;
-    final filtersChanged = !_hasRequestedArtFeedFilters ||
-        _requestedArtFeedCenter?.lat != latitude ||
-        _requestedArtFeedCenter?.lng != longitude ||
-        _requestedArtFeedRadiusKm != radiusKm ||
-        _requestedArtFeedPageSize != pageSize ||
-        _requestedArtFeedSort != sort;
-    final shouldReset = refresh || filtersChanged;
-    final targetPage = shouldReset ? 1 : _nextArtFeedPage;
+    final asked = (latitude, longitude, radiusKm, limit, sort);
     final running = _artFeedRequest;
-    if (running != null &&
-        _artFeedRequestPage == targetPage &&
-        !filtersChanged) {
-      if (loadMore && !refresh && targetPage == 1) {
-        _artFeedSession.markLoadMorePending();
-      }
-      return running;
-    }
-    if (!shouldReset && !_artFeedProgress.hasMore) {
-      return Future<void>.value();
-    }
-    final session =
-        shouldReset ? _artFeedSession.start() : _artFeedSession.current;
-    if (shouldReset) {
-      _artFeedProgress = const PageProgress();
-      _nextArtFeedPage = 1;
-    }
-    _requestedArtFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
-    _requestedArtFeedRadiusKm = radiusKm;
-    _requestedArtFeedPageSize = pageSize;
-    _requestedArtFeedSort = sort;
-    _hasRequestedArtFeedFilters = true;
+    if (running != null && asked == _artFeedAsked) return running;
+    final session = _artFeedSession.start();
+    _artFeedAsked = asked;
     _artFeedLoading = true;
     _artFeedError = null;
     notifyListeners();
 
     late final Future<void> request;
-    request = _fetchArtFeed(
-      latitude: latitude,
-      longitude: longitude,
-      radiusKm: radiusKm,
-      pageSize: pageSize,
-      sort: sort,
-      targetPage: targetPage,
-      session: session,
-    ).then((_) async {
-      if (identical(_artFeedRequest, request)) {
-        _artFeedRequest = null;
-        _artFeedRequestPage = null;
-      }
-      if (!_artFeedSession.isCurrent(session) || targetPage != 1) return;
-      final pending = _artFeedSession.takePendingLoadMore();
-      if (pending && _artFeedError == null && _artFeedProgress.hasMore) {
-        await loadArtFeed(
-          latitude: latitude,
-          longitude: longitude,
-          radiusKm: radiusKm,
-          limit: pageSize,
-          sort: sort,
-          loadMore: true,
-        );
-      }
+    request = _fetchArtFeed(asked, session).then((_) {
+      if (identical(_artFeedRequest, request)) _artFeedRequest = null;
     });
-    _artFeedRequest = request;
-    _artFeedRequestPage = targetPage;
-    return request;
+    return _artFeedRequest = request;
   }
 
-  Future<void> _fetchArtFeed({
-    required double latitude,
-    required double longitude,
-    required double radiusKm,
-    required int pageSize,
-    required String sort,
-    required int targetPage,
-    required int session,
-  }) async {
+  Future<void> _fetchArtFeed(
+    (double, double, double, int, String) asked,
+    int session,
+  ) async {
     final epoch = _accountEpoch;
+    final (latitude, longitude, radiusKm, limit, sort) = asked;
     try {
-      var rawPageCount = -1;
       final incoming = await _apiService.getCommunityArtFeed(
         latitude: latitude,
         longitude: longitude,
         radiusKm: radiusKm,
-        limit: pageSize,
-        page: targetPage,
+        limit: limit,
         sort: sort,
-        onRawPageCount: (count) => rawPageCount = count,
       );
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
 
-      final merged =
-          targetPage == 1 ? <CommunityPost>[] : <CommunityPost>[..._artFeed];
-      final existingIds = merged.map((post) => post.id).toSet();
-      var newPostCount = 0;
-      for (final post in incoming) {
-        if (post.id.isEmpty || !existingIds.add(post.id)) continue;
-        merged.add(post);
-        newPostCount++;
-      }
-      _artFeed = merged;
+      final seen = <String>{};
+      _artFeed = [
+        for (final post in incoming)
+          if (post.id.isNotEmpty && seen.add(post.id)) post,
+      ];
       _subjectProvider?.primeFromPosts(_artFeed);
 
       _artFeedCenter = CommunityLocation(lat: latitude, lng: longitude);
       _artFeedRadiusKm = radiusKm;
-
-      _artFeedProgress = _artFeedProgress.afterPage(
-        succeeded: true,
-        returnedCount: rawPageCount < 0 ? incoming.length : rawPageCount,
-        newItemCount: newPostCount,
-        droppedCount: rawPageCount < 0 ? 0 : rawPageCount - incoming.length,
-        pageSize: pageSize,
-        shortPageEndsList: false,
-      );
-      _nextArtFeedPage = _artFeedProgress.hasMore ? targetPage + 1 : targetPage;
-      _artFeedPageSize = pageSize;
     } catch (e) {
       if (epoch != _accountEpoch || !_artFeedSession.isCurrent(session)) return;
       _artFeedError = e.toString();
@@ -886,24 +779,11 @@ class CommunityHubProvider extends CommunitySession {
     notifyListeners();
   }
 
-  void removeDraftSubject(CommunitySubjectRef ref) {
-    if (isDisposed) return;
-    final subjects =
-        _draft.subjects.where((subject) => subject.key != ref.key).toList();
-    _replaceDraft(_draft.copyWith(
-      subjectType: subjects.isEmpty ? null : subjects.first.normalizedType,
-      subjectId: subjects.isEmpty ? null : subjects.first.id,
-      subjects: subjects,
-      clearSubject: subjects.isEmpty,
-    ));
-    notifyListeners();
-  }
-
-  void setDraftLocation(CommunityLocation? location, {String? label}) {
+  /// The typed name of the place. A position is only held by the phone
+  /// composer's own draft.
+  void setDraftLocation(String? label) {
     if (isDisposed) return;
     _replaceDraft(_draft.copyWith(
-      location: location,
-      clearLocation: location == null,
       locationLabel: label,
       clearLocationLabel: label == null,
     ));
@@ -993,8 +873,7 @@ class CommunityHubProvider extends CommunitySession {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     _pendingCommentDraftPostId = postId;
-    _pendingCommentDraft =
-        trimmed.length > 2000 ? trimmed.substring(0, 2000) : trimmed;
+    _pendingCommentDraft = trimmed;
     _pendingCommentDraftAt = DateTime.now();
     _pendingCommentDraftAccountKey = AccountIdentity.accountKey;
     _pendingCommentReplyToCommentId = replyToCommentId?.trim();
@@ -1045,7 +924,6 @@ class CommunityHubProvider extends CommunitySession {
   /// optionally pre-seeded with a linked subject.
   void requestComposerOpen({
     String? presetCategory,
-    CommunityGroupSummary? presetGroup,
     CommunityArtworkReference? presetArtwork,
     String? subjectType,
     String? subjectId,
@@ -1054,10 +932,6 @@ class CommunityHubProvider extends CommunitySession {
     final nextCategory = presetCategory?.trim();
     if (nextCategory != null && nextCategory.isNotEmpty) {
       _replaceDraft(_draft.copyWith(category: nextCategory));
-    }
-    if (presetGroup != null) {
-      _replaceDraft(
-          _draft.copyWith(targetGroup: presetGroup, clearGroup: false));
     }
     if (presetArtwork != null) {
       _replaceDraft(

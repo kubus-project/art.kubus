@@ -374,47 +374,11 @@ extension _Conversation on _ArtworkDetailState {
                 if (comment.isEdited && comment.originalContent != null)
                   _action(context, 'history-${comment.id}', KubusGlyph.time,
                       l10n.commentHistoryTitle, () {
-                    showKubusDialog<void>(
+                    showCommentHistoryDialog(
                       context: context,
-                      builder: (dialogContext) {
-                        _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
-                        return KubusAlertDialog(
-                          title: Text(l10n.commentHistoryTitle),
-                          content: SingleChildScrollView(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.commentHistoryCurrentLabel,
-                                  style: DetailTypography.cardTitle(context),
-                                ),
-                                const SizedBox(height: DetailSpacing.sm),
-                                SelectableText(
-                                  comment.content,
-                                  style: DetailTypography.body(context),
-                                ),
-                                const SizedBox(height: DetailSpacing.lg),
-                                Text(
-                                  l10n.commentHistoryOriginalLabel,
-                                  style: DetailTypography.cardTitle(context),
-                                ),
-                                const SizedBox(height: DetailSpacing.sm),
-                                SelectableText(
-                                  comment.originalContent ?? '',
-                                  style: DetailTypography.body(context),
-                                ),
-                              ],
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(),
-                              child: Text(l10n.commonClose),
-                            ),
-                          ],
-                        );
-                      },
+                      current: comment.content,
+                      original: comment.originalContent ?? '',
+                      onRouteOpened: _ownedSurfaces.trackRoute,
                     );
                   })
               ])
@@ -484,11 +448,14 @@ extension _Conversation on _ArtworkDetailState {
     required ArtworkProvider provider,
   }) {
     final session = _capturePageSession();
-    return showArtworkCommentEditDialog(
+    return showCommentEditDialog(
       context: context,
-      artworkId: widget.artworkId,
-      comment: comment,
-      provider: provider,
+      content: comment.content,
+      onSave: (content) => provider.editArtworkComment(
+        artworkId: widget.artworkId,
+        commentId: comment.id,
+        content: content,
+      ),
       sessionStillHeld: () {
         if (!mounted || !_pageSessionStillHolds(session)) return false;
         return context.read<ProfileProvider>().isCurrentAccount(comment.userId);
@@ -512,30 +479,9 @@ extension _Conversation on _ArtworkDetailState {
     final messenger = ScaffoldMessenger.of(context);
 
     _deleteDialogOpenCommentIds.add(comment.id);
-    final confirmed = await showKubusDialog<bool>(
+    final confirmed = await showCommentDeleteConfirmation(
       context: context,
-      builder: (dialogContext) {
-        _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.commentDeleteConfirmTitle),
-          content: Text(l10n.commentDeleteConfirmMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: KubusColorRoles.of(context).destructive,
-                foregroundColor: KubusColorRoles.of(context).onDestructive,
-              ),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        );
-      },
+      onRouteOpened: _ownedSurfaces.trackRoute,
     ).whenComplete(() {
       _deleteDialogOpenCommentIds.remove(comment.id);
     });
@@ -577,7 +523,6 @@ extension _Conversation on _ArtworkDetailState {
     if (_sending || content.isEmpty) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
@@ -656,22 +601,7 @@ extension _Conversation on _ArtworkDetailState {
         SnackBar(
           content: Text(said, style: KubusTypography.inter()),
           action: authRequired
-              ? SnackBarAction(
-                  label: l10n.commonSignIn,
-                  onPressed: () {
-                    navigator.pushNamed(
-                      '/sign-in',
-                      arguments: {
-                        'redirectRoute': _publicReturnRoute(context),
-                        'redirectArguments': {
-                          'artworkId': artwork.id,
-                          if (widget.attendanceMarkerId != null)
-                            'attendanceMarkerId': widget.attendanceMarkerId
-                        },
-                      },
-                    );
-                  },
-                )
+              ? _signInToReturn(artwork.id, widget.attendanceMarkerId)
               : null,
           duration: const Duration(seconds: 4),
         ),

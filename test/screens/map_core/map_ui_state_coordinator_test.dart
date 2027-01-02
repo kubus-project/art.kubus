@@ -151,17 +151,17 @@ void main() {
       expect(coordinator.value.contextSurface, MapContextSurface.none);
     });
 
-    test('toggle opens a surface, replaces another, and closes itself', () {
+    test('open replaces a surface and close removes the active surface', () {
       final coordinator = MapUiStateCoordinator();
       addTearDown(coordinator.dispose);
 
-      coordinator.toggleSurface(MapContextSurface.filters);
+      coordinator.openSurface(MapContextSurface.filters);
       expect(coordinator.value.contextSurface, MapContextSurface.filters);
 
-      coordinator.toggleSurface(MapContextSurface.discovery);
+      coordinator.openSurface(MapContextSurface.discovery);
       expect(coordinator.value.contextSurface, MapContextSurface.discovery);
 
-      coordinator.toggleSurface(MapContextSurface.discovery);
+      coordinator.closeSurface(MapContextSurface.discovery);
       expect(coordinator.value.contextSurface, MapContextSurface.none);
     });
 
@@ -576,12 +576,13 @@ void main() {
       _selectMarker(coordinator);
 
       expect(coordinator.openMarkerDetails(), isTrue);
-      coordinator.closeMarkerDetails(nextSelectionToken: 4);
+      final token = coordinator.value.markerSelection.selectionToken;
+      coordinator.closeMarkerDetails();
 
       expect(coordinator.value.contextSurface, MapContextSurface.none);
       expect(coordinator.value.suspendedSurface, isNull);
       expect(coordinator.value.markerSelection.hasSelection, isFalse);
-      expect(coordinator.value.markerSelection.selectionToken, 4);
+      expect(coordinator.value.markerSelection.selectionToken, token);
     });
   });
 

@@ -164,9 +164,6 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
   /// Artist Studio accent (red)
   Color get web3ArtistStudioAccent => artistStudioRed;
 
-  /// DAO accent (green)
-  Color get web3DaoAccent => positiveAction;
-
   /// Artist identity accent (amber)
   Color get artistBadgeAccent => artistStudioRed;
 
@@ -175,107 +172,6 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
 
   /// Institution accent (blue, shared across institution surfaces)
   Color get web3InstitutionAccent => institutionBadgeAccent;
-
-  /// Marketplace accent (orange)
-  Color get web3MarketplaceAccent => lockedFeature;
-
-  /// kubus Node accent.
-  ///
-  /// Its own hue, distinct from the five capability colours: Node is runtime
-  /// infrastructure, not a practice surface and not the wallet. Treating it as
-  /// the wallet's colour would imply it needs wallet authority, which it does
-  /// not.
-  Color get web3NodeAccent => statPurple;
-
-  /// Resolve Web3 hub accent from a screen/feature key.
-  ///
-  /// Keys supported:
-  /// - studio / artist / create
-  /// - dao / dao_hub / govern / governance
-  /// - institution / institution_hub / organize
-  /// - marketplace / trade / buy / sell / nft
-  Color web3AccentForKey(String key) {
-    switch (key.toLowerCase()) {
-      case 'studio':
-      case 'artist':
-      case 'create':
-      case 'artist_studio':
-      case 'artist-studio':
-        return web3ArtistStudioAccent;
-      case 'dao':
-      case 'dao_hub':
-      case 'govern':
-      case 'governance':
-      case 'governance_hub':
-      case 'governance-hub':
-        return web3DaoAccent;
-      case 'institution':
-      case 'institution_hub':
-      case 'organize':
-        return web3InstitutionAccent;
-      case 'marketplace':
-      case 'trade':
-      case 'buy':
-      case 'sell':
-      case 'nft':
-        return web3MarketplaceAccent;
-      case 'node':
-      case 'kubus_node':
-      case 'kubus-node':
-        return web3NodeAccent;
-      default:
-        return web3MarketplaceAccent;
-    }
-  }
-
-  /// Resolve a semantic screen accent from a shared key.
-  ///
-  /// Family blue ([active]) identifies structural screens
-  /// (home, settings, profile, wallet shell, map). Contextual hubs keep their
-  /// orientation colours. The personal accent never drives a screen accent.
-  Color screenAccentForKey(String key) {
-    switch (key.toLowerCase()) {
-      case 'studio':
-      case 'artist':
-      case 'artist_studio':
-      case 'artist-studio':
-        return web3ArtistStudioAccent;
-      case 'dao':
-      case 'dao_hub':
-      case 'govern':
-      case 'governance':
-      case 'governance_hub':
-      case 'governance-hub':
-        return web3DaoAccent;
-      case 'institution':
-      case 'institution_hub':
-      case 'institution-hub':
-      case 'organize':
-        return web3InstitutionAccent;
-      case 'marketplace':
-      case 'trade':
-      case 'nft':
-        return web3MarketplaceAccent;
-      case 'node':
-      case 'kubus_node':
-      case 'kubus-node':
-        return web3NodeAccent;
-      case 'community':
-      case 'connect':
-      case 'analytics':
-        return secondary;
-      case 'map':
-      case 'explore':
-      case 'discovery':
-      case 'ar':
-      case 'wallet':
-      case 'profile':
-      case 'settings':
-      case 'home':
-      default:
-        return active;
-    }
-  }
 
   /// Default dark theme roles
   static const dark = KubusColorRoles(
@@ -431,84 +327,53 @@ class KubusColorRoles extends ThemeExtension<KubusColorRoles> {
 
   @override
   KubusColorRoles copyWith({
-    Color? ground,
-    Color? surface,
-    Color? surfaceRaised,
-    Color? surfaceOverlay,
-    Color? foreground,
-    Color? foregroundMuted,
-    Color? foregroundSubtle,
-    Color? rule,
-    Color? ruleStrong,
     Color? active,
     Color? onActive,
-    Color? secondary,
     Color? userAccent,
     Color? onUserAccent,
-    Color? focus,
-    Color? destructive,
-    Color? onDestructive,
-    Color? success,
-    Color? warning,
-    Color? error,
-    Color? onError,
-    Color? likeAction,
-    Color? tagChipBackground,
-    Color? tagChipForeground,
-    Color? positiveAction,
-    Color? negativeAction,
-    Color? warningAction,
-    Color? lockedFeature,
-    Color? statTeal,
     Color? statCoral,
     Color? event,
-    Color? statGreen,
-    Color? statAmber,
-    Color? statPurple,
-    Color? statBlue,
-    Color? achievementGold,
     Color? exhibition,
-    Color? artistStudioRed,
   }) {
     return KubusColorRoles(
-      ground: ground ?? this.ground,
-      surface: surface ?? this.surface,
-      surfaceRaised: surfaceRaised ?? this.surfaceRaised,
-      surfaceOverlay: surfaceOverlay ?? this.surfaceOverlay,
-      foreground: foreground ?? this.foreground,
-      foregroundMuted: foregroundMuted ?? this.foregroundMuted,
-      foregroundSubtle: foregroundSubtle ?? this.foregroundSubtle,
-      rule: rule ?? this.rule,
-      ruleStrong: ruleStrong ?? this.ruleStrong,
+      ground: ground,
+      surface: surface,
+      surfaceRaised: surfaceRaised,
+      surfaceOverlay: surfaceOverlay,
+      foreground: foreground,
+      foregroundMuted: foregroundMuted,
+      foregroundSubtle: foregroundSubtle,
+      rule: rule,
+      ruleStrong: ruleStrong,
       active: active ?? this.active,
       onActive: onActive ?? this.onActive,
-      secondary: secondary ?? this.secondary,
+      secondary: secondary,
       userAccent: userAccent ?? this.userAccent,
       onUserAccent: onUserAccent ?? this.onUserAccent,
-      focus: focus ?? this.focus,
-      destructive: destructive ?? this.destructive,
-      onDestructive: onDestructive ?? this.onDestructive,
-      success: success ?? this.success,
-      warning: warning ?? this.warning,
-      error: error ?? this.error,
-      onError: onError ?? this.onError,
-      likeAction: likeAction ?? this.likeAction,
-      tagChipBackground: tagChipBackground ?? this.tagChipBackground,
-      tagChipForeground: tagChipForeground ?? this.tagChipForeground,
-      positiveAction: positiveAction ?? this.positiveAction,
-      negativeAction: negativeAction ?? this.negativeAction,
-      warningAction: warningAction ?? this.warningAction,
-      lockedFeature: lockedFeature ?? this.lockedFeature,
-      statTeal: statTeal ?? this.statTeal,
+      focus: focus,
+      destructive: destructive,
+      onDestructive: onDestructive,
+      success: success,
+      warning: warning,
+      error: error,
+      onError: onError,
+      likeAction: likeAction,
+      tagChipBackground: tagChipBackground,
+      tagChipForeground: tagChipForeground,
+      positiveAction: positiveAction,
+      negativeAction: negativeAction,
+      warningAction: warningAction,
+      lockedFeature: lockedFeature,
+      statTeal: statTeal,
       statCoral: statCoral ?? this.statCoral,
       event: event ?? this.event,
-      statGreen: statGreen ?? this.statGreen,
-      statAmber: statAmber ?? this.statAmber,
-      statPurple: statPurple ?? this.statPurple,
-      statBlue: statBlue ?? this.statBlue,
-      achievementGold: achievementGold ?? this.achievementGold,
+      statGreen: statGreen,
+      statAmber: statAmber,
+      statPurple: statPurple,
+      statBlue: statBlue,
+      achievementGold: achievementGold,
       exhibition: exhibition ?? this.exhibition,
-      artistStudioRed: artistStudioRed ?? this.artistStudioRed,
+      artistStudioRed: artistStudioRed,
     );
   }
 

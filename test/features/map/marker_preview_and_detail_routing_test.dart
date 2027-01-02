@@ -282,8 +282,12 @@ void main() {
   group('the legacy marker-info dialog is gone from both map screens', () {
     late String mobileSource;
     late String desktopSource;
+    late String sharedTargets;
 
     setUpAll(() {
+      sharedTargets = File('lib/screens/map_core/map_screen_targets.dart')
+          .readAsStringSync()
+          .replaceAll('\r\n', '\n');
       mobileSource = File('lib/screens/map_screen.dart')
           .readAsStringSync()
           .replaceAll('\r\n', '\n');
@@ -295,17 +299,22 @@ void main() {
     test('no screen defines or calls _showMarkerInfoFallback', () {
       expect(mobileSource, isNot(contains('_showMarkerInfoFallback')));
       expect(desktopSource, isNot(contains('_showMarkerInfoFallback')));
+      expect(sharedTargets, isNot(contains('showMarkerInfoFallback')));
     });
 
     test('no screen opens a dialog from the marker-open path', () {
       String markerOpenRegion(String source) {
-        final start = source.indexOf('Future<void> _openMarkerPrimaryTarget(');
+        final shared =
+            sharedTargets.indexOf('Future<void> _openMarkerPrimaryTarget(');
+        expect(shared, greaterThanOrEqualTo(0));
+        final start = source.indexOf('Future<void> openEventFromMarker(');
         expect(start, greaterThanOrEqualTo(0));
         final end = source.indexOf(
           'MarkerSubjectData _snapshotMarkerSubjectData()',
           start,
         );
-        return source.substring(start, end > start ? end : source.length);
+        return sharedTargets.substring(shared) +
+            source.substring(start, end > start ? end : source.length);
       }
 
       for (final region in <String>[
@@ -314,7 +323,7 @@ void main() {
       ]) {
         expect(region, isNot(contains('showKubusDialog')));
         expect(region, isNot(contains('KubusAlertDialog')));
-        expect(region, contains('_openMarkerInfoDetail'));
+        expect(region, contains('openMarkerInfoDetail'));
       }
     });
 
@@ -322,8 +331,9 @@ void main() {
       for (final source in <String>[mobileSource, desktopSource]) {
         // markerInfo primary target, missing event, missing institution,
         // missing artwork, missing exhibition summary, failed exhibition fetch.
-        final routed =
-            RegExp(r'_openMarkerInfoDetail\(').allMatches(source).length;
+        final routed = RegExp(r'openMarkerInfoDetail\(')
+            .allMatches(source + sharedTargets)
+            .length;
         expect(
           routed,
           greaterThanOrEqualTo(6),

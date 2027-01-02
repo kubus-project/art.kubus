@@ -194,17 +194,6 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
     );
   }
 
-  /// A post's action row starts left of its column; everything else on the
-  /// page stands on the column itself.
-  static Widget _onColumn(Widget child) => SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: CommunityPostCard.flatActionReach,
-          ),
-          child: child,
-        ),
-      );
-
   /// The profile's own post column, with the reach of the action row.
   static const double _postWidth = 574;
 
@@ -282,9 +271,9 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
           ],
           slivers: [
             if (gone)
-              _onColumn(const ProfileGoneBody(scrolls: false))
+              CommunityPostCard.onColumn(const ProfileGoneBody())
             else if (failed)
-              _onColumn(
+              CommunityPostCard.onColumn(
                 HomeMessage(
                   l10n.commonDidNotLoad,
                   retry: () => unawaited(_load(forceRefresh: true)),
@@ -298,23 +287,27 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
                 itemBuilder: (_, index) => post(index),
               ),
               if (_foot(l10n, type) case final foot?)
-                _onColumn(
+                CommunityPostCard.onColumn(
                   Padding(
                     padding: const EdgeInsets.only(top: KubusSpace.s34),
                     child: foot,
                   ),
                 ),
             ] else if (_controller.postsLoading)
-              _onColumn(const KubusSectionLoading(rows: 3, rowHeight: 89))
+              CommunityPostCard.onColumn(
+                const KubusSectionLoading(rows: 3, rowHeight: 89),
+              )
             else if (_controller.postsError != null)
-              _onColumn(
+              CommunityPostCard.onColumn(
                 HomeMessage(
                   l10n.commonDidNotLoad,
                   retry: () => unawaited(_loadPosts()),
                 ),
               )
             else
-              _onColumn(Text(l10n.profilePostsEmptySentence, style: type.body)),
+              CommunityPostCard.onColumn(
+                Text(l10n.profilePostsEmptySentence, style: type.body),
+              ),
           ],
         ),
       ),

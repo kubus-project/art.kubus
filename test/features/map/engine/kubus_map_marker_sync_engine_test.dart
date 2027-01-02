@@ -652,7 +652,8 @@ void main() {
     // The real host responds to this request by syncing the source again.
     host.requestMarkerResync();
     expect(fetchCalls, 1, reason: 'the moving approach must not skip prefetch');
-    expect(controller.addedImageIds.where(MapMarkerIconIds.isCover), isEmpty,
+    expect(
+        controller.addedImageIds.where((id) => id.startsWith('mc_')), isEmpty,
         reason: 'prefetch only decodes; it must not rasterise cover icons');
     expect(host.sourceWrites, greaterThan(0),
         reason: 'canonical geometry is not delayed');
@@ -681,10 +682,7 @@ void main() {
           roles: KubusColorRoles.of(host.hostContext),
           isDark: false,
           zoom: 16,
-          cover: covered
-              ? const KubusMarkerCoverIcons(
-                  base: 'cover', selected: 'cover-selected')
-              : null,
+          cover: covered ? const KubusMarkerCoverIcons(base: 'cover') : null,
         );
     final canonical = await feature(covered: false);
     for (final elapsed in <int>[0, 110, 220, 440]) {
@@ -699,7 +697,7 @@ void main() {
       expect(properties['entryOpacity'], 1);
       expect(properties['entryScale'], 1);
       expect(properties['coverReveal'], (elapsed / 220).clamp(0, 1));
-      expect(properties['coverIconSelected'], 'cover-selected');
+      expect(properties['coverIconSelected'], 'cover');
     }
     final fallback = await feature(covered: false);
     expect((fallback['properties'] as Map)['icon'],
@@ -757,7 +755,6 @@ void main() {
           host.overview = useOverview
               ? const MapMarkerOverview(
                   zoom: 4,
-                  level: 3,
                   total: 1,
                   nodes: <MapMarkerOverviewNode>[
                     MapMarkerOverviewNode(
@@ -831,7 +828,6 @@ void main() {
           markerId: '${marker.id}_${MarkerModel.forMarker(marker).key}',
           coverHash: url.hashCode,
           isDark: dark,
-          selected: false,
           flagKey: marker.programmeFlags.key));
     }
     final host = _FakeHost(mapController: _FakeMapController(), mapState: state)
@@ -857,8 +853,8 @@ void main() {
     _addCanonicalIcons(images);
     // The native PNG readback completes on the real event loop. Keep both
     // ends of the paused addImage call in that same zone.
-    final controller = (await tester.runAsync(
-        () async => _FakeMapController(holdImage: MapMarkerIconIds.isCover)))!;
+    final controller = (await tester.runAsync(() async =>
+        _FakeMapController(holdImage: (id) => id.startsWith('mc_'))))!;
     final manager = _FakeLayersManager();
     final state = _FakeMapState(
       registeredMapImages: images,

@@ -22,9 +22,6 @@ class _EmailSessionApi implements ProfileBackendApi {
   };
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
   Future<Map<String, dynamic>> saveProfile(
     Map<String, dynamic> profileData,
   ) async {
@@ -58,9 +55,6 @@ class _EmailSessionApi implements ProfileBackendApi {
   }
 
   @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
   Future<Map<String, dynamic>> registerWallet({
     required String walletAddress,
     String? username,
@@ -83,12 +77,6 @@ class _EmailSessionApi implements ProfileBackendApi {
     Map<String, dynamic> updates,
   ) async =>
       <String, dynamic>{'success': true};
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;

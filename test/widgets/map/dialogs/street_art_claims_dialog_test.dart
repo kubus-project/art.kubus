@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
@@ -13,12 +11,13 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/map/dialogs/street_art_claims_dialog.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../support/account_session_fixture.dart';
+import '../../../support/frames.dart';
 import '../../../support/qa_font_loader.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
@@ -56,9 +55,6 @@ class _FakeMarkerApi implements MarkerBackendApi {
   }
 
   @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const [];
-  @override
   Future<List<ArtMarker>> getMyArtMarkers() async => const [];
   @override
   Future<ArtMarker?> createArtMarkerRecord(
@@ -75,38 +71,37 @@ class _FakeMarkerApi implements MarkerBackendApi {
   Future<bool> deleteArtMarkerRecord(String markerId) async => true;
 }
 
-final _marker = ArtMarker(
-  id: 'fixture-marker-001',
-  name: 'Community mural',
-  description: 'Synthetic local dialog fixture.',
-  position: const LatLng(46.0569, 14.5058),
-  type: ArtMarkerType.streetArt,
-  createdAt: DateTime.utc(2026, 1, 1),
-  createdBy: 'synthetic-user',
-  ownerWalletAddress: 'synthetic-owner',
-);
-
-late Directory _captureDirectory;
+ArtMarker _marker({required bool owned}) => ArtMarker(
+      id: 'fixture-marker-001',
+      name: 'Community mural',
+      description: 'Synthetic local dialog fixture.',
+      position: const LatLng(46.0569, 14.5058),
+      type: ArtMarkerType.streetArt,
+      createdAt: DateTime.utc(2026, 1, 1),
+      createdBy: owned ? 'synthetic-user' : 'synthetic-owner',
+      ownerWalletAddress: owned ? 'synthetic-wallet' : 'synthetic-owner',
+    );
 
 StreetArtClaim _claim(
   String id, {
   String? name,
   String? reason,
+  StreetArtClaimStage stage = StreetArtClaimStage.ownerReview,
 }) =>
     StreetArtClaim(
       id: id,
-      markerId: _marker.id,
       claimantWallet: 'synthetic-wallet-address-123456789',
       claimantProfileName: name,
       reason: reason ??
           'I created this mural and can provide dated photographs and local confirmation.',
       evidenceUrl: 'https://example.invalid/evidence/fixture',
-      status: StreetArtClaimStatus.pendingOwnerReview,
-      reviewStage: StreetArtClaimStage.ownerReview,
-      createdAt: DateTime.utc(2026, 5, 1),
+      status: stage == StreetArtClaimStage.ownerReview
+          ? StreetArtClaimStatus.pendingOwnerReview
+          : StreetArtClaimStatus.pendingDaoReview,
+      reviewStage: stage,
     );
 
-Future<void> _capture(
+Future<void> _checkDialog(
   WidgetTester tester, {
   required String name,
   required Size size,
@@ -126,6 +121,10 @@ Future<void> _capture(
     'kubus_reduce_effects': reducedMotion,
     'kubus_reduce_effects_user_touched': reducedMotion,
   });
+  AccountSessionFixture.start(
+    accountId: 'synthetic-user',
+    wallet: 'synthetic-wallet',
+  );
   final profile = ProfileProvider();
   profile.setCurrentUser(
     UserProfile(
@@ -175,8 +174,7 @@ Future<void> _capture(
                 onPressed: () => unawaited(
                   StreetArtClaimsDialog.show(
                     context: context,
-                    marker: _marker,
-                    isMarkerOwner: owner,
+                    marker: _marker(owned: owner),
                   ),
                 ),
                 child: const Text('Open ownership requests'),
@@ -259,6 +257,13 @@ Future<void> _capture(
     final name = claims.first.claimantProfileName;
     if (name != null) expect(find.text(name), findsOneWidget);
     expect(find.text(l10n.mapMarkerClaimActionApprove), findsWidgets);
+    expect(find.text(l10n.mapMarkerClaimActionReject), findsOneWidget);
+    expect(
+      find.text(l10n.mapMarkerClaimActionEscalate),
+      claims.first.reviewStage == StreetArtClaimStage.ownerReview
+          ? findsOneWidget
+          : findsNothing,
+    );
   }
   if (keyboard && nestedReview) {
     expect(find.text(l10n.commonCancel), findsOneWidget);
@@ -284,24 +289,7 @@ Future<void> _capture(
       lessThanOrEqualTo(size.height - 300),
     );
   }
-  // Print actual laid-out dialog dimensions to preserve reproducible visual
-  // evidence alongside the rendered PNGs.
-  // ignore: avoid_print
-  print('R17 $name panel=$dialogSize');
-  final root = tester.binding.rootElement!.renderObject!;
-  final layer = root.debugLayer! as OffsetLayer;
-  late final List<int> bytes;
-  await tester.runAsync(() async {
-    final image = await layer.toImage(root.paintBounds);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    bytes = data!.buffer.asUint8List();
-    image.dispose();
-  });
-  final screenshotPath =
-      '${_captureDirectory.path}${Platform.pathSeparator}$name.png';
-  File(screenshotPath).writeAsBytesSync(bytes);
-  // ignore: avoid_print
-  print('R17 screenshot=$screenshotPath');
+  await saveFrame(tester, name);
   if (nestedReview) {
     await tester.tap(find.text(l10n.commonCancel).last);
     await tester.pump();
@@ -321,22 +309,19 @@ Future<void> _capture(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    await QaFontLoader.ensureLoaded();
-    _captureDirectory = await Directory.systemTemp.createTemp(
-      'street-art-claims-r17-',
-    );
-  });
+  setUpAll(QaFontLoader.ensureLoaded);
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  testWidgets('capture responsive ownership dialog states', (tester) async {
-    await _capture(
+  tearDown(AccountSessionFixture.end);
+  testWidgets('the ownership claims dialog fits at each size and state',
+      (tester) async {
+    await _checkDialog(
       tester,
       name: '390-light-request-empty',
       size: const Size(390, 844),
       brightness: Brightness.light,
       owner: false,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-dark-request-keyboard-reduced',
       size: const Size(390, 844),
@@ -345,7 +330,7 @@ void main() {
       keyboard: true,
       reducedMotion: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '1440-light-request-keyboard-reduced',
       size: const Size(1440, 900),
@@ -354,7 +339,7 @@ void main() {
       keyboard: true,
       reducedMotion: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '1440-light-owner-populated',
       size: const Size(1440, 900),
@@ -369,7 +354,16 @@ void main() {
         ),
       ],
     );
-    await _capture(
+    // Passed on to the community, the claim can still be answered here.
+    await _checkDialog(
+      tester,
+      name: '390-dark-owner-passed-on',
+      size: const Size(390, 844),
+      brightness: Brightness.dark,
+      owner: true,
+      claims: [_claim('fixture-3', stage: StreetArtClaimStage.daoReview)],
+    );
+    await _checkDialog(
       tester,
       name: '1440-dark-owner-error',
       size: const Size(1440, 900),
@@ -377,7 +371,7 @@ void main() {
       owner: true,
       fail: true,
     );
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-light-owner-review-note-keyboard',
       size: const Size(390, 844),
@@ -389,7 +383,7 @@ void main() {
       nestedReview: true,
     );
     final pending = Completer<List<StreetArtClaim>>();
-    await _capture(
+    await _checkDialog(
       tester,
       name: '390-dark-request-loading',
       size: const Size(390, 844),

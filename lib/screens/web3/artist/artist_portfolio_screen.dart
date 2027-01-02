@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../widgets/inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -9,10 +8,9 @@ import '../../../config/config.dart';
 import '../../../models/artwork.dart';
 import '../../../models/promotion.dart';
 import '../../../models/portfolio_entry.dart';
+import '../../../providers/artwork_provider.dart';
 import '../../../providers/portfolio_provider.dart';
-import '../../../providers/profile_provider.dart';
 import '../../../providers/promotion_provider.dart';
-import '../../../providers/wallet_provider.dart';
 import '../../../screens/desktop/desktop_shell.dart';
 import '../../../services/share/share_deep_link_parser.dart';
 import '../../../services/share/share_types.dart';
@@ -24,22 +22,21 @@ import '../../../utils/artwork_editorial_hold_message.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/share_deep_link_navigation.dart';
-import '../../../utils/wallet_action_guard.dart';
-import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
-import '../../../widgets/common/kubus_family_brand.dart';
 import '../../../widgets/common/kubus_icon.dart';
+import '../../../widgets/home/home_parts.dart' show HomeLink;
 import '../../../widgets/common/kubus_pressable.dart';
 import '../../../widgets/common/artwork_wall.dart';
 import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/artwork_private_preview_image.dart';
+import '../../../widgets/artwork_detail/artwork_deletion.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/common/subject_options_sheet.dart';
 import '../../../widgets/promotion/promotion_builder_sheet.dart';
 import 'artwork_ar_manager_screen.dart';
+import '../../../widgets/common/kubus_dashed_outline.dart';
 
 bool _artworkCanBePromoted(Artwork artwork) =>
     artwork.isPublic && artwork.isActive;
@@ -72,8 +69,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
   /// A tile as the board draws it: its picture is this wide and 200 high.
   static const double _boardCardWidth = 209;
 
-  final Set<String> _deleteDialogOpenArtworkIds = <String>{};
-  final Set<String> _deleteInFlightArtworkIds = <String>{};
   String _requestedIdentity = '';
   String _syncedIdentity = '';
   String? _lastAccountId;
@@ -159,7 +154,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       children: [
         _buildStudioWall(
           provider,
-          PortfolioStudioSection.authoredArtworks,
           authored,
           l10n,
         ),
@@ -188,7 +182,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
             l10n,
             provider,
             PortfolioStudioSection.authoredArtworks,
-            authoredStatus,
           ),
         const SizedBox(height: KubusSpace.s55),
         LayoutBuilder(
@@ -285,8 +278,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
           const SizedBox(height: KubusSpace.s21),
           _buildStudioReadFailure(provider),
         ],
-        if (status.hasMore)
-          _buildStudioLoadMore(l10n, provider, section, status),
+        if (status.hasMore) _buildStudioLoadMore(l10n, provider, section),
       ],
     );
   }
@@ -370,7 +362,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
       fit: BoxFit.cover,
       excludeFromSemantics: true,
       placeholderBuilder: (_) => defaultPicture,
-      errorBuilder: (_, __, ___) => defaultPicture,
     );
   }
 
@@ -423,31 +414,17 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
 
   Widget _buildStudioReadFailure(PortfolioProvider provider) {
     final l10n = AppLocalizations.of(context)!;
-    final colors = KubusFamilyColors.of(context);
     final type = KubusFamilyType.of(context);
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: KubusSpace.s13,
       children: [
         Text(l10n.stateReadFailedTitle, style: type.body),
-        InkWell(
+        HomeLink(
+          l10n.commonRetry,
+          () => unawaited(provider.refresh(force: true)),
           key: const ValueKey('studio-portfolio-retry'),
-          onTap: () => unawaited(provider.refresh(force: true)),
-          focusColor: colors.active.withValues(alpha: 0.16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            child: Align(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                l10n.commonRetry,
-                style: type.link.copyWith(
-                  color: colors.active,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ),
+          start: true,
         ),
       ],
     );
@@ -457,38 +434,18 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     AppLocalizations l10n,
     PortfolioProvider provider,
     PortfolioStudioSection section,
-    PortfolioSectionStatus status,
-  ) {
-    final colors = KubusFamilyColors.of(context);
-    final type = KubusFamilyType.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: InkWell(
-        onTap: status.isLoadingMore
-            ? null
-            : () => unawaited(provider.loadMore(section)),
-        focusColor: colors.active.withValues(alpha: 0.16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-          child: Align(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Text(
-              l10n.artistPortfolioLoadMore,
-              style: type.link.copyWith(
-                color: colors.active,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
+  ) =>
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: HomeLink(
+          l10n.artistPortfolioLoadMore,
+          () => unawaited(provider.loadMore(section)),
+          start: true,
         ),
-      ),
-    );
-  }
+      );
 
   Widget _buildStudioWall(
     PortfolioProvider provider,
-    PortfolioStudioSection section,
     List<PortfolioEntry> entries,
     AppLocalizations l10n,
   ) {
@@ -623,28 +580,21 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         (artwork.mediaPreview?.pathFor('cover') != null ||
             (artwork.mediaPreview == null && !artwork.mediaPreviewProvided));
     final card = KubusEntityCard(
-      variant: KubusEntityCardVariant.media,
-      galleryMediaAspectRatio: mediaAspectRatio,
-      kind: KubusEntityKind.artwork,
+      mediaAspectRatio: mediaAspectRatio,
       imageUrl: privateArtwork ? null : coverUrl,
       mediaFallback: defaultPicture,
       mediaChild: mayHavePrivateCover
           ? ArtworkPrivatePreviewImage(
               artworkId: artwork.id,
-              isPublic: false,
               slot: 'cover',
               descriptor: artwork.mediaPreview,
               descriptorProvided: artwork.mediaPreviewProvided,
-              publicFallback: defaultPicture,
               missingFallback: defaultPicture,
             )
-          : privateArtwork || coverUrl == null || coverUrl.isEmpty
-              ? defaultPicture
-              : null,
+          : null,
       title: title,
       subtitle: secondaryLine,
       onTap: () => _activate(context, entry, provider),
-      actions: const <Widget>[],
     );
     final canManage = artwork != null;
     if (!canManage) return card;
@@ -767,7 +717,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'publish':
-        await _runPublishActionWithGuard(
+        await _setPublished(
           context: context,
           provider: provider,
           artworkId: artwork.id,
@@ -775,7 +725,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'unpublish':
-        await _runPublishActionWithGuard(
+        await _setPublished(
           context: context,
           provider: provider,
           artworkId: artwork.id,
@@ -783,36 +733,31 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         );
         return;
       case 'delete':
-        if (_deleteDialogOpenArtworkIds.contains(artwork.id) ||
-            _deleteInFlightArtworkIds.contains(artwork.id)) {
-          return;
-        }
-        final confirmed = await _confirmDeleteArtwork(
-          context,
+        final artworks = context.read<ArtworkProvider>();
+        final reservation = artworks.takeArtworkReservation(
           artwork.id,
-          artwork.title,
+          ArtworkReservationKind.deletion,
         );
-        if (confirmed != true) return;
-        if (!mounted) return;
-        if (_deleteInFlightArtworkIds.contains(artwork.id)) return;
-        _deleteInFlightArtworkIds.add(artwork.id);
+        if (reservation == null) return;
         try {
+          if (!await confirmArtworkDeletion(context, artwork.title) ||
+              !mounted) {
+            return;
+          }
           await provider.deleteArtwork(artwork.id);
           if (!mounted) return;
-          messenger.showKubusSnackBar(
-            SnackBar(
-              content: KubusFamilyBrandText(
-                l10n.artistGalleryDeletedToast(artwork.title),
-              ),
-            ),
-          );
+          showArtworkDeletedNotice(messenger, l10n, artwork.title);
         } catch (_) {
           if (!mounted) return;
           messenger.showKubusSnackBar(
             SnackBar(content: Text(l10n.commonActionFailedToast)),
           );
         } finally {
-          _deleteInFlightArtworkIds.remove(artwork.id);
+          artworks.releaseArtworkReservation(
+            artwork.id,
+            ArtworkReservationKind.deletion,
+            reservation,
+          );
         }
         return;
       case 'promote':
@@ -926,41 +871,7 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     );
   }
 
-  Future<bool?> _confirmDeleteArtwork(
-    BuildContext context,
-    String artworkId,
-    String title,
-  ) {
-    final l10n = AppLocalizations.of(context)!;
-    _deleteDialogOpenArtworkIds.add(artworkId);
-    return showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.artistGalleryDeleteArtworkTitle),
-          content: KubusFamilyBrandText(
-            l10n.artistGalleryDeleteConfirmBody(title),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            ElevatedButton(
-              style: kubusDestructiveStyle(context),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        );
-      },
-    ).whenComplete(() {
-      _deleteDialogOpenArtworkIds.remove(artworkId);
-    });
-  }
-
-  Future<void> _runPublishActionWithGuard({
+  Future<void> _setPublished({
     required BuildContext context,
     required PortfolioProvider provider,
     required String artworkId,
@@ -970,17 +881,6 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
     final l10n = AppLocalizations.of(context)!;
     final savedToastMessage = l10n.commonSavedToast;
     final mutationEpoch = provider.accountEpoch;
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider>();
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: profileProvider,
-      walletProvider: walletProvider,
-    );
-    if (!mounted || !canProceed || mutationEpoch != provider.accountEpoch) {
-      return;
-    }
-
     try {
       final updated = publish
           ? await provider.publishArtwork(artworkId)
@@ -1017,26 +917,18 @@ class _DashedGalleryOutline extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    const dash = 8.0;
-    const gap = 8.0;
+    // Each side starts its dashes where it starts, going round the tile.
+    final corners = [
+      Offset.zero,
+      Offset(size.width, 0),
+      Offset(size.width, size.height),
+      Offset(0, size.height),
+    ];
     final path = Path();
-    void line(Offset start, Offset end) {
-      final length = (end - start).distance;
-      final direction = (end - start) / length;
-      for (var offset = 0.0; offset < length; offset += dash + gap) {
-        final finish = math.min(offset + dash, length);
-        path.moveTo(
-            start.dx + direction.dx * offset, start.dy + direction.dy * offset);
-        path.lineTo(
-            start.dx + direction.dx * finish, start.dy + direction.dy * finish);
-      }
+    for (var i = 0; i < corners.length; i++) {
+      path.addPolygon([corners[i], corners[(i + 1) % corners.length]], false);
     }
-
-    line(Offset.zero, Offset(size.width, 0));
-    line(Offset(size.width, 0), Offset(size.width, size.height));
-    line(Offset(size.width, size.height), Offset(0, size.height));
-    line(Offset(0, size.height), Offset.zero);
-    canvas.drawPath(path, paint);
+    drawDashed(canvas, path, paint, 8, 8);
   }
 
   @override

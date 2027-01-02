@@ -75,7 +75,6 @@ const _invite = CollabInvite(
   id: 'inv-1',
   entityType: 'exhibitions',
   entityId: 'ex-1',
-  invitedUserId: 'u-me',
   invitedByUserId: 'u-ana',
   role: 'editor',
   status: 'pending',

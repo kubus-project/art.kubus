@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,15 +8,15 @@ import '../config/config.dart';
 import '../features/web3/web3_announcement_filter.dart';
 import '../features/web3/web3_entry_gate.dart';
 import '../l10n/app_localizations.dart';
-import '../l10n/app_localizations_en.dart';
-import '../l10n/app_localizations_sl.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
+import '../services/notification_show_gate.dart';
 import '../services/stored_wallet_address.dart';
 import '../services/socket_service.dart';
 import '../services/push_notification_service.dart';
 import '../utils/wallet_utils.dart';
 import 'app_refresh_provider.dart';
+import '../utils/app_language.dart';
 
 String _normalizeIdentity(String? value) => (value ?? '').trim().toLowerCase();
 
@@ -89,10 +88,10 @@ class NotificationProvider extends ChangeNotifier {
   int _summaryRevision = 0;
   int _summaryRequestVersion = 0;
   final Set<String> _shownEventIds = <String>{};
+  bool _disposed = false;
   Timer? _scheduledServerSync;
   DateTime? _scheduledServerSyncDueAt;
   Timer? _cadenceTimer;
-  Duration? _cadenceInterval;
   DateTime? _lastSubscriptionCheckAt;
   DateTime? _lastServerSync;
   final Duration _minServerSyncInterval = const Duration(seconds: 8);
@@ -130,19 +129,12 @@ class NotificationProvider extends ChangeNotifier {
     return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
   }
 
-  int _debugCadenceTicks = 0;
-  int _debugSyncs = 0;
-  int _debugSkippedSyncs = 0;
   // A wallet alone may request a notification session, so it counts here. This
   // gates network work only; nothing in the UI reads it as "signed in".
   bool get _hasAuthContext =>
       _backend.hasAuthSession || ((_currentWallet ?? '').isNotEmpty);
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
-  }
+  AppLocalizations get _l10n => AppLanguage.texts;
 
   // Web counts use the backend summary. Store builds filter unread notification
   // rows by destination and retain the summary's separate message count.
@@ -245,7 +237,7 @@ class NotificationProvider extends ChangeNotifier {
 
       // Refresh unread count immediately so UI reflects backend state.
       await refresh(force: true);
-      _ensureCadenceTimer(forceRestart: true);
+      _ensureCadenceTimer();
       debugPrint(
         'NotificationProvider.initialize: COMPLETE, unread=$_communityUnreadCount',
       );
@@ -393,23 +385,15 @@ class NotificationProvider extends ChangeNotifier {
     await refresh(force: true);
   }
 
-  void _ensureCadenceTimer({bool forceRestart = false}) {
+  void _ensureCadenceTimer() {
     final interval = _computeCadenceInterval();
     if (interval == null) {
       _cadenceTimer?.cancel();
       _cadenceTimer = null;
-      _cadenceInterval = null;
-      return;
-    }
-
-    if (!forceRestart &&
-        _cadenceTimer != null &&
-        _cadenceInterval == interval) {
       return;
     }
 
     _cadenceTimer?.cancel();
-    _cadenceInterval = interval;
     if (kDebugMode) {
       debugPrint(
         'NotificationProvider: cadence interval set to ${interval.inSeconds}s',
@@ -418,7 +402,6 @@ class NotificationProvider extends ChangeNotifier {
     _cadenceTimer = Timer.periodic(interval, (_) {
       if (!_initialized) return;
       if (!_isForeground) return;
-      _debugCadenceTicks++;
       _maybeCheckSubscription();
       if (_isSocketHealthyForNotifications()) {
         return;
@@ -459,7 +442,7 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   void handleAppForegroundChanged(bool isForeground) {
-    _ensureCadenceTimer(forceRestart: true);
+    _ensureCadenceTimer();
     if (isForeground) {
       if (_isSocketHealthyForNotifications()) {
         if (_isNotificationsSurfaceActive) {
@@ -474,7 +457,7 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   void handleViewVisibilityChanged() {
-    _ensureCadenceTimer(forceRestart: true);
+    _ensureCadenceTimer();
     if (_isNotificationsSurfaceActive && !_isSocketHealthyForNotifications()) {
       _scheduleServerSync();
     }
@@ -483,7 +466,6 @@ class NotificationProvider extends ChangeNotifier {
   void _stopAutoRefreshLoop() {
     _cadenceTimer?.cancel();
     _cadenceTimer = null;
-    _cadenceInterval = null;
   }
 
   void _scheduleServerSync({Duration? delay, bool force = false}) {
@@ -497,7 +479,6 @@ class NotificationProvider extends ChangeNotifier {
       return;
     }
     if (_refreshInFlight && !force) {
-      _debugSkippedSyncs++;
       return;
     }
     final computedDelay =
@@ -508,7 +489,6 @@ class NotificationProvider extends ChangeNotifier {
         (_scheduledServerSync?.isActive ?? false) &&
         _scheduledServerSyncDueAt != null &&
         _scheduledServerSyncDueAt!.isBefore(dueAt)) {
-      _debugSkippedSyncs++;
       return;
     }
     _scheduledServerSync?.cancel();
@@ -549,7 +529,6 @@ class NotificationProvider extends ChangeNotifier {
 
     if (_refreshInFlight && !force) {
       debugPrint('NotificationProvider.refresh: already in flight, skipping');
-      _debugSkippedSyncs++;
       return;
     }
 
@@ -557,7 +536,9 @@ class NotificationProvider extends ChangeNotifier {
     try {
       try {
         await _backend.loadAuthToken();
-      } catch (_) {}
+      } catch (_) {
+        // Session restoration below decides whether the read can proceed.
+      }
       final hasSession = await _backend.restoreExistingSession();
       final token = _backend.getAuthToken();
       if (!hasSession || token == null || token.isEmpty) {
@@ -599,7 +580,6 @@ class NotificationProvider extends ChangeNotifier {
           'generatedAt': summary.generatedAt!.toIso8601String(),
       });
       _lastServerSync = DateTime.now();
-      _debugSyncs++;
     } catch (e) {
       debugPrint('NotificationProvider.refresh error: $e');
     } finally {
@@ -698,7 +678,9 @@ class NotificationProvider extends ChangeNotifier {
             (key, dynamic item) => MapEntry(key.toString(), item),
           );
         }
-      } catch (_) {}
+      } catch (_) {
+        // Malformed optional notification data is treated as empty.
+      }
     }
     return const <String, dynamic>{};
   }
@@ -850,7 +832,9 @@ class NotificationProvider extends ChangeNotifier {
       if (_boundRefreshProvider != null && _refreshListener != null) {
         try {
           _boundRefreshProvider!.removeListener(_refreshListener!);
-        } catch (_) {}
+        } catch (_) {
+          // A detached refresh provider no longer needs this listener.
+        }
       }
 
       _boundRefreshProvider = appRefresh;
@@ -904,20 +888,10 @@ class NotificationProvider extends ChangeNotifier {
         }
       };
       appRefresh.addListener(_refreshListener!);
-      _ensureCadenceTimer(forceRestart: true);
+      _ensureCadenceTimer();
     } catch (e) {
       // ignore
     }
-  }
-
-  Map<String, int> get debugCounters => <String, int>{
-        'cadenceTicks': _debugCadenceTicks,
-        'syncs': _debugSyncs,
-        'skippedSyncs': _debugSkippedSyncs,
-      };
-
-  void increment([int by = 1]) {
-    if (by > 0) unawaited(refresh(force: true));
   }
 
   void reset() {
@@ -971,7 +945,9 @@ class NotificationProvider extends ChangeNotifier {
                     ...Map<String, dynamic>.from(raw),
                   };
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed payload keeps the notification's existing fields.
+        }
         resolvedType = Web3EntryGate.enabled
             ? legacyTypeOf(parsedPayload)
             : _incomingNotificationType(parsedPayload);
@@ -1082,7 +1058,8 @@ class NotificationProvider extends ChangeNotifier {
 
       // Show local notification for community interactions and other types
       try {
-        final l10n = _l10n;
+        // The notice belongs to the account in place before the first wait.
+        final generation = notificationShowGate.capture();
         await _pushService.initialize();
         await _pushService.waitForPermissionSettlement();
         final canDisplayLocally = await _pushService.refreshPermissionStatus();
@@ -1095,41 +1072,18 @@ class NotificationProvider extends ChangeNotifier {
           }
           return;
         }
+        if (_disposed ||
+            !notificationShowGate.isCurrent(generation) ||
+            !_isAddressedToCurrentSession(parsedPayload)) {
+          return;
+        }
         switch (normalizedType) {
-          case 'comment':
+          case 'comment' || 'like' || 'share' || 'repost' || 'mention':
             await _pushService.showCommunityInteractionNotification(
               postId: postId ?? '',
-              type: 'comment',
-              userName: userName ?? l10n.notificationSomeoneFallback,
-              comment: comment,
-            );
-            break;
-          case 'like':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'like',
-              userName: userName ?? l10n.notificationSomeoneFallback,
-            );
-            break;
-          case 'share':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'share',
-              userName: userName ?? l10n.notificationSomeoneFallback,
-            );
-            break;
-          case 'repost':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'repost',
-              userName: userName ?? l10n.notificationSomeoneFallback,
-            );
-            break;
-          case 'mention':
-            await _pushService.showCommunityInteractionNotification(
-              postId: postId ?? '',
-              type: 'mention',
-              userName: userName ?? l10n.notificationSomeoneFallback,
+              type: normalizedType,
+              userName: userName ?? '',
+              comment: normalizedType == 'comment' ? comment : null,
             );
             break;
           case 'follow':
@@ -1139,14 +1093,14 @@ class NotificationProvider extends ChangeNotifier {
             if (followerId.isNotEmpty) {
               await _pushService.showFollowerNotification(
                 userId: followerId,
-                userName: userName ?? l10n.notificationSomeoneFallback,
+                userName: userName ?? '',
                 userAvatar: userAvatar,
               );
             }
             break;
           case 'reward':
             await _pushService.showRewardNotification(
-              title: l10n.notificationRecognitionRecordedTitle,
+              title: _l10n.notificationRecognitionRecordedTitle,
               amount: readNumber(
                 <String>['amount'],
                 parseOptionalNonNegativeInt,
@@ -1219,6 +1173,7 @@ class NotificationProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     if (_socketListenersRegistered) {
       _socket.removeNotificationListener(_handleSocketNotification);
       _socketListenersRegistered = false;
@@ -1234,7 +1189,9 @@ class NotificationProvider extends ChangeNotifier {
     if (_boundRefreshProvider != null && _refreshListener != null) {
       try {
         _boundRefreshProvider!.removeListener(_refreshListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Disposal continues if the detached provider rejects removal.
+      }
     }
     _boundRefreshProvider = null;
     _refreshListener = null;
@@ -1246,6 +1203,7 @@ class NotificationProvider extends ChangeNotifier {
     super.dispose();
   }
 
+  @visibleForTesting
   Map<String, Object> get debugSnapshot => <String, Object>{
         'initialized': _initialized,
         'hasAuthContext': _hasAuthContext,

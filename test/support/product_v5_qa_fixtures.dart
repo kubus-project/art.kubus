@@ -134,7 +134,6 @@ Token qaToken(String mint, String symbol, String name, double balance) => Token(
       type: TokenType.erc20,
       balance: balance,
       value: 0,
-      changePercentage: 0,
       contractAddress: mint,
       decimals: 6,
       network: 'Solana',

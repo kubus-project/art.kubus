@@ -38,7 +38,6 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   // Returns a contrasting text color suitable for accentColor (onAccent).
   // Uses the same WCAG-optimal resolver as the ColorScheme on* pairs so
   // accent foregrounds agree everywhere.
-  Color get onAccentColor => AppColorUtils.onColor(accentColor);
 
   bool get isInitialized => _isInitialized;
 
@@ -54,20 +53,6 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
             Brightness.dark;
     }
   }
-
-  bool get isLightMode {
-    switch (_themeMode) {
-      case ThemeMode.light:
-        return true;
-      case ThemeMode.dark:
-        return false;
-      case ThemeMode.system:
-        return PlatformDispatcher.instance.platformBrightness ==
-            Brightness.light;
-    }
-  }
-
-  bool get isSystemMode => _themeMode == ThemeMode.system;
 
   // Available accent colors: colorful, but still sober enough for the core UI.
   static const List<Color> availableAccentColors = [
@@ -140,25 +125,16 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   void _dressPage() =>
       setWebPageTheme(dark: getCurrentBrightness() == Brightness.dark);
 
-  /// As [setThemeMode], for the accent colour.
-  Future<void> setAccentColor(Color color, {bool mustStore = false}) async {
+  /// Uses [color] once it is remembered. A device that refuses to remember
+  /// keeps the accent it had and the refusal is thrown.
+  Future<void> setAccentColor(Color color) async {
     if (color == _accentColor) return;
-    try {
-      await _storeChoice(_accentColorKey, color.toARGB32());
-    } catch (e) {
-      if (mustStore) rethrow;
-      debugPrint('Accent colour not stored: $e');
-    }
+    await _storeChoice(_accentColorKey, color.toARGB32());
     _accentColor = color;
     notifyListeners();
   }
 
   // Toggle between light and dark mode
-  Future<void> toggleTheme() async {
-    final newMode =
-        _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    await setThemeMode(newMode);
-  }
 
   // Get current brightness based on theme mode
   Brightness getCurrentBrightness() {
@@ -192,15 +168,6 @@ class ThemeProvider with ChangeNotifier, WidgetsBindingObserver {
   /// checked by test/design/product_v5_focus_contrast_test.dart.
   static const double _focusFillAlphaDark = 0.8;
   static const double _focusFillAlphaLight = 0.8;
-
-  /// Keyboard focus style for Material text buttons, for surfaces that replace
-  /// the theme's text button style (for example the auth entry shell) so they
-  /// keep the same focus indicator.
-  static ButtonStyle keyboardFocusTextButtonStyle(Color focus) => ButtonStyle(
-        backgroundColor:
-            const WidgetStatePropertyAll<Color>(Colors.transparent),
-        side: _keyboardFocusSide(focus),
-      );
 
   static const OutlinedBorder _square = RoundedRectangleBorder();
 

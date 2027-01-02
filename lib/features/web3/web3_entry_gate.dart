@@ -34,20 +34,6 @@ class Web3EntryGate {
     '/season0',
   };
 
-  static const Set<String> _gatedRoutePrefixes = <String>{
-    '/wallet',
-    '/settings/availability-node/advanced',
-    '/transaction',
-    '/token-swap',
-    '/swap',
-    '/web3',
-    '/governance',
-    '/marketplace',
-    '/dao',
-    '/collection/create',
-    '/season0',
-  };
-
   static const Set<String> gatedScreenKeys = <String>{
     'wallet',
     'marketplace',
@@ -145,9 +131,8 @@ class Web3EntryGate {
     }
 
     if (path == '/n' || path.startsWith('/n/')) return false;
-    if (gatedRoutes.contains(path)) return false;
-    return !_gatedRoutePrefixes.any(
-      (prefix) => path == prefix || path.startsWith('$prefix/'),
+    return !gatedRoutes.any(
+      (gated) => path == gated || path.startsWith('$gated/'),
     );
   }
 

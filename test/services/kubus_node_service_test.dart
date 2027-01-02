@@ -105,6 +105,28 @@ http.Response _nodeInfo() => http.Response(
       200,
     );
 
+/// Every read of a snapshot goes to [host] and carries the scoped credential.
+void _expectSnapshotRequests(List<http.Request> requests, String host) {
+  expect(
+    requests.map((request) => request.url.path),
+    unorderedEquals(<String>[
+      for (final read in [
+        'info',
+        'status',
+        'capabilities',
+        'storage',
+        'network',
+      ])
+        '/local/v1/$read',
+    ]),
+  );
+  for (final request in requests) {
+    expect(request.headers['Authorization'], 'Bearer kubus_local_scoped-token');
+    expect(request.url.host, host);
+    expect(request.url.toString(), isNot(contains('kubus_local_')));
+  }
+}
+
 void main() {
   // Ruling on node review finding 2: a pairing belongs to an account, and a
   // guest reads none. These pairings are a signed-in account's.
@@ -191,12 +213,11 @@ void main() {
     );
 
     await service.pair(_payload);
-    await service.fetchNetwork();
+    requests.clear();
+    await service.fetchSnapshot();
 
     expect(service.isPaired, isTrue);
-    expect(requests.last.headers['Authorization'],
-        'Bearer kubus_local_scoped-token');
-    expect(requests.last.url.toString(), isNot(contains('kubus_local_')));
+    _expectSnapshotRequests(requests, _payload.endpoint.host);
     expect(store.values.values, contains('kubus_local_scoped-token'));
   });
 
@@ -343,12 +364,14 @@ void main() {
     );
 
     await service.pair(payload);
-    await service.fetchNetwork();
 
-    expect(service.endpoint, Uri.parse('http://192.168.1.8:8787'));
     expect(requests.any((request) => request.url.host == 'node.example.test'),
         isTrue);
-    expect(requests.last.url.host, '192.168.1.8');
+    requests.clear();
+    await service.fetchSnapshot();
+
+    expect(service.endpoint, Uri.parse('http://192.168.1.8:8787'));
+    _expectSnapshotRequests(requests, '192.168.1.8');
   });
 
   test('rejects an endpoint whose authenticated identity differs from pairing',
@@ -460,10 +483,13 @@ void main() {
     );
 
     await service.pair(payload);
-    await service.fetchNetwork();
+    expect(requests.every((request) => request.url.scheme == 'https'), isTrue);
+    requests.clear();
+    await service.fetchSnapshot();
 
     expect(service.endpoint, Uri.parse('https://node.example.test'));
     expect(requests.every((request) => request.url.scheme == 'https'), isTrue);
+    _expectSnapshotRequests(requests, 'node.example.test');
   });
 
   test('unpair forgets the address list an earlier build persisted', () async {
@@ -573,7 +599,7 @@ void main() {
     );
 
     await service.pair(_payload);
-    await service.fetchNetwork();
+    await service.fetchSnapshot();
     await expectLater(
       service.beginCaptureDraft(
         <String, dynamic>{'schema': 'kubus.capture/1'},

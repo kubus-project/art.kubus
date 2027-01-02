@@ -21,7 +21,6 @@ class KubusPersonalPage extends StatelessWidget {
     required this.embedded,
     required this.children,
     this.desktopContent,
-    this.underHighEnd,
     this.onRefresh,
   });
 
@@ -33,7 +32,6 @@ class KubusPersonalPage extends StatelessWidget {
   /// A wide counterpart for record-like desktop layouts. The existing column
   /// remains the phone and narrow-window implementation.
   final Widget? desktopContent;
-  final Widget? underHighEnd;
   final Future<void> Function()? onRefresh;
 
   @override
@@ -56,7 +54,6 @@ class KubusPersonalPage extends StatelessWidget {
         title: title,
         place: place,
         onRefresh: onRefresh,
-        underHighEnd: underHighEnd,
         slivers: [SliverToBoxAdapter(child: column)],
       );
     }
@@ -103,7 +100,9 @@ void openMapDiscovery(BuildContext context) {
   }
   try {
     context.read<MainTabProvider>().setIndex(0);
-  } catch (_) {}
+  } catch (_) {
+    // The root route still opens if the tab provider is absent.
+  }
   Navigator.of(context).popUntil((route) => route.isFirst);
 }
 
@@ -116,6 +115,8 @@ void openCommunityDiscovery(BuildContext context) {
   }
   try {
     context.read<MainTabProvider>().setIndex(2);
-  } catch (_) {}
+  } catch (_) {
+    // The root route still opens if the tab provider is absent.
+  }
   Navigator.of(context).popUntil((route) => route.isFirst);
 }

@@ -9,7 +9,6 @@ import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/widgets/common/settings_check.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_session_fixture.dart';
 import '../support/signed_in_profile.dart';
 import '../support/support_page_fixture.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 const _secureStorage =
     MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
@@ -670,7 +670,7 @@ void main() {
             tester
                 .getTopLeft(find.ancestor(
                     of: find.textContaining('could not be refreshed'),
-                    matching: find.byType(CreatorProblem)))
+                    matching: find.byType(KubusProblemLine)))
                 .dx,
             epsilon: 8));
     failReads = false;
@@ -767,8 +767,8 @@ void main() {
 
   // R68: ink, a square in front, at the start, directly above the button.
   void expectAboveButton(WidgetTester tester, String action) {
-    final problem =
-        find.ancestor(of: sendFailed(), matching: find.byType(CreatorProblem));
+    final problem = find.ancestor(
+        of: sendFailed(), matching: find.byType(KubusProblemLine));
     expect(problem, findsOneWidget);
     final label = find.ancestor(
         of: find.text(action),

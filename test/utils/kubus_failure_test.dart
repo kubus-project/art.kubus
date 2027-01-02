@@ -80,7 +80,7 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     });
 
-    testWidgets('permission explains; not found returns; wallet reconnects',
+    testWidgets('permission and not found explain; wallet retries',
         (tester) async {
       await tester.pumpWidget(_app(KubusStateView(
         kind: KubusFailureKind.permission,
@@ -91,16 +91,16 @@ void main() {
 
       await tester.pumpWidget(_app(KubusStateView(
         kind: KubusFailureKind.notFound,
-        onBack: () {},
+        onRetry: () {},
       )));
-      expect(find.text('Back'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
 
       await tester.pumpWidget(_app(KubusStateView(
         kind: KubusFailureKind.wallet,
-        onReconnect: () {},
+        onRetry: () {},
       )));
       expect(find.text('Wallet not ready'), findsOneWidget);
-      expect(find.text('Reconnect'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
     });
 
     testWidgets('every kind has distinct EN and SL copy', (tester) async {
@@ -116,18 +116,15 @@ void main() {
       }
     });
 
-    testWidgets('page/section/pagination loading are labelled', (tester) async {
+    testWidgets('page and section loading are labelled', (tester) async {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(_app(const Column(
         children: [
           SizedBox(height: 120, child: KubusPageLoading()),
           KubusSectionLoading(rows: 2),
-          KubusPaginationLoading(),
         ],
       )));
       expect(find.bySemanticsLabel('Loading'), findsNWidgets(2));
-      expect(find.bySemanticsLabel('Loading more'), findsOneWidget);
-      expect(tester.getSize(find.byType(KubusPaginationLoading)).height, 48);
       handle.dispose();
     });
   });

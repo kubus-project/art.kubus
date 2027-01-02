@@ -68,6 +68,29 @@ class Conversation {
     this.counterpartProfile,
   });
 
+  /// The same conversation under another [title], or with another last message
+  /// ([preview], whose words and time may both be nothing).
+  Conversation copyWith({
+    String? title,
+    ({String? words, DateTime? at})? preview,
+  }) =>
+      Conversation(
+        id: id,
+        title: title ?? this.title,
+        rawTitle: title ?? rawTitle,
+        isGroup: isGroup,
+        createdBy: createdBy,
+        createdByUserId: createdByUserId,
+        lastMessageAt: preview == null ? lastMessageAt : preview.at,
+        lastMessage: preview == null ? lastMessage : preview.words,
+        displayAvatar: displayAvatar,
+        memberWallets: memberWallets,
+        memberUserIds: memberUserIds,
+        memberProfiles: memberProfiles,
+        memberCount: memberCount,
+        counterpartProfile: counterpartProfile,
+      );
+
   factory Conversation.fromJson(Map<String, dynamic> j) {
     DateTime? parseDate(dynamic value) {
       if (value == null) return null;
@@ -96,7 +119,9 @@ class Conversation {
                 .where((e) => e.isNotEmpty)
                 .toList();
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy member JSON is ignored in favor of other fields.
+        }
       }
       return <String>[];
     }
@@ -133,7 +158,9 @@ class Conversation {
                     profile.wallet.isNotEmpty || profile.userId != null)
                 .toList();
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy profile JSON is ignored in favor of other fields.
+        }
       }
       return <ConversationMemberProfile>[];
     }
@@ -157,7 +184,9 @@ class Conversation {
                 ? profile
                 : null;
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy profile JSON leaves this optional profile absent.
+        }
       }
       return null;
     }

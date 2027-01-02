@@ -67,17 +67,23 @@ class AccountInactiveSignal {
       if (text.startsWith('{') || text.startsWith('[')) {
         try {
           if (isPayload(jsonDecode(text))) return true;
-        } catch (_) {}
+        } catch (_) {
+          // A malformed body falls through to the plain-text check.
+        }
       }
       return text.contains(suspendedMessage);
     }
     final dynamic dynamicError = error;
     try {
       if (isSocketError(dynamicError.data as Object?)) return true;
-    } catch (_) {}
+    } catch (_) {
+      // Some error objects do not expose a data field.
+    }
     try {
       if (isSocketError(dynamicError.message as Object?)) return true;
-    } catch (_) {}
+    } catch (_) {
+      // Some error objects do not expose a message field.
+    }
     return isSocketError(error.toString());
   }
 

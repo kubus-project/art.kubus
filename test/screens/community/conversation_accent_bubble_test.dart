@@ -90,7 +90,7 @@ void main() {
         final chosen = roles.chosenAccentSurface != null;
         if (choice == null) expect(chosen, isFalse);
         if (chosen) {
-          expect(fill, conversationMessageBubbleColor(roles, isMine: true),
+          expect(fill, conversationMessageBubbleColor(roles),
               reason: '$choice');
           fills.add(fill);
         } else {

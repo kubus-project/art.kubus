@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -209,7 +210,7 @@ class _CommunityPostMediaCarouselState
   @override
   void didUpdateWidget(covariant CommunityPostMediaCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_sameMedia(oldWidget.mediaUrls, widget.mediaUrls)) {
+    if (!listEquals(oldWidget.mediaUrls, widget.mediaUrls)) {
       _disposeProbes();
       _naturalAspects.clear();
       _captureVideoAspect();
@@ -310,14 +311,6 @@ class _CommunityPostMediaCarouselState
     _pages.dispose();
     _focusNode.dispose();
     super.dispose();
-  }
-
-  bool _sameMedia(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 
   void _probeImages() {

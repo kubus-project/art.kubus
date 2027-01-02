@@ -157,9 +157,7 @@ class ProfilePeopleList extends StatefulWidget {
     this.viewerFollowingLoader,
     this.viewerFollowMutation,
     this.showGuestFollowAction = false,
-    this.onGuestFollow,
     this.contextualReturnRoute,
-    this.shrinkWrap = false,
   });
 
   final List<ProfilePersonEntry>? entries;
@@ -186,85 +184,29 @@ class ProfilePeopleList extends StatefulWidget {
 
   /// A guest gets a Follow action that opens contextual sign-in, not a toggle.
   final bool showGuestFollowAction;
-  final ValueChanged<ProfilePersonEntry>? onGuestFollow;
   final String? contextualReturnRoute;
-
-  /// The page owns scrolling when true; the row list then measures into its
-  /// parent scroll view.
-  final bool shrinkWrap;
 
   @override
   State<ProfilePeopleList> createState() => _ProfilePeopleListState();
 }
 
-class _ProfilePeopleListState extends State<ProfilePeopleList> {
+class _ProfilePeopleListState extends State<ProfilePeopleList>
+    with PeopleViewer {
   Set<String>? _viewerFollowing;
   final Set<String> _pending = <String>{};
-  CommunityHubProvider? _owner;
-  AccountCacheScope? _accountScope;
-  int? _session;
-  bool _didResolveOwner = false;
 
   @override
-  void initState() {
-    super.initState();
-    AccountIdentity.addListener(_identityChanged);
-    AccountIdentity.addSessionStartListener(_identityChanged);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    CommunityHubProvider? owner;
-    try {
-      owner = context.read<CommunityHubProvider>();
-    } on ProviderNotFoundException {
-      owner = null;
-    }
-    if (_didResolveOwner && identical(_owner, owner)) return;
-    _didResolveOwner = true;
-    _owner?.removeListener(_ownerChanged);
-    _owner = owner;
-    _accountScope = AccountCacheScope.capture();
-    _session = owner?.session ?? _accountScope!.generation;
+  void onViewerResolved() {
     _viewerFollowing = null;
     _pending.clear();
-    owner?.addListener(_ownerChanged);
-    _loadViewerFollowing();
-  }
-
-  void _identityChanged() {
-    if (!mounted || _owner != null) return;
-    final nextScope = AccountCacheScope.capture();
-    final previousScope = _accountScope;
-    if (previousScope != null &&
-        previousScope.account == nextScope.account &&
-        previousScope.generation == nextScope.generation) {
-      return;
-    }
-    _accountScope = nextScope;
-    _session = nextScope.generation;
-    _resetFollowingForNewSession();
-  }
-
-  void _ownerChanged() {
-    final owner = _owner;
-    if (!mounted || owner == null || _session == owner.session) return;
-    _session = owner.session;
-    _accountScope = AccountCacheScope.capture();
-    _resetFollowingForNewSession();
-  }
-
-  void _resetFollowingForNewSession() {
-    setState(() {
-      _viewerFollowing = null;
-      _pending.clear();
-    });
     unawaited(_loadViewerFollowing());
   }
 
+  @override
+  void onViewerChanged() => setState(onViewerResolved);
+
   Future<void> _loadViewerFollowing() async {
-    final fence = _ProfilePeopleListFence(_owner);
+    final fence = captureViewer();
     final loader = widget.viewerFollowingLoader ?? _defaultViewerFollowing;
     try {
       final set = await loader();
@@ -287,7 +229,7 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
 
   Future<void> _toggle(ProfilePersonEntry entry, bool follow) async {
     final key = WalletUtils.canonical(entry.wallet);
-    final fence = _ProfilePeopleListFence(_owner);
+    final fence = captureViewer();
     final actionKey = '${fence.generation}:$key';
     if (key.isEmpty || _pending.contains(actionKey)) return;
     final l10n = AppLocalizations.of(context)!;
@@ -340,23 +282,6 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
     await _toggle(entry, true);
   }
 
-  void _handleGuestFollow(ProfilePersonEntry entry) {
-    final handler = widget.onGuestFollow;
-    if (handler != null) {
-      handler(entry);
-      return;
-    }
-    unawaited(_followAfterAuthentication(entry));
-  }
-
-  @override
-  void dispose() {
-    _owner?.removeListener(_ownerChanged);
-    AccountIdentity.removeListener(_identityChanged);
-    AccountIdentity.removeSessionStartListener(_identityChanged);
-    super.dispose();
-  }
-
   @override
   void didUpdateWidget(covariant ProfilePeopleList oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -364,9 +289,7 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
         WalletUtils.canonical(widget.viewerWallet ?? '')) {
       return;
     }
-    _viewerFollowing = null;
-    _pending.clear();
-    unawaited(_loadViewerFollowing());
+    onViewerResolved();
   }
 
   @override
@@ -409,11 +332,12 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
       );
     }
 
-    final session = _session ?? AccountCacheStore.generation;
+    final session = captureViewer().generation;
     final viewerWallet = WalletUtils.canonical(widget.viewerWallet ?? '');
+    // The page owns scrolling; the rows measure into its scroll view.
     return ListView.builder(
-      shrinkWrap: widget.shrinkWrap,
-      physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       itemCount: entries.length,
       itemBuilder: (context, index) {
@@ -431,8 +355,9 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
           isFollowing: showToggle ? following.contains(key) : null,
           isBusy: _pending.contains('$session:$key'),
           onToggleFollow: showToggle ? (v) => _toggle(entry, v) : null,
-          onGuestFollow:
-              showGuestAction ? () => _handleGuestFollow(entry) : null,
+          onGuestFollow: showGuestAction
+              ? () => unawaited(_followAfterAuthentication(entry))
+              : null,
           bottomGap: index + 1 == entries.length ? 0 : KubusSpace.s13,
         );
       },
@@ -440,19 +365,71 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
   }
 }
 
-class _ProfilePeopleListFence {
-  _ProfilePeopleListFence(this.owner)
-      : session = owner?.session,
-        accountScope = AccountCacheScope.capture();
+/// Who is looking at a page about people: the Community session where the tree
+/// has one, otherwise the signed-in account.
+class ViewerFence {
+  ViewerFence._(this._owner)
+      : _session = _owner?.session,
+        _account = AccountCacheScope.capture();
 
-  final CommunityHubProvider? owner;
-  final int? session;
-  final AccountCacheScope accountScope;
+  final CommunityHubProvider? _owner;
+  final int? _session;
+  final AccountCacheScope _account;
 
-  int get generation => session ?? accountScope.generation;
+  int get generation => _session ?? _account.generation;
 
-  bool get isCurrent =>
-      accountScope.isCurrent && (owner == null || owner!.session == session);
+  /// The same person is still looking. Check it after every wait.
+  bool get isCurrent => _account.isCurrent && _sameSession;
+
+  bool get _sameSession => _owner?.session == _session;
+}
+
+/// Tells a page about people when somebody else starts looking at it.
+mixin PeopleViewer<T extends StatefulWidget> on State<T> {
+  ViewerFence? _viewer;
+
+  /// The page knows who is looking, before its first build.
+  void onViewerResolved() {}
+
+  /// Somebody else is looking now: nothing read so far may stay.
+  void onViewerChanged();
+
+  ViewerFence captureViewer() => ViewerFence._(_viewer?._owner);
+
+  @override
+  void initState() {
+    super.initState();
+    AccountIdentity.addListener(_checkViewer);
+    AccountIdentity.addSessionStartListener(_checkViewer);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = context.read<CommunityHubProvider?>();
+    if (_viewer != null && identical(_viewer!._owner, owner)) return;
+    _viewer?._owner?.removeListener(_checkViewer);
+    _viewer = ViewerFence._(owner);
+    owner?.addListener(_checkViewer);
+    onViewerResolved();
+  }
+
+  void _checkViewer() {
+    final viewer = _viewer;
+    if (!mounted || viewer == null) return;
+    // A Community session decides alone where there is one.
+    if (viewer._owner == null ? viewer.isCurrent : viewer._sameSession) return;
+    _viewer = captureViewer();
+    onViewerChanged();
+  }
+
+  @override
+  void dispose() {
+    _viewer?._owner?.removeListener(_checkViewer);
+    AccountIdentity.removeListener(_checkViewer);
+    AccountIdentity.removeSessionStartListener(_checkViewer);
+    super.dispose();
+  }
 }
 
 /// A flat person row: identity first, role context, handle, follow toggle.

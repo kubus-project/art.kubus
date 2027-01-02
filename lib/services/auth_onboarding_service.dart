@@ -5,6 +5,7 @@ import '../models/protected_action_requirements.dart';
 import '../models/user_persona.dart';
 import 'introduction_journey.dart';
 import 'onboarding_state_service.dart';
+import '../utils/app_language.dart';
 
 class StructuredOnboardingResumeState {
   const StructuredOnboardingResumeState({
@@ -25,7 +26,7 @@ class AuthOnboardingService {
   static Map<String, String> termsAcceptedForLocale(String languageCode) =>
       <String, String>{
         'version': termsVersion,
-        'locale': languageCode.trim().toLowerCase() == 'sl' ? 'sl' : 'en',
+        'locale': AppLanguage.resolve(languageCode),
       };
 
   /// The wallet step by its public name, for a page that asks for it. Without a
@@ -145,14 +146,6 @@ class AuthOnboardingService {
       scopeKey: scopeKey,
     );
     return isCurrent?.call() != false;
-  }
-
-  static IntroductionApprovalStatus _approvalStatusForPersona(
-    UserPersona? persona,
-  ) {
-    return persona == null || persona == UserPersona.lover
-        ? IntroductionApprovalStatus.notRequired
-        : IntroductionApprovalStatus.notSubmitted;
   }
 
   static String? _stepIdForJourney(IntroductionStep step) => switch (step) {
@@ -320,8 +313,6 @@ class AuthOnboardingService {
           resumeInterruptedJourney: resumeFullIntroduction,
           hasKeptAction: hasKeptAction,
           personKind: parsedPersona,
-          approvalStatus:
-              approvalStatus ?? _approvalStatusForPersona(parsedPersona),
           emailConfirmed: emailConfirmed ??
               (payload == null ? true : emailConfirmedSignal(payload) ?? true),
           walletNeeded: requiresWalletSetup,

@@ -62,12 +62,10 @@ void main() {
             child: DetailContextCluster(
               items: [
                 DetailContextItem(
-                  icon: Icons.star,
                   value: 'Rare',
                   label: 'badge',
                 ),
                 DetailContextItem(
-                  icon: Icons.check,
                   value: '3',
                   label: 'visits',
                 ),

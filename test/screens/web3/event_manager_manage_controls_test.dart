@@ -270,7 +270,8 @@ void main() {
     expect(find.text('Delete'), findsNothing);
   });
 
-  testWidgets('a server-granted role still allows managing another host event',
+  testWidgets(
+      'a server-granted role opens another host event as far as it goes',
       (tester) async {
     await _pump(
       tester,
@@ -285,7 +286,7 @@ void main() {
 
     await _openOptions(tester, 'e-editor');
     expect(find.text('Edit'), findsOneWidget);
-    expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
 
     await tester.tapAt(const Offset(10, 10));
     await tester.pump(const Duration(seconds: 1));

@@ -207,7 +207,7 @@ void main() {
     controller.debugHandleMapFeatureTapped(
       point,
       coords,
-      '${const KubusMapTapConfig().clusterIdPrefix}cluster-1',
+      '${KubusMapTapConfig.clusterIdPrefix}cluster-1',
     );
 
     expect(engaged, <String>['marker_open']);

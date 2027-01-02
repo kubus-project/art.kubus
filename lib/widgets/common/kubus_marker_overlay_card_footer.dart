@@ -233,7 +233,6 @@ extension _KubusMarkerOverlayCardFooterParts on KubusMarkerOverlayCard {
             );
 
         bool showActionLabel(MarkerOverlayActionSpec action) {
-          if (action.iconOnly) return false;
           if (coverOverhang) {
             return (action.id == 'marker_like' &&
                     int.tryParse(action.label) != null) ||

@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
 import '../models/artwork.dart';
 import 'media_url_resolver.dart';
+import '../widgets/disk_cached_artwork_image.dart';
 
 /// Artwork and marker cover chain shared by every surface that shows a cover.
 ///
@@ -24,6 +29,53 @@ class ArtworkMediaResolver {
     final url = MediaUrlResolver.resolveDisplayUrl(raw.trim());
     if (url == null || url.isEmpty) return null;
     return Uri.tryParse(url)?.normalizePath().toString();
+  }
+
+  static void prefetchAround(
+    BuildContext context,
+    List<String> urls,
+    int index,
+  ) {
+    final normalized = urls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .toList(growable: false);
+    if (normalized.isEmpty) return;
+    final candidates = <int>{
+      index.clamp(0, normalized.length - 1),
+      (index - 1).clamp(0, normalized.length - 1),
+      (index + 1).clamp(0, normalized.length - 1),
+    };
+    for (final candidate in candidates) {
+      unawaited(
+        prefetchDiskCachedArtworkImage(normalized[candidate]).catchError((_) {
+          // The gallery loads a requested image on demand after a miss.
+        }),
+      );
+    }
+  }
+
+  /// The stored details of the gallery photograph at [index]: the entry at the
+  /// same place, else the entry of the same occurrence of its address.
+  static Map<String, dynamic>? galleryMetaAt(Artwork artwork, int index) {
+    if (index < 0 || index >= artwork.galleryUrls.length) return null;
+    final key = photoKey(artwork.galleryUrls[index]);
+    String? keyOf(Map<String, dynamic> entry) =>
+        photoKey(entry['url']?.toString());
+    if (index < artwork.galleryMeta.length) {
+      final candidate = artwork.galleryMeta[index];
+      final candidateKey = keyOf(candidate);
+      if (candidateKey == null || candidateKey == key) return candidate;
+    }
+    if (key == null) return null;
+    final occurrence = artwork.galleryUrls
+        .take(index)
+        .where((url) => photoKey(url) == key)
+        .length;
+    final matches = artwork.galleryMeta
+        .where((entry) => keyOf(entry) == key)
+        .toList(growable: false);
+    return occurrence < matches.length ? matches[occurrence] : null;
   }
 
   static List<String> detailGallery(Artwork artwork) {

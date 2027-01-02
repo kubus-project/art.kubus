@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:art_kubus/core/mobile_shell_registry.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/platform_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
@@ -349,14 +351,23 @@ void main() {
     expect(find.byType(KubusPhoneIsland), findsOneWidget);
   });
 
-  testWidgets('tab blocked-page continuation is invoked once', (tester) async {
-    var continued = 0;
+  testWidgets('continuing from the blocked AR tab shows the map tab',
+      (tester) async {
+    final tabs = MainTabProvider()..setIndex(1);
+    addTearDown(tabs.dispose);
     await pump(
       tester,
-      ArBlockedPage(
-        kind: ArBlockedKind.initializationFailure,
-        isTabOverride: true,
-        onContinueOverride: () => continued++,
+      ChangeNotifierProvider<MainTabProvider>.value(
+        value: tabs,
+        child: Builder(
+          builder: (context) {
+            MobileShellRegistry.instance.register(context);
+            addTearDown(() => MobileShellRegistry.instance.unregister(context));
+            return const ArBlockedPage(
+              kind: ArBlockedKind.initializationFailure,
+            );
+          },
+        ),
       ),
     );
     final l10n =
@@ -364,7 +375,7 @@ void main() {
 
     await tester.tap(find.text(l10n.downloadAppContinueBrowsingButton));
     await tester.pump();
-    expect(continued, 1);
+    expect(tabs.index, KubusPlace.map.index);
     expect(find.byType(Dialog), findsNothing);
   });
 }

@@ -1,16 +1,16 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/artwork.dart';
+import '../utils/artwork_media_resolver.dart';
 import '../utils/design_tokens.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'artwork_private_preview_image.dart';
 import 'common/kubus_icon.dart';
 import 'detail/artwork_provenance_section.dart';
 import 'disk_cached_artwork_image.dart';
+import 'navigation/kubus_island.dart' show KubusIslandMetrics;
 
 class ArtworkGalleryView extends StatefulWidget {
   final List<String> imageUrls;
@@ -103,20 +103,7 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
 
   void _prefetchAround(int index) {
     if (widget.privateArtwork != null) return;
-    final urls = widget.imageUrls
-        .map((u) => u.trim())
-        .where((u) => u.isNotEmpty)
-        .toList(growable: false);
-    if (urls.isEmpty) return;
-
-    final candidates = <int>{
-      index.clamp(0, urls.length - 1),
-      (index - 1).clamp(0, urls.length - 1),
-      (index + 1).clamp(0, urls.length - 1),
-    };
-    for (final i in candidates) {
-      unawaited(prefetchDiskCachedArtworkImage(urls[i]).catchError((_) {}));
-    }
+    ArtworkMediaResolver.prefetchAround(context, widget.imageUrls, index);
   }
 
   void _selectImage(int index) {
@@ -206,15 +193,13 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
     if (artwork != null) {
       return ArtworkPrivatePreviewImage(
         artworkId: artwork.id,
-        isPublic: false,
         slot: slot ?? 'unavailable',
         descriptor: artwork.mediaPreview,
         descriptorProvided: artwork.mediaPreviewProvided,
         fit: fit,
-        publicFallback: const SizedBox.expand(),
       );
     }
-    return _DiskCachedArtworkImage(
+    return DiskCachedArtworkImage(
       url: url,
       fit: fit,
       showProgress: showProgress,
@@ -232,7 +217,7 @@ class _ArtworkGalleryViewState extends State<ArtworkGalleryView>
     if (urls.isEmpty) return const SizedBox.shrink();
 
     final width = MediaQuery.of(context).size.width;
-    final isWide = width >= 900;
+    final isWide = width >= KubusIslandMetrics.uprightFrom;
     final height = widget.height;
     final credit = widget.creditArtwork;
     final mainUrl = urls[_index.clamp(0, urls.length - 1)];
@@ -422,17 +407,7 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
 
   void _prefetchAround(int index) {
     if (widget.privateArtwork != null) return;
-    final urls =
-        widget.urls.map((u) => u.trim()).where((u) => u.isNotEmpty).toList();
-    if (urls.isEmpty) return;
-    final candidates = <int>{
-      index.clamp(0, urls.length - 1),
-      (index - 1).clamp(0, urls.length - 1),
-      (index + 1).clamp(0, urls.length - 1),
-    };
-    for (final i in candidates) {
-      unawaited(prefetchDiskCachedArtworkImage(urls[i]).catchError((_) {}));
-    }
+    ArtworkMediaResolver.prefetchAround(context, widget.urls, index);
   }
 
   @override
@@ -584,47 +559,18 @@ class _ArtworkLightboxDialogState extends State<_ArtworkLightboxDialog> {
     if (artwork != null) {
       return ArtworkPrivatePreviewImage(
         artworkId: artwork.id,
-        isPublic: false,
         slot: slot ?? 'unavailable',
         descriptor: artwork.mediaPreview,
         descriptorProvided: artwork.mediaPreviewProvided,
         fit: BoxFit.contain,
-        publicFallback: const SizedBox.expand(),
       );
     }
-    return _DiskCachedArtworkImage(
+    return DiskCachedArtworkImage(
       url: url,
       fit: BoxFit.contain,
       showProgress: true,
       errorIconColor: scheme.outline.withValues(alpha: 0.8),
       excludeFromSemantics: true,
-    );
-  }
-}
-
-class _DiskCachedArtworkImage extends StatelessWidget {
-  const _DiskCachedArtworkImage({
-    required this.url,
-    required this.fit,
-    required this.showProgress,
-    required this.errorIconColor,
-    this.excludeFromSemantics = false,
-  });
-
-  final String url;
-  final BoxFit fit;
-  final bool showProgress;
-  final Color errorIconColor;
-  final bool excludeFromSemantics;
-
-  @override
-  Widget build(BuildContext context) {
-    return DiskCachedArtworkImage(
-      url: url,
-      fit: fit,
-      showProgress: showProgress,
-      errorIconColor: errorIconColor,
-      excludeFromSemantics: excludeFromSemantics,
     );
   }
 }

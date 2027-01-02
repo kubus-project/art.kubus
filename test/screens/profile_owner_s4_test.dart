@@ -4,7 +4,6 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/profile_screen.dart' as mobile;
 import 'package:art_kubus/screens/desktop/community/desktop_profile_screen.dart'
     as desktop;
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:art_kubus/widgets/detail/first_view_column.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island.dart';
@@ -135,10 +134,6 @@ void main() {
       );
 
       final screen = find.byType(screenType);
-      expect(
-        find.descendant(of: screen, matching: find.byType(KubusStatCard)),
-        findsNothing,
-      );
       expect(
         find.descendant(
           of: screen,

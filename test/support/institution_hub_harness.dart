@@ -324,7 +324,6 @@ Future<HubScene> pumpHub(
   double textScale = 1,
   int markers = 6,
   bool statsFail = false,
-  Key? boundary,
 }) async {
   SharedPreferences.setMockInitialValues(<String, Object>{
     'Institution Hub_onboarding_completed': true,
@@ -374,8 +373,7 @@ Future<HubScene> pumpHub(
             MarkerManagementProvider(api: _Markers(markers))..initialize(),
       ),
     ],
-    child:
-        boundary == null ? page : RepaintBoundary(key: boundary, child: page),
+    child: page,
     settle: const Duration(milliseconds: 100),
   );
   await settleHub(tester);

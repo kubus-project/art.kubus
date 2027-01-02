@@ -14,9 +14,6 @@ enum NodeOperationClass {
   /// and the bytes are private capture data.
   bulkUpload,
 
-  /// A large download — a reconstructed result coming back.
-  bulkDownload,
-
   /// A mutation that changes durable state. Ordinary size, but the cost of
   /// getting it wrong is not ordinary.
   mutation,
@@ -71,24 +68,10 @@ class TransportSelectionContext {
   const TransportSelectionContext({
     this.operationClass = NodeOperationClass.interactive,
     this.expectedUploadBytes,
-    this.expectedDownloadBytes,
     this.network = NetworkClass.unknown,
     this.activity = AppActivityState.foreground,
     this.supportsWebRtc = true,
-    this.bulkTransferThresholdBytes = defaultBulkTransferThresholdBytes,
   });
-
-  /// A cheap, latency-sensitive call.
-  const TransportSelectionContext.interactive({
-    NetworkClass network = NetworkClass.unknown,
-    AppActivityState activity = AppActivityState.foreground,
-    bool supportsWebRtc = true,
-  }) : this(
-          operationClass: NodeOperationClass.interactive,
-          network: network,
-          activity: activity,
-          supportsWebRtc: supportsWebRtc,
-        );
 
   final NodeOperationClass operationClass;
 
@@ -97,9 +80,6 @@ class TransportSelectionContext {
   /// For a streamed upload this is the actual file length, which the caller
   /// always has — there is no reason to guess.
   final int? expectedUploadBytes;
-
-  /// Bytes this operation will receive, when the size is known in advance.
-  final int? expectedDownloadBytes;
 
   final NetworkClass network;
   final AppActivityState activity;
@@ -112,55 +92,31 @@ class TransportSelectionContext {
 
   /// Above this, an operation counts as a bulk transfer.
   ///
-  /// Configurable rather than a constant because the right value depends on
-  /// relay bandwidth cost and on measurements this project has not finished
-  /// taking. Treating the current number as settled would bake a guess into
-  /// the routing rules.
-  final int bulkTransferThresholdBytes;
-
-  /// Starting value, to be revisited with real measurements.
+  /// A starting value, to be revisited with real measurements.
   ///
   /// Relay bandwidth is paid for by whoever runs the relay, and a spatial
   /// capture is precisely the payload that turns "occasional fallback" into a
   /// standing bill.
   static const int defaultBulkTransferThresholdBytes = 8 * 1024 * 1024;
 
-  int get totalBytes =>
-      (expectedUploadBytes ?? 0) + (expectedDownloadBytes ?? 0);
+  int get totalBytes => expectedUploadBytes ?? 0;
 
   bool get isBulkTransfer =>
       operationClass == NodeOperationClass.bulkUpload ||
-      operationClass == NodeOperationClass.bulkDownload ||
-      totalBytes >= bulkTransferThresholdBytes;
+      totalBytes >= defaultBulkTransferThresholdBytes;
 
   bool get isMeteredNetwork => network.isMetered;
-
-  /// Whether the operation is worth a slower but working route.
-  ///
-  /// A mutation that has already been attempted must reach the Node; a status
-  /// poll can simply fail and be retried in a second.
-  bool get toleratesSlowRoute =>
-      operationClass != NodeOperationClass.interactive;
 
   TransportSelectionContext copyWith({
     NodeOperationClass? operationClass,
     int? expectedUploadBytes,
-    int? expectedDownloadBytes,
-    NetworkClass? network,
-    AppActivityState? activity,
-    bool? supportsWebRtc,
-    int? bulkTransferThresholdBytes,
   }) =>
       TransportSelectionContext(
         operationClass: operationClass ?? this.operationClass,
         expectedUploadBytes: expectedUploadBytes ?? this.expectedUploadBytes,
-        expectedDownloadBytes:
-            expectedDownloadBytes ?? this.expectedDownloadBytes,
-        network: network ?? this.network,
-        activity: activity ?? this.activity,
-        supportsWebRtc: supportsWebRtc ?? this.supportsWebRtc,
-        bulkTransferThresholdBytes:
-            bulkTransferThresholdBytes ?? this.bulkTransferThresholdBytes,
+        network: network,
+        activity: activity,
+        supportsWebRtc: supportsWebRtc,
       );
 }
 

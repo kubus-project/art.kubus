@@ -53,10 +53,9 @@ String profileEventsMatchKey(UserProfile? profile) {
 int? ownerAuthoredWorksCount({
   required int? serverTotal,
   required int loadedCount,
-  int loadLimit = 6,
 }) {
   if (serverTotal != null && serverTotal >= 0) return serverTotal;
-  if (loadedCount > 0 && loadedCount < loadLimit) return loadedCount;
+  if (loadedCount > 0 && loadedCount < 6) return loadedCount;
   return null;
 }
 

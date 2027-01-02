@@ -92,26 +92,14 @@ Future<bool> _confirmPhraseDeletion(
     return false;
   }
 
-  final confirmed = await showKubusDialog<bool>(
-    context: context,
+  final confirmed = await showKubusConfirm(
+    context,
+    title: l10n.walletPhraseLossConfirmTitle,
+    body: l10n.walletPhraseLossConfirmBody,
+    action: l10n.walletPhraseLossDeleteAction,
     barrierDismissible: false,
-    builder: (dialogContext) => KubusAlertDialog(
-      title: Text(l10n.walletPhraseLossConfirmTitle),
-      content: Text(l10n.walletPhraseLossConfirmBody),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.commonCancel),
-        ),
-        FilledButton(
-          style: kubusDestructiveStyle(dialogContext),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.walletPhraseLossDeleteAction),
-        ),
-      ],
-    ),
   );
-  return context.mounted && confirmed == true;
+  return context.mounted && confirmed;
 }
 
 enum WalletRecoveryFallbackChoice {
@@ -249,29 +237,14 @@ class _WalletBackupPasswordDialogState
               const SizedBox(height: KubusSpacing.sm),
               Semantics(
                 liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: KubusKindSquare.topBeside(
-                          context,
-                          KubusFamilyType.of(context).body,
-                        ),
-                      ),
-                      child: ColoredBox(
-                        color: KubusColorRoles.of(context).destructive,
-                        child: const SizedBox.square(dimension: 13),
-                      ),
-                    ),
-                    const SizedBox(width: KubusSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        widget.incorrectPasswordMessage!,
-                        style: KubusFamilyType.of(context).body,
-                      ),
-                    ),
-                  ],
+                child: KubusSquareLine(
+                  color: KubusColorRoles.of(context).destructive,
+                  style: KubusFamilyType.of(context).body,
+                  gap: KubusSpacing.sm,
+                  child: Text(
+                    widget.incorrectPasswordMessage!,
+                    style: KubusFamilyType.of(context).body,
+                  ),
                 ),
               ),
             ],
@@ -337,7 +310,6 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
   required String title,
   required String description,
   bool showRecoveryPassword = true,
-  bool showRecoveryPhrase = true,
   bool showReadOnly = true,
   bool showPasskey = false,
 }) {
@@ -374,14 +346,13 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
             child: Text(l10n.walletRecoveryUsePasswordAction,
                 textAlign: TextAlign.center),
           ),
-        if (showRecoveryPhrase)
-          choiceButton(
-            primary: !showRecoveryPassword,
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(WalletRecoveryFallbackChoice.recoveryPhrase),
-            child: Text(l10n.walletRecoveryImportPhraseAction,
-                textAlign: TextAlign.center),
-          ),
+        choiceButton(
+          primary: !showRecoveryPassword,
+          onPressed: () => Navigator.of(dialogContext)
+              .pop(WalletRecoveryFallbackChoice.recoveryPhrase),
+          child: Text(l10n.walletRecoveryImportPhraseAction,
+              textAlign: TextAlign.center),
+        ),
         if (showReadOnly)
           SizedBox(
             width: double.infinity,
@@ -419,13 +390,11 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
               l10n.walletRecoveryReadOnlyDescription,
               style: KubusFamilyType.of(dialogContext).body,
             ),
-            if (showRecoveryPhrase) ...<Widget>[
-              const SizedBox(height: KubusSpacing.sm),
-              Text(
-                l10n.walletRecoveryPhraseMustMatchDescription,
-                style: KubusFamilyType.of(dialogContext).body,
-              ),
-            ],
+            const SizedBox(height: KubusSpacing.sm),
+            Text(
+              l10n.walletRecoveryPhraseMustMatchDescription,
+              style: KubusFamilyType.of(dialogContext).body,
+            ),
             const SizedBox(height: KubusSpacing.md),
             ...choices.expand(
               (choice) => <Widget>[

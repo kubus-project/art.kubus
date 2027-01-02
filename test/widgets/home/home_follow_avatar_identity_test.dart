@@ -84,7 +84,6 @@ void main() {
             KubusIdentityAvatar.fromIdentity(
               profile,
               fetchMissingAvatar: false,
-              enableProfileNavigation: false,
             ),
           ],
         ),

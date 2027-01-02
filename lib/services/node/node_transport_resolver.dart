@@ -207,10 +207,6 @@ class KubusNodeTransportResolver implements KubusNodeTransport {
     return removed;
   }
 
-  /// Whether a route of this kind is currently part of the ladder.
-  bool hasTransport(KubusNodeTransportKind kind) =>
-      _transports.any((candidate) => candidate.kind == kind);
-
   /// Candidates worth trying now for [context], best first.
   ///
   /// Takes the context explicitly so ordering is a pure function of the

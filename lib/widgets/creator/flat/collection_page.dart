@@ -15,6 +15,7 @@ import '../../navigation/kubus_page.dart';
 import '../../navigation/kubus_place.dart';
 import 'collection_works.dart';
 import 'creator_fields.dart';
+import '../../common/kubus_problem_line.dart';
 
 /// The one page of a collection, for making one and for changing it: the
 /// cover under the word, the fields and the works in the reading column, and
@@ -29,7 +30,6 @@ class CollectionPage extends StatefulWidget {
     this.nameKey,
     this.nameProblem,
     this.aboutProblem,
-    this.aboutMaxLength,
     required this.enabled,
     required this.isPublic,
     required this.onPublicChanged,
@@ -48,7 +48,6 @@ class CollectionPage extends StatefulWidget {
   final Key? nameKey;
   final String? nameProblem;
   final String? aboutProblem;
-  final int? aboutMaxLength;
   final bool enabled;
   final bool isPublic;
   final ValueChanged<bool> onPublicChanged;
@@ -130,7 +129,7 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
               if (widget.nameProblem != null) ...[
                 const SizedBox(height: KubusSpace.s8),
-                CreatorProblem(widget.nameProblem!),
+                KubusProblemLine(widget.nameProblem!),
               ],
               const SizedBox(height: KubusSpace.s21),
               CreatorTextBox(
@@ -139,12 +138,11 @@ class _CollectionPageState extends State<CollectionPage> {
                 controller: widget.aboutController,
                 enabled: widget.enabled,
                 maxLines: 4,
-                maxLength: widget.aboutMaxLength,
                 textCapitalization: TextCapitalization.sentences,
               ),
               if (widget.aboutProblem != null) ...[
                 const SizedBox(height: KubusSpace.s8),
-                CreatorProblem(widget.aboutProblem!),
+                KubusProblemLine(widget.aboutProblem!),
               ],
               const SizedBox(height: KubusSpace.s13),
               KubusCheckRow(
@@ -243,7 +241,7 @@ class CollectionCover extends StatelessWidget {
                     ? KubusCachedImage(
                         imageUrl: url,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => drawing,
+                        placeholderBuilder: (_) => drawing,
                       )
                     : drawing,
           ),

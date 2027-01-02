@@ -137,7 +137,6 @@ void main() {
         radiusKm: 2,
         useGrid: false,
         sort: KubusNearbyArtSort.nearest,
-        accentColor: Colors.blue,
         onClose: null,
         onRadiusTap: () {},
         onExpand: () => collapses++,

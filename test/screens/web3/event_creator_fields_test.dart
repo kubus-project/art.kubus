@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/exhibition.dart';
-import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/providers/account_verification_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
@@ -15,6 +14,9 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/creator/creator_poap_section.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
+import 'package:file_picker/file_picker.dart';
+// ignore: depend_on_referenced_packages
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -90,6 +92,29 @@ class _PagedExhibitions extends ExhibitionsProvider {
   }
 }
 
+class _Picture extends FilePicker with MockPlatformInterfaceMixin {
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    dynamic onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+    return FilePickerResult(
+        [PlatformFile(name: 'new.png', size: bytes.length, bytes: bytes)]);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final writes = <(String, Map<String, dynamic>)>[];
@@ -105,6 +130,7 @@ void main() {
   int? badgeReadFailureStatusCode;
   var badgeReadCount = 0;
   var failNextBadgeWrite = false;
+  var uploadData = <String, Object>{};
 
   setUp(() {
     writes.clear();
@@ -120,6 +146,7 @@ void main() {
     badgeReadFailureStatusCode = null;
     badgeReadCount = 0;
     failNextBadgeWrite = false;
+    uploadData = <String, Object>{};
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService()
         .resetCredentialStoreForTesting(store: AuthCredentialStore(web: true));
@@ -135,7 +162,10 @@ void main() {
             200,
             headers: const {'content-type': 'application/json'});
       }
-      if (request.method == 'POST' && request.url.path == '/api/events' ||
+      if (request.url.path == '/api/upload') {
+        data = uploadData;
+      } else if (request.method == 'POST' &&
+              request.url.path == '/api/events' ||
           request.method == 'PUT' &&
               request.url.path == '/api/events/event-9') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -365,6 +395,40 @@ void main() {
     expect(poapWrites.single['title'], 'Updated attendance badge');
     expect(poapWrites.single['rewardKub8'], 24,
         reason: 'N435: the stored amount is sent back unchanged');
+  });
+
+  testWidgets('a badge picture that got no address is kept and sent again',
+      (tester) async {
+    storedBadge = <String, dynamic>{
+      'enabled': true,
+      'id': 'badge-9',
+      'title': 'Attendance badge',
+      'iconUrl': '/uploads/events/poap/old.png',
+      'rarity': 'common',
+    };
+    await open(tester, event: KubusEvent.fromJson(_stored));
+    await press(tester, key('creator_next'));
+    await press(tester, key('creator_next'));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(EventCreator)))!;
+    FilePicker.platform = _Picture();
+    await press(tester, find.widgetWithText(CreatorLink, l10n.commonUpload));
+    await press(tester, key('creator_next'));
+    await press(tester, key('creator_publish'));
+
+    expect(find.text(l10n.creatorRelationSyncFailedWarning), findsOneWidget);
+    expect(poapWrites, isEmpty);
+
+    uploadData = {'relativeUrl': '/uploads/events/poap/new.png'};
+    await press(tester, find.text(l10n.eventCreatorShellEditTitle));
+    for (var i = 0; i < 3; i++) {
+      await press(tester, key('creator_next'));
+    }
+    await press(tester, key('creator_publish'));
+
+    expect(poapWrites.single['iconUrl'], '/uploads/events/poap/new.png');
+    expect(writes.map((write) => write.$1), everyElement('PUT'));
+    expect(find.text(l10n.creatorRelationSyncFailedWarning), findsNothing);
   });
 
   testWidgets('N436: an existing event badge stays closed during a held read',
@@ -936,16 +1000,15 @@ void main() {
 
   test('the model keeps the stored facts and names them rightly', () {
     final event = KubusEvent.fromJson(_stored);
-    final again = KubusEvent.fromJson(event.toJson()).copyWith(title: 'x');
+    final again = KubusEvent.fromJson(<String, dynamic>{
+      ...event.toJson(),
+      'title': 'x',
+    });
     expect(again.capacity, 30);
     expect(again.priceAmount, 12.5);
     expect(again.priceCurrency, 'EUR');
     expect(again.isFree, isFalse);
     expect(again.registrationUrl, 'https://example.org/sign-up');
-    final shown = Event.fromKubusEvent(event);
-    expect(shown.type, EventType.talk);
-    expect(shown.category, EventCategory.digital);
-    expect(shown.capacity, 30);
     expect(KubusEvent.fromJson({'id': 'e'}).isFree, isNull);
   });
 }

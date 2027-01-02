@@ -29,7 +29,7 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
           body: response.body);
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return _backendApiMapOrNull(payload['data']) ?? const {};
+    return RecordValues.mapOrNull(payload['data']) ?? const {};
   }
 
   /// The explicit account decision that lets a Node credential be minted.
@@ -54,7 +54,7 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
           statusCode: response.statusCode, path: path, body: response.body);
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return _backendApiMapOrNull(payload['data']) ?? payload;
+    return RecordValues.mapOrNull(payload['data']) ?? payload;
   }
 
   Future<Map<String, dynamic>> createNodeAttachAuthorization({
@@ -77,14 +77,13 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
           statusCode: response.statusCode, path: path, body: response.body);
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return _backendApiMapOrNull(payload['data']) ?? payload;
+    return RecordValues.mapOrNull(payload['data']) ?? payload;
   }
 
   Future<Map<String, dynamic>> createAvailabilityOperatorToken({
     required String label,
     required String walletAddress,
     int expiresInDays = 90,
-    List<String>? scopes,
   }) async {
     final response = await _post(
       Uri.parse('$baseUrl/api/availability/operator-tokens'),
@@ -93,18 +92,14 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
         'label': label.trim(),
         'walletAddress': walletAddress.trim(),
         'expiresInDays': expiresInDays.clamp(1, 365),
-        if (scopes != null && scopes.isNotEmpty) 'scopes': scopes,
       }),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/availability/operator-tokens',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/availability/operator-tokens');
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return _backendApiMapOrNull(payload['data']) ?? payload;
+    return RecordValues.mapOrNull(payload['data']) ?? payload;
   }
 
   Future<List<Map<String, dynamic>>> listAvailabilityOperatorTokens({
@@ -121,111 +116,26 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
       includeAuth: true,
       allowOrbitFallback: false,
     );
-    final data = _backendApiMapOrNull(response['data']);
-    return _backendApiDecodeMapList(data?['tokens']);
+    final data = RecordValues.mapOrNull(response['data']);
+    return RecordValues.maps(data?['tokens']);
   }
 
   Future<Map<String, dynamic>> revokeAvailabilityOperatorToken(
-    String tokenId, {
-    String? reason,
-  }) async {
+    String tokenId,
+  ) async {
     final response = await _delete(
       Uri.parse(
         '$baseUrl/api/availability/operator-tokens/${Uri.encodeComponent(tokenId)}',
       ),
       headers: _getHeaders(),
-      body: jsonEncode(<String, dynamic>{
-        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-      }),
+      body: jsonEncode(<String, dynamic>{'reason': 'user_revoked'}),
     );
     if (!_isSuccessStatus(response.statusCode)) {
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: '/api/availability/operator-tokens/$tokenId',
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(
+          response, '/api/availability/operator-tokens/$tokenId');
     }
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return _backendApiMapOrNull(payload['data']) ?? payload;
-  }
-
-  Future<Map<String, dynamic>?> getKub8UtilityModel() async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/dao/kub8-utility');
-      final response = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
-      );
-      return _backendApiMapOrNull(response['data']) ?? response;
-    } catch (e) {
-      AppConfig.debugPrint('BackendApiService.getKub8UtilityModel failed: $e');
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getAvailabilityRewardableCids({
-    String? objectType,
-    String? objectId,
-    String? cid,
-    int limit = 100,
-    int offset = 0,
-  }) async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/availability/rewardable-cids')
-          .replace(queryParameters: <String, String>{
-        if (objectType != null && objectType.trim().isNotEmpty)
-          'type': objectType.trim(),
-        if (objectId != null && objectId.trim().isNotEmpty)
-          'id': objectId.trim(),
-        if (cid != null && cid.trim().isNotEmpty) 'cid': cid.trim(),
-        'limit': limit.clamp(1, 500).toString(),
-        'offset': offset.clamp(0, 1 << 31).toString(),
-      });
-      final response = await _fetchJson(
-        uri,
-        includeAuth: false,
-        allowOrbitFallback: false,
-      );
-      return _backendApiMapOrNull(response['data']) ?? response;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getAvailabilityRewardableCids failed: $e',
-      );
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>?> registerAvailabilityNode({
-    required String nodeKey,
-    required String endpointUrl,
-    String? label,
-    Map<String, dynamic>? metadata,
-  }) async {
-    try {
-      final response = await _post(
-        Uri.parse('$baseUrl/api/availability/nodes'),
-        headers: _getHeaders(),
-        body: jsonEncode(<String, dynamic>{
-          'nodeKey': nodeKey,
-          'endpointUrl': endpointUrl,
-          if (label != null && label.trim().isNotEmpty) 'label': label.trim(),
-          if (metadata != null) 'metadata': metadata,
-        }),
-      );
-      if (_isSuccessStatus(response.statusCode)) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return _backendApiMapOrNull(data['data']) ?? data;
-      }
-      throw Exception(
-        'Failed to register availability node: ${response.statusCode}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.registerAvailabilityNode failed: $e',
-      );
-      rethrow;
-    }
+    return RecordValues.mapOrNull(payload['data']) ?? payload;
   }
 
   Future<List<Map<String, dynamic>>> getMyAvailabilityNodes() async {
@@ -235,29 +145,13 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
         includeAuth: true,
         allowOrbitFallback: false,
       );
-      final data = _backendApiMapOrNull(response['data']);
-      return _backendApiDecodeMapList(data?['nodes']);
+      final data = RecordValues.mapOrNull(response['data']);
+      return RecordValues.maps(data?['nodes']);
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.getMyAvailabilityNodes failed: $e',
       );
       rethrow;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getCurrentAvailabilityNode() async {
-    try {
-      final response = await _fetchJson(
-        Uri.parse('$baseUrl/api/availability/nodes/current'),
-        includeAuth: true,
-        allowOrbitFallback: false,
-      );
-      return _backendApiMapOrNull(response['data']) ?? response;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getCurrentAvailabilityNode failed: $e',
-      );
-      return null;
     }
   }
 
@@ -269,100 +163,10 @@ extension BackendApiAvailabilityNetworkAccess on BackendApiService {
         includeAuth: true,
         allowOrbitFallback: false,
       );
-      return _backendApiMapOrNull(response['data']) ?? response;
+      return RecordValues.mapOrNull(response['data']) ?? response;
     } catch (e) {
       AppConfig.debugPrint(
         'BackendApiService.getAvailabilityAccountOperatorDashboard failed: $e',
-      );
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getMyAvailabilityRewards() async {
-    try {
-      final response = await _fetchJson(
-        Uri.parse('$baseUrl/api/availability/rewards/me?limit=20&offset=0'),
-        includeAuth: true,
-        allowOrbitFallback: false,
-      );
-      return _backendApiMapOrNull(response['data']) ?? response;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getMyAvailabilityRewards failed: $e',
-      );
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getCurrentAvailabilityEpoch() async {
-    try {
-      final response = await _fetchJson(
-        Uri.parse('$baseUrl/api/availability/epochs/current'),
-        includeAuth: false,
-        allowOrbitFallback: false,
-      );
-      final data = _backendApiMapOrNull(response['data']);
-      return _backendApiMapOrNull(data?['epoch']);
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getCurrentAvailabilityEpoch failed: $e',
-      );
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>?> createAvailabilityCommitment({
-    required String nodeId,
-    String? rewardableCidId,
-    String? cid,
-    DateTime? expiresAt,
-    Map<String, dynamic>? metadata,
-  }) async {
-    try {
-      final response = await _post(
-        Uri.parse(
-          '$baseUrl/api/availability/nodes/${Uri.encodeComponent(nodeId)}/commitments',
-        ),
-        headers: _getHeaders(),
-        body: jsonEncode(<String, dynamic>{
-          if (rewardableCidId != null && rewardableCidId.trim().isNotEmpty)
-            'rewardableCidId': rewardableCidId.trim(),
-          if (cid != null && cid.trim().isNotEmpty) 'cid': cid.trim(),
-          if (expiresAt != null)
-            'expiresAt': expiresAt.toUtc().toIso8601String(),
-          if (metadata != null) 'metadata': metadata,
-        }),
-      );
-      if (_isSuccessStatus(response.statusCode)) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        return _backendApiMapOrNull(data['data']) ?? data;
-      }
-      throw Exception(
-        'Failed to create availability commitment: ${response.statusCode}',
-      );
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.createAvailabilityCommitment failed: $e',
-      );
-      rethrow;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getAvailabilityEpochSummary(
-    String epochId,
-  ) async {
-    try {
-      final response = await _fetchJson(
-        Uri.parse(
-          '$baseUrl/api/availability/epochs/${Uri.encodeComponent(epochId)}/summary',
-        ),
-        includeAuth: false,
-        allowOrbitFallback: false,
-      );
-      return _backendApiMapOrNull(response['data']) ?? response;
-    } catch (e) {
-      AppConfig.debugPrint(
-        'BackendApiService.getAvailabilityEpochSummary failed: $e',
       );
       return null;
     }

@@ -21,30 +21,21 @@ enum DetailPanelKind {
   markerInfo,
 }
 
-enum PanelPresentation {
-  bottomSheet,
-  sidePanel,
-}
-
 /// The flat side panel over the map: one plate on the offset block.
 class KubusDetailPanel extends StatefulWidget {
   const KubusDetailPanel({
     super.key,
     required this.kind,
-    required this.presentation,
     required this.header,
     required this.sections,
     this.margin = EdgeInsets.zero,
-    this.expandContent = true,
   });
 
   final DetailPanelKind kind;
-  final PanelPresentation presentation;
   final Widget header;
   final List<Widget> sections;
 
   final EdgeInsetsGeometry margin;
-  final bool expandContent;
 
   /// Below this height the picture scrolls with the text instead of standing
   /// over it.
@@ -66,8 +57,7 @@ class _KubusDetailPanelState extends State<KubusDetailPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final KubusDetailPanel(:margin, :expandContent, :header, :sections) =
-        widget;
+    final KubusDetailPanel(:margin, :header, :sections) = widget;
     final colors = KubusFamilyColors.of(context);
     final body = Column(
       mainAxisSize: MainAxisSize.min,
@@ -79,56 +69,48 @@ class _KubusDetailPanelState extends State<KubusDetailPanel> {
       child: KubusOffsetBlock(
         child: Material(
           color: colors.ground,
-          child: !expandContent
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [header, body])
-              : LayoutBuilder(builder: (context, box) {
-                  final content =
-                      sections.whereType<MapDetailContent>().firstOrNull;
-                  final atFoot = content != null &&
-                      box.maxHeight < KubusDetailPanel._pinnedPrimaryBelow;
-                  final rest = _PrimaryAtFoot(
-                      key: _restKey, atFoot: atFoot, child: body);
-                  final scrolled = box.maxHeight <
-                          KubusDetailPanel._pinnedHeaderFrom
-                      ? SingleChildScrollView(
-                          primary: false,
-                          child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // The picture gives way to the words.
-                                ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                        maxHeight:
-                                            math.max(96, box.maxHeight * 0.4)),
-                                    child: header),
-                                rest,
-                              ]))
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                              header,
-                              Expanded(
-                                  child: SingleChildScrollView(
-                                      primary: false, child: rest)),
-                            ]);
-                  return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: scrolled),
-                        if (atFoot)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(KubusSpace.s21,
-                                KubusSpace.s8, KubusSpace.s21, KubusSpace.s13),
-                            child: _PanelPrimary(
-                                label: content.primaryLabel,
-                                onPressed: content.onPrimary),
-                          ),
+          child: LayoutBuilder(builder: (context, box) {
+            final content = sections.whereType<MapDetailContent>().firstOrNull;
+            final atFoot = content != null &&
+                box.maxHeight < KubusDetailPanel._pinnedPrimaryBelow;
+            final rest =
+                _PrimaryAtFoot(key: _restKey, atFoot: atFoot, child: body);
+            final scrolled = box.maxHeight < KubusDetailPanel._pinnedHeaderFrom
+                ? SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // The picture gives way to the words.
+                          ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxHeight: math.max(96, box.maxHeight * 0.4)),
+                              child: header),
+                          rest,
+                        ]))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                        header,
+                        Expanded(
+                            child: SingleChildScrollView(
+                                primary: false, child: rest)),
                       ]);
-                }),
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: scrolled),
+                  if (atFoot)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(KubusSpace.s21,
+                          KubusSpace.s8, KubusSpace.s21, KubusSpace.s13),
+                      child: _PanelPrimary(
+                          label: content.primaryLabel,
+                          onPressed: content.onPrimary),
+                    ),
+                ]);
+          }),
         ),
       ),
     );
@@ -234,19 +216,16 @@ class DetailHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (resolved != null && resolved.isNotEmpty)
-            KubusCachedImage(
-              imageUrl: resolved,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.low,
-              cacheWidth: cacheWidth,
-              cacheHeight: cacheHeight,
-              maxDisplayWidth: cacheWidth,
-              cacheVersion: imageVersion,
-              errorBuilder: (_, __, ___) => empty,
-            )
-          else
-            empty,
+          KubusCachedImage(
+            imageUrl: resolved,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.low,
+            cacheWidth: cacheWidth,
+            cacheHeight: cacheHeight,
+            maxDisplayWidth: cacheWidth,
+            cacheVersion: imageVersion,
+            placeholderBuilder: (_) => empty,
+          ),
           Positioned(
             top: KubusSpace.s8,
             right: KubusSpace.s8,
@@ -348,22 +327,11 @@ class MapDetailContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                    top: KubusKindSquare.topBeside(context, type.smallStrong)),
-                child: ColoredBox(
-                    color: kindColor,
-                    child: const SizedBox.square(dimension: 13)),
-              ),
-              const SizedBox(width: KubusSpace.s8),
-              Expanded(
-                child: Text(kind,
-                    style: type.smallStrong.copyWith(color: colors.secondary)),
-              ),
-            ],
+          KubusSquareLine(
+            color: kindColor,
+            style: type.smallStrong,
+            child: Text(kind,
+                style: type.smallStrong.copyWith(color: colors.secondary)),
           ),
           const SizedBox(height: KubusSpace.s8),
           Semantics(

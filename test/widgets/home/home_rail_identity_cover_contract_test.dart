@@ -1,11 +1,6 @@
-import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/promotion.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
-import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
-import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
-import 'package:flutter/material.dart';
+import 'package:art_kubus/widgets/home/home_rail_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Captured from GET https://api.kubus.site/api/public/home-rails?locale=en on
@@ -51,19 +46,6 @@ Map<String, dynamic> _institutionLive0801() => <String, dynamic>{
       'cover_image_url': _institutionCover,
       'stats': <String, dynamic>{},
     };
-
-Widget _harness(Widget child) => MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData.dark().copyWith(
-        extensions: const [KubusColorRoles.dark],
-      ),
-      home: Scaffold(
-        body: Center(child: SizedBox(width: 900, child: child)),
-      ),
-    );
-
-IconData _icon(PromotionEntityType type) => Icons.person_outline;
 
 void main() {
   group('artist rail item', () {
@@ -145,35 +127,5 @@ void main() {
         ..remove('cover_image_url');
       expect(resolveHomeRailIdentityCover(HomeRailItem.fromJson(json)), isNull);
     });
-  });
-
-  testWidgets('the rail card separates the venue portrait from its logo',
-      (tester) async {
-    await tester.pumpWidget(
-      _harness(
-        HomePromotionRailList(
-          items: <HomeRailItem>[HomeRailItem.fromJson(_institutionLive0801())],
-          placeholderIconBuilder: _icon,
-          profileFallbackLabel: 'Institution',
-        ),
-      ),
-    );
-    await tester.pump();
-
-    final card = tester.widget<KubusEntityCard>(find.byType(KubusEntityCard));
-    expect(card.variant, KubusEntityCardVariant.identity);
-    expect(card.imageUrl, endsWith(_institutionCover));
-    final mark = card.leading;
-    expect(mark, isA<KubusIdentityAvatar>());
-    final avatar = mark! as KubusIdentityAvatar;
-    expect(avatar.avatarUrl, isNull);
-    expect(avatar.isInstitution, isTrue);
-    expect(avatar.fetchMissingAvatar, isFalse);
-    expect(avatar.subjectId, isNotEmpty);
-    expect(card.imageUrl, isNot(contains('bbf517b1')),
-        reason: 'the logo must not be painted behind itself');
-    // Network images fail in tests; the card must fall back, not throw.
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.takeException(), isNull);
   });
 }

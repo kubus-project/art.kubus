@@ -1,12 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../community/art_discovery.dart';
 import '../community/community_interactions.dart';
 import '../l10n/app_localizations.dart';
 import '../models/community_group.dart';
 import '../models/community_subject.dart';
 import '../providers/community_hub_provider.dart';
-import 'app_color_utils.dart';
 import 'media_url_resolver.dart';
 
 enum CommunityComposerCategoryKey {
@@ -25,12 +24,10 @@ enum CommunityComposerCategoryLabelVariant {
 class CommunityComposerCategorySpec {
   final String value;
   final CommunityComposerCategoryKey key;
-  final IconData icon;
 
   const CommunityComposerCategorySpec({
     required this.value,
     required this.key,
-    required this.icon,
   });
 }
 
@@ -38,27 +35,22 @@ const List<CommunityComposerCategorySpec> communityComposerCategorySpecs = [
   CommunityComposerCategorySpec(
     value: 'post',
     key: CommunityComposerCategoryKey.post,
-    icon: Icons.edit_outlined,
   ),
   CommunityComposerCategorySpec(
     value: 'art_drop',
     key: CommunityComposerCategoryKey.artDrop,
-    icon: Icons.view_in_ar_outlined,
   ),
   CommunityComposerCategorySpec(
     value: 'art_review',
     key: CommunityComposerCategoryKey.artReview,
-    icon: Icons.rate_review_outlined,
   ),
   CommunityComposerCategorySpec(
     value: 'event',
     key: CommunityComposerCategoryKey.event,
-    icon: Icons.event_outlined,
   ),
   CommunityComposerCategorySpec(
     value: 'question',
     key: CommunityComposerCategoryKey.question,
-    icon: Icons.help_outline,
   ),
 ];
 
@@ -82,25 +74,11 @@ String communityComposerCategoryLabel(
   }
 }
 
-String communityComposerCategoryDescription(
+String communitySubjectTypeLabel(
   AppLocalizations l10n,
-  CommunityComposerCategoryKey key,
-) {
-  switch (key) {
-    case CommunityComposerCategoryKey.post:
-      return l10n.communityComposerCategoryPostDescription;
-    case CommunityComposerCategoryKey.artDrop:
-      return l10n.communityComposerCategoryArtDropDescription;
-    case CommunityComposerCategoryKey.artReview:
-      return l10n.communityComposerCategoryArtReviewDescription;
-    case CommunityComposerCategoryKey.event:
-      return l10n.communityComposerCategoryEventDescription;
-    case CommunityComposerCategoryKey.question:
-      return l10n.communityComposerCategoryQuestionDescription;
-  }
-}
-
-String communitySubjectTypeLabel(AppLocalizations l10n, String type) {
+  String type, {
+  String? fallback,
+}) {
   switch (type.toLowerCase()) {
     case 'artwork':
       return l10n.commonArtwork;
@@ -110,23 +88,30 @@ String communitySubjectTypeLabel(AppLocalizations l10n, String type) {
       return l10n.commonCollection;
     case 'institution':
       return l10n.commonInstitution;
+    case 'event':
+      return l10n.commonEvent;
     default:
-      return l10n.commonDetails;
+      return fallback ?? l10n.commonDetails;
   }
 }
 
-IconData communitySubjectTypeIcon(String type) {
-  switch (type.toLowerCase()) {
-    case 'artwork':
-      return Icons.view_in_ar;
-    case 'exhibition':
-      return AppColorUtils.exhibitionIcon;
-    case 'collection':
-      return Icons.collections_bookmark_outlined;
-    case 'institution':
-      return Icons.apartment_outlined;
-    default:
-      return Icons.info_outline;
+bool artDiscoveryMatches(
+  ArtDiscoveryItem item,
+  String query,
+  bool Function(CommunityPost) postMatches,
+) {
+  switch (item.kind) {
+    case ArtDiscoveryKind.post:
+      return postMatches(item.post!);
+    case ArtDiscoveryKind.artwork:
+      final art = item.artwork!;
+      return art.title.toLowerCase().contains(query) ||
+          art.artist.toLowerCase().contains(query) ||
+          art.tags.any((tag) => tag.toLowerCase().contains(query));
+    case ArtDiscoveryKind.exhibition:
+      final show = item.exhibition!;
+      return show.title.toLowerCase().contains(query) ||
+          (show.locationName ?? '').toLowerCase().contains(query);
   }
 }
 

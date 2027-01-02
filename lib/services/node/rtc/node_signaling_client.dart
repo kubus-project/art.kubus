@@ -19,11 +19,11 @@
 library;
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../config/config.dart';
+import '../../../utils/secure_bytes.dart';
 
 /// Why a session could not be established, in terms the UI can act on.
 enum SignalingFailure {
@@ -64,93 +64,13 @@ class SignalingException implements Exception {
       '${detail == null ? '' : ': $detail'})';
 }
 
-/// What the control plane knows about a Node right now.
-///
-/// Deliberately thin. Anything richer here would be the backend accumulating
-/// knowledge about a Node's private contents, which is exactly what this
-/// architecture is arranged to avoid.
-class NodePresenceSnapshot {
-  const NodePresenceSnapshot({
-    required this.nodeId,
-    required this.online,
-    this.registered = true,
-    this.protocolVersion,
-    this.fingerprint,
-    this.capabilities = const <String, bool>{},
-    this.lastSeenAt,
-  });
-
-  /// Registered with the control plane, but not connected right now.
-  factory NodePresenceSnapshot.offline(String nodeId) =>
-      NodePresenceSnapshot(nodeId: nodeId, online: false, registered: true);
-
-  /// The control plane has no record of this Node at all.
-  factory NodePresenceSnapshot.unregistered(String nodeId) =>
-      NodePresenceSnapshot(nodeId: nodeId, online: false, registered: false);
-
-  factory NodePresenceSnapshot.fromJson(
-    String nodeId,
-    Map<String, dynamic> json,
-  ) =>
-      NodePresenceSnapshot(
-        nodeId: nodeId,
-        online: true,
-        registered: true,
-        protocolVersion: (json['protocolVersion'] as num?)?.toInt(),
-        fingerprint: json['fingerprint'] as String?,
-        capabilities: <String, bool>{
-          for (final entry in (json['capabilities'] as Map<dynamic, dynamic>? ??
-                  const <dynamic, dynamic>{})
-              .entries)
-            entry.key.toString(): entry.value == true,
-        },
-        lastSeenAt: DateTime.tryParse(json['lastSeenAt'] as String? ?? ''),
-      );
-
-  final String nodeId;
-  final bool online;
-
-  /// Whether the control plane has ever heard of this Node.
-  ///
-  /// Distinct from offline: a Node the backend does not know cannot be reached
-  /// remotely at all until it registers, whereas an offline Node just needs
-  /// turning on. Telling a user the wrong one sends them looking in the wrong
-  /// place.
-  final bool registered;
-
-  /// Wire protocol the Node speaks. Used to detect a version mismatch before
-  /// spending a negotiation on a peer that cannot talk to us.
-  final int? protocolVersion;
-
-  /// Advisory only. Compared against the paired fingerprint as an early
-  /// mismatch hint, never as proof — see the library comment.
-  final String? fingerprint;
-
-  /// Flags describing what a connection to this Node could do, e.g. whether it
-  /// can relay. Named flags rather than a free-form list, matching the control
-  /// plane's allowlist exactly.
-  final Map<String, bool> capabilities;
-  final DateTime? lastSeenAt;
-
-  /// Whether this Node advertises a protocol this client can speak.
-  bool get isProtocolCompatible =>
-      protocolVersion == null || protocolVersion == supportedProtocolVersion;
-
-  /// The wire protocol version this client implements.
-  static const int supportedProtocolVersion = 1;
-}
-
 /// One negotiated signalling session.
 class SignalingSession {
   SignalingSession({
     required this.sessionId,
-    required this.expiresAt,
-    required this.nodeId,
   });
 
   final String sessionId;
-  final DateTime? expiresAt;
-  final String nodeId;
 }
 
 /// A message relayed from the Node.
@@ -166,10 +86,8 @@ class NodeSignalingClient {
   NodeSignalingClient({
     required String baseUrl,
     required Future<String?> Function() authToken,
-    io.Socket Function(String uri, Map<String, dynamic> options)? socketFactory,
   })  : _baseUrl = baseUrl,
-        _authToken = authToken,
-        _socketFactory = socketFactory ?? _defaultSocketFactory;
+        _authToken = authToken;
 
   static const String namespace = '/node-signaling';
 
@@ -178,7 +96,6 @@ class NodeSignalingClient {
 
   final String _baseUrl;
   final Future<String?> Function() _authToken;
-  final io.Socket Function(String, Map<String, dynamic>) _socketFactory;
 
   io.Socket? _socket;
   Completer<void>? _connecting;
@@ -207,7 +124,7 @@ class NodeSignalingClient {
         throw const SignalingException(SignalingFailure.unauthenticated);
       }
 
-      final socket = _socketFactory('$_baseUrl$namespace', <String, dynamic>{
+      final socket = io.io('$_baseUrl$namespace', <String, dynamic>{
         'transports': <String>['websocket'],
         'autoConnect': false,
         // The token goes in the handshake rather than a query parameter so it
@@ -280,35 +197,8 @@ class NodeSignalingClient {
     return text.contains('auth') || text.contains('401');
   }
 
-  /// Asks whether a Node is reachable right now.
-  ///
-  /// Distinguishes "the backend has never heard of this Node" from "the Node
-  /// is offline", because they need different words in the UI: the first is
-  /// solved by registering the Node, the second by turning it on.
-  Future<NodePresenceSnapshot> queryPresence(String nodeId) async {
-    await connect();
-    final result = await _emitWithAck('presence:query', <String, dynamic>{
-      'nodeId': nodeId,
-    });
-    switch (result['status']) {
-      case 'online':
-        final presence = result['presence'];
-        return NodePresenceSnapshot.fromJson(
-          nodeId,
-          presence is Map ? _asMap(presence) : const <String, dynamic>{},
-        );
-      case 'unregistered':
-        return NodePresenceSnapshot.unregistered(nodeId);
-      default:
-        return NodePresenceSnapshot.offline(nodeId);
-    }
-  }
-
   /// Requests a session with a Node and waits for it to be accepted.
-  Future<SignalingSession> openSession(
-    String nodeId, {
-    Duration acceptTimeout = const Duration(seconds: 20),
-  }) async {
+  Future<SignalingSession> openSession(String nodeId) async {
     await connect();
     final result = await _emitWithAck('session:request', <String, dynamic>{
       'nodeId': nodeId,
@@ -328,10 +218,6 @@ class NodeSignalingClient {
             accepted.complete(
               SignalingSession(
                 sessionId: sessionId,
-                expiresAt: DateTime.tryParse(
-                  message.payload['expiresAt'] as String? ?? '',
-                ),
-                nodeId: nodeId,
               ),
             );
           }
@@ -358,7 +244,7 @@ class NodeSignalingClient {
 
     try {
       return await accepted.future.timeout(
-        acceptTimeout,
+        const Duration(seconds: 20),
         onTimeout: () => throw const SignalingException(
           SignalingFailure.nodeOffline,
           'the Node did not answer the connection request',
@@ -402,12 +288,6 @@ class NodeSignalingClient {
         },
       });
 
-  Future<void> requestIceRestart(String sessionId) =>
-      _emitWithAck('session:ice-restart', <String, dynamic>{
-        'sessionId': sessionId,
-        'messageId': _messageId(),
-      });
-
   Future<void> closeSession(String sessionId, {String reason = 'done'}) async {
     if (!isConnected) return;
     try {
@@ -425,12 +305,7 @@ class NodeSignalingClient {
   ///
   /// Random rather than sequential so a message cannot be predicted and
   /// pre-empted by anyone who has seen an earlier one.
-  String _messageId() {
-    final random = Random.secure();
-    return List<int>.generate(16, (_) => random.nextInt(256))
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-  }
+  String _messageId() => secureRandomHex(16);
 
   Future<Map<String, dynamic>> _emitWithAck(
     String event,
@@ -509,10 +384,4 @@ class NodeSignalingClient {
     }
     if (!_messages.isClosed) await _messages.close();
   }
-
-  static io.Socket _defaultSocketFactory(
-    String uri,
-    Map<String, dynamic> options,
-  ) =>
-      io.io(uri, options);
 }

@@ -48,7 +48,6 @@ class MnemonicRevealScreen extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: MnemonicRevealContent(
-                embedded: true,
                 onCompleted: () => onShellExit != null
                     ? onShellExit!(true)
                     : Navigator.of(context).maybePop(true),
@@ -77,18 +76,14 @@ class MnemonicRevealScreen extends StatelessWidget {
 /// - [WalletProvider.markMnemonicBackedUp] for that same wallet on confirmation,
 /// - snackbar/error feedback.
 ///
-/// Set [embedded] to true when hosting inside an onboarding dialog/sheet so the
-/// layout is shrink-wrapped (safe inside a scroll view) and completion is routed
-/// through [onCompleted]/[onClose] instead of popping a route.
+/// The layout is shrink-wrapped (safe inside a scroll view), and completion is
+/// routed through [onCompleted]/[onClose] instead of popping a route.
 class MnemonicRevealContent extends StatefulWidget {
   const MnemonicRevealContent({
     super.key,
-    this.embedded = false,
     this.onCompleted,
     this.onClose,
   });
-
-  final bool embedded;
 
   /// Invoked after the recovery phrase has been marked backed up.
   final VoidCallback? onCompleted;
@@ -334,25 +329,21 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
     if (_accountChanged) {
       return SecureScreen(
         active: true,
-        child: widget.embedded
-            ? KubusFlatLink(
-                onPressed: _handleClose,
-                label: l10n.commonClose,
-              )
-            : const SizedBox.shrink(),
+        child: KubusFlatLink(
+          onPressed: _handleClose,
+          label: l10n.commonClose,
+        ),
       );
     }
 
     if (_isLoading) {
       // Recovery phrase content stays protected through every reveal state.
-      return SecureScreen(
+      return const SecureScreen(
         active: true,
-        child: widget.embedded
-            ? const Padding(
-                padding: EdgeInsets.all(KubusSpace.s21),
-                child: Center(child: AppLoading()),
-              )
-            : const AppLoading(),
+        child: Padding(
+          padding: EdgeInsets.all(KubusSpace.s21),
+          child: Center(child: AppLoading()),
+        ),
       );
     }
 
@@ -453,7 +444,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
     final walletUnknown = (stored?.walletAddress ?? '').trim().isEmpty;
     final loadedColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (otherWallet) ...[
           Text(l10n.walletRecoveryPhraseOtherWalletTitle, style: type.body),
@@ -476,9 +467,7 @@ class _MnemonicRevealContentState extends State<MnemonicRevealContent> {
         const SizedBox(height: KubusSpace.s21),
         actionsRow,
         const SizedBox(height: KubusSpace.s21),
-        widget.embedded
-            ? wordGrid
-            : Expanded(child: SingleChildScrollView(child: wordGrid)),
+        wordGrid,
         const SizedBox(height: KubusSpace.s21),
         if (walletUnknown)
           KubusButton(

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math_64.dart' as vector;
 import 'dart:io';
-import 'dart:math' as math;
 
 // Platform-specific imports
 import 'package:kubus_ar_android/kubus_ar_android.dart';
@@ -101,85 +100,6 @@ class ARManager {
     controller.onCameraDidChangeTrackingState =
         (state, reason) => isTracking.value = state == ARTrackingState.normal;
     if (kDebugMode) debugPrint('ARManager: ARKit controller set');
-  }
-
-  /// Add a sphere to the AR scene.
-  ///
-  /// Awaitable so the platform call's Future is observed. Dropping it left an
-  /// unhandled rejection whenever the native side rejected the node, which
-  /// escaped to the root zone as an "Unhandled Zone error".
-  Future<void> addSphere({
-    required vector.Vector3 position,
-    required double radius,
-    Color? color,
-    String? name,
-  }) async {
-    if (Platform.isAndroid && _arCoreController != null) {
-      await _addArCoreSphere(
-        position: position,
-        radius: radius,
-        color: color,
-        name: name,
-      );
-    } else if (Platform.isIOS && _arKitController != null) {
-      _addArKitSphere(
-        position: position,
-        radius: radius,
-        color: color,
-        name: name,
-      );
-    }
-  }
-
-  /// Add a cube to the AR scene. Awaitable for the same reason as [addSphere].
-  Future<void> addCube({
-    required vector.Vector3 position,
-    required vector.Vector3 size,
-    Color? color,
-    String? name,
-  }) async {
-    if (Platform.isAndroid && _arCoreController != null) {
-      await _addArCoreCube(
-        position: position,
-        size: size,
-        color: color,
-        name: name,
-      );
-    } else if (Platform.isIOS && _arKitController != null) {
-      _addArKitCube(position: position, size: size, color: color, name: name);
-    }
-  }
-
-  /// Add a GLTF/GLB model to the AR scene.
-  ///
-  /// [yawRadians] rotates the model about the world up axis. Artworks stay
-  /// upright, so yaw is the only rotation the placement UI offers — but it has
-  /// to reach the platform node, or the Rotate control changes nothing the user
-  /// can see.
-  Future<void> addModel({
-    required String modelPath,
-    required vector.Vector3 position,
-    vector.Vector3? scale,
-    double yawRadians = 0,
-    String? name,
-  }) async {
-    if (Platform.isAndroid && _arCoreController != null) {
-      await _addArCoreModel(
-        modelPath: modelPath,
-        position: position,
-        scale: scale,
-        yawRadians: yawRadians,
-        name: name,
-      );
-    } else if (Platform.isIOS && _arKitController != null) {
-      await _addArKitModel(
-        modelPath: modelPath,
-        position: position,
-        scale: scale,
-        yawRadians: yawRadians,
-        name: name,
-      );
-    }
   }
 
   /// Creates an adjustable placement with a world anchor and local content.
@@ -288,13 +208,6 @@ class ARManager {
     return false;
   }
 
-  /// Yaw about the world up axis as an `[x, y, z, w]` quaternion, the rotation
-  /// representation both ARCore poses and SceneView nodes use.
-  static vector.Vector4 _yawQuaternion(double yawRadians) {
-    final half = yawRadians / 2;
-    return vector.Vector4(0, math.sin(half), 0, math.cos(half));
-  }
-
   static vector.Matrix4 _composeTransform({
     required vector.Vector3 position,
     required double yawRadians,
@@ -325,58 +238,6 @@ class ARManager {
   }
 
   // Android ARCore specific methods
-  Future<void> _addArCoreSphere({
-    required vector.Vector3 position,
-    required double radius,
-    Color? color,
-    String? name,
-  }) async {
-    final material = ArCoreMaterial(
-      color: color ?? Colors.blue,
-      reflectance: 1.0,
-    );
-    final sphere = ArCoreSphere(materials: [material], radius: radius);
-    final node = ArCoreNode(shape: sphere, position: position, name: name);
-    await _arCoreController!.addArCoreNode(node);
-    _trackNode(
-      name ?? 'sphere_${DateTime.now().millisecondsSinceEpoch}',
-      'sphere',
-    );
-  }
-
-  Future<void> _addArCoreCube({
-    required vector.Vector3 position,
-    required vector.Vector3 size,
-    Color? color,
-    String? name,
-  }) async {
-    final material = ArCoreMaterial(color: color ?? Colors.red, metallic: 1.0);
-    final cube = ArCoreCube(materials: [material], size: size);
-    final node = ArCoreNode(shape: cube, position: position, name: name);
-    await _arCoreController!.addArCoreNode(node);
-    _trackNode(name ?? 'cube_${DateTime.now().millisecondsSinceEpoch}', 'cube');
-  }
-
-  Future<void> _addArCoreModel({
-    required String modelPath,
-    required vector.Vector3 position,
-    vector.Vector3? scale,
-    double yawRadians = 0,
-    String? name,
-  }) async {
-    final node = ArCoreReferenceNode(
-      name: name,
-      objectUrl: modelPath,
-      position: position,
-      scale: scale ?? vector.Vector3.all(1.0),
-      rotation: _yawQuaternion(yawRadians),
-    );
-    await _arCoreController!.addArCoreNodeWithAnchor(node);
-    _trackNode(
-      name ?? 'model_${DateTime.now().millisecondsSinceEpoch}',
-      'model',
-    );
-  }
 
   Future<void> _addArCoreAnchoredModel({
     required String modelPath,
@@ -402,51 +263,6 @@ class ARManager {
   }
 
   // iOS ARKit specific methods.
-  void _addArKitSphere({
-    required vector.Vector3 position,
-    required double radius,
-    Color? color,
-    String? name,
-  }) {
-    final material = ARKitMaterial(
-      diffuse: ARKitMaterialProperty.color(color ?? Colors.blue),
-    );
-    final sphere = ARKitSphere(radius: radius, materials: [material]);
-    final node = ARKitNode(
-      geometry: sphere,
-      position: vector.Vector3(position.x, position.y, position.z),
-      name: name,
-    );
-    _arKitController!.add(node);
-    _trackNode(
-      name ?? 'sphere_${DateTime.now().millisecondsSinceEpoch}',
-      'sphere',
-    );
-  }
-
-  void _addArKitCube({
-    required vector.Vector3 position,
-    required vector.Vector3 size,
-    Color? color,
-    String? name,
-  }) {
-    final material = ARKitMaterial(
-      diffuse: ARKitMaterialProperty.color(color ?? Colors.red),
-    );
-    final box = ARKitBox(
-      width: size.x,
-      height: size.y,
-      length: size.z,
-      materials: [material],
-    );
-    final node = ARKitNode(
-      geometry: box,
-      position: vector.Vector3(position.x, position.y, position.z),
-      name: name,
-    );
-    _arKitController!.add(node);
-    _trackNode(name ?? 'cube_${DateTime.now().millisecondsSinceEpoch}', 'cube');
-  }
 
   Future<void> _addArKitModel({
     required String modelPath,
@@ -537,23 +353,6 @@ class ARManager {
     if (kDebugMode) debugPrint('ARManager: Added $type node: $name');
   }
 
-  /// Get list of placed nodes
-  List<Map<String, dynamic>> getPlacedNodes() {
-    return List.unmodifiable(_placedNodes);
-  }
-
-  /// Get number of placed nodes
-  int get placedNodesCount => _placedNodes.length;
-
-  /// Clear all placed nodes
-  void clearPlacedNodes() {
-    _placedNodes.clear();
-    if (kDebugMode) debugPrint('ARManager: Cleared all placed nodes');
-  }
-
-  /// Check if AR is initialized
-  bool get isInitialized => _isInitialized;
-
   /// Whether the platform AR session is genuinely usable.
   ///
   /// On Android a controller reference is not sufficient: the native ARCore
@@ -585,8 +384,6 @@ class ARManager {
     // was ready.
     required ValueChanged<Object?> onARViewCreated,
     void Function(ArCoreSessionError error)? onArCoreViewFailed,
-    bool enableTapRecognizer = true,
-    bool enablePlaneDetection = true,
   }) {
     if (Platform.isAndroid) {
       return ArCoreView(
@@ -606,11 +403,11 @@ class ARManager {
           onArCoreViewFailed?.call(sessionError);
           onSessionError?.call(sessionError);
         },
-        enableTapRecognizer: enableTapRecognizer,
+        enableTapRecognizer: true,
         // Required for onPlaneDetected: without the update listener the
         // session never reports that a surface is available.
         enableUpdateListener: true,
-        enablePlaneRenderer: enablePlaneDetection,
+        enablePlaneRenderer: true,
       );
     } else if (Platform.isIOS) {
       return ARKitSceneView(
@@ -619,10 +416,8 @@ class ARManager {
           onARViewCreated(controller);
         },
         configuration: ARKitConfiguration.worldTracking,
-        planeDetection: enablePlaneDetection
-            ? ARPlaneDetection.horizontalAndVertical
-            : ARPlaneDetection.none,
-        enableTapRecognizer: enableTapRecognizer,
+        planeDetection: ARPlaneDetection.horizontalAndVertical,
+        enableTapRecognizer: true,
       );
     }
     return Center(

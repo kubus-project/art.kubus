@@ -7,10 +7,10 @@ import '../../../models/art_marker.dart';
 import '../../../models/artwork.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../services/map_marker_service.dart';
-import '../../../services/telemetry/telemetry_uuid.dart';
 import '../../../utils/grid_utils.dart';
 import '../../../widgets/map_marker_dialog.dart';
 import '../shared/map_screen_shared_helpers.dart';
+import '../../../utils/uuid.dart';
 
 typedef KubusStreetArtCoverUploader = Future<String?> Function({
   required Uint8List fileBytes,
@@ -193,8 +193,7 @@ class KubusMapMarkerCreationCoordinator {
       );
       final resolvedCategory = form.category.isNotEmpty
           ? form.category
-          : form.subject?.type.defaultCategory ??
-              form.subjectType.defaultCategory;
+          : form.subject?.type.label ?? form.subjectType.label;
       final Object draft = (
         (walletAddress ?? '').trim(),
         form.title,
@@ -230,9 +229,8 @@ class KubusMapMarkerCreationCoordinator {
         form.subject?.id,
         form.linkedArtwork?.id,
       );
-      final nonce = _unanswered?.draft == submission
-          ? _unanswered!.nonce
-          : TelemetryUuid.v4();
+      final nonce =
+          _unanswered?.draft == submission ? _unanswered!.nonce : randomUuid();
       _unanswered = (draft: submission, nonce: nonce);
 
       String? coverImageUrl = unplaced?.coverUrl;

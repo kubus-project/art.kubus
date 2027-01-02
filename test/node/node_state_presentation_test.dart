@@ -124,79 +124,6 @@ void main() {
     });
   });
 
-  group('job progress', () {
-    test('local progress is determinate because the worker reports a fraction',
-        () {
-      final progress = NodeStatePresentation.localJob(en, 'running', 0.5);
-      expect(progress.determinate, isTrue);
-      expect(progress.fraction, 0.5);
-    });
-
-    test('remote progress is stage-based, never a fabricated percentage', () {
-      for (final state in ['REQUESTED', 'MATCHED', 'RUNNING', 'VERIFYING']) {
-        final progress = NodeStatePresentation.remoteJob(en, state);
-        expect(progress.determinate, isFalse);
-        expect(progress.fraction, isNull);
-      }
-    });
-
-    test('remote stages advance in order through the state machine', () {
-      int stage(String state) =>
-          NodeStatePresentation.remoteJob(en, state).stageIndex;
-      expect(stage('REQUESTED'), lessThan(stage('MATCHED')));
-      expect(stage('MATCHED'), lessThan(stage('RUNNING')));
-      expect(stage('RUNNING'), lessThan(stage('VERIFYING')));
-      expect(stage('VERIFYING'), lessThan(stage('COMPLETED')));
-    });
-
-    test('a failure is terminal and says the capture survived', () {
-      final failed = NodeStatePresentation.remoteJob(en, 'FAILED');
-      expect(failed.failed, isTrue);
-      expect(failed.terminal, isTrue);
-      expect(failed.body, en.spatialFailedRemoteBody);
-
-      // Cancelling is not a failure.
-      final cancelled = NodeStatePresentation.remoteJob(en, 'CANCELLED');
-      expect(cancelled.terminal, isTrue);
-      expect(cancelled.failed, isFalse);
-    });
-
-    test('every stage list is fully localized in both languages', () {
-      for (final l10n in [en, sl]) {
-        expect(NodeStatePresentation.remoteStages(l10n), hasLength(9));
-        expect(NodeStatePresentation.localStages(l10n), hasLength(5));
-        for (final stage in NodeStatePresentation.remoteStages(l10n)) {
-          expect(stage.trim(), isNotEmpty);
-        }
-      }
-      // The two languages must not accidentally share a string table.
-      expect(NodeStatePresentation.remoteStages(en),
-          isNot(NodeStatePresentation.remoteStages(sl)));
-    });
-  });
-
-  group('errors', () {
-    test('known codes become sentences', () {
-      expect(
-        NodeStatePresentation.translateError(en, 'NO_COMPATIBLE_PROVIDER'),
-        en.spatialErrorNoProvider,
-      );
-      expect(
-        NodeStatePresentation.translateError(en, 'COMPUTE_JOB_EXPIRED'),
-        en.spatialErrorExpired,
-      );
-    });
-
-    test('an unknown code never leaks to the surface', () {
-      final message =
-          NodeStatePresentation.translateError(en, 'SOME_INTERNAL_THING');
-      expect(message, en.spatialErrorGeneric);
-      expect(message, isNot(contains('SOME_INTERNAL_THING')));
-      expect(NodeStatePresentation.translateError(en, null),
-          en.spatialErrorGeneric);
-    });
-  });
-
   group('formatting', () {
     test('storage reads in human units, never bytes', () {
       expect(NodeStatePresentation.formatBytes(0), '0 B');
@@ -228,6 +155,11 @@ void main() {
           isNot(contains(' $label')),
         );
       }
+    });
+
+    test('whole megabytes are rounded and never nought', () {
+      expect(NodeStatePresentation.wholeMegabytes(10), 1);
+      expect(NodeStatePresentation.wholeMegabytes(5 * 1024 * 1024 ~/ 2), 3);
     });
 
     test('percentages drop noise digits', () {
@@ -300,9 +232,8 @@ void main() {
 
   group('connection', () {
     // docs/node/transport-ladder.md: primary UI is deliberately coarse, and
-    // TURN/STUN/ICE/NAT/WebRTC never appear in it. node_connection_status_test
-    // guards the headline enum's names; this guards what is actually rendered,
-    // so a parallel detail enum cannot route the same vocabulary to the screen.
+    // TURN/STUN/ICE/NAT/WebRTC never appear in it. This guards what is actually
+    // rendered.
     // Only the transport rungs: these are what the ladder rule is about, and
     // matching bare substrings against unrelated copy would fire on ordinary
     // words that merely contain them.

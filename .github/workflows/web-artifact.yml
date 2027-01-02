@@ -141,7 +141,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ vars.KUBUS_WALLETCONNECT_PROJECT_ID }}
           KUBUS_APP_VERSION: ${{ steps.metadata.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ steps.metadata.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ steps.metadata.outputs.build_date }}
         run: node scripts/prepare_public_build_config.mjs --web
 
       - name: Build release web bundle

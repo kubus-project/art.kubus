@@ -1,270 +1,183 @@
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/utils/kubus_entity_semantics.dart';
-import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
+import 'package:art_kubus/widgets/common/kubus_hover_response.dart';
+import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_entity_card.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _buildHarness(
-  Widget child, {
+const _roles = KubusColorRoles.light;
+const _fallback = SizedBox.expand(key: ValueKey<String>('fallback'));
+
+Future<void> _pump(
+  WidgetTester tester, {
+  String title = 'Sun Garden',
+  String? subtitle,
+  String? imageUrl,
+  VoidCallback? onTap,
   bool disableAnimations = false,
   double devicePixelRatio = 1,
-}) {
-  return MaterialApp(
-    theme: ThemeData.light(useMaterial3: true),
-    home: MediaQuery(
-      data: MediaQueryData(
-        disableAnimations: disableAnimations,
-        devicePixelRatio: devicePixelRatio,
-      ),
-      child: Scaffold(body: Center(child: child)),
-    ),
-  );
-}
-
-void main() {
-  testWidgets(
-    'nested controls stay separately discoverable inside a tappable card',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      var creatorTaps = 0;
-      var overflowTaps = 0;
-
-      await tester.pumpWidget(
-        _buildHarness(
-          KubusEntityCard(
-            variant: KubusEntityCardVariant.media,
-            kind: KubusEntityKind.artwork,
-            title: 'Sun Garden',
-            subtitleWidget: TextButton(
-              onPressed: () => creatorTaps += 1,
-              child: const Text('Ana Kovac'),
-            ),
-            alwaysShowActions: true,
-            actions: [
-              IconButton(
-                onPressed: () => overflowTaps += 1,
-                tooltip: 'More actions',
-                icon: const Icon(Icons.more_horiz),
-              ),
-            ],
-            width: 220,
-            height: 240,
-            onTap: () {},
+}) =>
+    tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light().copyWith(extensions: const [_roles]),
+        home: MediaQuery(
+          data: MediaQueryData(
+            disableAnimations: disableAnimations,
+            devicePixelRatio: devicePixelRatio,
           ),
-        ),
-      );
-
-      // The card is still one named button...
-      expect(find.bySemanticsLabel('Sun Garden'), findsOneWidget);
-      // ...and the creator link and overflow action are their own nodes.
-      final creator = tester.getSemantics(find.byType(TextButton));
-      expect(creator.label, 'Ana Kovac');
-      expect(creator.flagsCollection.isButton, isTrue);
-      final overflow = tester.getSemantics(find.byType(IconButton));
-      expect(overflow.tooltip, 'More actions');
-      expect(overflow.flagsCollection.isButton, isTrue);
-
-      await tester.tap(find.byType(TextButton));
-      await tester.tap(find.byType(IconButton));
-      expect(creatorTaps, 1);
-      expect(overflowTaps, 1);
-      // The title is not duplicated as a second, standalone node.
-      expect(find.text('Sun Garden'), findsOneWidget);
-      semantics.dispose();
-    },
-  );
-
-  testWidgets('a tappable entity card exposes button semantics and taps', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    var taps = 0;
-
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.artwork,
-          title: 'Sun Garden',
-          subtitle: 'AR mural',
-          meta: '12 likes',
-          width: 220,
-          height: 240,
-          onTap: () => taps += 1,
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                child: KubusEntityCard(
+                  title: title,
+                  subtitle: subtitle,
+                  imageUrl: imageUrl,
+                  mediaAspectRatio: 0.8,
+                  mediaFallback: _fallback,
+                  onTap: onTap ?? () {},
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
 
-    final cardFinder = find.bySemanticsLabel('Sun Garden, AR mural, 12 likes');
-    expect(cardFinder, findsOneWidget);
-    expect(tester.getSemantics(cardFinder).flagsCollection.isButton, isTrue);
+/// The card's own line, drawn over it; null at rest.
+Border? _line(WidgetTester tester) => (tester
+        .widget<DecoratedBox>(
+          find.descendant(
+            of: find.byKey(KubusEntityCard.liftKey),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .decoration as BoxDecoration)
+    .border as Border?;
 
-    await tester.tap(cardFinder);
-    await tester.pump();
+Future<void> _hover(WidgetTester tester) async {
+  FocusManager.instance.highlightStrategy =
+      FocusHighlightStrategy.alwaysTraditional;
+  addTearDown(() => FocusManager.instance.highlightStrategy =
+      FocusHighlightStrategy.automatic);
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  addTearDown(mouse.removePointer);
+  await tester.pump();
+  await mouse.moveTo(tester.getCenter(find.byType(KubusEntityCard)));
+  await tester.pumpAndSettle();
+}
 
+double _lift(WidgetTester tester) => tester
+    .widget<Transform>(find.byKey(KubusEntityCard.liftKey))
+    .transform
+    .getTranslation()
+    .y;
+
+void main() {
+  testWidgets('the picture keeps its ratio and the caption sits below it', (
+    tester,
+  ) async {
+    await _pump(tester, subtitle: ' Painting ');
+
+    final picture = tester.getRect(find.byKey(_fallback.key!));
+    expect(picture.size, const Size(200, 250));
+    expect(
+      tester.getTopLeft(find.text('Sun Garden')),
+      picture.bottomLeft + const Offset(0, KubusSpacing.sm),
+    );
+    final title = tester.widget<Text>(find.text('Sun Garden'));
+    expect(title.maxLines, 2);
+    expect(title.style!.fontSize, 17);
+    expect(title.style!.fontWeight, FontWeight.w800);
+    expect(title.style!.color, _roles.foreground);
+    final subtitle = tester.widget<Text>(find.text('Painting'));
+    expect(subtitle.maxLines, 1);
+    expect(subtitle.style!.fontSize, 15);
+    expect(subtitle.style!.color, _roles.foregroundMuted);
+    expect(_line(tester), isNull);
+    expect(
+        tester.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio, .8);
+  });
+
+  testWidgets('the card is one button named by its caption', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var taps = 0;
+    await _pump(tester, subtitle: 'Painting', onTap: () => taps += 1);
+
+    final card = find.bySemanticsLabel('Sun Garden, Painting');
+    expect(card, findsOneWidget);
+    expect(tester.getSemantics(card).flagsCollection.isButton, isTrue);
+    expect(find.bySemanticsLabel('Sun Garden'), findsNothing);
+
+    await tester.tap(card);
     expect(taps, 1);
     semantics.dispose();
   });
 
-  testWidgets('a tappable entity card activates from keyboard focus', (
+  testWidgets('hover lifts the card and brings the picture forward', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await _hover(tester);
+
+    expect(_lift(tester), -KubusHoverResponse.liftDistance);
+    expect(
+      tester
+          .widget<Transform>(find.byKey(KubusEntityCard.mediaScaleKey))
+          .transform
+          .getMaxScaleOnAxis(),
+      KubusEntityCard.hoverMediaScale,
+    );
+    expect(_line(tester)!.top.color, _roles.active);
+    expect(_line(tester)!.top.width, KubusSizes.hairline);
+  });
+
+  testWidgets('keyboard focus draws a ring and activates the card', (
     tester,
   ) async {
     var taps = 0;
-
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.artwork,
-          title: 'Sun Garden',
-          subtitle: 'AR mural',
-          semanticLabel: 'Open Sun Garden',
-          width: 220,
-          height: 240,
-          onTap: () => taps += 1,
-        ),
-      ),
-    );
+    await _pump(tester, onTap: () => taps += 1);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-
-    // Keyboard focus is explicit and always available, hover or not.
-    final container = tester.widget<AnimatedContainer>(
-      find.byType(AnimatedContainer).first,
-    );
-    final border = (container.decoration as BoxDecoration).border as Border;
-    expect(border.top.width, 2);
+    expect(_line(tester)!.top.color, _roles.focus);
+    expect(_line(tester)!.top.width, 2);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump();
-
     expect(taps, 2);
   });
 
-  testWidgets('an entity card paints no shadow at rest', (tester) async {
-    // debugDisableShadows is true under flutter_test, which makes a painted
-    // shadow render hard-edged rather than absent — so assert on the
-    // decoration instead, and restore the flag *inside* the body: the painting
-    // debug invariant is verified before tearDown runs.
-    final previous = debugDisableShadows;
-    debugDisableShadows = false;
-
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.artwork,
-          title: 'Sun Garden',
-          width: 220,
-          height: 240,
-          onTap: () {},
-        ),
-      ),
-    );
-
-    final container = tester.widget<AnimatedContainer>(
-      find.byType(AnimatedContainer).first,
-    );
-    final decoration = container.decoration as BoxDecoration;
-    debugDisableShadows = previous;
-    // Nothing *visible* at rest. The hover shadow keeps a fully transparent
-    // entry at rest so its alpha can fade in rather than pop (an empty list
-    // would interpolate from full strength), so assert on alpha, not length.
-    expect(
-      (decoration.boxShadow ?? const <BoxShadow>[]).every(
-        (shadow) => shadow.color.a == 0,
-      ),
-      isTrue,
-    );
-  });
-
-  testWidgets('a card without usable media shows the authored role field', (
+  testWidgets('reduced motion keeps the line and drops the movement', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.collection,
-          title: 'Night Walks',
-          width: 220,
-          height: 240,
-        ),
-      ),
-    );
+    await _pump(tester, disableAnimations: true);
+    await _hover(tester);
 
-    // Not an anonymous grey rectangle with a small centred icon: the entity's
-    // own colour field with its category glyph cropped into the corner.
-    expect(
-      find.byKey(const ValueKey<String>('kubus_entity_card_field')),
-      findsOneWidget,
-    );
-    expect(find.byType(KubusAtmosphere), findsOneWidget);
-  });
-
-  testWidgets('entity card media decodes within its physical display bounds', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.artwork,
-          title: 'Sized artwork',
-          imageUrl: 'https://cdn.example.com/entity-card.png',
-          width: 220,
-          height: 240,
-        ),
-        devicePixelRatio: 3,
-      ),
-    );
-
-    final image = tester.widget<Image>(find.byType(Image));
-    expect(image.image, isA<ResizeImage>());
-    final resized = image.image as ResizeImage;
-    expect(resized.width, isNull);
-    expect(resized.height, lessThanOrEqualTo(720));
-    expect(resized.height, greaterThan(0));
-  });
-
-  testWidgets('reduced motion removes the media scale and the lift', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _buildHarness(
-        KubusEntityCard(
-          variant: KubusEntityCardVariant.media,
-          kind: KubusEntityKind.artwork,
-          title: 'Sun Garden',
-          width: 220,
-          height: 240,
-          onTap: () {},
-        ),
-        disableAnimations: true,
-      ),
-    );
-
-    // Under reduced motion the paint-only media scale is not built at all.
+    expect(_line(tester), isNotNull);
     expect(find.byKey(KubusEntityCard.mediaScaleKey), findsNothing);
-
-    // The lift wrapper stays in the tree so toggling the setting never
-    // remounts the card, but it never moves: its transform is the identity.
-    final lift = tester.widget<Transform>(find.byKey(KubusEntityCard.liftKey));
-    expect(lift.transform, Matrix4.identity());
+    expect(_lift(tester), 0);
   });
 
-  test('every entity kind resolves an accent and a glyph', () {
-    for (final kind in KubusEntityKind.values) {
-      expect(
-        KubusEntitySemantics.accentFor(kind, KubusColorRoles.dark),
-        isNotNull,
-      );
-      expect(KubusEntitySemantics.glyphFor(kind).codePoint, isNonZero);
-    }
+  testWidgets('an image decodes within its physical display bounds', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      imageUrl: 'https://cdn.example.com/entity-card.png',
+      devicePixelRatio: 3,
+    );
+
+    expect(find.byType(KubusCachedImage), findsOneWidget);
+    final resized =
+        tester.widget<Image>(find.byType(Image)).image as ResizeImage;
+    expect(resized.width, isNull);
+    expect(resized.height, lessThanOrEqualTo(750));
+    expect(resized.height, greaterThan(0));
   });
 }

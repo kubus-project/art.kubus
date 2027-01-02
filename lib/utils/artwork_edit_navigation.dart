@@ -30,7 +30,7 @@ Future<void> openArtworkEditor(
   if (canOpen != null && !canOpen()) return;
 
   if (shellScope != null) {
-    // One chrome owner. The editor's own DesktopCreatorShell header carries
+    // One chrome owner. The editor's own header carries
     // back, the artwork's title and the subject actions, so it is pushed
     // bare: wrapping it in a DesktopSubScreen too is what produced two
     // titles and two back buttons.

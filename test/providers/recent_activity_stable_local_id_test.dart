@@ -1,10 +1,12 @@
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:flutter/foundation.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
 import 'package:art_kubus/services/recent_activity_read_state_store.dart';
+import 'package:art_kubus/utils/app_language.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,7 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/account_notifications_fixture.dart';
 import '../support/account_session_fixture.dart';
 
-RecentActivityProvider _provider() {
+RecentActivityProvider _provider([String language = 'en']) {
+  AppLanguage.code = language;
   AccountSessionFixture.start(accountId: syntheticNotificationAccount);
   final profile = ProfileProvider()
     ..setCurrentUser(UserProfile(
@@ -36,6 +39,11 @@ RecentActivityProvider _provider() {
   return provider;
 }
 
+void _speak(RecentActivityProvider provider, String language) {
+  AppLanguage.code = language;
+  provider.onLanguageChanged();
+}
+
 /// A row as an older build stored it: no id and no sender.
 Map<String, dynamic> _legacyRow() => <String, dynamic>{
       'source': 'local_notification',
@@ -43,6 +51,10 @@ Map<String, dynamic> _legacyRow() => <String, dynamic>{
       'payload': <String, dynamic>{'postId': 'post-9'},
       'timestamp': hoursAgo(1),
     };
+
+class _Language extends ChangeNotifier {
+  bool get listened => hasListeners;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -61,6 +73,7 @@ void main() {
   });
 
   tearDown(() async {
+    AppLanguage.code = 'en';
     BackendApiService().setAuthTokenForTesting(null);
     await AccountCacheStore.resetForTesting();
   });
@@ -68,9 +81,9 @@ void main() {
   test('a stored row without an id maps to the same id in en and sl', () async {
     await storeInAppNotifications([_legacyRow()]);
 
-    final english = _provider()..setLanguageCode('en');
+    final english = _provider('en');
     await english.refresh(force: true);
-    final slovenian = _provider()..setLanguageCode('sl');
+    final slovenian = _provider('sl');
     await slovenian.refresh(force: true);
 
     final id = english.activities.single.id;
@@ -81,24 +94,24 @@ void main() {
 
   test('read state survives a language switch without a restart', () async {
     await storeInAppNotifications([_legacyRow()]);
-    final provider = _provider()..setLanguageCode('en');
+    final provider = _provider('en');
     await provider.refresh(force: true);
     await provider.markAllNotificationsReadLocally();
     expect(provider.activities.single.isRead, isTrue);
 
-    provider.setLanguageCode('sl');
+    _speak(provider, 'sl');
     expect(provider.activities.single.isRead, isTrue);
-    provider.setLanguageCode('en');
+    _speak(provider, 'en');
     expect(provider.activities.single.isRead, isTrue);
   });
 
   test('read state survives a restart in the other language', () async {
     await storeInAppNotifications([_legacyRow()]);
-    final first = _provider()..setLanguageCode('en');
+    final first = _provider('en');
     await first.refresh(force: true);
     await first.markAllNotificationsReadLocally();
 
-    final restarted = _provider()..setLanguageCode('sl');
+    final restarted = _provider('sl');
     await restarted.refresh(force: true);
     expect(restarted.activities.single.isRead, isTrue);
   });
@@ -111,9 +124,9 @@ void main() {
         'sender': <String, dynamic>{'displayName': 'Mira'},
       },
     ]);
-    final english = _provider()..setLanguageCode('en');
+    final english = _provider('en');
     await english.refresh(force: true);
-    final slovenian = _provider()..setLanguageCode('sl');
+    final slovenian = _provider('sl');
     await slovenian.refresh(force: true);
     expect(slovenian.activities.single.id, english.activities.single.id);
   });
@@ -152,7 +165,7 @@ void main() {
       );
 
       for (final current in ['en', 'sl']) {
-        final provider = _provider()..setLanguageCode(current);
+        final provider = _provider(current);
         await provider.refresh(force: true);
         expect(provider.activities.single.isRead, isTrue, reason: current);
         expect(provider.activities.single.id, isNot(contains(word)));
@@ -210,7 +223,7 @@ void main() {
 
     await provider.markAllNotificationsReadLocally();
     final english = provider.activities.map((a) => a.id).toSet();
-    final slovenian = _provider()..setLanguageCode('sl');
+    final slovenian = _provider('sl');
     await slovenian.refresh(force: true);
     expect(slovenian.activities.map((a) => a.id).toSet(), english);
   });
@@ -242,5 +255,18 @@ void main() {
       {for (final a in provider.activities) a.id: a.isRead},
       {firstId: true, secondId: false},
     );
+  });
+
+  test('it listens to one language source at a time, and to none when gone',
+      () {
+    final first = _Language();
+    final second = _Language();
+    final provider = RecentActivityProvider()..bindLanguage(first);
+
+    provider.bindLanguage(second);
+    expect((first.listened, second.listened), (false, true));
+
+    provider.dispose();
+    expect(second.listened, isFalse);
   });
 }

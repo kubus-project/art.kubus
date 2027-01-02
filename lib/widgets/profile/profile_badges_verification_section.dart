@@ -8,12 +8,10 @@ import '../attestation_badge_panel.dart';
 class ProfileBadgesVerificationSection extends StatelessWidget {
   const ProfileBadgesVerificationSection({
     super.key,
-    this.compact = false,
     this.padding,
     this.title,
   });
 
-  final bool compact;
   final EdgeInsetsGeometry? padding;
   final String? title;
 
@@ -29,7 +27,6 @@ class ProfileBadgesVerificationSection extends StatelessWidget {
         if (!isVisible(provider)) return const SizedBox.shrink();
         final child = AttestationBadgePanel(
           title: title ?? l10n.profileBadgesVerificationTitle,
-          compact: compact,
           profileSection: true,
         );
         final resolvedPadding = padding;

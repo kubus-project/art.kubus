@@ -22,6 +22,7 @@ import '../../widgets/navigation/kubus_page_corners.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/profile/family_page_measure.dart';
 import 'introduction_model_drawing.dart';
+import '../../widgets/navigation/kubus_island.dart' show KubusIslandMetrics;
 
 typedef IntroductionAsyncCallback = Future<String?> Function();
 
@@ -229,7 +230,6 @@ class IntroductionFrame extends StatelessWidget {
               count: stepCount!,
               announcement: stepAnnouncement!,
               titleTop: desktopTitleTop,
-              square: 13,
               titleSquare: titleRamp?.square ?? 13,
               pageTop: 0,
             ),
@@ -331,7 +331,6 @@ class IntroductionFrame extends StatelessWidget {
                 titleTop: ramp == null
                     ? headTop - KubusSpace.s8
                     : headTop + ramp.overshoot + ramp.drop,
-                square: 13,
                 titleSquare: ramp?.square ?? 10,
                 pageTop: KubusFamilySquare.top,
               ),
@@ -355,7 +354,6 @@ class _IntroductionProgress extends StatelessWidget {
     required this.count,
     required this.announcement,
     required this.titleTop,
-    required this.square,
     required this.titleSquare,
     required this.pageTop,
   });
@@ -364,7 +362,6 @@ class _IntroductionProgress extends StatelessWidget {
   final int count;
   final String announcement;
   final double titleTop;
-  final double square;
   final double titleSquare;
   final double pageTop;
 
@@ -378,7 +375,7 @@ class _IntroductionProgress extends StatelessWidget {
       label: announcement,
       child: ExcludeSemantics(
         child: SizedBox(
-          width: 13 + (count - 1) * 26 + square,
+          width: 13 + (count - 1) * 26 + 13,
           height: height,
           child: Stack(
             clipBehavior: Clip.none,
@@ -394,7 +391,6 @@ class _IntroductionProgress extends StatelessWidget {
                       pageTop,
                   child: _IntroductionProgressSquare(
                     key: ValueKey<String>('introduction_progress_square_$i'),
-                    size: square,
                     state: i + 1 < index
                         ? _IntroductionProgressState.done
                         : i + 1 == index
@@ -415,11 +411,9 @@ enum _IntroductionProgressState { done, current, coming }
 class _IntroductionProgressSquare extends StatelessWidget {
   const _IntroductionProgressSquare({
     super.key,
-    required this.size,
     required this.state,
   });
 
-  final double size;
   final _IntroductionProgressState state;
 
   @override
@@ -437,8 +431,8 @@ class _IntroductionProgressSquare extends StatelessWidget {
       alignment: Alignment.center,
       transform: Matrix4.skewY(-math.pi / 6),
       child: Container(
-        width: size,
-        height: size,
+        width: 13,
+        height: 13,
         decoration: BoxDecoration(color: fill, border: border),
       ),
     );
@@ -560,12 +554,15 @@ class IntroductionAsyncButton extends StatefulWidget {
       _IntroductionAsyncButtonState();
 }
 
-class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
+mixin _IntroductionAsyncActionState<T extends StatefulWidget> on State<T> {
   bool _busy = false;
   String? _failure;
 
-  Future<void> _run() async {
-    final action = widget.onPressed;
+  Future<void> _runAction(
+    IntroductionAsyncCallback? action,
+    String failureFallback, {
+    bool revealFailure = false,
+  }) async {
     if (_busy || action == null) return;
     setState(() {
       _busy = true;
@@ -575,14 +572,14 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
     try {
       failure = await action();
     } catch (_) {
-      failure = widget.failureFallback;
+      failure = failureFallback;
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
       _failure = failure;
     });
-    if (failure != null) {
+    if (revealFailure && failure != null) {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       await Scrollable.ensureVisible(
@@ -592,6 +589,15 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
       );
     }
   }
+}
+
+class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton>
+    with _IntroductionAsyncActionState<IntroductionAsyncButton> {
+  Future<void> _run() => _runAction(
+        widget.onPressed,
+        widget.failureFallback,
+        revealFailure: true,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -632,7 +638,8 @@ class _IntroductionAsyncButtonState extends State<IntroductionAsyncButton> {
           child: widget.isFullWidth
               ? LayoutBuilder(
                   builder: (context, constraints) {
-                    final desktop = MediaQuery.sizeOf(context).width >= 900;
+                    final desktop = MediaQuery.sizeOf(context).width >=
+                        KubusIslandMetrics.uprightFrom;
                     final width = desktop
                         ? math.min(400.0, constraints.maxWidth).toDouble()
                         : constraints.maxWidth;
@@ -669,29 +676,9 @@ class IntroductionAsyncTextAction extends StatefulWidget {
 }
 
 class _IntroductionAsyncTextActionState
-    extends State<IntroductionAsyncTextAction> {
-  bool _busy = false;
-  String? _failure;
-
-  Future<void> _run() async {
-    final action = widget.onPressed;
-    if (_busy || action == null) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    String? failure;
-    try {
-      failure = await action();
-    } catch (_) {
-      failure = widget.failureFallback;
-    }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _failure = failure;
-    });
-  }
+    extends State<IntroductionAsyncTextAction>
+    with _IntroductionAsyncActionState<IntroductionAsyncTextAction> {
+  Future<void> _run() => _runAction(widget.onPressed, widget.failureFallback);
 
   @override
   Widget build(BuildContext context) {
@@ -759,8 +746,11 @@ class IntroductionMapGround extends StatelessWidget {
         (x + y) * 0.5 * unit,
       );
 
-  double get width => 2 * tileCount * _halfRootThree * unit;
-  double get height => (tileCount + 2) * unit;
+  static double widthFor(double unit) => 2 * tileCount * _halfRootThree * unit;
+  static double heightFor(double unit) => (tileCount + 2) * unit;
+
+  double get width => widthFor(unit);
+  double get height => heightFor(unit);
 
   @override
   Widget build(BuildContext context) {
@@ -882,8 +872,7 @@ class IntroductionModelMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width =
-        2 * IntroductionMapGround.tileCount * 0.8660254037844386 * unit;
+    final width = IntroductionMapGround.widthFor(unit);
     return IntroductionMapGround(
       unit: unit,
       child: Stack(
@@ -991,7 +980,12 @@ class _IntroductionWorkCubeState extends State<IntroductionWorkCube>
           if (widget.waiting)
             CustomPaint(
               size: Size(cubeWidth, cubeHeight),
-              painter: _IntroductionCubePaperPainter(family.ground),
+              painter: KubusCubePainter(
+                top: family.ground,
+                left: family.ground,
+                right: family.ground,
+                openEdge: family.ground,
+              ),
             ),
           CustomPaint(
             size: Size(cubeWidth, cubeHeight),
@@ -1019,7 +1013,10 @@ class _IntroductionWorkCubeState extends State<IntroductionWorkCube>
           if (!widget.waiting)
             CustomPaint(
               size: Size(cubeWidth, cubeHeight),
-              painter: _IntroductionCubeRightOutlinePainter(family.ink),
+              painter: KubusCubeRightOutlinePainter(
+                edge: edge,
+                ink: family.ink,
+              ),
             ),
         ],
       ),
@@ -1062,80 +1059,4 @@ class IntroductionWorkGroundShadow extends CustomPainter {
   @override
   bool shouldRepaint(IntroductionWorkGroundShadow oldDelegate) =>
       oldDelegate.unit != unit || oldDelegate.color != color;
-}
-
-class _IntroductionCubePaperPainter extends CustomPainter {
-  const _IntroductionCubePaperPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = size.height / 2;
-    final middle = Offset(size.width / 2, edge);
-    final fill = Paint()..color = color;
-    canvas
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            Offset(size.width / 2, 0),
-            Offset(size.width, edge / 2),
-            middle,
-            Offset(0, edge / 2),
-          ], true),
-        fill,
-      )
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            Offset(0, edge / 2),
-            middle,
-            Offset(size.width / 2, size.height),
-            Offset(0, edge * 1.5),
-          ], true),
-        fill,
-      )
-      ..drawPath(
-        Path()
-          ..addPolygon(<Offset>[
-            middle,
-            Offset(size.width, edge / 2),
-            Offset(size.width, edge * 1.5),
-            Offset(size.width / 2, size.height),
-          ], true),
-        fill,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_IntroductionCubePaperPainter old) => old.color != color;
-}
-
-class _IntroductionCubeRightOutlinePainter extends CustomPainter {
-  const _IntroductionCubeRightOutlinePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = size.height / 2;
-    final path = Path()
-      ..addPolygon(<Offset>[
-        Offset(size.width / 2, edge),
-        Offset(size.width, edge / 2),
-        Offset(size.width, edge * 1.5),
-        Offset(size.width / 2, size.height),
-      ], true);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_IntroductionCubeRightOutlinePainter old) =>
-      old.color != color;
 }

@@ -135,11 +135,7 @@ Future<Map<String, dynamic>> _backendApiGetProfilesBatchImpl(
           isIdempotent: true,
         );
         if (response.statusCode != 200) {
-          throw BackendApiRequestException(
-            statusCode: response.statusCode,
-            path: '/api/profiles/batch',
-            body: response.body,
-          );
+          throw BackendApiRequestException.of(response, '/api/profiles/batch');
         }
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         return {'success': true, 'data': data['data'] ?? data};
@@ -174,11 +170,7 @@ Future<Map<String, dynamic>> _backendApiGetPresenceBatchImpl(
         return {'success': true, 'data': data['data'] ?? data};
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        throw BackendApiRequestException(
-          statusCode: response.statusCode,
-          path: path,
-          body: response.body,
-        );
+        throw BackendApiRequestException.of(response, path);
       }
       return {
         'success': false,
@@ -265,28 +257,9 @@ Future<Map<String, dynamic>?> _backendApiFindProfileByUsernameImpl(
   final sanitized = username.trim().replaceFirst(RegExp(r'^@+'), '');
   if (sanitized.isEmpty) return null;
   try {
-    final response = await service.search(
-      query: sanitized,
-      type: 'profiles',
-      limit: 10,
-      page: 1,
-    );
-    if (response['success'] != true) {
-      throw StateError('Profile search did not complete successfully.');
-    }
+    final profiles = await service.searchProfiles(sanitized, limit: 10);
     final normalizedTarget = sanitized.toLowerCase();
-    final resultsPayload = response['results'];
-    List<dynamic> profiles = const [];
-    if (resultsPayload is Map<String, dynamic>) {
-      profiles = (resultsPayload['profiles'] as List<dynamic>? ?? const []);
-    } else if (response['profiles'] is List) {
-      profiles = response['profiles'] as List<dynamic>;
-    }
-    if (profiles.isEmpty && response['data'] is List) {
-      profiles = response['data'] as List<dynamic>;
-    }
     for (final entry in profiles) {
-      if (entry is! Map<String, dynamic>) continue;
       final rawUsername = entry['username']?.toString() ?? '';
       if (rawUsername.isEmpty) continue;
       final normalized =
@@ -394,11 +367,7 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
         }
       }
 
-      throw BackendApiRequestException(
-        statusCode: response.statusCode,
-        path: uri.path,
-        body: response.body,
-      );
+      throw BackendApiRequestException.of(response, uri.path);
     } catch (e) {
       if (e is DifferentAccountException) rethrow;
       if (e is TimeoutException) {
@@ -433,7 +402,6 @@ Future<Map<String, dynamic>> _backendApiSaveProfileImpl(
 
 Future<List<Map<String, dynamic>>> _backendApiListArtistsImpl(
   BackendApiService service, {
-  bool? verified,
   int limit = 50,
   int offset = 0,
 }) async {
@@ -442,7 +410,6 @@ Future<List<Map<String, dynamic>>> _backendApiListArtistsImpl(
       'limit': limit.toString(),
       'offset': offset.toString(),
     };
-    if (verified != null) queryParams['verified'] = verified.toString();
 
     final uri = Uri.parse(
       '${service.baseUrl}/api/profiles/artists/list',

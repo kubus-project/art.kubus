@@ -231,7 +231,7 @@ class HomeFollowingProvider extends ChangeNotifier {
   Future<void> _loadPosts({bool firstPage = false}) => _load(
         _posts,
         (cursor) async {
-          return _api.getHomeFollowedPosts(limit: 20, cursor: cursor);
+          return _api.getHomeFollowedPosts(cursor: cursor);
         },
         (post) => post.id,
         firstPage: firstPage,

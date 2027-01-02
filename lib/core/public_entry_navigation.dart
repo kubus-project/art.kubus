@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../services/share/share_types.dart';
+import '../utils/app_language.dart';
 
 /// Direction of navigation that happens in the desktop shell instead of the
 /// root Navigator, so the URL observer cannot infer it from NavigatorObserver.
@@ -303,14 +304,13 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     bool Function()? isShowing,
     int Function()? pagesAbove,
   }) {
-    final languageCode = Localizations.maybeLocaleOf(context)?.languageCode;
     final entry = _entry;
     final claim = _EntityClaim(
       type: type,
       entityId: entityId.trim(),
       route: ModalRoute.of(context),
       element: context,
-      defaultUrl: localizedPath(languageCode == 'sl' ? 'sl' : 'en'),
+      defaultUrl: localizedPath(AppLanguage.of(context)),
       isShowing: isShowing,
       shellItemIdentity: shellItemIdentity,
       countPagesAbove: pagesAbove,
@@ -584,7 +584,6 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
     required ShareEntityType type,
     required String entityId,
     required String entryPath,
-    required bool addressStillNamesEntry,
   }) {
     final entry = _entry;
     final claim = _topVisibleClaim;
@@ -604,8 +603,7 @@ class PublicEntryNavigation extends ChangeNotifier with WidgetsBindingObserver {
         !PublicEntryNavigation.matchesEntryPath(
           canonicalPath: entryPath,
           browserPath: Uri.tryParse(entry.browserRoute)?.path,
-        ) ||
-        !addressStillNamesEntry) {
+        )) {
       return false;
     }
 

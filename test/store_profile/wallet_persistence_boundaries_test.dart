@@ -27,7 +27,6 @@ import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/services/wallet_session_sync_service.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/security_gate_provider.dart';
-import 'package:art_kubus/widgets/community/community_posting_wallet.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -137,10 +136,6 @@ void main() {
     final config = ConfigProvider();
     addTearDown(config.dispose);
     await config.initialize();
-    expect(config.useRealBlockchain, isFalse);
-    await config.setUseRealBlockchain(false);
-    await config.setUseRealBlockchain(true);
-    expect(config.useRealBlockchain, isFalse);
 
     await SettingsService.saveSettings(settings);
 
@@ -279,7 +274,6 @@ void main() {
       ),
       isNull,
     );
-    expect(await readCommunityPostingWallet(), isNull);
     expect(await UserService.activeWalletAddressFromPrefsForTesting(), isEmpty);
 
     final notifications = NotificationProvider();
@@ -409,9 +403,7 @@ void main() {
     expect(api.authWalletAddress, isEmpty);
     expect(api.currentSignInMethod, AuthSignInMethod.unknown);
     expect(
-      api.inferSignInMethodFromClaims(<String, dynamic>{
-        'authProvider': 'wallet',
-      }),
+      api.inferSignInMethodFromClaims(),
       AuthSignInMethod.unknown,
     );
     expect(await api.getLastSignInMethod(), AuthSignInMethod.unknown);
@@ -617,7 +609,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const Scaffold(),
-          onGenerateRoute: ArtKubus.buildRouteForTesting,
+          onGenerateRoute: ArtKubus.buildRoute,
         ),
       ),
     );

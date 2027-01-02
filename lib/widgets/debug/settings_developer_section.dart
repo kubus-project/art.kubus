@@ -7,7 +7,7 @@ import '../../providers/navigation_provider.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/map_performance_debug.dart';
-import '../detail/shared_section_widgets.dart';
+import '../common/kubus_screen_header.dart';
 import '../detail/shared_settings_widgets.dart';
 import '../platform_aware_widgets.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -28,9 +28,8 @@ class SettingsDeveloperSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 24),
-        SharedSectionHeader(
+        KubusHeaderText(
           title: l10n.settingsDeveloperToolsSectionTitle,
-          padding: EdgeInsets.zero,
         ),
         const SizedBox(height: 16),
         Container(
@@ -46,7 +45,6 @@ class SettingsDeveloperSection extends StatelessWidget {
               // These diagnostics labels intentionally remain literals in this
               // compile-time debug-only section.
               subtitle: 'Log map timers/subscriptions/fetches (debug-only)',
-              icon: Icons.speed,
               trailing: ValueListenableBuilder<bool>(
                 valueListenable: MapPerformanceDebug.enabled,
                 builder: (context, enabled, _) => Switch(
@@ -56,10 +54,7 @@ class SettingsDeveloperSection extends StatelessWidget {
               ),
               onTap: MapPerformanceDebug.toggle,
               tileKey: const Key('settings_map_perf_debug_toggle'),
-              showChevron: false,
-              showLeadingIcon: false,
               backgroundColor: tint,
-              borderColor: Colors.transparent,
               titleStyle: textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: roles.foreground,

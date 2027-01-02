@@ -5,28 +5,17 @@ class KeyboardInsetPadding extends StatelessWidget {
   const KeyboardInsetPadding({
     super.key,
     required this.child,
-    this.extraBottom = 0,
-    this.maxInset = double.infinity,
-    this.duration = const Duration(milliseconds: 220),
-    this.curve = Curves.easeOutCubic,
   });
 
   final Widget child;
-  final double extraBottom;
-  final double maxInset;
-  final Duration duration;
-  final Curve curve;
 
   @override
   Widget build(BuildContext context) {
-    final keyboardInset = KeyboardInsetResolver.effectiveBottomInset(
-      context,
-      maxInset: maxInset,
-    );
+    final keyboardInset = KeyboardInsetResolver.effectiveBottomInset(context);
     return AnimatedPadding(
-      duration: duration,
-      curve: curve,
-      padding: EdgeInsets.only(bottom: keyboardInset + extraBottom),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.only(bottom: keyboardInset),
       child: child,
     );
   }

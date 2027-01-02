@@ -26,7 +26,9 @@ class PostAuthSecuritySetupService {
       await securityGateProvider
           .reloadSettings()
           .timeout(const Duration(seconds: 3));
-    } catch (_) {}
+    } catch (_) {
+      // Pin availability is checked independently below.
+    }
     bool hasPin = false;
     try {
       hasPin = await walletProvider

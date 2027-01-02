@@ -19,6 +19,7 @@ import '../../services/onboarding_state_service.dart';
 import 'email_verification_success_screen.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import 'two_factor_challenge_screen.dart';
+import 'sign_in_screen.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
   const VerifyEmailScreen({
@@ -353,14 +354,6 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     }
   }
 
-  void _goToSignIn() {
-    final email = _emailController.text.trim();
-    AuthEntryShell.returnToSignIn(
-      context,
-      arguments: email.isEmpty ? null : <String, Object?>{'email': email},
-    );
-  }
-
   Future<void> _checkVerificationStatus() async {
     final l10n = AppLocalizations.of(context)!;
     final email = _emailController.text.trim();
@@ -401,7 +394,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     }
   }
 
-  void _back() => AuthEntryShell.back(context, _goToSignIn);
+  void _back() => AuthEntryShell.back(
+        context,
+        () => goToSignIn(context, _emailController.text),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -435,7 +431,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       onBack: _back,
       footer: <Widget>[
         TextButton(
-          onPressed: _busy ? null : _goToSignIn,
+          onPressed:
+              _busy ? null : () => goToSignIn(context, _emailController.text),
           child: Text(l10n.commonSignIn),
         ),
       ],

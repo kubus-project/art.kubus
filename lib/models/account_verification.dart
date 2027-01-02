@@ -28,28 +28,18 @@ enum InstitutionAccessStatus {
 /// a persona, a wallet or a cached flag.
 class InstitutionMembership {
   const InstitutionMembership({
-    required this.memberId,
     required this.institutionId,
     required this.institutionName,
     required this.role,
     required this.permissions,
-    required this.listed,
-    required this.officialAccountVerified,
   });
 
-  final String memberId;
   final String institutionId;
   final String institutionName;
 
   /// `owner`, `admin`, `editor` or `viewer`.
   final String role;
   final List<String> permissions;
-
-  /// The institution is a public listing. This is not the official badge.
-  final bool listed;
-
-  /// A separate, evidenced decision. Membership never implies it.
-  final bool officialAccountVerified;
 
   bool can(String permission) => permissions.contains(permission);
   bool get canManage => can('institution.manage');
@@ -60,19 +50,14 @@ class InstitutionMembership {
     final institutionId = (raw['institutionId'] ?? '').toString().trim();
     final memberId = (raw['memberId'] ?? '').toString().trim();
     if (institutionId.isEmpty || memberId.isEmpty) return null;
-    final institution = raw['institution'];
     final permissions = raw['permissions'];
     return InstitutionMembership(
-      memberId: memberId,
       institutionId: institutionId.toLowerCase(),
       institutionName: (raw['institutionName'] ?? '').toString().trim(),
       role: (raw['role'] ?? 'viewer').toString().trim().toLowerCase(),
       permissions: permissions is List
           ? permissions.map((e) => e.toString()).toList(growable: false)
           : const <String>[],
-      listed: institution is Map && institution['listed'] == true,
-      officialAccountVerified:
-          institution is Map && institution['officialAccountVerified'] == true,
     );
   }
 }
@@ -84,9 +69,7 @@ class InstitutionPresenceRequestSummary {
     required this.name,
     required this.kind,
     required this.status,
-    this.reviewerNotes,
     this.decisionReason,
-    this.createdInstitutionId,
   });
 
   final String id;
@@ -95,13 +78,9 @@ class InstitutionPresenceRequestSummary {
 
   /// `submitted`, `under_review`, `approved`, `rejected`, `withdrawn`.
   final String status;
-  final String? reviewerNotes;
   final String? decisionReason;
-  final String? createdInstitutionId;
 
   bool get isOpen => status == 'submitted' || status == 'under_review';
-  bool get isApproved => status == 'approved';
-  bool get isRejected => status == 'rejected';
 
   static InstitutionPresenceRequestSummary? tryParse(Object? raw) {
     if (raw is! Map) return null;
@@ -117,9 +96,7 @@ class InstitutionPresenceRequestSummary {
       name: (raw['name'] ?? '').toString().trim(),
       kind: (raw['kind'] ?? 'other').toString().trim().toLowerCase(),
       status: (raw['status'] ?? '').toString().trim().toLowerCase(),
-      reviewerNotes: text('reviewerNotes'),
       decisionReason: text('decisionReason'),
-      createdInstitutionId: text('createdInstitutionId'),
     );
   }
 }
@@ -129,7 +106,6 @@ class InstitutionPresenceRequestSummary {
 class AccountVerificationState {
   const AccountVerificationState({
     required this.accountId,
-    required this.walletLinked,
     required this.artistEffective,
     required this.artistApplication,
     required this.institutionsAvailable,
@@ -140,7 +116,6 @@ class AccountVerificationState {
   });
 
   final String accountId;
-  final bool walletLinked;
 
   /// The server's answer to "may this account publish original artworks".
   final bool artistEffective;
@@ -197,7 +172,6 @@ class AccountVerificationState {
 
     return AccountVerificationState(
       accountId: accountId,
-      walletLinked: raw['walletLinked'] == true,
       artistEffective: artistMap['effective'] == true,
       artistApplication: ArtistApplicationSummary.tryParse(
         artistMap['application'],

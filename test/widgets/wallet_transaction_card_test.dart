@@ -140,9 +140,9 @@ void main() {
       ],
     );
 
-    await tester.pumpWidget(
-      _wrap(WalletTransactionCard(transaction: tx, initiallyExpanded: true)),
-    );
+    await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
+    await tester.tap(find.byKey(const Key('wallet_transaction_title')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Team fee'), findsOneWidget);
     final failedStatus = tester.widget<Text>(find.text('Failed'));
@@ -289,9 +289,8 @@ void main() {
       direction: WalletTransactionDirection.outgoing,
     );
 
-    await tester.pumpWidget(
-      _wrap(WalletTransactionCard(transaction: tx, initiallyExpanded: true)),
-    );
+    await tester.pumpWidget(_wrap(WalletTransactionCard(transaction: tx)));
+    await tester.tap(find.byKey(const Key('wallet_transaction_title')));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);

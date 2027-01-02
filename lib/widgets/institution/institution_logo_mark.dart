@@ -49,7 +49,6 @@ class InstitutionLogoMark extends StatelessWidget {
       skipRecentlyFailed: true,
       semanticLabel: semanticLabel,
       placeholderBuilder: (context) => fallback ?? const SizedBox.shrink(),
-      errorBuilder: (context, _, __) => fallback ?? const SizedBox.shrink(),
     );
     if (plain) {
       return SizedBox(

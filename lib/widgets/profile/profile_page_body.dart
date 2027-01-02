@@ -44,6 +44,7 @@ import 'profile_opening_geometry.dart';
 import '../user_activity_status_line.dart';
 import '../avatar_widget.dart';
 import '../../utils/kubus_date_format.dart';
+import '../map/filters/kubus_map_marker_layer_chips.dart';
 
 @immutable
 class ProfileHeadAction {
@@ -134,7 +135,7 @@ class ProfilePageBody extends StatelessWidget {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final wide = desktopSurface && width >= 1024;
+        final wide = desktopSurface && width >= KubusGrid.desktopFrom;
         final content = _orderedSections(
           context,
           facts: facts,
@@ -789,21 +790,9 @@ ProfilePublicArtworkRelationRow? buildProfilePublicArtworkRelationRow(
       (item['markerType'] ?? item['marker_type'] ?? item['type'] ?? '')
           .toString();
   final markerKind = ArtMarker.parseMarkerType(markerType, item);
-  final kind = switch (markerKind) {
-    ArtMarkerType.artwork => l10n.mapMarkerSubjectTypeArtwork,
-    ArtMarkerType.streetArt => l10n.mapMarkerSubjectTypeStreetArt,
-    ArtMarkerType.institution => l10n.mapMarkerSubjectTypeInstitution,
-    ArtMarkerType.event => l10n.mapMarkerSubjectTypeEvent,
-    ArtMarkerType.exhibition => l10n.mapMarkerSubjectTypeExhibition,
-    ArtMarkerType.residency ||
-    ArtMarkerType.drop ||
-    ArtMarkerType.experience ||
-    ArtMarkerType.other =>
-      l10n.mapMarkerSubjectTypeMisc,
-  };
   return ProfilePublicArtworkRelationRow(
     title: work.title,
-    kind: kind,
+    kind: mapMarkerKindLabel(l10n, markerKind),
     detail: work.maker?.trim().isNotEmpty == true
         ? work.maker!.trim()
         : l10n.commonUnknownArtist,
@@ -866,22 +855,10 @@ class ProfilePublicArtworkRelationRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        // The middle of the first line, however large.
-                        top: KubusKindSquare.topBeside(context, type.small),
-                      ),
-                      child: ColoredBox(
-                        color: kindColor,
-                        child: const SizedBox.square(dimension: 13),
-                      ),
-                    ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Expanded(child: Text(kind, style: type.small)),
-                  ],
+                KubusSquareLine(
+                  color: kindColor,
+                  style: type.small,
+                  child: Text(kind, style: type.small),
                 ),
                 Text(title, style: type.rowTitle),
                 Text(detail, style: type.small),
@@ -902,7 +879,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
     required this.title,
     required this.count,
     this.recordId,
-    this.description,
     this.imageUrl,
     required this.onOpen,
   });
@@ -914,7 +890,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
 
   /// Seeds the drawing that stands for a collection without a picture.
   final String? recordId;
-  final String? description;
   final String? imageUrl;
   final VoidCallback? onOpen;
 
@@ -925,11 +900,7 @@ class ProfileCollectionRelationRow extends StatelessWidget {
     final kindLine = count == null
         ? l10n.commonCollection
         : l10n.profileCollectionKindLine(count!);
-    final label = [
-      title,
-      kindLine,
-      if (description?.trim().isNotEmpty == true) description!.trim(),
-    ].join(', ');
+    final label = [title, kindLine].join(', ');
     return KubusPressable(
       label: label,
       onPressed: onOpen,
@@ -955,8 +926,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
               children: [
                 Text(kindLine, style: type.small),
                 Text(title, style: type.rowTitle),
-                if (description?.trim().isNotEmpty == true)
-                  Text(description!.trim(), style: type.small),
               ],
             ),
           ),
@@ -1023,19 +992,10 @@ class ProfileEventRelationRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(
-                        // The middle of the first line, however large.
-                        top: KubusKindSquare.topBeside(context, type.small),
-                      ),
-                      child: const KubusKindSquare(kind: KubusEntityKind.event),
-                    ),
-                    const SizedBox(width: KubusSpace.s8),
-                    Expanded(child: Text(kindLine, style: type.small)),
-                  ],
+                KubusSquareLine(
+                  kind: KubusEntityKind.event,
+                  style: type.small,
+                  child: Text(kindLine, style: type.small),
                 ),
                 Text(title, style: type.rowTitle),
                 if (place.isNotEmpty) Text(place, style: type.small),
@@ -1059,14 +1019,12 @@ class _ProfileRelationPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl?.trim().isNotEmpty != true) return fallback(context);
     return KubusCachedImage(
       imageUrl: imageUrl,
       width: 55,
       height: 55,
       fit: BoxFit.cover,
       placeholderBuilder: fallback,
-      errorBuilder: (context, error, stackTrace) => fallback(context),
     );
   }
 }

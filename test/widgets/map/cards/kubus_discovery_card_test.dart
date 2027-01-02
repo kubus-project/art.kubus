@@ -2,7 +2,6 @@ import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
-import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/cards/kubus_discovery_card.dart';
 import 'package:art_kubus/widgets/map/discovery/kubus_discovery_path_card.dart';
@@ -210,43 +209,6 @@ void main() {
     await tester.tap(find.text('Task A'), warnIfMissed: false);
     expect(toggles, 3);
   });
-  testWidgets('KubusDiscoveryCard renders task rows and toggle chip callbacks',
-      (tester) async {
-    var toggleChanged = false;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: KubusDiscoveryCard(
-            overallProgress: 0.5,
-            expanded: true,
-            taskRows: const [
-              Text('Task A'),
-            ],
-            onToggleExpanded: () {},
-            titleStyle: const TextStyle(fontSize: 14),
-            percentStyle: const TextStyle(fontSize: 12),
-            toggleConfigs: [
-              KubusDiscoveryToggleConfig(
-                label: 'Travel',
-                icon: Icons.travel_explore,
-                value: false,
-                onChanged: (value) => toggleChanged = value,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Task A'), findsOneWidget);
-    await tester.tap(find.text('Travel'));
-    await tester.pump();
-    expect(toggleChanged, isTrue);
-  });
-
   testWidgets('KubusDiscoveryCard expand button triggers callback',
       (tester) async {
     var expandTapped = 0;
@@ -368,8 +330,7 @@ void main() {
     // Regression guard: the collapsed discovery module previously used a
     // hardcoded 18 and then KubusRadius.md (12), both of which read as a
     // capsule under the map search field. It now shares the search field's
-    // header token.
-    expect(KubusMapMetrics.headerSurfaceRadius, KubusRadius.sm);
+    // corner.
     expect(KubusRadius.sm, 0);
 
     await tester.pumpWidget(
@@ -393,7 +354,7 @@ void main() {
                 horizontal: KubusSpacing.md,
                 vertical: KubusSpacing.xs,
               ),
-              surfaceRadius: KubusMapMetrics.headerSurfaceRadius,
+              surfaceRadius: KubusRadius.sm,
             ),
           ),
         ),

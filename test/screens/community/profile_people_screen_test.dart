@@ -47,7 +47,6 @@ Future<void> _pumpPeoplePage(
   ProfileProvider? profileProvider,
   PendingActionProvider? pendingProvider,
   List<Map<String, dynamic>>? initialRows,
-  bool refreshOnOpen = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -75,7 +74,6 @@ Future<void> _pumpPeoplePage(
           kind: kind,
           totalCount: totalCount,
           initialRows: initialRows,
-          refreshOnOpen: refreshOnOpen,
           pageLoader: pageLoader,
           prefetchPeople: false,
         ),
@@ -332,7 +330,6 @@ void main() {
       tester,
       totalCount: 1,
       initialRows: _rows(0, 1),
-      refreshOnOpen: true,
       pageLoader: (page, {required force}) async => throw StateError('private'),
     );
 

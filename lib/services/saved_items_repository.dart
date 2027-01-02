@@ -75,14 +75,18 @@ class SavedItemsRepository {
         if (key == _outboxKey && !removed) {
           try {
             await prefs.reload();
-          } catch (_) {}
+          } catch (_) {
+            // The original outbox removal failure remains the reported error.
+          }
           failure ??= StateError('Saved item outbox cleanup was refused.');
         }
       } catch (error) {
         if (key == _outboxKey) {
           try {
             await prefs.reload();
-          } catch (_) {}
+          } catch (_) {
+            // The original outbox removal failure remains the reported error.
+          }
         }
         failure ??= error;
       }
@@ -97,7 +101,9 @@ class SavedItemsRepository {
   Future<bool> hasBackendSession() async {
     try {
       await _api.ensureAuthLoaded();
-    } catch (_) {}
+    } catch (_) {
+      // The current auth session still determines whether server state exists.
+    }
     return _api.hasAuthSession;
   }
 
@@ -307,7 +313,9 @@ class SavedItemsRepository {
     } catch (_) {
       try {
         await prefs.reload();
-      } catch (_) {}
+      } catch (_) {
+        // The original persistence failure remains the reported error.
+      }
       rethrow;
     }
   }

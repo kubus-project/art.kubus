@@ -13,6 +13,7 @@ import '../../../providers/events_provider.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../screens/auth/sign_in_screen.dart';
 import '../../../screens/desktop/desktop_shell_scope.dart';
+import '../../../screens/events/exhibition_workspace_role.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
@@ -33,6 +34,7 @@ import '../../../utils/kubus_date_format.dart';
 import '../../../widgets/states/kubus_product_states.dart';
 import '../../../widgets/kubus_snackbar.dart';
 import '../../../widgets/common/kubus_whole_words.dart';
+import '../../../widgets/common/kubus_dashed_outline.dart';
 
 class EventManager extends StatefulWidget
     with DesktopPageHead
@@ -192,19 +194,6 @@ class _EventManagerState extends State<EventManager> {
     );
   }
 
-  bool _canManageEvent(KubusEvent event) {
-    final accountId = _accountId?.toLowerCase();
-    final hostId = event.host?.id.trim().toLowerCase() ?? '';
-    if (accountId != null && hostId.isNotEmpty && hostId == accountId) {
-      return true;
-    }
-    final role = (event.myRole ?? '').trim().toLowerCase();
-    return role == 'owner' ||
-        role == 'admin' ||
-        role == 'publisher' ||
-        role == 'editor';
-  }
-
   Future<void> _showEventOptions(KubusEvent event) async {
     if (_optionsOpen) return;
     final l10n = AppLocalizations.of(context)!;
@@ -241,11 +230,9 @@ class _EventManagerState extends State<EventManager> {
     KubusEvent event,
     AppLocalizations l10n,
   ) {
-    final canManage = _canManageEvent(event);
-    final canCreateExhibition =
-        canManage && AppConfig.isFeatureEnabled('exhibitions');
+    final canEdit = event.canEdit(_accountId);
     return [
-      if (canManage)
+      if (canEdit)
         SubjectOptionsAction(
           id: 'edit',
           icon: Icons.edit_outlined,
@@ -265,14 +252,14 @@ class _EventManagerState extends State<EventManager> {
           label: l10n.commonShare,
           onSelected: () => _shareEvent(event),
         ),
-      if (canCreateExhibition)
+      if (canEdit && AppConfig.isFeatureEnabled('exhibitions'))
         SubjectOptionsAction(
           id: 'linked_exhibition',
           icon: AppColorUtils.exhibitionIcon,
           label: l10n.eventCreatorCreateExhibitionForEvent,
           onSelected: () => _createLinkedExhibition(event),
         ),
-      if (canManage)
+      if (event.canDelete(_accountId))
         SubjectOptionsAction(
           id: 'delete',
           icon: Icons.delete_outline,
@@ -284,7 +271,7 @@ class _EventManagerState extends State<EventManager> {
   }
 
   Future<void> _deleteEvent(KubusEvent event) async {
-    if (!_canManageEvent(event) ||
+    if (!event.canDelete(_accountId) ||
         _deleteDialogOpenEventIds.contains(event.id) ||
         _deleteInFlightEventIds.contains(event.id)) {
       return;
@@ -293,31 +280,19 @@ class _EventManagerState extends State<EventManager> {
     final l10n = AppLocalizations.of(context)!;
     final accountEpoch = _accountEpoch;
     _deleteDialogOpenEventIds.add(event.id);
-    bool? confirmed;
+    var confirmed = false;
     try {
-      confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) => KubusAlertDialog(
-          title: Text(l10n.eventManagerDeleteTitle),
-          content: Text(l10n.eventManagerDeleteBody(event.title)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              style: kubusDestructiveStyle(dialogContext),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        ),
+      confirmed = await showKubusConfirm(
+        context,
+        title: l10n.eventManagerDeleteTitle,
+        body: l10n.eventManagerDeleteBody(event.title),
+        action: l10n.commonDelete,
       );
     } finally {
       _deleteDialogOpenEventIds.remove(event.id);
     }
 
-    if (confirmed != true || !mounted || accountEpoch != _accountEpoch) {
+    if (!confirmed || !mounted || accountEpoch != _accountEpoch) {
       return;
     }
     await _performEventDelete(event, accountEpoch);
@@ -709,7 +684,7 @@ class _EventManagerState extends State<EventManager> {
               filtered.isNotEmpty &&
               AppConfig.isFeatureEnabled('events')) ...[
             const SizedBox(height: KubusSpace.s21),
-            _newEventButton(l10n, dashed: true),
+            _newEventButton(l10n),
           ],
         ],
       ],
@@ -748,7 +723,7 @@ class _EventManagerState extends State<EventManager> {
               ),
               if (hasNewEvent) ...[
                 const SizedBox(height: KubusSpace.s21),
-                _newEventButton(l10n, dashed: true),
+                _newEventButton(l10n),
               ],
             ],
           );
@@ -842,14 +817,13 @@ class _EventManagerState extends State<EventManager> {
     final date = event.startWall;
     final time = _startTimeLabel(event);
     final status = _statusLabel(event, l10n);
-    final place = (event.locationName ?? '').trim();
     final meta = event.status?.toLowerCase() == 'draft'
         ? [
             if (time.isNotEmpty) time,
           ].join(' \u00b7 ')
         : [
             if (time.isNotEmpty) time,
-            if (place.isNotEmpty) place,
+            if (event.placeName case final place?) place,
           ].join(' \u00b7 ');
     final dateLabel = date == null
         ? l10n.eventManagerNoDate
@@ -1041,6 +1015,7 @@ class _EventManagerState extends State<EventManager> {
     return events.where((event) {
       return event.title.toLowerCase().contains(query) ||
           (event.description ?? '').toLowerCase().contains(query) ||
+          (event.placeName ?? '').toLowerCase().contains(query) ||
           (event.locationName ?? '').toLowerCase().contains(query);
     }).toList();
   }
@@ -1175,7 +1150,7 @@ class _EventManagerState extends State<EventManager> {
     return '${minutes ~/ 60}\u00a0h';
   }
 
-  Widget _newEventButton(AppLocalizations l10n, {required bool dashed}) {
+  Widget _newEventButton(AppLocalizations l10n) {
     final button = TextButton.icon(
       style: _textActionStyle(),
       key: const Key('event-manager-new-event'),
@@ -1187,10 +1162,15 @@ class _EventManagerState extends State<EventManager> {
       ),
       label: Text(l10n.hubNewEvent),
     );
-    if (!dashed) return button;
     return CustomPaint(
       key: const Key('event-manager-new-event-dashed'),
-      painter: _DashedOutlinePainter(KubusFamilyColors.of(context).secondary),
+      painter: KubusDashedOutline(
+        KubusFamilyColors.of(context).secondary,
+        dash: KubusSpace.s8,
+        gap: KubusSpace.s13,
+        inset: KubusBorders.outlineWidth / 2,
+        bySide: true,
+      ),
       child: SizedBox(
         width: double.infinity,
         height: 48,
@@ -1198,40 +1178,6 @@ class _EventManagerState extends State<EventManager> {
       ),
     );
   }
-}
-
-class _DashedOutlinePainter extends CustomPainter {
-  const _DashedOutlinePainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = KubusBorders.outlineWidth;
-    final inset = paint.strokeWidth / 2;
-    final right = size.width - inset;
-    final bottom = size.height - inset;
-    final dash = KubusSpace.s8;
-    final step = KubusSpace.s21;
-    for (var x = inset; x < right; x += step) {
-      final end = math.min(x + dash, right);
-      canvas.drawLine(Offset(x, inset), Offset(end, inset), paint);
-      canvas.drawLine(Offset(x, bottom), Offset(end, bottom), paint);
-    }
-    for (var y = inset; y < bottom; y += step) {
-      final end = math.min(y + dash, bottom);
-      canvas.drawLine(Offset(inset, y), Offset(inset, end), paint);
-      canvas.drawLine(Offset(right, y), Offset(right, end), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedOutlinePainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 bool _eventIsUpcoming(KubusEvent event) {

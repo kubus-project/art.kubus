@@ -25,7 +25,6 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
     required this.radiusKm,
     required this.useGrid,
     required this.sort,
-    required this.accentColor,
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
@@ -53,7 +52,6 @@ class KubusNearbyArtPanelHeader extends StatelessWidget {
   final double radiusKm;
   final bool useGrid;
   final KubusNearbyArtSort sort;
-  final Color accentColor;
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;

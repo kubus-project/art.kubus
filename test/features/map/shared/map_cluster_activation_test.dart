@@ -37,11 +37,10 @@ void main() {
     );
 
     expect(plan, isNotNull);
-    expect(plan!.memberIds, <String>{'a', 'b'});
-    expect(plan.targetZoom, 11.25);
+    expect(plan!.targetZoom, 11.25);
+    // The middle of the two members; the far marker is not one.
     expect(plan.center.latitude, closeTo(46.0504, 0.000001));
-    expect(plan.southwest.latitude, 46.05);
-    expect(plan.northeast.longitude, 14.5008);
+    expect(plan.center.longitude, closeTo(14.5004, 0.000001));
   });
 
   test('caps travel when children do not split within the search window', () {
@@ -112,6 +111,6 @@ void main() {
         reason: 'the camera zoom names a different grid level');
     final plan = resolveAt(topologyZoom);
     expect(plan, isNotNull);
-    expect(plan!.memberIds, <String>{'a', 'b'});
+    expect(plan!.center.latitude, closeTo(46.0504, 0.000001));
   });
 }

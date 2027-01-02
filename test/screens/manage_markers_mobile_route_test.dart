@@ -44,10 +44,6 @@ import '../spatial/spatial_test_fixtures.dart' show spatialProfile;
 import '../support/account_session_fixture.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
-  @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const <ArtMarker>[];
-
   int getMyCalls = 0;
   int createCalls = 0;
   Map<String, dynamic>? createPayload;
@@ -534,8 +530,8 @@ void main() {
         tester.element(find.byType(Navigator).first),
       )!;
 
-      final institutionChoice = _kindChoices(tester).singleWhere(
-          (choice) => choice.label == l10n.mapMarkerLayerInstitution);
+      final institutionChoice = _kindChoices(tester)
+          .singleWhere((choice) => choice.label == l10n.mapFilterInstitution);
       expect(institutionChoice.selected, isTrue);
       expect(find.text('Gallery option'), findsNothing);
       // There is something to link, and it is not chosen for the person.
@@ -708,6 +704,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the editor reads both community spellings of a marker',
+      (tester) async {
+    for (final (metadata, community) in <(Map<String, dynamic>, bool)>[
+      ({'community': 'community'}, true),
+      ({'isCommunity': 'yes'}, true),
+      // The first spelling decides when the two disagree.
+      ({'isCommunity': false, 'community': 'community'}, false),
+    ]) {
+      final (api, _, l10n) = await openEditor(
+        tester,
+        _marker(
+          'Wall',
+          type: ArtMarkerType.other,
+          metadata: <String, dynamic>{
+            'subjectType': 'misc',
+            ...metadata,
+          },
+        ),
+      );
+      await save(tester, l10n);
+
+      final sent = api.updatePayload!['metadata'] as Map<String, dynamic>;
+      expect(sent['isCommunity'], community ? true : null, reason: '$metadata');
+      expect(sent['community'], community ? 'community' : null,
+          reason: '$metadata');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('a link to an exhibition that was not read survives a save',
       (tester) async {
     final (api, exhibitions, l10n) = await openEditor(
@@ -822,6 +847,29 @@ void main() {
     expect(api.updateCalls, 1);
   });
 
+  testWidgets('a typed place takes a comma, and NaN is no place',
+      (tester) async {
+    final (api, _, l10n) =
+        await openEditor(tester, _marker('Door', type: ArtMarkerType.other));
+    final latitude = find.descendant(
+      of: find.byWidgetPredicate((widget) =>
+          widget is MarkerFieldFrame &&
+          widget.label == l10n.mapMarkerDialogLatitudeLabel),
+      matching: find.byType(TextFormField),
+    );
+    await tester.ensureVisible(find.text(l10n.commonDetails));
+    await tester.pump();
+    await tester.tap(find.text(l10n.commonDetails));
+    await tester.pumpAndSettle();
+    await tester.enterText(latitude, 'NaN');
+    await save(tester, l10n);
+    expect(api.updateCalls, 0);
+    expect(find.text(l10n.mapMarkerDialogValidLatitudeError), findsWidgets);
+    await tester.enterText(latitude, '46,05');
+    await save(tester, l10n);
+    expect(api.updatePayload!['latitude'], 46.05);
+  });
+
   testWidgets('an emptied street-art artist is taken off the marker',
       (tester) async {
     final (api, _, l10n) = await openEditor(
@@ -900,7 +948,7 @@ void main() {
       tester,
       _marker('Bench', type: ArtMarkerType.other),
     );
-    final kind = find.text(l10n.mapMarkerLayerInstitution).first;
+    final kind = find.text(l10n.mapFilterInstitution).first;
     await tester.ensureVisible(kind);
     await tester.pump();
     await tester.tap(kind);

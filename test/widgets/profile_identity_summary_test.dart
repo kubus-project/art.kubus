@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -58,11 +59,13 @@ void main() {
   }) {
     return CommunityPost(
       id: id,
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': displayName,
-          if (username != null) 'username': username,
-          'walletAddress': '0x${id.padRight(40, '1')}',
+          'author': {
+            'displayName': displayName,
+            if (username != null) 'username': username,
+            'walletAddress': '0x${id.padRight(40, '1')}',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),
@@ -137,7 +140,6 @@ void main() {
                 fallbackLabel: 'Creator',
               ),
               layout: layout,
-              enableProfileNavigation: true,
             ),
           ),
         ),
@@ -198,6 +200,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(id: 'post1', displayName: 'Mina Creator'),
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -206,6 +209,7 @@ void main() {
     );
 
     expect(find.text('Mina Creator'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('ProfileIdentitySummary with explicit onTap is tappable',
@@ -249,6 +253,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'tap-post',
             displayName: 'Mina Creator',
@@ -266,6 +271,7 @@ void main() {
 
     expect(tappedIdentity?.label, 'Mina Creator');
     expect(tappedIdentity?.username, 'mina');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets(
@@ -274,6 +280,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'postpayload',
             displayName: 'Mina Creator',
@@ -287,10 +294,13 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
-    expect(find.byIcon(Icons.bookmark), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_border), findsNothing);
-    expect(find.byIcon(Icons.bookmark_border), findsNothing);
+    Finder glyph(KubusGlyph value) => find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == value);
+    expect(glyph(KubusGlyph.heart(true)), findsOneWidget);
+    expect(glyph(KubusGlyph.bookmark(true)), findsOneWidget);
+    expect(glyph(KubusGlyph.heart(false)), findsNothing);
+    expect(glyph(KubusGlyph.bookmark(false)), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('feed byline does not prefetch profile package before paint',
@@ -304,13 +314,13 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'post2',
             displayName: 'Mina Creator',
           ),
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
-          onOpenAuthorProfile: () {},
         ),
       ),
     );
@@ -322,6 +332,7 @@ void main() {
       ),
       isNull,
     );
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('repost inner card renders original author display name',
@@ -342,6 +353,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: repost,
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -351,6 +363,7 @@ void main() {
 
     expect(find.text('Reposting Curator'), findsOneWidget);
     expect(find.text('Original Artist'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('repost original author tap invokes profile identity callback',
@@ -373,6 +386,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: repost,
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -386,6 +400,7 @@ void main() {
 
     expect(tappedIdentity?.label, 'Original Artist');
     expect(tappedIdentity?.username, 'original');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('comment author renders unified identity display name',
@@ -394,11 +409,13 @@ void main() {
       id: 'comment1',
       content: 'Looks good',
       timestamp: DateTime.utc(2026),
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': 'Comment Author',
-          'username': 'commenter',
-          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          'author': {
+            'displayName': 'Comment Author',
+            'username': 'commenter',
+            'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),
@@ -424,11 +441,13 @@ void main() {
   testWidgets('inline comment author tap invokes profile identity callback',
       (tester) async {
     var tapped = false;
-    final commentIdentity = ProfileIdentityData.fromCompactAuthor(
+    final commentIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Comment Author',
-        'username': 'commenter',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'displayName': 'Comment Author',
+          'username': 'commenter',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -454,11 +473,13 @@ void main() {
   testWidgets('art-feed author tap invokes profile identity callback',
       (tester) async {
     var tapped = false;
-    final artFeedIdentity = ProfileIdentityData.fromCompactAuthor(
+    final artFeedIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Art Feed Artist',
-        'username': 'art-feed',
-        'walletAddress': '0x1234512345123451234512345123451234512345',
+        'author': {
+          'displayName': 'Art Feed Artist',
+          'username': 'art-feed',
+          'walletAddress': '0x1234512345123451234512345123451234512345',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -488,11 +509,13 @@ void main() {
       requests.add(request.url.path);
       return http.Response('Unexpected profile prefetch', 500);
     }));
-    final commentIdentity = ProfileIdentityData.fromCompactAuthor(
+    final commentIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Quiet Comment Author',
-        'username': 'quiet-commenter',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'displayName': 'Quiet Comment Author',
+          'username': 'quiet-commenter',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -569,12 +592,14 @@ void main() {
   testWidgets('avatar tap and name tap resolve to the same identity',
       (tester) async {
     final tapped = <ProfileIdentityData>[];
-    final identity = ProfileIdentityData.fromCompactAuthor(
+    final identity = ProfileIdentityData.fromIdentityPayload(
       {
-        'id': 'same-identity',
-        'displayName': 'Same Actor',
-        'username': 'same-actor',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'id': 'same-identity',
+          'displayName': 'Same Actor',
+          'username': 'same-actor',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );

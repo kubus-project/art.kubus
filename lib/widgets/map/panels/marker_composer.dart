@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../common/kubus_dashed_outline.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
@@ -16,6 +17,8 @@ import '../../creator/creator_kit.dart';
 import '../../creator/flat/creator_fields.dart';
 import '../map_family_chrome.dart';
 import '../../common/kubus_ground.dart';
+import '../../../utils/media_mime.dart';
+import '../filters/kubus_map_marker_layer_chips.dart';
 
 part 'marker_composer_controls.dart';
 
@@ -86,7 +89,6 @@ class MarkerComposer extends StatelessWidget {
       required this.submit,
       required this.submitLabel,
       this.close,
-      this.onDelete,
       this.cover,
       this.variant,
       this.extra,
@@ -110,7 +112,7 @@ class MarkerComposer extends StatelessWidget {
   final String coordinates, submitLabel;
   final List<MarkerFlag> flags;
   final VoidCallback? submit;
-  final VoidCallback? close, onDelete;
+  final VoidCallback? close;
   final Widget? cover, extra, manual;
   final Widget? variant;
   final String? nearbyRecordTitle;
@@ -137,7 +139,7 @@ class MarkerComposer extends StatelessWidget {
       // Keep that text clear of both the back and the edit actions.
       final reserveActions = wide
           ? box.maxWidth < 1204 && l.spatialLibraryMarkerLabel.length > 7
-          : stackedNote || onDelete != null;
+          : stackedNote;
       final note = Text(pinnedHere ? l.mapMarkerPinned : l.mapMarkerPinPosition,
           textAlign: wide ? TextAlign.start : TextAlign.end, style: t.small);
       final head = Stack(children: [
@@ -163,9 +165,6 @@ class MarkerComposer extends StatelessWidget {
             right: wide ? null : 8,
             left: wide ? 0 : null,
             child: Row(children: [
-              if (onDelete != null)
-                MapSquare(
-                    l.manageMarkersDeleteButton, KubusGlyph.trash, onDelete),
               if (close != null)
                 MapSquare(l.manageMarkersCloseTooltip, KubusGlyph.close, close)
             ])),
@@ -238,7 +237,9 @@ class MarkerComposer extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         CreatorChoice<ArtMarkerType>(
           label: l.mapMarkerLayer,
-          options: [for (final type in primary) (type, _layerLabel(l, type))],
+          options: [
+            for (final type in primary) (type, mapMarkerKindLabel(l, type)),
+          ],
           selected: layer,
           onSelected: changeLayer,
           style: CreatorChoiceStyle.markerLayer,
@@ -252,7 +253,7 @@ class MarkerComposer extends StatelessWidget {
                     for (final type in layers.difference(primary.toSet()))
                       PopupMenuItem(
                         value: type,
-                        child: Text(_layerLabel(l, type), style: t.body),
+                        child: Text(mapMarkerKindLabel(l, type), style: t.body),
                       )
                   ],
                 )

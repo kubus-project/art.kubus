@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/features/map/shared/map_marker_read.dart';
 import 'package:art_kubus/features/map/filters/map_filter_state.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/map/map_compass_needle.dart';
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
@@ -643,7 +642,6 @@ void main() {
 
   testWidgets('the phone map stands on a flat ground', (tester) async {
     await mount(tester, phone: true);
-    expect(find.byType(AnimatedGradientBackground), findsNothing);
     expect(
         find.byWidgetPredicate((w) =>
             w is ColoredBox &&

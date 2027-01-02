@@ -4,17 +4,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../models/kubus_node_models.dart';
 import '../models/spatial_capture_target.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
-import '../services/kubus_node_service.dart';
 import '../services/spatial_capture_policy.dart';
 import '../services/spatial_capture_store.dart';
 import '../services/spatial_library_store.dart';
 import '../services/spatial_node_upload.dart';
 import '../utils/wallet_utils.dart';
-import 'kubus_node_provider.dart';
 import '../config/config.dart';
 
 // The transfer progress model lives with the transfer itself; re-exported so
@@ -31,11 +28,6 @@ enum SpatialCaptureState {
   /// hitting a capture limit.
   paused,
   transferring,
-  awaitingProcessingChoice,
-  queued,
-  processing,
-  verifying,
-  reviewReady,
   complete,
   error,
 }
@@ -160,15 +152,8 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// from "Continue capture" rather than from a fresh start.
   String? _continuingLocalSpatialId;
 
-  String? _capturedBy;
   String? _captureId;
-  String? _jobId;
   String? _error;
-  String? _spatialId;
-  Map<String, dynamic>? _remoteResult;
-  String? _remoteJobState;
-  String? _localJobState;
-  double? _localJobProgress = 0;
   int _operationGeneration = 0;
   bool _beginning = false;
 
@@ -263,14 +248,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
     _heldAccount = null;
     _continuingLocalSpatialId = null;
     _target = null;
-    _capturedBy = null;
     _captureId = null;
-    _jobId = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
     _lastOutcome = null;
     _skippedSamples = 0;
     _resetSampling();
@@ -433,9 +411,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   SpatialCapturePolicy get policy => _policy;
   SpatialCapturePauseReason? get pauseReason => _pauseReason;
 
-  /// True for a capture that was recorded earlier and taken up again.
-  bool get isResumed => _resumed;
-
   /// Whether the capture can take no more views at all. The time limit is not
   /// one of these: going on starts a new sitting.
   bool get _outOfRoom =>
@@ -474,7 +449,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   double get coverage => _coverage.progress;
   SpatialCoverageGrade get coverageGrade => _coverage.grade;
   int get viewpointCount => _coverage.viewpointCount;
-  double get baselineMeters => _coverage.baselineMeters;
 
   /// Measured progress of the streaming transfer to the paired node.
   SpatialTransferProgress get transfer => _transfer;
@@ -487,10 +461,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   bool get isCapturing => _state == SpatialCaptureState.capturing;
   bool get isPaused => _state == SpatialCaptureState.paused;
 
-  /// Who the capture belongs to, used to scope restart recovery to the
-  /// signed-in account.
-  String? get capturedBy => _capturedBy;
-
   /// Whether the capture has enough volume *and* viewpoint diversity to make a
   /// usable reconstruction.
   bool get canFinish =>
@@ -500,9 +470,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _coverage.isReadyToFinish;
 
   String? get captureId => _captureId;
-  String? get jobId => _jobId;
   String? get error => _error;
-  String? get spatialId => _spatialId;
 
   /// The artwork and marker this capture is filed under.
   ///
@@ -518,10 +486,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// Non-null while this session is adding samples to an existing record.
   String? get continuingLocalSpatialId => _continuingLocalSpatialId;
   bool get isContinuingExistingCapture => _continuingLocalSpatialId != null;
-  Map<String, dynamic>? get remoteResult => _remoteResult;
-  String? get remoteJobState => _remoteJobState;
-  String? get localJobState => _localJobState;
-  double? get localJobProgress => _localJobProgress;
   @visibleForTesting
   int get operationGeneration => _operationGeneration;
 
@@ -607,7 +571,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _resumed = false;
       _target = target;
       _continuingLocalSpatialId = null;
-      _capturedBy = capturedBy;
       _lastAcceptedPose = null;
       _lastAcceptedAt = null;
       _requestInFlight = false;
@@ -615,13 +578,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _pauseReason = null;
       _skippedSamples = 0;
       _captureId = null;
-      _jobId = null;
       _error = null;
-      _spatialId = null;
-      _remoteResult = null;
-      _remoteJobState = null;
-      _localJobState = null;
-      _localJobProgress = 0;
       _state = SpatialCaptureState.capturing;
       notifyListeners();
     } finally {
@@ -703,6 +660,22 @@ class SpatialCaptureProvider extends ChangeNotifier {
     return owner == account;
   }
 
+  void _resetResumedCaptureState() {
+    _newSitting();
+    _resumed = true;
+    _lastAcceptedPose = null;
+    _lastAcceptedAt = null;
+    _requestInFlight = false;
+    _lastOutcome = null;
+    _skippedSamples = 0;
+    _captureId = null;
+    _error = null;
+    _transfer = const SpatialTransferProgress();
+    _state = SpatialCaptureState.paused;
+    _pauseReason = SpatialCapturePauseReason.user;
+    notifyListeners();
+  }
+
   /// Adopts an interrupted capture so the user can keep working on it.
   ///
   /// The capture returns as `paused`, never as `capturing`: sampling only
@@ -748,26 +721,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       markerId: store.markerId,
     );
     _continuingLocalSpatialId = null;
-    _capturedBy = store.capturedBy;
-    _newSitting();
-    _resumed = true;
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _lastOutcome = null;
-    _skippedSamples = 0;
-    _captureId = null;
-    _jobId = null;
-    _error = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _transfer = const SpatialTransferProgress();
-    _state = SpatialCaptureState.paused;
-    _pauseReason = SpatialCapturePauseReason.user;
-    notifyListeners();
+    _resetResumedCaptureState();
     return true;
   }
 
@@ -842,27 +796,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       markerLabelSnapshot: record.markerLabelSnapshot,
     );
     _continuingLocalSpatialId = record.localSpatialId;
-    _capturedBy = record.ownerId ?? store.capturedBy;
-    _newSitting();
-    _resumed = true;
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _lastOutcome = null;
-    _skippedSamples = 0;
-    _captureId = null;
-    _jobId = null;
-    _error = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _transfer = const SpatialTransferProgress();
-    // Paused, not capturing: sampling only restarts once AR has tracking.
-    _state = SpatialCaptureState.paused;
-    _pauseReason = SpatialCapturePauseReason.user;
-    notifyListeners();
+    _resetResumedCaptureState();
     return true;
   }
 
@@ -1023,16 +957,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
   ///
   /// Cheap and synchronous, so the sampling loop can consult it every tick
   /// without touching the camera.
-  SpatialSampleOutcome evaluateCandidate({
-    required bool isTracking,
-    SpatialPose? candidatePose,
-  }) {
+  SpatialSampleOutcome evaluateCandidate({required bool isTracking}) {
     return _gate.evaluate(
       isCapturing: _state == SpatialCaptureState.capturing,
       isTracking: isTracking,
       hasRequestInFlight: _requestInFlight,
       progress: _progressSnapshot(),
-      candidatePose: candidatePose,
     );
   }
 
@@ -1285,7 +1215,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
         rethrow;
       }
       _state = SpatialCaptureState.error;
-      _error = _describe(error);
+      _error = error.toString();
       _transfer = const SpatialTransferProgress();
       notifyListeners();
       rethrow;
@@ -1293,307 +1223,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _finishingStore = null;
       _finishingLocalSpatialId = null;
     }
-  }
-
-  /// Resumes a transfer that failed, without recapturing anything.
-  Future<void> retryTransfer(KubusNodeProvider node) async {
-    _releaseIfForeign();
-    if (_state != SpatialCaptureState.error) return;
-    final store = _store;
-    if (store == null) return;
-    _state = SpatialCaptureState.transferring;
-    _error = null;
-    _transfer = const SpatialTransferProgress(
-      phase: SpatialTransferPhase.preparing,
-    );
-    notifyListeners();
-    final generation = _operationGeneration;
-    try {
-      await _streamToNode(node, store);
-      if (generation != _operationGeneration) return;
-      _state = SpatialCaptureState.awaitingProcessingChoice;
-      notifyListeners();
-    } catch (error) {
-      if (generation != _operationGeneration) rethrow;
-      _state = SpatialCaptureState.error;
-      _error = _describe(error);
-      _transfer = const SpatialTransferProgress();
-      notifyListeners();
-      rethrow;
-    }
-  }
-
-  Future<void> _streamToNode(
-    KubusNodeProvider node,
-    SpatialCaptureStore store,
-  ) async {
-    // Persist the canonical frame index before anything leaves the device, so
-    // an interrupted transfer still has a complete local record.
-    await store.writeManifest(
-      extra: <String, dynamic>{
-        'viewpointCount': _coverage.viewpointCount,
-        'baselineMeters': _coverage.baselineMeters,
-      },
-    );
-
-    final generation = _operationGeneration;
-    final record = await SpatialNodeUpload(
-      service: node.service,
-      source: store,
-    ).run(
-      localCaptureId: store.captureId,
-      draftId: store.draftId,
-      rememberDraftId: store.recordDraftId,
-      draftMetadata: <String, dynamic>{
-        'schema': 'kubus.capture/1',
-        'artworkId': store.artworkId,
-        if (store.markerId != null) 'markerId': store.markerId,
-        'capturedAt': store.startedAt.toIso8601String(),
-        'metadata': <String, dynamic>{
-          'capturedBy': store.capturedBy,
-          'frameCount': store.sampleCount,
-          'depthAvailable': store.depthObserved,
-          'viewpointCount': _coverage.viewpointCount,
-          'baselineMeters': _coverage.baselineMeters,
-          'source': 'art.kubus-mobile-tracking',
-          'private': true,
-          // Idempotency key. A commit whose response is lost is
-          // indistinguishable from a failure here, so without this a retry
-          // would upload a fresh draft and create a second durable capture.
-          // The node returns the already-committed record instead.
-          'localCaptureId': store.captureId,
-        },
-      },
-      stillWanted: () => generation == _operationGeneration,
-      onProgress: (progress) {
-        if (generation != _operationGeneration) return;
-        _transfer = progress;
-        notifyListeners();
-      },
-    );
-    if (generation != _operationGeneration) return;
-    final captureId = record['id']?.toString();
-    if (captureId == null || captureId.isEmpty) {
-      throw const KubusNodeRequestException(
-        statusCode: 200,
-        code: 'capture_id_missing',
-      );
-    }
-    _captureId = captureId;
-    // Delivered: restart recovery stops offering it, and cleanup may reclaim
-    // the directory.
-    await store.markTransferred();
-    _transfer = SpatialTransferProgress(
-      phase: SpatialTransferPhase.complete,
-      uploadedFiles: _transfer.totalFiles,
-      totalFiles: _transfer.totalFiles,
-      confirmedBytes: _transfer.totalBytes,
-      totalBytes: _transfer.totalBytes,
-      route: _transfer.route,
-    );
-  }
-
-  /// Diagnostic text for logs and the debug surface. Never shown to the user:
-  /// the UI maps [state] and the typed exception to localized copy.
-  static String _describe(Object error) => error.toString();
-
-  Future<void> processLocally(KubusNodeProvider node) async {
-    if (_state != SpatialCaptureState.awaitingProcessingChoice ||
-        (_captureId ?? '').isEmpty) {
-      throw StateError('Transfer a spatial capture before processing it.');
-    }
-    if (node.snapshot?.capabilityAvailable('spatial.reconstruction') != true) {
-      throw StateError('No compatible local GPU worker is available.');
-    }
-    _state = SpatialCaptureState.processing;
-    _localJobState = 'queued';
-    _localJobProgress = 0;
-    final generation = _operationGeneration;
-    _error = null;
-    notifyListeners();
-    try {
-      final job = await node.startReconstruction(
-        captureId: _captureId!,
-        artworkId: _target!.artworkId,
-        markerId: _target?.markerId,
-      );
-      if (generation != _operationGeneration) return;
-      _jobId = job.id;
-      await _observeJob(node, job.id, generation);
-    } catch (error) {
-      if (generation != _operationGeneration) return;
-      _state = SpatialCaptureState.error;
-      _error = error.toString();
-      notifyListeners();
-      rethrow;
-    }
-  }
-
-  Future<void> processOnNetwork(
-    KubusNodeProvider node,
-    KubusComputeCandidate provider,
-  ) async {
-    if (_state != SpatialCaptureState.awaitingProcessingChoice ||
-        (_captureId ?? '').isEmpty) {
-      throw StateError('Transfer a spatial capture before processing it.');
-    }
-    _state = SpatialCaptureState.transferring;
-    _remoteJobState = 'REQUESTED';
-    final generation = _operationGeneration;
-    _error = null;
-    notifyListeners();
-    try {
-      final job = await node.startRemoteReconstruction(
-        captureId: _captureId!,
-        provider: provider,
-        requirements: {
-          'frameCount': frameCount,
-          'inputBytes': estimatedInputBytes,
-          'sourceMegapixels': _estimateSourceMegapixels(),
-          'reconstructionTier': 'standard',
-          'iterationTier': 'standard',
-          'outputTier': 'mobile_archive',
-        },
-      );
-      if (generation != _operationGeneration) {
-        await node.cancelRemoteJob(job.id);
-        return;
-      }
-      _jobId = job.id;
-      await _observeRemoteJob(node, job.id, generation);
-    } catch (error) {
-      if (generation != _operationGeneration) return;
-      _state = SpatialCaptureState.error;
-      _error = error.toString();
-      notifyListeners();
-      rethrow;
-    }
-  }
-
-  Future<void> approveRemoteResult(KubusNodeProvider node) async {
-    if (_state != SpatialCaptureState.reviewReady || (_jobId ?? '').isEmpty) {
-      throw StateError('No network result is ready for review.');
-    }
-    await node.acknowledgeRemoteResult(_jobId!, accepted: true);
-    _state = SpatialCaptureState.complete;
-    notifyListeners();
-  }
-
-  Future<void> rejectRemoteResult(
-    KubusNodeProvider node, {
-    String reason = 'requester_rejected_result',
-  }) async {
-    if ((_jobId ?? '').isEmpty) return;
-    await node.acknowledgeRemoteResult(
-      _jobId!,
-      accepted: false,
-      reason: reason,
-    );
-    _state = SpatialCaptureState.complete;
-    notifyListeners();
-  }
-
-  double _estimateSourceMegapixels() {
-    // Sample metadata carries the camera intrinsics the native capture
-    // reported, so source resolution survives the move to disk-backed storage.
-    final samples = _store?.samples ?? const <SpatialSampleRecord>[];
-    final dimensions = samples.isEmpty
-        ? null
-        : (samples.first.metadata['intrinsics'] ??
-            samples.first.metadata['imageSize']);
-    if (dimensions is Map) {
-      final width = double.tryParse((dimensions['width'] ?? 0).toString()) ?? 0;
-      final height =
-          double.tryParse((dimensions['height'] ?? 0).toString()) ?? 0;
-      if (width > 0 && height > 0) {
-        return width * height * samples.length / 1000000;
-      }
-    }
-    return samples.length * 2;
-  }
-
-  Future<void> _observeRemoteJob(
-    KubusNodeProvider node,
-    String jobId,
-    int generation,
-  ) async {
-    final deadline = DateTime.now().add(const Duration(hours: 2));
-    while (DateTime.now().isBefore(deadline)) {
-      if (generation != _operationGeneration || _jobId != jobId) return;
-      final job = await node.refreshRemoteJob(jobId);
-      if (generation != _operationGeneration || _jobId != jobId) return;
-      _remoteJobState = job.state;
-      switch (job.state) {
-        case 'REQUESTED':
-        case 'MATCHED':
-        case 'ACCEPTED':
-        case 'INPUT_READY':
-          _state = SpatialCaptureState.queued;
-          break;
-        case 'RUNNING':
-          _state = SpatialCaptureState.processing;
-          break;
-        case 'OUTPUT_READY':
-        case 'VERIFYING':
-        case 'VERIFIED':
-        case 'COMPLETED':
-          _state = SpatialCaptureState.verifying;
-          _remoteJobState = 'RECEIVING';
-          notifyListeners();
-          final result = await node.retrieveRemoteResult(jobId);
-          if (generation != _operationGeneration || _jobId != jobId) return;
-          _remoteResult = result;
-          _spatialId = (_remoteResult?['id'] ?? '').toString();
-          _state = SpatialCaptureState.reviewReady;
-          notifyListeners();
-          return;
-        case 'DECLINED':
-        case 'EXPIRED':
-        case 'FAILED':
-        case 'CANCELLED':
-        case 'DISPUTED':
-          throw StateError(
-            job.failure?['reason']?.toString() ??
-                'Network processing ${job.state.toLowerCase()}.',
-          );
-      }
-      notifyListeners();
-      await Future<void>.delayed(const Duration(seconds: 3));
-    }
-    throw TimeoutException('Network processing did not finish in 2 hours.');
-  }
-
-  Future<void> _observeJob(
-    KubusNodeProvider node,
-    String jobId,
-    int generation,
-  ) async {
-    final deadline = DateTime.now().add(const Duration(minutes: 45));
-    while (DateTime.now().isBefore(deadline)) {
-      if (generation != _operationGeneration || _jobId != jobId) return;
-      final job = await node.service.getJob(jobId);
-      if (generation != _operationGeneration || _jobId != jobId) return;
-      _localJobState = job.state;
-      _localJobProgress = job.progress;
-      switch (job.state) {
-        case 'completed':
-          _spatialId = (job.output?['id'] ?? '').toString();
-          await node.refresh();
-          if (generation != _operationGeneration || _jobId != jobId) return;
-          _state = SpatialCaptureState.complete;
-          notifyListeners();
-          return;
-        case 'failed':
-        case 'cancelled':
-          throw StateError(
-            job.error?['message']?.toString() ??
-                'Spatial processing ${job.state}.',
-          );
-      }
-      notifyListeners();
-      await Future<void>.delayed(const Duration(seconds: 2));
-    }
-    throw TimeoutException('Spatial processing did not finish in 45 minutes.');
   }
 
   /// Clears the session. An unfinished capture is saved and stays on disk.
@@ -1610,26 +1239,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
     _skippedSamples = 0;
     _state = SpatialCaptureState.idle;
     _error = null;
-    _remoteResult = null;
-    _spatialId = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
     _transfer = const SpatialTransferProgress();
-    notifyListeners();
-  }
-
-  void prepareRetry() {
-    if ((_captureId ?? '').isEmpty) return;
-    _operationGeneration++;
-    _jobId = null;
-    _error = null;
-    _remoteResult = null;
-    _spatialId = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _state = SpatialCaptureState.awaitingProcessingChoice;
     notifyListeners();
   }
 }

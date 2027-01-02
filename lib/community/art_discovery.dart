@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/artwork.dart';
 import '../models/exhibition.dart';
+import '../utils/map_coordinate_rules.dart';
 import '../utils/wallet_utils.dart';
 import 'community_interactions.dart';
 import 'community_post_media.dart';
@@ -41,11 +42,7 @@ class ArtDiscoveryLocation {
   final double longitude;
   final ArtDiscoveryLocationSource source;
 
-  bool get isValid =>
-      latitude.isFinite &&
-      longitude.isFinite &&
-      latitude.abs() <= 90 &&
-      longitude.abs() <= 180;
+  bool get isValid => isUsableMapCoordinate(latitude, longitude);
 
   LatLng get point => LatLng(latitude, longitude);
 }
@@ -68,12 +65,6 @@ class ArtDiscoverySignals {
   final Set<String> savedArtworkIds;
   final Set<String> savedPostIds;
   final Set<String> savedExhibitionIds;
-
-  bool get isEmpty =>
-      followedWallets.isEmpty &&
-      savedArtworkIds.isEmpty &&
-      savedPostIds.isEmpty &&
-      savedExhibitionIds.isEmpty;
 
   bool follows(String? wallet) {
     final key = WalletUtils.canonical(wallet ?? '');
@@ -435,21 +426,8 @@ abstract final class ArtDiscoveryRanker {
 
   static double? _pointDistanceKm(LatLng? point, ArtDiscoveryLocation? where) {
     if (point == null || where == null || !where.isValid) return null;
-    if (!point.latitude.isFinite || !point.longitude.isFinite) return null;
-    if (point.latitude == 0 && point.longitude == 0) return null;
-    return haversineKm(point, where.point);
-  }
-
-  static double haversineKm(LatLng a, LatLng b) {
-    const earthKm = 6371.0088;
-    double rad(double d) => d * math.pi / 180;
-    final dLat = rad(b.latitude - a.latitude);
-    final dLng = rad(b.longitude - a.longitude);
-    final h = math.pow(math.sin(dLat / 2), 2) +
-        math.cos(rad(a.latitude)) *
-            math.cos(rad(b.latitude)) *
-            math.pow(math.sin(dLng / 2), 2);
-    return 2 * earthKm * math.asin(math.min(1.0, math.sqrt(h)));
+    if (!isValidMapCoordinate(point)) return null;
+    return const Distance(calculator: Haversine())(point, where.point) / 1000;
   }
 
   // ---------------------------------------------------------------------

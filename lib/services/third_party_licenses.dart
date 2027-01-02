@@ -33,13 +33,11 @@ bool _androidArRegistered = false;
 ///
 /// Safe to call more than once; only the first call registers. The text is read
 /// lazily, when the licence page is opened.
-void registerSpatialViewerLicenses({AssetBundle? bundle}) {
+void registerSpatialViewerLicenses() {
   if (_registered) return;
   _registered = true;
   LicenseRegistry.addLicense(() async* {
-    final text = await (bundle ?? rootBundle).loadString(
-      spatialViewerLicensesAsset,
-    );
+    final text = await rootBundle.loadString(spatialViewerLicensesAsset);
     yield LicenseEntryWithLineBreaks(spatialViewerLicensePackages, text);
   });
 }
@@ -48,12 +46,11 @@ void registerSpatialViewerLicenses({AssetBundle? bundle}) {
 ///
 /// The notice is loaded only when the licence page reads the registry; this
 /// registration does not initialize ARCore or the SceneView renderer.
-void registerAndroidArLicenses({AssetBundle? bundle}) {
+void registerAndroidArLicenses() {
   if (_androidArRegistered) return;
   _androidArRegistered = true;
   LicenseRegistry.addLicense(() async* {
-    final text =
-        await (bundle ?? rootBundle).loadString(androidArLicensesAsset);
+    final text = await rootBundle.loadString(androidArLicensesAsset);
     yield LicenseEntryWithLineBreaks(androidArLicensePackages, text);
   });
 }

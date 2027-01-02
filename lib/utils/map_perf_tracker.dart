@@ -98,12 +98,11 @@ class MapPerfTracker {
     _log(buffer.toString());
   }
 
-  void logSummary(
-    String event, {
+  void logSummary({
     Map<String, Object?> extra = const <String, Object?>{},
   }) {
     if (!enabled) return;
-    _log('$event t=${_uptime.elapsedMilliseconds}ms');
+    _log('dispose t=${_uptime.elapsedMilliseconds}ms');
     _log(
         'active timers=${_activeTimers.length} -> ${_activeTimers.toList()..sort()}');
     _log(

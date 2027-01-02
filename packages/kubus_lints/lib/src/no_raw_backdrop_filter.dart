@@ -11,8 +11,7 @@ class KubusNoRawBackdropFilter extends DartLintRule {
 
   static const _code = LintCode(
     name: 'kubus_no_raw_backdropfilter',
-    problemMessage:
-        'Raw BackdropFilter. Use GlassSurface / LiquidGlassPanel / '
+    problemMessage: 'Raw BackdropFilter. Use GlassSurface / LiquidGlassPanel / '
         'showKubusDialog so blur fallback & tokens stay consistent.',
     errorSeverity: DiagnosticSeverity.WARNING,
   );

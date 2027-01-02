@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_view.dart';
 
 /// The points of the independent review of 23 December on the artwork wall,
 /// the profile edit and the states.
@@ -263,10 +264,11 @@ void main() {
       for (final cover in [false, true]) {
         final provider = _Provider();
         await _surface(tester, child: page, provider: provider, size: size);
-        final dynamic state = tester.state(find.byWidgetPredicate((w) =>
-            w is mobile.ProfileEditScreen || w is desktop.ProfileEditScreen));
-        state.debugSetMediaSyncState(
-            isUploadingCover: cover, isUploadingAvatar: !cover);
+        final dynamic state = tester.state(find.byType(ProfileEditView));
+        state.debugControllerForTesting.debugSetMediaSyncState(
+          isUploadingCover: cover,
+          isUploadingAvatar: !cover,
+        );
         await tester.pump();
         for (final key in [_topSave, _bottomSave]) {
           final button = tester
@@ -274,7 +276,7 @@ void main() {
           expect(button.onPressed, isNull, reason: '$key cover=$cover');
           expect(button.label, 'Uploading…');
         }
-        state.debugSaveProfileForTesting();
+        state.debugControllerForTesting.saveProfile();
         await _settle(tester);
         expect(provider.saves, 0);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -370,8 +372,8 @@ void main() {
         skipOffstage: false);
     await tester.ensureVisible(website);
     await tester.enterText(website, 'not a url');
-    final dynamic editor = tester.state(find.byType(mobile.ProfileEditScreen));
-    editor.debugSaveProfileForTesting();
+    final dynamic editor = tester.state(find.byType(ProfileEditView));
+    editor.debugControllerForTesting.saveProfile();
     await _settle(tester);
     final message = find.descendant(
         of: website,

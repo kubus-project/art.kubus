@@ -105,21 +105,9 @@ cooldown it earned while you were out.
 
 ## What the user sees
 
-`NodeConnectionStatus` is deliberately coarse:
-
-- **Connected nearby** — local route
-- **Connected remotely** — *any* other rung
-- **Connecting** — rungs still undecided
-- **Offline** — every route failed
-
-Every non-local rung collapses to "remotely" on purpose. Whether the bytes took
-a direct peer connection, a relay, or the operator's own ingress changes
-nothing the user can act on.
-
-TURN, STUN, ICE and NAT never appear in primary UI. They live in
-`NodeConnectionDiagnostics`, behind explicit disclosure. A test asserts the
-headline enum contains no such token, so adding `connectedViaRelay` later fails
-the build rather than the product.
+TURN, STUN, ICE and NAT never appear in primary UI. Every non-local rung reads
+the same to a person: whether the bytes took a direct peer connection, a relay,
+or the operator's own ingress changes nothing they can act on.
 
 ## What this removes
 
@@ -140,4 +128,3 @@ architecture stays vendor-neutral.
 - `lib/services/node/node_transport_health.dart` — per-route health
 - `lib/services/node/node_transport_policy.dart` — pluggable ordering and penalties
 - `lib/services/node/turn_configuration.dart` — STUN/TURN config, credentials
-- `lib/services/node/node_connection_status.dart` — user-facing status

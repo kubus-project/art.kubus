@@ -115,7 +115,6 @@ Future<_Wallet> _open(
         home: const Scaffold(
           body: SecurityHubView(
             mode: SecurityHubMode.manage,
-            initialSection: SecuritySection.wallet,
           ),
         ),
       ),

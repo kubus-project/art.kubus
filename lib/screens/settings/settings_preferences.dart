@@ -496,7 +496,7 @@ extension _Preferences on _SettingsScreenState {
             icon: KubusGlyph.fingerprint,
             underRow: true),
       _Entry('autoLock', l.settingsAutoLockTileTitle, KubusGlyph.time,
-          value: _loaded ? _autoLockTimes(l)[_autoLockTime] : null,
+          value: _loaded ? autoLockLabels(l)[_autoLockTime] : null,
           help: !_loaded || _requirePin || _biometricAuth
               ? l.settingsAutoLockNotSignOutHint
               : l.settingsAutoLockNeedsPinHint,
@@ -735,15 +735,21 @@ extension _Preferences on _SettingsScreenState {
     } catch (_) {
       try {
         await api.clearAuth();
-      } catch (_) {}
+      } catch (_) {
+        // Local sign-out and route completion continue after this failure.
+      }
       profile.signOut();
       notifications?.reset();
       try {
         await savedItems?.resetForLogout();
-      } catch (_) {}
+      } catch (_) {
+        // The remaining sign-out steps do not depend on saved-item cleanup.
+      }
       try {
         await wallet.disconnectWallet(preserveAuthenticatedWallet: false);
-      } catch (_) {}
+      } catch (_) {
+        // The person can be signed out while the wallet cleanup remains stale.
+      }
     }
     await _finishSignOutEverywhere(navigator: navigator);
     // Not for a person who has signed in since. The session answers: on a slow

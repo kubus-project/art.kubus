@@ -17,7 +17,6 @@ void main() {
                 height: 220,
                 child: KubusDetailPanel(
                   kind: DetailPanelKind.artwork,
-                  presentation: PanelPresentation.sidePanel,
                   header: DetailHeader(
                     closeTooltip: 'Close',
                     onClose: () {},
@@ -31,7 +30,6 @@ void main() {
                 height: 220,
                 child: KubusDetailPanel(
                   kind: DetailPanelKind.exhibition,
-                  presentation: PanelPresentation.sidePanel,
                   header: DetailHeader(
                     closeTooltip: 'Close',
                     onClose: () {},
@@ -64,7 +62,6 @@ void main() {
             height: 260,
             child: KubusDetailPanel(
               kind: DetailPanelKind.artwork,
-              presentation: PanelPresentation.sidePanel,
               header: DetailHeader(
                 closeTooltip: 'Close',
                 onClose: () => closeTapped += 1,
@@ -98,7 +95,6 @@ void main() {
       (tester) async {
     await tester.pumpWidget(_host(KubusDetailPanel(
       kind: DetailPanelKind.artwork,
-      presentation: PanelPresentation.sidePanel,
       header: DetailHeader(closeTooltip: 'Close', onClose: () {}),
       sections: const [Text('Artwork section')],
     )));
@@ -123,7 +119,6 @@ void main() {
     await tester.pumpWidget(_host(
       KubusDetailPanel(
         kind: DetailPanelKind.artwork,
-        presentation: PanelPresentation.sidePanel,
         header: DetailHeader(closeTooltip: 'Close', onClose: () {}),
         sections: [
           MapDetailContent(

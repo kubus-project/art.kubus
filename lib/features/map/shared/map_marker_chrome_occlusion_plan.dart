@@ -37,7 +37,7 @@ class MapMarkerChromeOcclusionPlan {
     Rect? nearbyRect,
     double collisionMargin = 0,
   }) {
-    if (!_isMeasurable(cardRect)) {
+    if (!usableRect(cardRect)) {
       return MapMarkerChromeOcclusionPlan.visible(revision: revision);
     }
 
@@ -60,7 +60,7 @@ class MapMarkerChromeOcclusionPlan {
 
     bool occludes(Rect? chromeRect) {
       return chromeRect != null &&
-          _isMeasurable(chromeRect) &&
+          usableRect(chromeRect) &&
           (collisionRect.overlaps(chromeRect) ||
               (markerRect?.overlaps(chromeRect) ?? false));
     }
@@ -83,17 +83,6 @@ class MapMarkerChromeOcclusionPlan {
   bool get hasOcclusion =>
       searchOccluded || discoveryOccluded || controlsOccluded || nearbyOccluded;
 
-  bool isCurrentRevision(int currentRevision) => revision == currentRevision;
-
-  static bool _isMeasurable(Rect rect) {
-    return rect.left.isFinite &&
-        rect.top.isFinite &&
-        rect.right.isFinite &&
-        rect.bottom.isFinite &&
-        rect.width > 0 &&
-        rect.height > 0;
-  }
-
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
@@ -114,3 +103,11 @@ class MapMarkerChromeOcclusionPlan {
         nearbyOccluded,
       );
 }
+
+bool usableRect(Rect rect) =>
+    rect.left.isFinite &&
+    rect.top.isFinite &&
+    rect.right.isFinite &&
+    rect.bottom.isFinite &&
+    rect.width > 0 &&
+    rect.height > 0;

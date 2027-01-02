@@ -8,6 +8,8 @@ void main() {
       'profile and wallet surfaces do not render static achievement definitions',
       () {
     const guardedFiles = [
+      'lib/screens/community/owner_profile_base.dart',
+      'lib/screens/community/visitor_profile_base.dart',
       'lib/screens/community/profile_screen.dart',
       'lib/screens/community/user_profile_screen.dart',
       'lib/screens/desktop/community/desktop_profile_screen.dart',
@@ -49,6 +51,7 @@ void main() {
     );
 
     for (final path in const [
+      'lib/screens/community/visitor_profile_base.dart',
       'lib/screens/community/user_profile_screen.dart',
       'lib/screens/desktop/community/desktop_user_profile_screen.dart',
     ]) {

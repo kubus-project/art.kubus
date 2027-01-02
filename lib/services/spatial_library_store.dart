@@ -144,9 +144,7 @@ class SpatialNetworkRequest {
 
   SpatialNetworkRequest copyWith({
     SpatialNetworkRequestState? state,
-    DateTime? requestedAt,
     Object? updatedAt = _notSet,
-    Object? requestId = _notSet,
     Object? jobId = _notSet,
     Object? providerNodeId = _notSet,
     Object? providerLabel = _notSet,
@@ -158,13 +156,11 @@ class SpatialNetworkRequest {
   }) =>
       SpatialNetworkRequest(
         state: state ?? this.state,
-        requestedAt: requestedAt ?? this.requestedAt,
+        requestedAt: requestedAt,
         updatedAt: identical(updatedAt, _notSet)
             ? this.updatedAt
             : updatedAt as DateTime?,
-        requestId: identical(requestId, _notSet)
-            ? this.requestId
-            : requestId as String?,
+        requestId: requestId,
         jobId: identical(jobId, _notSet) ? this.jobId : jobId as String?,
         providerNodeId: identical(providerNodeId, _notSet)
             ? this.providerNodeId
@@ -228,17 +224,17 @@ class SpatialNetworkRequest {
       providerLabel:
           SpatialLibraryRecord._optionalString(value['providerLabel']),
       providerTier: SpatialLibraryRecord._optionalString(value['providerTier']),
-      estimatedDurationSeconds: _optionalInt(value['estimatedDurationSeconds']),
-      estimatedCostKub8: _optionalDouble(value['estimatedCostKub8']),
-      queuedAhead: _optionalInt(value['queuedAhead']),
+      estimatedDurationSeconds: readInt(value['estimatedDurationSeconds']),
+      estimatedCostKub8: readDouble(value['estimatedCostKub8']),
+      queuedAhead: readInt(value['queuedAhead']),
       failureCode: SpatialLibraryRecord._optionalString(value['failureCode']),
     );
   }
 
-  static int? _optionalInt(Object? value) =>
+  static int? readInt(Object? value) =>
       value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
 
-  static double? _optionalDouble(Object? value) => value is num
+  static double? readDouble(Object? value) => value is num
       ? value.toDouble()
       : double.tryParse(value?.toString() ?? '');
 }
@@ -381,7 +377,6 @@ class SpatialLibraryRecord {
   final String? lastErrorCode;
   final DateTime? lastErrorAt;
 
-  int get bytes => sourceBytes;
   int get totalBytes => sourceBytes + resultBytes;
   bool get hasLocalResult =>
       resultManifestPath != null && resultVariantPaths.isNotEmpty;
@@ -417,7 +412,6 @@ class SpatialLibraryRecord {
 
   SpatialLibraryRecord copyWith({
     int? schemaVersion,
-    String? localSpatialId,
     String? artworkId,
     Object? ownerId = _notSet,
     Object? ownerAccountId = _notSet,
@@ -427,9 +421,6 @@ class SpatialLibraryRecord {
     Object? artworkTitleSnapshot = _notSet,
     Object? artistNameSnapshot = _notSet,
     Object? markerLabelSnapshot = _notSet,
-    int? revision,
-    Object? parentLocalSpatialId = _notSet,
-    Object? parentPublicVersion = _notSet,
     bool? resultStale,
     DateTime? capturedAt,
     DateTime? updatedAt,
@@ -456,7 +447,6 @@ class SpatialLibraryRecord {
     Object? resultManifestPath = _notSet,
     Object? resultManifestCid = _notSet,
     Map<String, String>? resultVariantPaths,
-    Object? thumbnailPath = _notSet,
     Object? resultFormat = _notSet,
     int? resultBytes,
     SpatialLibraryIntegrityState? integrityState,
@@ -472,7 +462,7 @@ class SpatialLibraryRecord {
   }) =>
       SpatialLibraryRecord(
         schemaVersion: schemaVersion ?? this.schemaVersion,
-        localSpatialId: localSpatialId ?? this.localSpatialId,
+        localSpatialId: localSpatialId,
         ownerId:
             identical(ownerId, _notSet) ? this.ownerId : ownerId as String?,
         ownerAccountId: identical(ownerAccountId, _notSet)
@@ -494,13 +484,9 @@ class SpatialLibraryRecord {
         markerLabelSnapshot: identical(markerLabelSnapshot, _notSet)
             ? this.markerLabelSnapshot
             : markerLabelSnapshot as String?,
-        revision: revision ?? this.revision,
-        parentLocalSpatialId: identical(parentLocalSpatialId, _notSet)
-            ? this.parentLocalSpatialId
-            : parentLocalSpatialId as String?,
-        parentPublicVersion: identical(parentPublicVersion, _notSet)
-            ? this.parentPublicVersion
-            : parentPublicVersion as int?,
+        revision: revision,
+        parentLocalSpatialId: parentLocalSpatialId,
+        parentPublicVersion: parentPublicVersion,
         resultStale: resultStale ?? this.resultStale,
         capturedAt: capturedAt ?? this.capturedAt,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -542,9 +528,7 @@ class SpatialLibraryRecord {
             ? this.resultManifestCid
             : resultManifestCid as String?,
         resultVariantPaths: resultVariantPaths ?? this.resultVariantPaths,
-        thumbnailPath: identical(thumbnailPath, _notSet)
-            ? this.thumbnailPath
-            : thumbnailPath as String?,
+        thumbnailPath: thumbnailPath,
         resultFormat: identical(resultFormat, _notSet)
             ? this.resultFormat
             : resultFormat as String?,
@@ -679,7 +663,7 @@ class SpatialLibraryRecord {
       artworkTitleSnapshot: _optionalString(association['artworkTitle']),
       artistNameSnapshot: _optionalString(association['artistName']),
       markerLabelSnapshot: _optionalString(association['markerLabel']),
-      revision: _positiveInt(lineage['revision'], fallback: 1),
+      revision: _positiveInt(lineage['revision']),
       parentLocalSpatialId: _optionalString(lineage['parentLocalSpatialId']),
       parentPublicVersion: lineage['parentPublicVersion'] is num
           ? (lineage['parentPublicVersion'] as num).toInt()
@@ -761,11 +745,11 @@ class SpatialLibraryRecord {
   static int _int(Object? value) =>
       value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
 
-  static int _positiveInt(Object? value, {required int fallback}) {
+  static int _positiveInt(Object? value) {
     final parsed = value is num
         ? value.toInt()
-        : int.tryParse(value?.toString() ?? '') ?? fallback;
-    return parsed < 1 ? fallback : parsed;
+        : int.tryParse(value?.toString() ?? '') ?? 1;
+    return parsed < 1 ? 1 : parsed;
   }
 
   static String _requiredString(Object? value) {
@@ -1004,9 +988,6 @@ class SpatialLibraryStore {
     String? artworkTitleSnapshot,
     String? artistNameSnapshot,
     String? markerLabelSnapshot,
-    int revision = 1,
-    String? parentLocalSpatialId,
-    int? parentPublicVersion,
   }) =>
       _withRecordLock(capture.captureId, () async {
         await capture.retainExistingSamples();
@@ -1074,9 +1055,6 @@ class SpatialLibraryStore {
           artworkTitleSnapshot: artworkTitleSnapshot,
           artistNameSnapshot: artistNameSnapshot,
           markerLabelSnapshot: markerLabelSnapshot,
-          revision: revision < 1 ? 1 : revision,
-          parentLocalSpatialId: parentLocalSpatialId,
-          parentPublicVersion: parentPublicVersion,
         );
         await _beforeRecordCommit?.call(record);
         await _saveUnlocked(record);
@@ -1330,6 +1308,7 @@ class SpatialLibraryStore {
     return migrated;
   }
 
+  @visibleForTesting
   Future<void> save(SpatialLibraryRecord record) =>
       _withRecordLock(record.localSpatialId, () => _saveUnlocked(record));
   Future<SpatialLibraryRecord?> get(String localSpatialId) =>
@@ -1616,15 +1595,14 @@ class SpatialLibraryStore {
     String localSpatialId,
     SpatialLibraryProcessingState state, {
     String? target,
-    bool clearError = true,
   }) =>
       _mutate(
         localSpatialId,
         (record) => record.copyWith(
           processingState: state,
           processingTarget: target,
-          lastErrorCode: clearError ? null : _notSet,
-          lastErrorAt: clearError ? null : _notSet,
+          lastErrorCode: null,
+          lastErrorAt: null,
         ),
       );
 
@@ -1666,17 +1644,12 @@ class SpatialLibraryStore {
   Future<SpatialLibraryRecord> recordJob(
     String localSpatialId, {
     Object? jobId = _notSet,
-    Object? networkProviderNodeId = _notSet,
-    Object? networkRequestId = _notSet,
-    SpatialLibraryProcessingState? state,
   }) =>
       _mutate(
         localSpatialId,
         (record) => record.copyWith(
           jobId: jobId,
-          networkProviderNodeId: networkProviderNodeId,
-          networkRequestId: networkRequestId,
-          processingState: state,
+          processingState: SpatialLibraryProcessingState.queued,
         ),
       );
 
@@ -1687,8 +1660,6 @@ class SpatialLibraryStore {
     required Map<String, String> variantPaths,
     required int bytes,
     required String format,
-    String? thumbnailPath,
-    SpatialLibraryIntegrityState integrity = SpatialLibraryIntegrityState.valid,
   }) =>
       _mutate(
         localSpatialId,
@@ -1699,8 +1670,7 @@ class SpatialLibraryStore {
           resultVariantPaths: variantPaths,
           resultBytes: bytes,
           resultFormat: format,
-          thumbnailPath: thumbnailPath ?? record.thumbnailPath,
-          integrityState: integrity,
+          integrityState: SpatialLibraryIntegrityState.valid,
           // A fresh result describes the source as it stands now.
           resultStale: false,
           lastErrorCode: null,

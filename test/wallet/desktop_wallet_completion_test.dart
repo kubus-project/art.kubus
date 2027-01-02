@@ -16,6 +16,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/stored_editions.dart';
 
 class _WalletWithIdentity extends WalletProvider {
   _WalletWithIdentity() : super(deferInit: true);
@@ -93,6 +96,8 @@ Future<CollectiblesProvider> _ownedEditionProvider() async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final locale in const [Locale('en'), Locale('sl')]) {

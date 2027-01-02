@@ -213,11 +213,10 @@ void main() {
       return _mockProfilePackageResponse(request, wallet: wallet);
     }));
 
-    final package = await ProfilePackageService.loadPublicProfilePackage(
+    final package =
+        await ProfilePackageService.loadPublicProfileCriticalPackage(
       wallet,
       forceRefresh: true,
-      includePosts: false,
-      includeShowcase: false,
     );
 
     expect(package, isNotNull);
@@ -240,10 +239,9 @@ void main() {
       return http.Response('Unexpected', 500);
     }));
 
-    final package = await ProfilePackageService.loadPublicProfilePackage(
+    final package =
+        await ProfilePackageService.loadPublicProfileCriticalPackage(
       wallet,
-      includePosts: false,
-      includeShowcase: false,
     );
 
     expect(package!.achievementDefinitions.single.title,
@@ -251,11 +249,11 @@ void main() {
     expect(networkCalls, 0);
   });
 
-  test('invalidating achievements forces achievement reload', () async {
+  test('invalidating the profile package forces achievement reload', () async {
     ProfilePackageService.setCachedPackageForTesting(
       _cachedPackage(wallet: wallet, title: 'Old Backend Milestone'),
     );
-    ProfilePackageService.invalidateAchievements(wallet);
+    ProfilePackageService.invalidate(wallet);
 
     final requests = <String>[];
     BackendApiService().setHttpClient(MockClient((request) async {
@@ -282,7 +280,7 @@ void main() {
     ProfilePackageService.setCachedPackageForTesting(
       _cachedPackage(wallet: wallet, title: 'Cached Backend Milestone'),
     );
-    ProfilePackageService.invalidatePosts(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
 
     var networkCalls = 0;
     BackendApiService().setHttpClient(MockClient((request) async {
@@ -341,11 +339,10 @@ void main() {
     ProfilePackageService.patchAchievementResult(
       wallet,
       achievements.AchievementEventResult(
-        progress: const <achievements.AchievementProgress>[
-          achievements.AchievementProgress(
-            achievementCode: 'cached_milestone',
+        progress: const <AchievementProgress>[
+          AchievementProgress(
+            achievementId: 'cached_milestone',
             currentProgress: 2,
-            requiredCount: 3,
             isCompleted: false,
           ),
         ],
@@ -444,15 +441,13 @@ void main() {
       );
     }));
 
-    final refresh = ProfilePackageService.loadPublicProfilePackage(
+    final refresh = ProfilePackageService.loadPublicProfileCriticalPackage(
       wallet,
       forceRefresh: true,
-      includePosts: false,
-      includeShowcase: false,
     );
 
     expect(
-      ProfilePackageService.getCachedPackage(wallet)!
+      ProfilePackageService.getCachedCriticalPackage(wallet)!
           .achievementDefinitions
           .single
           .title,
@@ -464,7 +459,7 @@ void main() {
     expect(
         fresh!.achievementDefinitions.single.title, 'Fresh Backend Milestone');
     expect(
-      ProfilePackageService.getCachedPackage(wallet)!
+      ProfilePackageService.getCachedCriticalPackage(wallet)!
           .achievementDefinitions
           .single
           .title,

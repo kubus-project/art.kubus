@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/collab_member.dart';
-import '../models/profile_identity_data.dart';
 import '../models/user.dart';
 import '../providers/collab_provider.dart';
 import '../providers/profile_provider.dart';
@@ -19,14 +18,17 @@ import '../utils/design_tokens.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/wallet_utils.dart';
 import '../utils/user_profile_navigation.dart';
+import 'collaboration_invite_suggestions.dart';
 import 'common/kubus_account_watch.dart';
 import 'common/kubus_dropdown.dart';
 import 'common/kubus_icon.dart';
+import 'common/kubus_problem_line.dart';
 import 'creator/flat/creator_fields.dart';
 import 'creator/flat/creator_list_row.dart';
 import 'identity/kubus_identity_avatar.dart';
 import 'glass_components.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
+import '../utils/collab_role.dart';
 
 class CollaborationPanel extends StatefulWidget {
   final String entityType;
@@ -78,7 +80,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
   bool _reportedSuccessfulEmpty = false;
 
   bool _loadingSuggestions = false;
-  List<_ProfileSuggestion> _suggestions = <_ProfileSuggestion>[];
+
+  /// Null when the search did not load.
+  List<InviteSuggestion>? _suggestions = const [];
 
   String _inviteRole = 'viewer';
 
@@ -200,7 +204,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     _pendingResolveWallets = const <String>[];
     _pendingResolveForceRefresh = false;
     _pendingResolveReadGeneration = 0;
-    _suggestions = <_ProfileSuggestion>[];
+    _suggestions = const [];
     _loadingSuggestions = false;
     _inviteController.clear();
     _inviteRole = 'viewer';
@@ -361,22 +365,6 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     return (profile.isSignedIn == true, profile.currentUser?.id);
   }
 
-  int? _rank(String? role) {
-    final r = (role ?? '').trim().toLowerCase();
-    const ranks = <String, int>{
-      'viewer': 0,
-      'curator': 1,
-      'editor': 2,
-      'publisher': 3,
-      'admin': 4,
-      'owner': 5,
-      // Some backends use synonyms for the top role.
-      'author': 5,
-      'creator': 5,
-    };
-    return ranks[r];
-  }
-
   Widget _failedMembersRead(
     AppLocalizations l10n, {
     required bool retrying,
@@ -415,159 +403,43 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     );
   }
 
-  String? _resolveMyRole(
-    String? explicit,
-    List<CollabMember> members,
-    String viewerWallet,
-  ) {
-    final safeExplicit = (explicit ?? '').trim();
-    if (safeExplicit.isNotEmpty) return safeExplicit;
-    final viewer = WalletUtils.canonical(viewerWallet);
-    if (viewer.isEmpty) return null;
-
-    for (final m in members) {
-      final wallet = WalletUtils.canonical(m.user?.walletAddress);
-      if (wallet.isNotEmpty && WalletUtils.equals(wallet, viewer)) {
-        return m.role;
-      }
-      if (WalletUtils.equals(m.userId, viewer)) {
-        return m.role;
-      }
-    }
-    return null;
+  /// The role the page names, else the one this account has among [members].
+  String? _myRole(ProfileProvider profile, List<CollabMember> members) {
+    final named = (widget.myRole ?? '').trim();
+    return named.isNotEmpty
+        ? named
+        : collabRoleOf(members, profile.isCurrentAccount);
   }
 
-  bool _canManageMembers(String? myRole) {
-    final my = _rank(myRole);
-    if (my == null) return false;
-    return my >= (_rank('admin') ?? 4);
-  }
+  bool _canManageMembers(String? myRole) => collabRoleAtLeast(myRole, 'admin');
 
-  bool _canAssignRole(String? myRole, String targetRole) {
-    final my = _rank(myRole);
-    final target = _rank(targetRole);
-    if (my == null || target == null) return false;
-    if (targetRole.toLowerCase() == 'owner') return false;
-    return my >= target;
-  }
+  bool _canAssignRole(String? myRole, String targetRole) =>
+      targetRole.toLowerCase() != 'owner' &&
+      collabRoleAtLeast(myRole, targetRole);
 
-  Future<void> _onInviteChanged(String raw) async {
+  void _onInviteChanged(String raw) {
     _debounce?.cancel();
     final query = raw.trim().replaceFirst(RegExp(r'^@+'), '');
-    if (query.length < 2) {
-      if (mounted) {
-        setState(() {
-          _suggestions = <_ProfileSuggestion>[];
-          _loadingSuggestions = false;
-        });
-      }
-      return;
-    }
-
-    final int seq = ++_requestSeq;
+    if (query.length < 2) return _dropSuggestions();
+    final seq = ++_requestSeq;
     _debounce = Timer(const Duration(milliseconds: 250), () async {
-      if (!mounted) return;
       setState(() => _loadingSuggestions = true);
+      final found = await inviteSuggestions(_api, query);
+      if (!mounted || seq != _requestSeq) return;
+      setState(() {
+        _suggestions = found;
+        _loadingSuggestions = false;
+      });
+    });
+  }
 
-      try {
-        // Prefer lightweight autocomplete endpoint; fall back to full profile search.
-        final suggestions =
-            await _api.getSearchSuggestions(query: query, limit: 10);
-        if (!mounted || seq != _requestSeq) return;
-
-        final profiles = <_ProfileSuggestion>[];
-        for (final s in suggestions) {
-          final type = (s['type'] ?? '').toString().toLowerCase();
-          if (type.isNotEmpty && type != 'profile' && type != 'profiles') {
-            continue;
-          }
-
-          final username =
-              (s['username'] ?? s['text'] ?? s['label'] ?? '').toString();
-          if (username.isEmpty) continue;
-          profiles.add(_ProfileSuggestion(
-            username: username,
-            accountId: ProfileIdentityData.accountIdOf(s),
-            displayName: (s['displayName'] ??
-                        s['display_name'] ??
-                        s['subtitle'] ??
-                        s['secondaryText'] ??
-                        s['secondary_text'] ??
-                        '')
-                    .toString()
-                    .trim()
-                    .isEmpty
-                ? null
-                : (s['displayName'] ??
-                        s['display_name'] ??
-                        s['subtitle'] ??
-                        s['secondaryText'] ??
-                        s['secondary_text'])
-                    .toString(),
-            avatarUrl: (s['avatarUrl'] ??
-                        s['avatar_url'] ??
-                        s['imageUrl'] ??
-                        s['image_url'] ??
-                        s['icon'] ??
-                        '')
-                    .toString()
-                    .trim()
-                    .isEmpty
-                ? null
-                : (s['avatarUrl'] ??
-                        s['avatar_url'] ??
-                        s['imageUrl'] ??
-                        s['image_url'] ??
-                        s['icon'])
-                    .toString(),
-          ));
-        }
-
-        if (profiles.isNotEmpty) {
-          setState(() {
-            _suggestions = profiles.take(8).toList(growable: false);
-            _loadingSuggestions = false;
-          });
-          return;
-        }
-
-        // Fallback: full search endpoint.
-        final resp =
-            await _api.search(query: query, type: 'profiles', limit: 8);
-        if (!mounted || seq != _requestSeq) return;
-
-        final results = <_ProfileSuggestion>[];
-        if (resp['success'] == true) {
-          final resultsNode = resp['results'];
-          final list = (resultsNode is Map<String, dynamic>)
-              ? (resultsNode['profiles'] as List<dynamic>? ?? const [])
-              : const [];
-          for (final item in list) {
-            if (item is! Map) continue;
-            final m = item.map((k, v) => MapEntry(k.toString(), v));
-            final username = (m['username'] ?? '').toString();
-            if (username.isEmpty) continue;
-            results.add(_ProfileSuggestion(
-              username: username,
-              accountId: ProfileIdentityData.accountIdOf(m),
-              displayName: (m['displayName'] ?? m['display_name'])?.toString(),
-              avatarUrl: (m['avatarUrl'] ?? m['avatar_url'] ?? m['avatar'])
-                  ?.toString(),
-            ));
-          }
-        }
-
-        setState(() {
-          _suggestions = results;
-          _loadingSuggestions = false;
-        });
-      } catch (_) {
-        if (!mounted || seq != _requestSeq) return;
-        setState(() {
-          _suggestions = <_ProfileSuggestion>[];
-          _loadingSuggestions = false;
-        });
-      }
+  /// Takes the suggestions away, and the answer that is still out with them.
+  void _dropSuggestions() {
+    _debounce?.cancel();
+    _requestSeq++;
+    setState(() {
+      _suggestions = const [];
+      _loadingSuggestions = false;
     });
   }
 
@@ -585,8 +457,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       return;
     }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     if (!_canManageMembers(myRole)) {
       messenger.showKubusSnackBar(
         SnackBar(
@@ -632,11 +503,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
         role: _canAssignRole(myRole, _inviteRole) ? _inviteRole : 'viewer',
       );
       if (!mounted || session != _accountSession()) return;
-      setState(() {
-        _inviteController.clear();
-        _suggestions = <_ProfileSuggestion>[];
-        _inviteRole = 'viewer';
-      });
+      _inviteController.clear();
+      _inviteRole = 'viewer';
+      _dropSuggestions();
       messenger.showKubusSnackBar(
         SnackBar(
           content: Text(identifier.contains('@')
@@ -662,8 +531,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
 
     if (!_canManageMembers(myRole)) return;
     if (!_canAssignRole(myRole, newRole)) return;
@@ -694,8 +562,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final collab = context.read<CollabProvider>();
     final profile = context.read<ProfileProvider>();
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     if (!_canManageMembers(myRole)) return;
 
     final messenger = ScaffoldMessenger.of(context);
@@ -703,33 +570,17 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
     final username = (member.user?.username ?? '').trim();
     final name = displayName.isNotEmpty ? displayName : username;
 
-    final ok = await showKubusDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        widget.onOwnedRouteOpened?.call(ModalRoute.of(ctx));
-        final l10n = AppLocalizations.of(ctx)!;
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.collabPanelRemoveConfirmTitle),
-          content: Text(
-            name.isEmpty
-                ? l10n.workRemoveUnnamed
-                : l10n.collabPanelRemoveConfirmBody(name),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: Text(l10n.commonCancel)),
-            ElevatedButton(
-                style: kubusDestructiveStyle(ctx),
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: Text(l10n.commonRemove)),
-          ],
-        );
-      },
+    final ok = await showKubusConfirm(
+      context,
+      title: l10n.collabPanelRemoveConfirmTitle,
+      body: name.isEmpty
+          ? l10n.workRemoveUnnamed
+          : l10n.collabPanelRemoveConfirmBody(name),
+      action: l10n.commonRemove,
+      onShown: widget.onOwnedRouteOpened,
     );
 
-    if (ok != true || !mounted || session != _accountSession()) return;
+    if (!ok || !mounted || session != _accountSession()) return;
 
     try {
       await collab.removeCollaborator(
@@ -767,8 +618,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
       return watchAccount(const InlineLoading(height: 2));
     }
     final members = collab.collaboratorsFor(widget.entityType, widget.entityId);
-    final viewerWallet = (profile.currentUser?.walletAddress ?? '').trim();
-    final myRole = _resolveMyRole(widget.myRole, members, viewerWallet);
+    final myRole = _myRole(profile, members);
     final canManageMembers = _canManageMembers(myRole);
     final quiet = !widget.embedded && !canManageMembers;
     if (!_membersReadSucceeded) {
@@ -881,15 +731,15 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               ? null
               : IconButton(
                   tooltip: l10n.commonClear,
-                  onPressed: () => setState(() {
+                  onPressed: () {
                     _inviteController.clear();
-                    _suggestions = <_ProfileSuggestion>[];
-                  }),
+                    _dropSuggestions();
+                  },
                   icon: const KubusIcon(KubusGlyph.close),
                 ),
           onChanged: (v) {
             setState(() {});
-            unawaited(_onInviteChanged(v));
+            _onInviteChanged(v);
           },
         ),
         if (_loadingSuggestions)
@@ -903,31 +753,35 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
               ),
             ),
           ),
-        for (final s in _suggestions)
+        if (_suggestions == null)
+          Padding(
+            padding: const EdgeInsets.only(top: KubusSpace.s8),
+            child: KubusProblemLine(l10n.commonDidNotLoad),
+          ),
+        for (final s in _suggestions ?? const <InviteSuggestion>[])
           CreatorListRow(
             title: s.displayName ?? '@${s.username}',
             meta: '@${s.username}',
             thumb: KubusIdentityAvatar(
               avatarUrl: s.avatarUrl,
-              wallet: s.username.isNotEmpty
-                  ? s.username
-                  : (s.displayName ?? 'user'),
+              wallet: s.username,
               subjectId: s.accountId,
               radius: 27,
               allowFabricatedFallback: true,
               enableProfileNavigation: false,
             ),
-            onTap: () => setState(() {
+            onTap: () {
               _inviteController.text = s.username;
-              _suggestions = <_ProfileSuggestion>[];
-            }),
+              _dropSuggestions();
+            },
           ),
         if (canPickRole) ...[
           const SizedBox(height: KubusSpace.s13),
           CreatorChoice<String>(
             label: l10n.collabRoleLabel,
             options: [
-              for (final role in _assignableRoles) (role, _roleLabel(role)),
+              for (final role in _assignableRoles)
+                (role, collabRoleLabel(AppLocalizations.of(context)!, role)),
             ],
             selected: _inviteRole,
             onSelected: (v) {
@@ -1093,7 +947,9 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
                         items: [
                           for (final role in _assignableRoles)
                             DropdownMenuItem(
-                                value: role, child: Text(_roleLabel(role))),
+                                value: role,
+                                child: Text(collabRoleLabel(
+                                    AppLocalizations.of(context)!, role))),
                         ],
                         onChanged: (v) {
                           if (v == null || v == currentRole) return;
@@ -1134,7 +990,10 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
           children: [
             Expanded(child: identity),
             const SizedBox(width: KubusSpace.s13),
-            role ?? Text(_roleLabel(member.role), style: type.small),
+            role ??
+                Text(
+                    collabRoleLabel(AppLocalizations.of(context)!, member.role),
+                    style: type.small),
             if (remove != null) remove,
           ],
         );
@@ -1152,46 +1011,7 @@ class _CollaborationPanelState extends State<CollaborationPanel> {
 
   Widget _closedRole(String role) => Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Text(_roleLabel(role),
+        child: Text(collabRoleLabel(AppLocalizations.of(context)!, role),
             maxLines: 1, overflow: TextOverflow.ellipsis),
       );
-
-  String _roleLabel(String raw) {
-    final l10n = AppLocalizations.of(context)!;
-    final r = raw.trim().toLowerCase();
-    switch (r) {
-      case 'owner':
-      case 'author':
-      case 'creator':
-        return l10n.commonOwner;
-      case 'admin':
-        return l10n.collabRoleAdmin;
-      case 'publisher':
-        return l10n.collabRolePublisher;
-      case 'editor':
-        return l10n.collabRoleEditor;
-      case 'curator':
-        return l10n.collabRoleCurator;
-      case 'viewer':
-        return l10n.collabRoleViewer;
-      default:
-        // Never passed off as a role it is not.
-        return raw.trim();
-    }
-  }
-}
-
-@immutable
-class _ProfileSuggestion {
-  final String username;
-  final String? displayName;
-  final String? avatarUrl;
-  final String? accountId;
-
-  const _ProfileSuggestion({
-    required this.username,
-    this.accountId,
-    this.displayName,
-    this.avatarUrl,
-  });
 }

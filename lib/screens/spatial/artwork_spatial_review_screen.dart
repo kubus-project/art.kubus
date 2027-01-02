@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -20,11 +19,12 @@ import '../../services/spatial_web_delivery.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/spatial_review_action.dart';
+import '../../core/place_navigation.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
-import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
+import '../../widgets/forms/kubus_form.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/navigation/kubus_page.dart';
 import '../../utils/kubus_date_format.dart';
@@ -156,10 +156,7 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
   /// account, and a request sent then would carry that token. That holds for the
   /// submit and the retirement as much as for the reads: a submission made then
   /// would be stored under the other account's token. See the mask review.
-  bool get _readable =>
-      mounted &&
-      _api.isSessionOfAccount(_accountKey) &&
-      _api.authAccountKey == _accountKey;
+  bool get _readable => mounted && _api.speaksForAccount(_accountKey);
 
   /// Whether the review must be read again once its own session is back: it
   /// was built, or a read ended, while another account held the session.
@@ -787,13 +784,15 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
       options: [
         (
           _variantFull,
-          l10n.spatialReviewVariantFull(
-              NodeStatePresentation.formatBytes(_draft.sizeBytes)),
+          l10n.spatialReviewVariantFull(NodeStatePresentation.formatBytes(
+              _draft.sizeBytes,
+              locale: l10n.localeName)),
         ),
         (
           _variantLightweight,
           l10n.spatialReviewVariantLightweight(
-              NodeStatePresentation.formatBytes(companion.sizeBytes)),
+              NodeStatePresentation.formatBytes(companion.sizeBytes,
+                  locale: l10n.localeName)),
         ),
       ],
       selected: lightweightShown ? _variantLightweight : _variantFull,
@@ -814,56 +813,6 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
         else
           choice,
       ],
-    );
-  }
-
-  Widget _checkRow({
-    required Key key,
-    required bool value,
-    required bool enabled,
-    required String label,
-    Widget? detail,
-    required ValueChanged<bool> onChanged,
-  }) {
-    final type = KubusFamilyType.of(context);
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
-            (type.body.height ?? 1);
-    return Semantics(
-      checked: value,
-      enabled: enabled,
-      label: label,
-      onTap: enabled ? () => onChanged(!value) : null,
-      child: ExcludeSemantics(
-        child: InkWell(
-          key: key,
-          onTap: enabled ? () => onChanged(!value) : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                        // Smaller system text makes the line lower than the square.
-                        top: math.max(0, (lineHeight - 24) / 2)),
-                    child: KubusCheckSquare(value: value, enabled: enabled),
-                  ),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [Text(label), if (detail != null) detail],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -1142,39 +1091,43 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                               label: l10n.spatialReviewDocument,
                             ),
                             const SizedBox(height: KubusSpace.s13),
-                            _checkRow(
+                            SpatialReviewChoice(
                               key:
                                   const ValueKey('spatial-review-rights-check'),
                               value: _confirmed,
-                              enabled: !_busy,
                               label: l10n.spatialReviewConfirm,
                               detail: companion == null
                                   ? null
                                   : Text(l10n.spatialReviewVariantsConfirmed(
                                       NodeStatePresentation.formatBytes(
-                                          _draft.sizeBytes),
+                                          _draft.sizeBytes,
+                                          locale: l10n.localeName),
                                       NodeStatePresentation.formatBytes(
-                                          companion.sizeBytes))),
-                              onChanged: (value) => setState(() {
-                                _confirmed = value;
-                                _formEdited = true;
-                              }),
+                                          companion.sizeBytes,
+                                          locale: l10n.localeName))),
+                              onChanged: _busy
+                                  ? null
+                                  : (value) => setState(() {
+                                        _confirmed = value;
+                                        _formEdited = true;
+                                      }),
                             ),
                             if (_requiresProcessingConsent) ...[
                               const SizedBox(height: KubusSpace.s13),
-                              _checkRow(
+                              SpatialReviewChoice(
                                 key: const ValueKey(
                                     'spatial-review-processing-check'),
                                 value: _processingConsentConfirmed,
-                                enabled: !_busy && _candidateDigest != null,
                                 label: l10n.spatialReviewProcessingConsentTitle,
                                 detail: KubusFamilyBrandText(
                                     l10n.spatialReviewProcessingConsent),
-                                onChanged: (value) => setState(() {
-                                  _processingConsentDigest =
-                                      value ? _candidateDigest : null;
-                                  _formEdited = true;
-                                }),
+                                onChanged: _busy || _candidateDigest == null
+                                    ? null
+                                    : (value) => setState(() {
+                                          _processingConsentDigest =
+                                              value ? _candidateDigest : null;
+                                          _formEdited = true;
+                                        }),
                               ),
                             ],
                             const SizedBox(height: KubusSpace.s13),
@@ -1219,8 +1172,8 @@ class _ArtworkSpatialReviewScreenState extends State<ArtworkSpatialReviewScreen>
                                                   l10n.spatialReviewNoMarker)),
                                           HomeLink(
                                             l10n.commonOpenMap,
-                                            () => Navigator.of(context)
-                                                .pushNamed('/explore'),
+                                            () => unawaited(openPlaceOverShell(
+                                                context, KubusPlace.map)),
                                             start: true,
                                           ),
                                         ],

@@ -170,12 +170,10 @@ Future<T?> showAccountDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
-  Color? barrierColor,
 }) =>
     showKubusDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
-      barrierColor: barrierColor,
       closesWithAccount: true,
       builder: builder,
     );
@@ -190,7 +188,6 @@ Future<T?> showAccountModalBottomSheet<T>({
   Color? barrierColor,
   double? elevation,
   ShapeBorder? shape,
-  Clip? clipBehavior,
   BoxConstraints? constraints,
   bool isScrollControlled = false,
   bool useRootNavigator = false,
@@ -198,7 +195,6 @@ Future<T?> showAccountModalBottomSheet<T>({
   bool enableDrag = true,
   bool? showDragHandle,
   bool useSafeArea = false,
-  RouteSettings? routeSettings,
   AnimationStyle? sheetAnimationStyle,
   bool asPanel = true,
 }) {
@@ -209,7 +205,6 @@ Future<T?> showAccountModalBottomSheet<T>({
       tapBesideCloses: isDismissible,
       barrierColor: barrierColor,
       useRootNavigator: useRootNavigator,
-      routeSettings: routeSettings,
       closesWithAccount: true,
       builder: (_) => KubusSheetPanel(child: Builder(builder: builder)),
     );
@@ -220,7 +215,6 @@ Future<T?> showAccountModalBottomSheet<T>({
     barrierColor: barrierColor ?? kubusBarrierColor(context),
     elevation: elevation,
     shape: shape,
-    clipBehavior: clipBehavior,
     constraints: constraints,
     isScrollControlled: isScrollControlled,
     useRootNavigator: useRootNavigator,
@@ -228,7 +222,6 @@ Future<T?> showAccountModalBottomSheet<T>({
     enableDrag: enableDrag,
     showDragHandle: showDragHandle,
     useSafeArea: useSafeArea,
-    routeSettings: routeSettings,
     sheetAnimationStyle: sheetAnimationStyle,
     builder: (context) =>
         KubusAccountBound(enabled: true, child: Builder(builder: builder)),
@@ -238,25 +231,18 @@ Future<T?> showAccountModalBottomSheet<T>({
 Future<T?> showAccountGeneralDialog<T>({
   required BuildContext context,
   required RoutePageBuilder pageBuilder,
-  bool barrierDismissible = false,
   String? barrierLabel,
   required Color barrierColor,
   Duration transitionDuration = const Duration(milliseconds: 200),
   RouteTransitionsBuilder? transitionBuilder,
-  bool useRootNavigator = true,
-  RouteSettings? routeSettings,
-  Offset? anchorPoint,
 }) =>
     showGeneralDialog<T>(
       context: context,
-      barrierDismissible: barrierDismissible,
+      barrierDismissible: true,
       barrierLabel: barrierLabel,
       barrierColor: barrierColor,
       transitionDuration: transitionDuration,
       transitionBuilder: transitionBuilder,
-      useRootNavigator: useRootNavigator,
-      routeSettings: routeSettings,
-      anchorPoint: anchorPoint,
       pageBuilder: (context, animation, secondaryAnimation) =>
           KubusAccountBound(
         enabled: true,

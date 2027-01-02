@@ -103,7 +103,6 @@ void main() {
     double textScale = 1,
     SecurityHubMode mode = SecurityHubMode.manage,
     SecuritySignedIn? profile,
-    SecuritySection initialSection = SecuritySection.account,
     SecurityGateProvider? gate,
     bool deferInitialPumps = false,
   }) async {
@@ -120,7 +119,7 @@ void main() {
         ChangeNotifierProvider<SecurityGateProvider>(
             create: (_) => gate ?? securityGate()),
       ],
-      child: SecurityHubScreen(mode: mode, initialSection: initialSection),
+      child: SecurityHubScreen(mode: mode),
     );
     await frames(tester);
     FlutterError.onError = prior;
@@ -298,7 +297,6 @@ void main() {
         tester,
         wallet,
         locale: locale,
-        initialSection: SecuritySection.wallet,
         gate: gate,
         deferInitialPumps: true,
       );
@@ -347,6 +345,22 @@ void main() {
         size: const Size(1440, 2400),
         profile: SecuritySignedIn(signedIn: false));
     expect(find.text(l10n.securityStateAutoLockOff), findsOneWidget);
+  });
+
+  testWidgets('an unknown stored auto-lock label is shown as it is',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'requirePin': true,
+      'autoLockTime': 'Future label',
+      'autoLockSeconds': 300,
+      'auth_onboarding_completed': true,
+      'user_id': 'made-up-account',
+    });
+    final gate = SecurityGateProvider();
+    await gate.reloadSettings();
+    await open(tester, SecurityWallet(pin: true, backup: true),
+        size: const Size(1440, 2400), gate: gate);
+    expect(find.text('Future label'), findsOneWidget);
   });
 
   testWidgets('a profile that arrives after the page has its passkeys read',

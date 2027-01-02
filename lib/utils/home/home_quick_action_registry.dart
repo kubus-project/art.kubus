@@ -14,6 +14,7 @@ import '../../screens/web3/institution/institution_hub.dart';
 import '../../screens/web3/marketplace/marketplace.dart';
 import '../../screens/web3/wallet/wallet_home.dart';
 import '../../screens/node/kubus_node_screen.dart';
+import '../../widgets/navigation/kubus_place.dart';
 import '../../providers/navigation_provider.dart';
 import '../kubus_labs_feature.dart';
 import 'home_quick_action_models.dart';
@@ -26,7 +27,6 @@ class HomeQuickActionRegistry {
     'ar': HomeQuickActionDefinition(
       key: 'ar',
       labelKey: NavigationScreenLabelKey.createAr,
-      icon: Icons.add_box,
       capabilities: const <HomeQuickActionCapability>{
         HomeQuickActionCapability.arSupportedOnDevice,
       },
@@ -41,36 +41,33 @@ class HomeQuickActionRegistry {
             'Augmented Reality features require native device capabilities.',
       ),
     ),
-    'map': const HomeQuickActionDefinition(
+    'map': HomeQuickActionDefinition(
       key: 'map',
       labelKey: NavigationScreenLabelKey.exploreMap,
-      icon: Icons.explore,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.mobileTab,
         mobileTabIndex: 0,
       ),
       desktopTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/explore',
+        desktopShellRoute: KubusPlace.map.route,
       ),
     ),
-    'community': const HomeQuickActionDefinition(
+    'community': HomeQuickActionDefinition(
       key: 'community',
       labelKey: NavigationScreenLabelKey.community,
-      icon: Icons.people,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.mobileTab,
         mobileTabIndex: 2,
       ),
       desktopTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/community',
+        desktopShellRoute: KubusPlace.community.route,
       ),
     ),
     'profile': HomeQuickActionDefinition(
       key: 'profile',
       labelKey: NavigationScreenLabelKey.profile,
-      icon: Icons.person,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.mobileTab,
         mobileTabIndex: 4,
@@ -88,35 +85,32 @@ class HomeQuickActionRegistry {
       'marketplace': HomeQuickActionDefinition(
         key: 'marketplace',
         labelKey: NavigationScreenLabelKey.marketplace,
-        icon: KubusLabsFeature.marketplace.screenIcon,
         labsFeature: KubusLabsFeature.marketplace,
         mobileTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.pushScreen,
           screenBuilder: _buildMarketplace,
         ),
-        desktopTarget: const HomeQuickActionTarget(
+        desktopTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.desktopShellRoute,
-          desktopShellRoute: '/marketplace',
+          desktopShellRoute: KubusPlace.editions.route,
         ),
       ),
     if (AppConfig.web3Enabled)
       'wallet': HomeQuickActionDefinition(
         key: 'wallet',
         labelKey: NavigationScreenLabelKey.wallet,
-        icon: Icons.account_balance_wallet,
         mobileTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.pushScreen,
           screenBuilder: _buildWalletHome,
         ),
         desktopTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.desktopShellRoute,
-          desktopShellRoute: '/wallet',
+          desktopShellRoute: KubusPlace.wallet.route,
         ),
       ),
     'events': HomeQuickActionDefinition(
       key: 'events',
       labelKey: NavigationScreenLabelKey.events,
-      icon: Icons.event,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.homeSection,
         initialSection: HomeSectionFocusTarget.programme,
@@ -130,7 +124,6 @@ class HomeQuickActionRegistry {
       'kubus_node': HomeQuickActionDefinition(
         key: 'kubus_node',
         labelKey: NavigationScreenLabelKey.kubusNode,
-        icon: Icons.dns,
         labsFeature: KubusLabsFeature.node,
         mobileTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.pushScreen,
@@ -138,13 +131,12 @@ class HomeQuickActionRegistry {
         ),
         desktopTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.desktopShellRoute,
-          desktopShellRoute: KubusLabsFeature.node.route,
+          desktopShellRoute: KubusPlace.node.route,
         ),
       ),
     'analytics': HomeQuickActionDefinition(
       key: 'analytics',
       labelKey: NavigationScreenLabelKey.analytics,
-      icon: Icons.analytics,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildAnalyticsScreen,
@@ -158,7 +150,6 @@ class HomeQuickActionRegistry {
     'settings': HomeQuickActionDefinition(
       key: 'settings',
       labelKey: NavigationScreenLabelKey.settings,
-      icon: Icons.settings,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildSettingsScreen,
@@ -172,7 +163,6 @@ class HomeQuickActionRegistry {
     'stats': HomeQuickActionDefinition(
       key: 'stats',
       labelKey: NavigationScreenLabelKey.myStats,
-      icon: Icons.bar_chart,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildStatsScreen,
@@ -186,7 +176,6 @@ class HomeQuickActionRegistry {
     'achievements': HomeQuickActionDefinition(
       key: 'achievements',
       labelKey: NavigationScreenLabelKey.achievements,
-      icon: Icons.emoji_events,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildAchievementsPage,
@@ -200,41 +189,38 @@ class HomeQuickActionRegistry {
       'dao_hub': HomeQuickActionDefinition(
         key: 'dao_hub',
         labelKey: NavigationScreenLabelKey.daoHub,
-        icon: KubusLabsFeature.dao.screenIcon,
         labsFeature: KubusLabsFeature.dao,
         mobileTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.pushScreen,
           screenBuilder: _buildGovernanceHub,
         ),
-        desktopTarget: const HomeQuickActionTarget(
+        desktopTarget: HomeQuickActionTarget(
           type: HomeQuickActionTargetType.desktopShellRoute,
-          desktopShellRoute: '/governance',
+          desktopShellRoute: KubusPlace.governance.route,
         ),
       ),
     'studio': HomeQuickActionDefinition(
       key: 'studio',
       labelKey: NavigationScreenLabelKey.artistStudio,
-      icon: Icons.palette,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildArtistStudio,
       ),
       desktopTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/artist-studio',
+        desktopShellRoute: KubusPlace.studio.route,
       ),
     ),
     'institution_hub': HomeQuickActionDefinition(
       key: 'institution_hub',
       labelKey: NavigationScreenLabelKey.institutionHub,
-      icon: Icons.location_city,
       mobileTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.pushScreen,
         screenBuilder: _buildInstitutionHub,
       ),
       desktopTarget: HomeQuickActionTarget(
         type: HomeQuickActionTargetType.desktopShellRoute,
-        desktopShellRoute: '/institution',
+        desktopShellRoute: KubusPlace.institution.route,
       ),
     ),
   };
@@ -259,6 +245,7 @@ class HomeQuickActionRegistry {
     return definition;
   }
 
+  @visibleForTesting
   static List<String> knownKeys() => List<String>.unmodifiable(
         _definitions.keys.where(contains),
       );
@@ -284,8 +271,7 @@ Widget _buildSettingsScreen(BuildContext context) => const SettingsScreen();
 Widget _buildDesktopSettingsScreen(BuildContext context) =>
     const DesktopSettingsScreen(embeddedInShell: true);
 
-Widget _buildStatsScreen(BuildContext context) =>
-    const AdvancedStatsScreen(statType: 'Engagement');
+Widget _buildStatsScreen(BuildContext context) => const AdvancedStatsScreen();
 
 Widget _buildAchievementsPage(BuildContext context) => const AchievementsPage();
 

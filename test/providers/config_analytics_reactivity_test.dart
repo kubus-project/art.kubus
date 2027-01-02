@@ -58,8 +58,7 @@ void main() {
     expect(restored.enableAnalytics, isTrue);
   });
 
-  test('legacy analytics preference is removed so reset stays durable',
-      () async {
+  test('legacy analytics preference is removed and stays removed', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'analytics': false,
     });
@@ -71,10 +70,29 @@ void main() {
     expect((await SharedPreferences.getInstance()).containsKey('analytics'),
         isFalse);
 
-    await config.resetToDefaults();
     final restored = ConfigProvider();
     await restored.initialize();
 
     expect(restored.enableAnalytics, isFalse);
+    expect((await SharedPreferences.getInstance()).containsKey('analytics'),
+        isFalse);
+  });
+
+  test('an old crash reporting key is removed and nothing is written for it',
+      () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'crashReporting': false,
+    });
+    await OptionalAnalyticsConsent.instance.setGranted(true);
+    for (var start = 0; start < 2; start++) {
+      final config = ConfigProvider();
+      addTearDown(config.dispose);
+      await config.initialize();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('crashReporting'), isFalse);
+      expect(prefs.containsKey('enableCrashReporting'), isFalse);
+      expect(config.enableAnalytics, isTrue);
+    }
   });
 }

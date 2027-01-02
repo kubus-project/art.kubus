@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/artwork.dart';
@@ -8,7 +7,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/plain_credit.dart';
-import '../kubus_snackbar.dart';
+import '../../utils/external_link_opener.dart';
 
 /// A compact, readable register for image credits associated with an artwork.
 ///
@@ -53,7 +52,9 @@ class ArtworkProvenanceSection extends StatelessWidget {
   }
 
   (String?, String?, String?, String?) _identity(int? index) {
-    final photo = index == null ? null : _galleryPhotoAt(index);
+    final photo = index == null
+        ? null
+        : ArtworkMediaResolver.galleryMetaAt(artwork, index);
     final primary = index == null &&
         ArtworkMediaResolver.photoKey(
                 ArtworkMediaResolver.detailCover(artwork)) ==
@@ -116,7 +117,7 @@ class ArtworkProvenanceSection extends StatelessWidget {
               ArtworkMediaResolver.resolveCover(artwork: artwork),
             );
     final photo = galleryIndex != null
-        ? _galleryPhotoAt(galleryIndex!)
+        ? ArtworkMediaResolver.galleryMetaAt(artwork, galleryIndex!)
         : cover
             ? null
             : artwork.galleryMeta
@@ -161,17 +162,8 @@ class ArtworkProvenanceSection extends StatelessWidget {
 
       // The site is named, the address stays with the link.
       Widget openLink(String address, {String label = ''}) => InkWell(
-          onTap: () async {
-            bool opened = false;
-            try {
-              opened = await launchUrl(Uri.parse(address),
-                  mode: LaunchMode.externalApplication);
-            } catch (_) {}
-            if (!opened && context.mounted) {
-              ScaffoldMessenger.of(context).showKubusSnackBar(
-                  SnackBar(content: Text(l10n.workOpenFailed)));
-            }
-          },
+          onTap: () => openExternalLink(context, Uri.tryParse(address),
+              failure: l10n.workOpenFailed),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             child: Align(
@@ -316,27 +308,6 @@ class ArtworkProvenanceSection extends StatelessWidget {
     );
   }
 
-  Map<String, dynamic>? _galleryPhotoAt(int index) {
-    if (index < 0 || index >= artwork.galleryUrls.length) return null;
-    final key = ArtworkMediaResolver.photoKey(artwork.galleryUrls[index]);
-    if (index < artwork.galleryMeta.length) {
-      final candidate = artwork.galleryMeta[index];
-      final candidateKey =
-          ArtworkMediaResolver.photoKey(_clean(candidate['url']));
-      if (candidateKey == null || candidateKey == key) return candidate;
-    }
-    if (key == null) return null;
-    final occurrence = artwork.galleryUrls
-        .take(index)
-        .where((url) => ArtworkMediaResolver.photoKey(url) == key)
-        .length;
-    final matches = artwork.galleryMeta
-        .where((entry) =>
-            ArtworkMediaResolver.photoKey(_clean(entry['url'])) == key)
-        .toList(growable: false);
-    return occurrence < matches.length ? matches[occurrence] : null;
-  }
-
   /// The note says nothing of its own when it is the app's sentence about the
   /// photograph, in either language, or the credit again.
   static bool _noteRepeats(String note, String? credit) {
@@ -424,7 +395,7 @@ class _ProvenanceValue extends StatelessWidget {
     );
     if (safeUri == null) return Text(value, style: style);
     return InkWell(
-      onTap: () => launchUrl(safeUri, mode: LaunchMode.externalApplication),
+      onTap: () => openExternalLink(context, safeUri),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         child: Align(

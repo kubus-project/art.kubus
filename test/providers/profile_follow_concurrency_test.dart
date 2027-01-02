@@ -81,7 +81,7 @@ void main() {
     final load = controller.load(forceRefresh: true, includeExtended: false);
     await followReadStarted.future.timeout(const Duration(seconds: 2));
     AccountIdentity.setAccountKey('profile-follow-load-account-b');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
     await accountBFollowReadStarted.future.timeout(const Duration(seconds: 2));
     releaseFollowRead.complete();
     await load;

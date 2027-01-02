@@ -189,9 +189,6 @@ class _SessionModalConnector extends ChangeNotifier
   Future<bool> dispatchEnvelope(String uri) async => handleEnvelope;
 
   @override
-  String? solanaChainId() => 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
-
-  @override
   ExternalWalletTransactionChainState transactionChainState() =>
       ExternalWalletTransactionChainState.devnet;
 
@@ -260,7 +257,7 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_secureStorageChannel, null);
-    signer.resetBrowserWalletService();
+    signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
     signer.resetModalConnectorForTesting();
   });
 

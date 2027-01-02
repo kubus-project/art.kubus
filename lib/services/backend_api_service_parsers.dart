@@ -31,17 +31,6 @@ class FollowMutationRecord {
   final bool fromFallback;
   final bool pending;
 
-  bool get hasCanonicalCounters =>
-      followersCount != null ||
-      followingCount != null ||
-      actorFollowingCount != null;
-
-  bool get hasCanonicalMutationFlags =>
-      changed != null ||
-      followCreated != null ||
-      unfollowed != null ||
-      removed != null;
-
   bool get hasCanonicalPayload => !fromFallback;
 
   factory FollowMutationRecord.fallback({
@@ -166,7 +155,9 @@ Map<String, dynamic>? _backendApiDecodeJsonMap(String? raw) {
     if (decoded is Map) {
       return Map<String, dynamic>.from(decoded);
     }
-  } catch (_) {}
+  } catch (_) {
+    // Invalid optional response JSON is treated as absent.
+  }
   return null;
 }
 
@@ -229,7 +220,7 @@ Iterable<Map<String, dynamic>> _backendApiFollowMutationCandidates(
       'targetUser',
       'actor',
     ]) {
-      final nested = _backendApiMapOrNull(current[key]);
+      final nested = RecordValues.mapOrNull(current[key]);
       if (nested != null) {
         queue.add(nested);
       }
@@ -237,7 +228,7 @@ Iterable<Map<String, dynamic>> _backendApiFollowMutationCandidates(
   }
 }
 
-CommunityLikeUser _backendApiCommunityLikeUserFromBackendJson(
+CommunityLikeUser _communityLikeUserFromBackendJson(
   Map<String, dynamic> json,
 ) {
   final wallet =
@@ -270,7 +261,7 @@ CommunityLikeUser _backendApiCommunityLikeUserFromBackendJson(
   );
 }
 
-Map<String, dynamic> _backendApiBuildCommunityPostPayload({
+Map<String, dynamic> _buildCommunityPostPayload({
   required String content,
   String category = 'post',
   List<String>? mediaUrls,
@@ -346,8 +337,7 @@ Map<String, dynamic> _backendApiBuildCommunityPostPayload({
   return payload;
 }
 
-CommunityPost _backendApiCommunityPostFromBackendJson(
-    Map<String, dynamic> json) {
+CommunityPost _communityPostFromBackendJson(Map<String, dynamic> json) {
   final authorRaw = json['author'];
   final author = authorRaw is Map<String, dynamic>
       ? authorRaw
@@ -638,7 +628,7 @@ CommunityPost _backendApiCommunityPostFromBackendJson(
   );
 }
 
-GroupPostPreview? _backendApiGroupPostPreviewFromJson(dynamic raw) {
+GroupPostPreview? _groupPostPreviewFromJson(dynamic raw) {
   if (raw is! Map<String, dynamic>) return null;
   final id = (raw['id'] ?? raw['postId'] ?? raw['post_id'])?.toString();
   if (id == null || id.isEmpty) return null;
@@ -654,7 +644,7 @@ GroupPostPreview? _backendApiGroupPostPreviewFromJson(dynamic raw) {
   );
 }
 
-CommunityGroupSummary _backendApiCommunityGroupSummaryFromJson(
+CommunityGroupSummary _communityGroupSummaryFromJson(
   Map<String, dynamic> json,
 ) {
   final id = (json['id'] ?? json['groupId'] ?? json['group_id'])?.toString();
@@ -696,7 +686,7 @@ CommunityGroupSummary _backendApiCommunityGroupSummaryFromJson(
   );
 }
 
-Comment _backendApiCommentFromBackendJson(Map<String, dynamic> json) {
+Comment _commentFromBackendJson(Map<String, dynamic> json) {
   final rawIdentity = ProfileIdentityData.fromIdentityPayload(
     json,
     fallbackLabel: 'Unknown author',
@@ -745,7 +735,7 @@ Comment _backendApiCommentFromBackendJson(Map<String, dynamic> json) {
   );
 }
 
-List<Comment> _backendApiNestComments(List<Comment> comments) {
+List<Comment> _nestComments(List<Comment> comments) {
   if (comments.isEmpty) return <Comment>[];
   final Map<String, Comment> byId = {
     for (final comment in comments) comment.id: comment,

@@ -156,7 +156,6 @@ class PendingActionIntent {
   static const int _maxRouteLength = 160;
   static const int _maxArgumentEntries = 6;
   static const int _maxImageUrlLength = 512;
-  static const int maxCommentLength = 2000;
   static const Duration ttl = Duration(hours: 24);
   static const Duration accountTtl = Duration(days: 30);
 
@@ -258,6 +257,13 @@ class PendingActionIntent {
   }
 
   bool get isValid => targetId.isNotEmpty && isSafeInternalRoute(returnRoute);
+
+  /// Whether [other] is this same press: target, moment and who made it.
+  bool isSameCapture(PendingActionIntent? other) =>
+      other != null &&
+      other.identityKey == identityKey &&
+      other.createdAtUtc.toUtc() == createdAtUtc.toUtc() &&
+      (other.capturedByUserId ?? '').trim() == (capturedByUserId ?? '').trim();
 
   /// Stable key used for exactly-once bookkeeping.
   String get identityKey =>
@@ -386,9 +392,8 @@ class PendingActionIntent {
       failureStage:
           clearFailureStage ? null : failureStage ?? this.failureStage,
       createdAtUtc: createdAtUtc,
-      draftText: keepCommentDraft
-          ? _clip(draftText ?? this.draftText ?? '', maxCommentLength)
-          : null,
+      draftText:
+          keepCommentDraft ? (draftText ?? this.draftText ?? '').trim() : null,
       replyToCommentId: keepCommentDraft
           ? _clip(
               replaceReplyTarget
@@ -433,7 +438,7 @@ class PendingActionIntent {
         if (actionType == PendingActionType.comment &&
             status != PendingActionStatus.done &&
             (draftText ?? '').trim().isNotEmpty)
-          'draft_text': _clip(draftText!, maxCommentLength),
+          'draft_text': draftText!.trim(),
         if (actionType == PendingActionType.comment &&
             status != PendingActionStatus.done &&
             (replyToCommentId ?? '').trim().isNotEmpty)
@@ -499,9 +504,8 @@ class PendingActionIntent {
     );
     final commentDraftAllowed = actionType == PendingActionType.comment &&
         status != PendingActionStatus.done;
-    final draftText = commentDraftAllowed
-        ? _clip((json['draft_text'] ?? '').toString(), maxCommentLength)
-        : '';
+    final draftText =
+        commentDraftAllowed ? (json['draft_text'] ?? '').toString().trim() : '';
     final replyToCommentId = commentDraftAllowed
         ? _clip((json['reply_to_comment_id'] ?? '').toString(), _maxIdLength)
         : '';
@@ -579,8 +583,7 @@ class PendingActionIntent {
     final marker = _clip(markerId ?? '', _maxIdLength);
     final session = _clip(sessionId ?? '', _maxIdLength);
     final commentDraftAllowed = actionType == PendingActionType.comment;
-    final clippedDraft =
-        commentDraftAllowed ? _clip(draftText ?? '', maxCommentLength) : '';
+    final keptDraft = commentDraftAllowed ? (draftText ?? '').trim() : '';
     final clippedReplyId =
         commentDraftAllowed ? _clip(replyToCommentId ?? '', _maxIdLength) : '';
     final clippedReplyName = commentDraftAllowed
@@ -602,7 +605,7 @@ class PendingActionIntent {
       markerId: marker.isEmpty ? null : marker,
       sessionId: session.isEmpty ? null : session,
       createdAtUtc: (nowUtc ?? DateTime.now()).toUtc(),
-      draftText: clippedDraft.isEmpty ? null : clippedDraft,
+      draftText: keptDraft.isEmpty ? null : keptDraft,
       replyToCommentId: clippedReplyId.isEmpty ? null : clippedReplyId,
       replyToAuthorName: clippedReplyName.isEmpty ? null : clippedReplyName,
     );

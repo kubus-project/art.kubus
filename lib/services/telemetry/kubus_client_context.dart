@@ -48,11 +48,11 @@ class KubusClientContext {
     required String flowStage,
   }) {
     if (!_enabled) return;
-    final normalizedSession = _clamp(sessionId, 64);
-    final normalizedScreen = _clamp(screenName, 64);
+    final normalizedSession = clampedText(sessionId, 64);
+    final normalizedScreen = clampedText(screenName, 64);
     if (normalizedSession == null || normalizedScreen == null) return;
-    final normalizedRoute = _clamp(screenRoute, 160);
-    final normalizedStage = _clamp(flowStage, 32) ?? 'main';
+    final normalizedRoute = clampedText(screenRoute, 160);
+    final normalizedStage = clampedText(flowStage, 32) ?? 'main';
 
     _snapshot = KubusClientContextSnapshot(
       sessionId: normalizedSession,
@@ -78,10 +78,11 @@ class KubusClientContext {
           OptionalAnalyticsConsent.instance.granted
       ? _snapshot
       : null;
+}
 
-  static String? _clamp(String? value, int maxLen) {
-    final raw = (value ?? '').trim();
-    if (raw.isEmpty) return null;
-    return raw.length > maxLen ? raw.substring(0, maxLen) : raw;
-  }
+/// [value] trimmed and cut to [maxLen]; null when nothing is left.
+String? clampedText(String? value, int maxLen) {
+  final raw = (value ?? '').trim();
+  if (raw.isEmpty) return null;
+  return raw.length > maxLen ? raw.substring(0, maxLen) : raw;
 }

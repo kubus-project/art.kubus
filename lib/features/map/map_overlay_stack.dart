@@ -181,11 +181,8 @@ class KubusMapMarkerOverlayShell {
     KubusMarkerOverlayAnimationConfig? animation,
     MouseCursor? cursor,
     Widget? underlay,
-    bool blockMapGestures = false,
-    bool dismissOnBackdropTap = false,
     bool interceptPlatformViews = true,
     bool enabled = true,
-    bool centerWhenAnchorMissing = true,
     KubusMarkerOverlayLayoutCallback? onLayoutResolved,
     KubusMapMotionSpec? transitionMotion,
   }) {
@@ -209,7 +206,6 @@ class KubusMapMarkerOverlayShell {
               interceptPlatformViews: interceptPlatformViews,
               enabled: enabled,
               includeLiftedCover: true,
-              centerWhenAnchorMissing: centerWhenAnchorMissing,
               onLayoutResolved: onLayoutResolved,
               cardBuilder: cardBuilder,
             )
@@ -218,8 +214,8 @@ class KubusMapMarkerOverlayShell {
       onDismiss: onDismiss,
       underlay: underlay,
       cursor: cursor,
-      blockMapGestures: blockMapGestures,
-      dismissOnBackdropTap: dismissOnBackdropTap,
+      blockMapGestures: false,
+      dismissOnBackdropTap: false,
       interceptPlatformViews: interceptPlatformViews,
       transitionMotion: transitionMotion,
     );

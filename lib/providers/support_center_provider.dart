@@ -145,44 +145,23 @@ class SupportCenterProvider extends ChangeNotifier {
   bool _scoped = false;
   int _listToken = 0;
 
-  /// Stable identity of the account behind [token]: the account id in the
-  /// session token, so a refreshed token for the same account keeps its data.
-  /// A token without a readable payload stands for itself.
-  static String? accountKeyOf(String? token) {
-    final value = (token ?? '').trim();
-    if (value.isEmpty) return null;
-    final parts = value.split('.');
-    if (parts.length != 3) return value;
-    try {
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      );
-      if (payload is Map) {
-        for (final key in const <String>[
-          'id',
-          'userId',
-          'sub',
-          'walletAddress'
-        ]) {
-          final candidate = (payload[key] ?? '').toString().trim();
-          if (candidate.isNotEmpty) return '$key:$candidate';
-        }
-      }
-    } catch (_) {
-      // Fall through: the token itself is the identity.
-    }
-    return value;
+  /// The account behind the session: its id, so a refreshed token keeps the
+  /// data. A token without a readable one stands for itself, and only a guest
+  /// is null.
+  static String? currentKey() {
+    final api = BackendApiService();
+    if (api.authAccountKey.isNotEmpty) return api.authAccountKey;
+    final token = (api.getAuthToken() ?? '').trim();
+    return token.isEmpty ? null : token;
   }
 
-  String? _currentKey() => accountKeyOf(BackendApiService().getAuthToken());
-
-  bool get _inScope => _scoped && _currentKey() == _scopeKey;
+  bool get _inScope => _scoped && currentKey() == _scopeKey;
 
   /// Binds the provider to the account asking now. When it is a different
   /// account (or a guest) from the one the data belongs to, the data is
   /// cleared and every pending response is invalidated.
   void _enterScope() {
-    final key = _currentKey();
+    final key = currentKey();
     if (_scoped && key == _scopeKey) return;
     _scoped = true;
     _scopeKey = key;
@@ -371,11 +350,6 @@ class SupportCenterProvider extends ChangeNotifier {
   SupportDraft? takeKept(String owner) =>
       _kept.remove(owner) ?? _kept.remove('');
 
-  /// Drops any interrupted draft, e.g. when the visitor cancels the continuation.
-  void clearDraft() {
-    _stash = null;
-  }
-
   /// Settles who is signed in before guest or account is decided. A reload on
   /// the web leaves no bearer in the tab, and this page can be opened by its
   /// address without the app's own start: the browser session is asked then.
@@ -529,7 +503,7 @@ class SupportCenterProvider extends ChangeNotifier {
       failure = classifySupportFailure(error);
     }
 
-    if (scope != _currentKey()) {
+    if (scope != currentKey()) {
       // The account changed while the reply was in flight: it belongs to the
       // old account's request, which is gone from this screen.
       return failure;

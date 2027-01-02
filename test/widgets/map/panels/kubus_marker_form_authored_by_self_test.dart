@@ -13,7 +13,6 @@ import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
-import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/map_marker_dialog.dart';
@@ -111,6 +110,7 @@ Future<void> _open(
   VoidCallback? onOpenNearbyRecord,
   MarkerFormLeave? leave,
   VoidCallback? onCancel,
+  bool allowManualPosition = false,
 }) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
@@ -130,7 +130,7 @@ Future<void> _open(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: KubusCreateMarkerPanel(
+          body: KubusMarkerFormContent(
             subjectData: const MarkerSubjectData(
               artworks: [],
               exhibitions: [],
@@ -142,6 +142,7 @@ Future<void> _open(
             initialPosition: const LatLng(46.05, 14.5),
             initialSubjectType: MarkerSubjectType.streetArt,
             allowedSubjectTypes: const {MarkerSubjectType.streetArt},
+            allowManualPosition: allowManualPosition,
             nearbyRecordTitle: nearbyRecordTitle,
             onOpenNearbyRecord: onOpenNearbyRecord,
             onSubmit: (result) async {
@@ -211,6 +212,25 @@ bool _artistReadOnly(WidgetTester tester) => tester
     .readOnly;
 
 void main() {
+  testWidgets('a typed place takes a comma, and NaN is no place',
+      (tester) async {
+    final submitted = <MapMarkerFormResult>[];
+    await _open(tester,
+        profile: null, submitted: submitted, allowManualPosition: true);
+    await _fillRequired(tester);
+    await tester.ensureVisible(find.text(_l10n.commonDetails));
+    await tester.tap(find.text(_l10n.commonDetails));
+    await tester.pumpAndSettle();
+    final latitude = _field(_l10n.mapMarkerDialogLatitudeLabel);
+    await tester.enterText(latitude, 'NaN');
+    await _submit(tester);
+    expect(submitted, isEmpty);
+    expect(find.text(_l10n.mapMarkerDialogValidLatitudeError), findsOneWidget);
+    await tester.enterText(latitude, '46,06');
+    await _submit(tester);
+    expect(submitted.single.positionOverride, const LatLng(46.06, 14.5));
+  });
+
   testWidgets('cancelling the cover picker is silent', (tester) async {
     await _open(tester, profile: null, submitted: []);
     FilePicker.platform = _CancelledCover();
@@ -433,7 +453,7 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: KubusCreateMarkerPanel(
+        body: KubusMarkerFormContent(
           subjectData: const MarkerSubjectData(
               artworks: [],
               exhibitions: [],
@@ -460,20 +480,20 @@ void main() {
         .widget<MarkerComposer>(find.byType(MarkerComposer))
         .changeSubject(type);
 
-    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
+    expect(category().text, MarkerSubjectType.streetArt.label);
     choose(MarkerSubjectType.misc);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    expect(category().text, MarkerSubjectType.misc.label);
     // Written by hand, even where it reads like another kind's own name.
-    category().text = MarkerSubjectType.misc.defaultCategory;
+    category().text = MarkerSubjectType.misc.label;
     choose(MarkerSubjectType.streetArt);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
-    category().text = MarkerSubjectType.misc.defaultCategory;
+    expect(category().text, MarkerSubjectType.streetArt.label);
+    category().text = MarkerSubjectType.misc.label;
     choose(MarkerSubjectType.misc);
     choose(MarkerSubjectType.streetArt);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    expect(category().text, MarkerSubjectType.misc.label);
     choose(MarkerSubjectType.misc);
     await tester.pump();
     category().text = 'Paste-up';

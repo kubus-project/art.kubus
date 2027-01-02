@@ -35,44 +35,7 @@ void main() {
       expect(data.roleStatements.isArtistSpecified, isFalse);
     });
 
-    test('a cached artist keeps the badge when the rail payload is silent', () {
-      final data = ProfileIdentityData.fromHomeRailItem(
-        _profile(const <String, dynamic>{}),
-        fallbackLabel: 'Artist',
-        cachedRoles: const ProfileIdentityRoles(
-          isArtist: true,
-          isArtistSpecified: true,
-        ),
-      );
-      expect(data.isArtist, isTrue);
-      expect(data.isInstitution, isFalse);
-    });
-
-    test('a stated false in the rail payload revokes a cached artist', () {
-      final data = ProfileIdentityData.fromHomeRailItem(
-        _profile(const <String, dynamic>{'isArtist': false}),
-        fallbackLabel: 'Artist',
-        cachedRoles: const ProfileIdentityRoles(
-          isArtist: true,
-          isArtistSpecified: true,
-        ),
-      );
-      expect(data.isArtist, isFalse);
-    });
-
-    test('an ordinary cached user gets no badge from an unstated cache', () {
-      final data = ProfileIdentityData.fromHomeRailItem(
-        _profile(const <String, dynamic>{}),
-        fallbackLabel: 'Visitor',
-        cachedRoles: ProfileIdentityRoles.none,
-      );
-      expect(data.isArtist, isFalse);
-      expect(data.isVerified, isFalse);
-      expect(data.hasRoleBadge, isFalse);
-    });
-
-    test('an institution rail item stays an institution with a silent cache',
-        () {
+    test('an institution rail item stays an institution', () {
       final data = ProfileIdentityData.fromHomeRailItem(
         HomeRailItem.fromJson(<String, dynamic>{
           'id': 'inst_1',
@@ -81,7 +44,6 @@ void main() {
           'stats': <String, dynamic>{},
         }),
         fallbackLabel: 'Institution',
-        cachedRoles: ProfileIdentityRoles.none,
       );
       expect(data.isInstitution, isTrue);
     });

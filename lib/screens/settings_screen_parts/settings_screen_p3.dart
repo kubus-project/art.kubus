@@ -187,10 +187,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surface,
         title: Text(l10n.settingsAppVersionDialogTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -247,45 +244,25 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
 
   void _showTermsDialog() {
     final l10n = AppLocalizations.of(context)!;
-    showKubusDialog(
-      context: context,
-      useBackdropFilterOverride: false,
-      builder: (context) => KubusAlertDialog(
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(l10n.settingsTermsDialogTitle),
-        content: SingleChildScrollView(
-          child: KubusFamilyBrandText(
-            termsSummaryFor(l10n),
-            style: KubusTypography.inter(
-              height: 1.5,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-        ),
-        actions: [
-          const LegalDocumentLinkAction(document: LegalDocument.termsOfUse),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.commonClose),
-          ),
-        ],
-      ),
-    );
+    _showLegalDialog(l10n.settingsTermsDialogTitle, termsSummaryFor(l10n),
+        LegalDocument.termsOfUse);
   }
 
   void _showPrivacyPolicyDialog() {
     final l10n = AppLocalizations.of(context)!;
+    _showLegalDialog(l10n.settingsPrivacyPolicyDialogTitle,
+        privacySummaryFor(l10n), LegalDocument.privacyPolicy);
+  }
+
+  void _showLegalDialog(String title, String summary, LegalDocument document) {
+    final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        title: Text(l10n.settingsPrivacyPolicyDialogTitle),
+        title: Text(title),
         content: SingleChildScrollView(
           child: KubusFamilyBrandText(
-            privacySummaryFor(l10n),
+            summary,
             style: KubusTypography.inter(
               height: 1.5,
               color: Theme.of(context).colorScheme.onSurface,
@@ -293,7 +270,7 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
           ),
         ),
         actions: [
-          const LegalDocumentLinkAction(document: LegalDocument.privacyPolicy),
+          LegalDocumentLinkAction(document: document),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(l10n.commonClose),

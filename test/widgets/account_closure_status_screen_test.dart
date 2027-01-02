@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/l10n/app_localizations_en.dart';
@@ -13,9 +11,7 @@ import 'package:art_kubus/services/auth_credential_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/device_identity_service.dart';
 import 'package:art_kubus/widgets/common/kubus_flat_link.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -26,6 +22,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/qa_font_loader.dart';
 import '../support/account_session_fixture.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
+import '../support/frames.dart';
 
 const _deviceId = '1234567890abcdef1234567890abcdef';
 
@@ -117,7 +115,6 @@ final receipt = AccountClosureReceipt(
     operationId: '00000000-0000-4000-8000-000000000001',
     statusToken: 'a' * 64,
     accountId: 'synthetic-user');
-const proofKey = Key('closure-proof');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -144,19 +141,17 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final theme = ThemeProvider();
     addTearDown(theme.dispose);
-    await tester.pumpWidget(RepaintBoundary(
-        key: proofKey,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: theme.lightTheme,
-          locale: Locale(locale),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          routes: {
-            '/onboarding': (_) => const Scaffold(body: Text('Onboarding')),
-          },
-          home: AccountClosureStatusScreen(operation: operation),
-        )));
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme.lightTheme,
+      locale: Locale(locale),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      routes: {
+        '/onboarding': (_) => const Scaffold(body: Text('Onboarding')),
+      },
+      home: AccountClosureStatusScreen(operation: operation),
+    ));
     if (settle) {
       await tester.pumpAndSettle();
     } else {
@@ -634,7 +629,7 @@ void main() {
 
       final problem = find.ancestor(
           of: find.text(l10n.accountClosureStatusUnavailable),
-          matching: find.byType(CreatorProblem));
+          matching: find.byType(KubusProblemLine));
       expect(problem, findsOneWidget);
       final above = tester.getRect(problem);
       expect(above.top,
@@ -659,27 +654,13 @@ void main() {
   });
 
   for (final size in [const Size(360, 1000), const Size(1200, 900)]) {
-    testWidgets('responsive visual proof ${size.width}', (tester) async {
+    testWidgets('the status page fits at ${size.width}', (tester) async {
       await api.saveAccountClosureReceipt(receipt);
       api.setHttpClient(MockClient((_) async => http.Response(
           '{"data":{"state":"review_required","lawfulRetention":true}}', 200)));
       await show(tester, 'sl', size: size);
       expect(tester.takeException(), isNull);
-      if (const bool.fromEnvironment('B03_VISUAL_PROOF')) {
-        final boundary =
-            tester.renderObject<RenderRepaintBoundary>(find.byKey(proofKey));
-        await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1);
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final directory = Directory(
-              'G:/WorkingDATA/art.kubus/output/compliance-completion-20261027/B03-FINAL');
-          await directory.create(recursive: true);
-          await File(
-                  '${directory.path}/flutter-status-${size.width.toInt()}.png')
-              .writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
-        });
-      }
+      await saveFrame(tester, 'closure-status-${size.width.toInt()}');
     });
   }
 }

@@ -132,8 +132,10 @@ void main() {
     backend.setAuthTokenForTesting(token(accountA));
     final cache = CacheProvider();
     addTearDown(cache.dispose);
-    await cache.setDisplayName('synthetic-wallet', 'Synthetic A');
-    await cache.setAvatar('synthetic-wallet', '/synthetic-a.png');
+    await cache
+        .mergeProfiles(displayNames: {'synthetic-wallet': 'Synthetic A'});
+    await cache
+        .mergeProfiles(avatars: {'synthetic-wallet': '/synthetic-a.png'});
     UserService.setUsersInCache([
       const User(
           id: 'synthetic-person',
@@ -166,7 +168,8 @@ void main() {
 
     await SettingsService.logout(
         walletProvider: _Wallet(), backendApi: backend);
-    expect(cache.displayNameSnapshot, isEmpty);
+    expect(cache.getDisplayName('synthetic-wallet'), isNull);
+    expect(cache.getAvatar('synthetic-wallet'), isNull);
     expect(UserService.getCachedUser('synthetic-person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
     expect(prefs.getString('username'), isNull);
@@ -176,8 +179,8 @@ void main() {
     addTearDown(restartedCache.dispose);
     await restartedCache.initialize();
     await UserService.initialize();
-    expect(restartedCache.avatarSnapshot, isEmpty);
-    expect(restartedCache.displayNameSnapshot, isEmpty);
+    expect(restartedCache.getAvatar('synthetic-wallet'), isNull);
+    expect(restartedCache.getDisplayName('synthetic-wallet'), isNull);
     expect(UserService.getCachedUser('synthetic-person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
     for (final key in prefs
@@ -195,7 +198,7 @@ void main() {
     await backend.setAuthToken(token(accountA));
     final cache = CacheProvider();
     addTearDown(cache.dispose);
-    await cache.setDisplayName('person', 'Synthetic A');
+    await cache.mergeProfiles(displayNames: {'person': 'Synthetic A'});
     final restarted = CacheProvider();
     addTearDown(restarted.dispose);
     await restarted.initialize();
@@ -205,7 +208,7 @@ void main() {
     final next = CacheProvider();
     addTearDown(next.dispose);
     await next.initialize();
-    expect(next.displayNameSnapshot, isEmpty);
+    expect(next.getDisplayName('person'), isNull);
   });
 
   test('account takeover waits for the prior identity purge before caching B',
@@ -692,7 +695,11 @@ void main() {
         SharedPreferencesStorePlatform.instance = previousStore;
         SharedPreferences.resetStatic();
       });
-      final recordsCleanup = AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
+      final recordsCleanup = AccountIdentity.runCleanup(
+        AccountCleanupKind.records,
+        AccountIdentity.purgeChangedAccount,
+      );
       await prefsStore.identityRemoveEntered.future.timeout(
         const Duration(seconds: 1),
       );
@@ -917,7 +924,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(AccountIdentity.blockedWalletsKey, '[]');
     store.holdIdentityRemove = true;
-    final recordsCleanup = AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    final recordsCleanup = AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
     await store.identityRemoveEntered.future.timeout(
       const Duration(seconds: 1),
     );
@@ -1016,7 +1027,7 @@ void main() {
         (names) => cache.mergeProfiles(displayNames: names, scope: scope));
     await backend.clearAuth();
     backend.setAuthTokenForTesting(token(accountB));
-    await cache.setDisplayName('person-b', 'Synthetic B');
+    await cache.mergeProfiles(displayNames: {'person-b': 'Synthetic B'});
     response.complete({'person-a': 'Synthetic A'});
     await pending;
     expect(cache.getDisplayName('person-a'), isNull);
@@ -1040,14 +1051,18 @@ void main() {
     final cache = CacheProvider();
     addTearDown(cache.dispose);
     await cache.initialize();
-    expect(cache.displayNameSnapshot, isEmpty);
-    expect(cache.avatarSnapshot, isEmpty);
+    expect(cache.getDisplayName('person'), isNull);
+    expect(cache.getAvatar('person'), isNull);
     expect(await push.getInAppNotifications(), isEmpty);
-    await cache.setDisplayName('public-person', 'Public name');
+    await cache.mergeProfiles(displayNames: {'public-person': 'Public name'});
     expect(cache.getDisplayName('public-person'), 'Public name');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('cache_provider_display_names_v1'), isFalse);
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.records,
+      AccountIdentity.purgeChangedAccount,
+    );
     expect(prefs.containsKey('in_app_notifications'), isFalse);
   });
 

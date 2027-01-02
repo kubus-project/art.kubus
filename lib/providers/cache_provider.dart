@@ -59,16 +59,6 @@ class CacheProvider extends ChangeNotifier {
     return _initialized;
   }
 
-  Map<String, String> get avatarSnapshot {
-    _syncScope();
-    return Map.unmodifiable(_avatarCache);
-  }
-
-  Map<String, String> get displayNameSnapshot {
-    _syncScope();
-    return Map.unmodifiable(_displayNameCache);
-  }
-
   Future<void> initialize() async {
     _syncScope();
     if (_initialized) return;
@@ -91,53 +81,6 @@ class CacheProvider extends ChangeNotifier {
       await _persist(_avatarKey, _avatarCache);
     }
     _initialized = true;
-  }
-
-  Future<void> setAvatar(String wallet, String? url) async {
-    if (wallet.trim().isEmpty) return;
-    final owner = AccountCacheStore.owner;
-    final generation = AccountCacheStore.generation;
-    await _ensureReady();
-    if (owner != AccountCacheStore.owner ||
-        generation != AccountCacheStore.generation) {
-      return;
-    }
-    final key = _normalizeWallet(wallet);
-    final sanitized = _sanitizeAvatar(url);
-    if (sanitized == null) {
-      if (_avatarCache.remove(key) != null) {
-        await _persist(_avatarKey, _avatarCache);
-        notifyListeners();
-      }
-      return;
-    }
-    if (_avatarCache[key] == sanitized) return;
-    _avatarCache[key] = sanitized;
-    _prune(_avatarCache);
-    await _persist(_avatarKey, _avatarCache);
-    notifyListeners();
-  }
-
-  Future<void> setDisplayName(String wallet, String? displayName) async {
-    if (wallet.trim().isEmpty ||
-        displayName == null ||
-        displayName.trim().isEmpty) {
-      return;
-    }
-    final owner = AccountCacheStore.owner;
-    final generation = AccountCacheStore.generation;
-    await _ensureReady();
-    if (owner != AccountCacheStore.owner ||
-        generation != AccountCacheStore.generation) {
-      return;
-    }
-    final key = _normalizeWallet(wallet);
-    final candidate = displayName.trim();
-    if (_displayNameCache[key] == candidate) return;
-    _displayNameCache[key] = candidate;
-    _prune(_displayNameCache);
-    await _persist(_displayNameKey, _displayNameCache);
-    notifyListeners();
   }
 
   String? getAvatar(String wallet) {

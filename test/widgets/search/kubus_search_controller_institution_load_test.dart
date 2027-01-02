@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/institution.dart';
+import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/institution_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/search_service.dart';
@@ -11,29 +13,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-class _DeferredInstitutionProvider extends InstitutionProvider {
-  _DeferredInstitutionProvider({List<Event> events = const []})
-      : _events = events;
+class _DeferredEvents extends EventsProvider {
+  _DeferredEvents({List<KubusEvent> events = const []}) : _events = events;
 
   final Completer<void> load = Completer<void>();
-  List<Event> _events;
+  List<KubusEvent> _events;
   int ensureLoadedCalls = 0;
 
   @override
-  List<Institution> get institutions => const [];
+  List<KubusEvent> get searchableEvents =>
+      List<KubusEvent>.unmodifiable(_events);
 
   @override
-  List<Event> get events => List<Event>.unmodifiable(_events);
-
-  @override
-  Future<void> ensureLoaded() {
+  Future<void> ensureSearchableLoaded() {
     ensureLoadedCalls++;
     return load.future;
   }
 
-  void finishLoad({List<Event>? events}) {
+  void finishLoad({List<KubusEvent>? events}) {
     if (events != null) _events = events;
     if (!load.isCompleted) load.complete();
+    notifyListeners();
+  }
+}
+
+class _DeferredPlaces extends InstitutionProvider {
+  var loading = false;
+  var _places = const <Institution>[];
+
+  @override
+  bool get isLoading => loading;
+
+  @override
+  List<Institution> get institutions => _places;
+
+  @override
+  Future<void> ensureLoaded() async => loading = true;
+
+  void finishLoad(List<Institution> places) {
+    loading = false;
+    _places = places;
     notifyListeners();
   }
 }
@@ -78,28 +97,27 @@ class _SnapshotSearch implements SearchService {
   }
 }
 
-Event _event(String id, String title) => Event(
+KubusEvent _event(String id, String title, {int? revision}) => KubusEvent(
       id: id,
       title: title,
-      description: 'Public event',
-      type: EventType.talk,
-      category: EventCategory.art,
-      institutionId: '',
-      startDate: DateTime(2026, 12, 27, 18),
-      endDate: DateTime(2026, 12, 27, 20),
-      location: 'Ljubljana',
-      createdAt: DateTime(2026, 12, 1),
-      createdBy: 'test',
+      startsAt: DateTime(2026, 12, 27, 18),
+      locationName: 'Ljubljana',
+      updatedAt: revision == null ? null : DateTime.utc(2026, 12, revision),
     );
 
 Future<BuildContext> _mount(
   WidgetTester tester,
-  _DeferredInstitutionProvider provider,
-) async {
+  _DeferredEvents provider, {
+  InstitutionProvider? places,
+}) async {
   late BuildContext context;
   await tester.pumpWidget(MaterialApp(
-    home: ChangeNotifierProvider<InstitutionProvider>.value(
-      value: provider,
+    home: MultiProvider(
+      providers: [
+        ChangeNotifierProvider<EventsProvider>.value(value: provider),
+        if (places != null)
+          ChangeNotifierProvider<InstitutionProvider>.value(value: places),
+      ],
       child: Builder(builder: (value) {
         context = value;
         return const SizedBox.shrink();
@@ -130,15 +148,14 @@ void main() {
   tearDown(AccountIdentity.resetForTesting);
 
   testWidgets(
-    'a late institution load repeats the open query after its first answer',
+    'a late event load repeats the open query after its first answer',
     (tester) async {
-      final provider = _DeferredInstitutionProvider();
+      final provider = _DeferredEvents();
       addTearDown(provider.dispose);
       final search = _SnapshotSearch(holdSecondAnswer: true);
       final controller = KubusSearchController(
         config: const KubusSearchConfig(
           scope: KubusSearchScope.map,
-          allowedKinds: {KubusSearchResultKind.event},
           debounceDuration: Duration.zero,
         ),
         searchService: search,
@@ -176,13 +193,12 @@ void main() {
   testWidgets('after a change of account the lists held now are asked with',
       (tester) async {
     AccountIdentity.setAccountKey('account-a');
-    final provider = _DeferredInstitutionProvider();
+    final provider = _DeferredEvents();
     addTearDown(provider.dispose);
     final search = _SnapshotSearch();
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -223,16 +239,15 @@ void main() {
     expect(search.snapshots.last.events.single.id, 'event-d');
   });
 
-  testWidgets('an unchanged institution snapshot does not repeat the query',
+  testWidgets('an unchanged event list does not repeat the query',
       (tester) async {
     final existing = _event('event-1', 'Gallery opening');
-    final provider = _DeferredInstitutionProvider(events: [existing]);
+    final provider = _DeferredEvents(events: [existing]);
     addTearDown(provider.dispose);
     final search = _SnapshotSearch();
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -251,14 +266,92 @@ void main() {
     expect(controller.state.results.single.label, 'First answer');
   });
 
-  testWidgets('a dismissed search is not asked again', (tester) async {
-    final provider = _DeferredInstitutionProvider();
+  testWidgets('an edited and a deleted event repeat the open query',
+      (tester) async {
+    final provider =
+        _DeferredEvents(events: [_event('event-1', 'Gallery', revision: 1)]);
     addTearDown(provider.dispose);
     final search = _SnapshotSearch();
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
+        debounceDuration: Duration.zero,
+      ),
+      searchService: search,
+    );
+    addTearDown(controller.dispose);
+    final context = await _mount(tester, provider);
+    await _ask(tester, controller, context);
+
+    provider.finishLoad(events: [_event('event-1', 'Renamed', revision: 2)]);
+    await tester.pump();
+    await tester.pump();
+    expect(controller.state.results.single.label, 'Renamed');
+
+    provider.finishLoad(events: const []);
+    await tester.pump();
+    await tester.pump();
+    expect(controller.state.results, isEmpty);
+  });
+
+  testWidgets('places and events still on their way are asked with once',
+      (tester) async {
+    final provider = _DeferredEvents();
+    final places = _DeferredPlaces();
+    addTearDown(provider.dispose);
+    addTearDown(places.dispose);
+    final search = _SnapshotSearch();
+    final controller = KubusSearchController(
+      config: const KubusSearchConfig(
+        scope: KubusSearchScope.map,
+        debounceDuration: Duration.zero,
+      ),
+      searchService: search,
+    );
+    addTearDown(controller.dispose);
+    final context = await _mount(tester, provider, places: places);
+    await _ask(tester, controller, context);
+
+    provider.finishLoad(events: [_event('event-1', 'Gallery opening')]);
+    await tester.pump();
+    expect(search.snapshots, hasLength(1));
+
+    places.finishLoad([
+      Institution(
+        id: 'place-1',
+        name: 'Gallery',
+        description: '',
+        type: 'gallery',
+        address: '',
+        latitude: 46.05,
+        longitude: 14.5,
+        contactEmail: '',
+        website: '',
+        stats: InstitutionStats(
+          totalVisitors: 0,
+          activeEvents: 0,
+          artworkViews: 0,
+          revenue: 0,
+          visitorGrowth: 0,
+          revenueGrowth: 0,
+        ),
+        createdAt: DateTime(2026),
+      ),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(search.snapshots, hasLength(2));
+    expect(search.snapshots.last.events.single.id, 'event-1');
+    expect(search.snapshots.last.institutions.single.id, 'place-1');
+  });
+
+  testWidgets('a dismissed search is not asked again', (tester) async {
+    final provider = _DeferredEvents();
+    addTearDown(provider.dispose);
+    final search = _SnapshotSearch();
+    final controller = KubusSearchController(
+      config: const KubusSearchConfig(
+        scope: KubusSearchScope.map,
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -278,7 +371,7 @@ void main() {
 
   testWidgets('lists that come in during the first read wait for its answer',
       (tester) async {
-    final provider = _DeferredInstitutionProvider();
+    final provider = _DeferredEvents();
     addTearDown(provider.dispose);
     final first = Completer<void>();
     final search =
@@ -286,7 +379,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,

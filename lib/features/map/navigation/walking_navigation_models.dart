@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../utils/geo_bounds.dart';
+import '../../../utils/map_coordinate_rules.dart';
 
 @immutable
 class WalkingNavigationIntent {
@@ -185,19 +187,10 @@ class WalkingRoute {
   WalkingRouteBounds? get renderableBounds {
     final usable = _sanitizeLine(points);
     if (usable.length < 2) return null;
-    var minLat = usable.first.latitude;
-    var maxLat = usable.first.latitude;
-    var minLng = usable.first.longitude;
-    var maxLng = usable.first.longitude;
-    for (final point in usable.skip(1)) {
-      if (point.latitude < minLat) minLat = point.latitude;
-      if (point.latitude > maxLat) maxLat = point.latitude;
-      if (point.longitude < minLng) minLng = point.longitude;
-      if (point.longitude > maxLng) maxLng = point.longitude;
-    }
+    final box = GeoBounds.around(usable);
     return WalkingRouteBounds(
-      southWest: LatLng(minLat, minLng),
-      northEast: LatLng(maxLat, maxLng),
+      southWest: box.southWest,
+      northEast: box.northEast,
     );
   }
 
@@ -228,7 +221,7 @@ class WalkingRoute {
   static List<LatLng> _sanitizeLine(List<LatLng> source) {
     final result = <LatLng>[];
     for (final point in source) {
-      if (!isRenderablePoint(point)) continue;
+      if (!isUsableMapCoordinate(point.latitude, point.longitude)) continue;
       final previous = result.isEmpty ? null : result.last;
       if (previous != null &&
           (previous.latitude - point.latitude).abs() < _coordinateEpsilon &&
@@ -242,15 +235,4 @@ class WalkingRoute {
 
   /// Roughly 1 cm at the equator: below MapLibre's rendering resolution.
   static const double _coordinateEpsilon = 1e-7;
-
-  static bool isRenderablePoint(LatLng point) {
-    final latitude = point.latitude;
-    final longitude = point.longitude;
-    return latitude.isFinite &&
-        longitude.isFinite &&
-        latitude >= -90 &&
-        latitude <= 90 &&
-        longitude >= -180 &&
-        longitude <= 180;
-  }
 }

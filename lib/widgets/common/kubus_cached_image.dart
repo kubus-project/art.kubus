@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/media_failure_registry.dart';
 import '../../utils/media_url_resolver.dart';
+import 'image_fallback_semantics.dart';
 import 'kubus_stock_icon.dart';
 
 typedef KubusImageErrorBuilder = Widget Function(
@@ -23,7 +24,6 @@ class KubusCachedImage extends StatefulWidget {
   const KubusCachedImage({
     super.key,
     required this.imageUrl,
-    this.headers,
     this.fit = BoxFit.cover,
     this.width,
     this.height,
@@ -34,8 +34,6 @@ class KubusCachedImage extends StatefulWidget {
     this.decodeToDisplaySize = false,
     this.maxDisplayWidth,
     this.cacheVersion,
-    this.icon = Icons.image_outlined,
-    this.iconSize = 22,
     this.semanticLabel,
     this.excludeFromSemantics = false,
     this.onImageDimensions,
@@ -51,7 +49,6 @@ class KubusCachedImage extends StatefulWidget {
   State<KubusCachedImage> createState() => _KubusCachedImageState();
 
   final String? imageUrl;
-  final Map<String, String>? headers;
   final BoxFit fit;
   final double? width;
   final double? height;
@@ -85,8 +82,6 @@ class KubusCachedImage extends StatefulWidget {
 
   final int? maxDisplayWidth;
   final String? cacheVersion;
-  final IconData icon;
-  final double iconSize;
   final String? semanticLabel;
   final bool excludeFromSemantics;
   final ValueChanged<Size>? onImageDimensions;
@@ -166,10 +161,11 @@ class KubusCachedImage extends StatefulWidget {
       }
       if (candidateIndex >= candidates.length) {
         state._hasDecodedFrame = false;
-        return _withFallbackSemantics(
+        return fallbackImageSemantics(
           errorBuilder?.call(context, const _KubusRecentImageFailure(), null) ??
               _buildFallback(context),
           resolvedSemanticLabel,
+          exclude: excludeFromSemantics,
         );
       }
     }
@@ -177,9 +173,10 @@ class KubusCachedImage extends StatefulWidget {
     final urlWithVersion = withStableVersion(resolved, cacheVersion);
     if (urlWithVersion == null || urlWithVersion.isEmpty) {
       state._hasDecodedFrame = false;
-      return _withFallbackSemantics(
+      return fallbackImageSemantics(
         _buildFallback(context),
         resolvedSemanticLabel,
+        exclude: excludeFromSemantics,
       );
     }
 
@@ -206,7 +203,6 @@ class KubusCachedImage extends StatefulWidget {
 
     return Image.network(
       urlWithVersion,
-      headers: headers,
       width: width,
       height: height,
       fit: fit,
@@ -230,9 +226,10 @@ class KubusCachedImage extends StatefulWidget {
         KubusMediaFailureRegistry.shared.markFailed(urlWithVersion);
         if (candidateIndex + 1 < candidates.length) {
           state._advanceCandidate(candidateIndex);
-          return _withFallbackSemantics(
+          return fallbackImageSemantics(
             _buildFallback(context),
             resolvedSemanticLabel,
+            exclude: excludeFromSemantics,
           );
         }
         // Every candidate failed: show the placeholder, never a broken-image
@@ -243,16 +240,21 @@ class KubusCachedImage extends StatefulWidget {
         } else {
           fallback = _buildFallback(context);
         }
-        return _withFallbackSemantics(fallback, resolvedSemanticLabel);
+        return fallbackImageSemantics(
+          fallback,
+          resolvedSemanticLabel,
+          exclude: excludeFromSemantics,
+        );
       },
       loadingBuilder: (context, child, progress) {
         // Image.network keeps its last decoded frame when gaplessPlayback is
         // enabled. Keep that painted child during a URL refresh; the fallback
         // is only for the initial load before any frame has decoded.
         if (state._hasDecodedFrame) return child;
-        return _withFallbackSemantics(
+        return fallbackImageSemantics(
           placeholderBuilder?.call(context) ?? _buildFallback(context),
           resolvedSemanticLabel,
+          exclude: excludeFromSemantics,
         );
       },
     );
@@ -264,25 +266,15 @@ class KubusCachedImage extends StatefulWidget {
     return trimmed;
   }
 
-  Widget _withFallbackSemantics(Widget child, String? resolvedLabel) {
-    if (excludeFromSemantics) return ExcludeSemantics(child: child);
-    if (resolvedLabel == null) return child;
-    return Semantics(
-      image: true,
-      label: resolvedLabel,
-      child: ExcludeSemantics(child: child),
-    );
-  }
-
-  Widget _buildFallback(BuildContext context, {IconData? icon}) {
+  Widget _buildFallback(BuildContext context) {
     if (placeholderBuilder != null) return placeholderBuilder!(context);
     final scheme = Theme.of(context).colorScheme;
     return ColoredBox(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
       child: Center(
         child: KubusStockIcon(
-          icon ?? this.icon,
-          size: iconSize,
+          Icons.image_outlined,
+          size: 22,
           color: scheme.onSurfaceVariant,
         ),
       ),

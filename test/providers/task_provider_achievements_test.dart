@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' as achievements;
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -22,12 +23,11 @@ void main() {
     provider.applyAchievementResult(
       achievements.AchievementEventResult(
         progress: [
-          achievements.AchievementProgress(
-            achievementCode: 'first_post',
+          AchievementProgress(
+            achievementId: 'first_post',
             currentProgress: 1,
-            requiredCount: 1,
             isCompleted: true,
-            completedAt: DateTime.utc(2026, 5, 25),
+            completedDate: DateTime.utc(2026, 5, 25),
           ),
         ],
         unlocked: [

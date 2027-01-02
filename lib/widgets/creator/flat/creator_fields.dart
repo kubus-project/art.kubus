@@ -8,7 +8,6 @@ import '../../../utils/kubus_family_tokens.dart';
 import '../../common/kubus_family_brand.dart';
 import '../../common/kubus_icon.dart';
 import '../../inline_loading.dart';
-import '../../common/kubus_kind_square.dart';
 import '../../forms/kubus_form.dart'
     show kubusCreatorFieldHeight, kubusPressedFieldPadding;
 
@@ -617,6 +616,16 @@ class CreatorLink extends StatelessWidget {
   /// Removes something for good: red, underlined like every other link.
   final bool isDestructive;
 
+  static Widget leading(
+    String label,
+    KubusGlyph icon,
+    VoidCallback onPressed,
+  ) =>
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
+      );
+
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
@@ -665,36 +674,32 @@ class CreatorLink extends StatelessWidget {
   }
 }
 
-/// What went wrong, in words, beside a 13 px square in the error colour.
-class CreatorProblem extends StatelessWidget {
-  const CreatorProblem(this.text, {super.key});
+class CreatorFieldPair extends StatelessWidget {
+  const CreatorFieldPair(this.first, this.second, {super.key});
 
-  final String text;
+  final Widget first;
+  final Widget second;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                  top: KubusKindSquare.topBeside(
-                      context, KubusFamilyType.of(context).body)),
-              child: ColoredBox(
-                color: KubusColorRoles.of(context).destructive,
-                child: const SizedBox.square(dimension: KubusSpace.s13),
-              ),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: KubusFamilyBrandText(
-                text,
-                style: KubusFamilyType.of(context).body,
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      first,
+                      const SizedBox(height: KubusSpace.s21),
+                      second,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: first),
+                      const SizedBox(width: KubusSpace.s13),
+                      Expanded(child: second),
+                    ],
+                  ),
       );
 }
 

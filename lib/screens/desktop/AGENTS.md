@@ -24,21 +24,21 @@ Only release and emergency hotfix pull requests target `master`.
 ## Desktop map specifics (from `lib/screens/desktop/desktop_map_screen.dart`)
 - Uses the same `MapMarkerService` and the same `'mapIsometricView'` and `'mapWalkingNavigation'` flags as mobile.
 - The desktop nearby list is a local overlay inside the map `Stack`, not a panel in the shell's right "functions" sidebar (the screen only calls `DesktopShellScope.closeFunctionsPanel()` defensively).
-- Map contextual surfaces reuse `buildKubusMapGlassSurface` (`lib/widgets/map/kubus_map_glass_surface.dart`); do not add a new glass style.
-- Existing desktop surfaces use glass UI tokens (`KubusGlassEffects` in `lib/utils/design_tokens.dart`, for example the home screen) with `KubusSpacing` and `KubusRadius`: keep them where they are, and do not add a new glass surface.
+- Use the [family map controls](../../../docs/map-system.md#navigation-camera-and-panel-continuity). Desktop Home uses the shared Home layout.
+- Older desktop components (`lib/screens/desktop/components/desktop_widgets.dart`) draw glass UI tokens: keep them where they are, and do not add a new glass surface.
 - Travel mode loads the markers inside the visible viewport (`BackendApiService.getArtMarkersInBounds` through `MapMarkerService`), never a huge radius.
 
 ## Theme + tokens
 - Use `ThemeProvider` + `Theme.of(context).colorScheme`.
 - Use tokens from `lib/utils/design_tokens.dart` (spacing, radius, layout) and semantic roles; domain models do not own UI colors.
-- New UI follows the family design: brand names in lower case, the word `kubus` always bold italic, and no eyebrow labels, pills, mono captions, gradients or glass. Reduced motion must look right: inspect that mode first.
+- New UI follows the [Design system](../../../docs/DESIGN_SYSTEM.md). Reduced motion must look right: inspect that mode first.
 - Guard widget state after awaits (`if (!mounted) return;`) and dispose listeners and timers.
 
 ## Audit watchlist (desktop screens)
 - Keep desktop/mobile feature parity for map style fixes and tutorial overlay behavior.
 
 ## Spatial system
-`desktop_map_screen.dart` mirrors the phone map's spatial behaviour (levels of detail, constraints chips, session memory, selection pinning, follow-me yielding to a map target or search result). Change both together; see the root `AGENTS.md` and `docs/map-system.md`. Both screens stay on the shared map controller and selection owner.
+`desktop_map_screen.dart` mirrors the phone map's spatial behaviour. Change both together; see the root `AGENTS.md` and the [Map system](../../../docs/map-system.md).
 
 ## Keeping this file true
 A change that makes this file wrong (a path, class, flag, command or rule) updates it in the same pull request. At each release it is read against the code once and re-dated.

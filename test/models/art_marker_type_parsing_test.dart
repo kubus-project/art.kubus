@@ -52,6 +52,16 @@ void main() {
     }
   });
 
+  test('marker and subject tokens share primary type parsing', () {
+    final markerType = parse(<String, dynamic>{'markerType': 'street art'});
+    final subjectType = parse(<String, dynamic>{
+      'metadata': const <String, dynamic>{'subjectType': 'street art'},
+    });
+
+    expect(markerType.type, ArtMarkerType.streetArt);
+    expect(subjectType.type, ArtMarkerType.streetArt);
+  });
+
   test('exhibition subject metadata overrides event transport type', () {
     final marker = parse(<String, dynamic>{
       'markerType': 'event',

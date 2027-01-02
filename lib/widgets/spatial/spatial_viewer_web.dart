@@ -20,10 +20,8 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_problem_line.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
+import 'spatial_large_confirm.dart';
 import '../kubus_button.dart';
-import '../glass_components.dart';
-import '../../widgets/common/kubus_account_watch.dart';
-import '../../widgets/common/kubus_whole_words.dart';
 import '../common/kubus_tap_area.dart';
 
 /// Flutter web splat viewer.
@@ -455,39 +453,10 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
 
   /// Asks before a large download. Returns true when the visitor continues.
   Future<bool> _confirmLarge(SpatialVariant variant) async {
-    final l10n = AppLocalizations.of(context)!;
-    final archive = variant.role == 'spatial_archive';
     _confirming = true;
-    final confirmed = await showAccountDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        title: KubusWholeWords(
-            child: Text(
-          archive
-              ? l10n.spatialArchiveConfirmTitle
-              : l10n.spatialFullConfirmTitle,
-        )),
-        content: Text(
-          variant.sizeBytes > 0
-              ? l10n.spatialArchiveConfirmBody(
-                  NodeStatePresentation.formatBytes(variant.sizeBytes),
-                )
-              : l10n.spatialArchiveConfirmBodyUnknownSize,
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            child: Text(l10n.commonContinue),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-          ),
-        ],
-      ),
-    );
+    final confirmed = await showLargeSpatialConfirm(context, variant);
     _confirming = false;
-    return confirmed == true && mounted;
+    return confirmed && mounted;
   }
 
   /// Starts the archive tier, after a confirmation when it is large.
@@ -530,14 +499,14 @@ class _WebSpatialViewerState extends State<WebSpatialViewer> {
     final bytes = _session.archive?.sizeBytes ?? 0;
     return bytes > 0
         ? l10n.spatialLoadArchiveQualityWithSize(
-            NodeStatePresentation.formatBytes(bytes),
+            NodeStatePresentation.formatBytes(bytes, locale: l10n.localeName),
           )
         : l10n.spatialLoadArchiveQuality;
   }
 
   String _fullLabel(AppLocalizations l10n, int bytes) => bytes > 0
       ? l10n.spatialLoadFullQualityWithSize(
-          NodeStatePresentation.formatBytes(bytes),
+          NodeStatePresentation.formatBytes(bytes, locale: l10n.localeName),
         )
       : l10n.spatialLoadFullQuality;
 

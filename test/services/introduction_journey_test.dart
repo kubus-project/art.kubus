@@ -102,7 +102,6 @@ void main() {
         accountState: IntroductionAccountState.newAccount,
         hasKeptAction: false,
         personKind: UserPersona.creator,
-        approvalStatus: IntroductionApprovalStatus.notSubmitted,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -121,7 +120,6 @@ void main() {
         accountState: IntroductionAccountState.newAccount,
         hasKeptAction: false,
         personKind: UserPersona.creator,
-        approvalStatus: IntroductionApprovalStatus.pending,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -140,7 +138,6 @@ void main() {
         accountState: IntroductionAccountState.newAccount,
         hasKeptAction: false,
         personKind: UserPersona.creator,
-        approvalStatus: IntroductionApprovalStatus.approved,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -159,7 +156,6 @@ void main() {
         accountState: IntroductionAccountState.newAccount,
         hasKeptAction: false,
         personKind: UserPersona.institution,
-        approvalStatus: IntroductionApprovalStatus.notSubmitted,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -214,7 +210,6 @@ void main() {
         accountState: IntroductionAccountState.existingAccount,
         hasKeptAction: true,
         personKind: UserPersona.creator,
-        approvalStatus: IntroductionApprovalStatus.notSubmitted,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -226,7 +221,6 @@ void main() {
         accountState: IntroductionAccountState.existingAccount,
         hasKeptAction: true,
         personKind: UserPersona.creator,
-        approvalStatus: IntroductionApprovalStatus.pending,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -240,7 +234,6 @@ void main() {
         resumeInterruptedJourney: true,
         hasKeptAction: false,
         personKind: UserPersona.institution,
-        approvalStatus: IntroductionApprovalStatus.pending,
         emailConfirmed: true,
         web3Build: true,
       ),
@@ -274,13 +267,13 @@ void main() {
         web3Build: true,
       ),
     );
-    final account = plan.step(IntroductionStep.account)!;
-    final verify = plan.step(IntroductionStep.verifyEmail)!;
+    final account = _step(plan, IntroductionStep.account)!;
+    final verify = _step(plan, IntroductionStep.verifyEmail)!;
 
     expect(account.progressIndex, 1);
     expect(verify.progressIndex, 1);
     expect(plan.progressTotal, 4);
-    expect(plan.step(IntroductionStep.hello)!.countsAsProgress, isFalse);
+    expect(_step(plan, IntroductionStep.hello)!.progressIndex, isNull);
   });
 
   test('choosing artist or institution adds the fifth progress square', () {
@@ -293,14 +286,13 @@ void main() {
           accountState: IntroductionAccountState.newAccount,
           hasKeptAction: false,
           personKind: personKind,
-          approvalStatus: IntroductionApprovalStatus.notSubmitted,
           emailConfirmed: true,
           web3Build: true,
         ),
       );
       expect(plan.progressTotal, 5, reason: personKind.storageValue);
-      expect(plan.step(IntroductionStep.approval)!.progressIndex, 4);
-      expect(plan.step(IntroductionStep.allow)!.progressIndex, 5);
+      expect(_step(plan, IntroductionStep.approval)!.progressIndex, 4);
+      expect(_step(plan, IntroductionStep.allow)!.progressIndex, 5);
     }
   });
 
@@ -316,7 +308,11 @@ void main() {
     );
 
     expect(plan.progressTotal, 4);
-    expect(plan.step(IntroductionStep.wallet)!.countsAsProgress, isFalse);
-    expect(plan.step(IntroductionStep.backup)!.countsAsProgress, isFalse);
+    expect(_step(plan, IntroductionStep.wallet)!.progressIndex, isNull);
+    expect(_step(plan, IntroductionStep.backup)!.progressIndex, isNull);
   });
 }
+
+IntroductionJourneyStep? _step(
+        IntroductionJourneyPlan plan, IntroductionStep step) =>
+    plan.steps.where((item) => item.step == step).firstOrNull;

@@ -14,6 +14,20 @@ import '../support/external_wallet_signer_matchers.dart';
 const _mainnetChainId = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const _devnetChainId = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
 
+/// The chain state the Wallet Standard adapter reports for an account.
+ExternalWalletTransactionChainState _walletStandardState(List<String> chains) {
+  final account = WalletStandardAccountSnapshot(
+    address: 'wallet-test-address',
+    chains: chains,
+  );
+  return resolveWalletStandardAccount(
+    pickedAddress: account.address,
+    connectResultAccount: account,
+    hasSeenLiveAccount: false,
+    currentAccounts: [account],
+  ).transactionChainState;
+}
+
 Future<Object> _captureOutcome<T>(Future<T> future) => future.then<Object>(
       (value) => value as Object,
       onError: (Object error, StackTrace _) => error,
@@ -252,7 +266,6 @@ class _ModalConnector extends ChangeNotifier
     return true;
   }
 
-  @override
   String? solanaChainId() =>
       selectedChainId ??
       (approvedChainIds.isEmpty ? null : approvedChainIds.first);
@@ -359,7 +372,11 @@ void main() {
 
   tearDown(() {
     signer.resetModalConnectorForTesting();
-    signer.resetBrowserWalletService();
+    signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    signer.setConnectEnvironmentForTesting(
+      isWeb: false,
+      reownAvailable: false,
+    );
   });
 
   test('Reown transactions use Devnet only when the session approves it',
@@ -474,7 +491,7 @@ void main() {
 
   test('Wallet Standard accounts are checked against their reported chains',
       () async {
-    final devnetState = walletStandardSolanaChainState(['solana:devnet']);
+    final devnetState = _walletStandardState(['solana:devnet']);
     expect(devnetState, ExternalWalletTransactionChainState.devnet);
     final devnet = _BrowserConnector(devnetState);
     signer.replaceBrowserWalletService(devnet);
@@ -485,7 +502,7 @@ void main() {
     expect(await signer.signTransactionBase64('unsigned'), 'signed');
     expect(devnet.requests, ['sign']);
 
-    final mainnetState = walletStandardSolanaChainState(['solana:mainnet']);
+    final mainnetState = _walletStandardState(['solana:mainnet']);
     expect(mainnetState, ExternalWalletTransactionChainState.otherChain);
     final mainnet = _BrowserConnector(mainnetState);
     signer.replaceBrowserWalletService(mainnet);

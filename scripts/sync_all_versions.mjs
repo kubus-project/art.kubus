@@ -133,13 +133,6 @@ function syncPackageJson(repoDir, manifest, changes) {
   const data = readJson(filePath);
   data.version = manifest.version;
 
-  // Ensure sync scripts exist
-  if (!data.scripts) {
-    data.scripts = {};
-  }
-  data.scripts['sync:version'] = data.scripts['sync:version'] || 'node scripts/sync_version.js';
-  data.scripts['sync:versions'] = 'npm run sync:version';
-
   writeJsonIfChanged(filePath, data, changes);
 }
 
@@ -254,15 +247,6 @@ function syncFlutterRepo(repoDir, manifest, changes) {
     defaultValue: ${numericBuildNumber},
   );`,
       'AppInfo.buildNumber'
-    );
-    raw = replaceOrThrow(
-      raw,
-      /static const String buildDate\s*=\s*(?:String\.fromEnvironment\(\s*'KUBUS_BUILD_DATE',\s*defaultValue:\s*'[^']+',\s*\)|'[^']+');/,
-      `static const String buildDate = String.fromEnvironment(
-    'KUBUS_BUILD_DATE',
-    defaultValue: '${manifest.buildDate}',
-  );`,
-      'AppInfo.buildDate'
     );
 
     writeIfChanged(configPath, raw, changes);

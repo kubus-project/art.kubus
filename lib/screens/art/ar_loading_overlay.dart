@@ -10,12 +10,10 @@ class ArLoadingStatusLine {
   const ArLoadingStatusLine({
     required this.text,
     required this.style,
-    this.textAlign = TextAlign.center,
   });
 
   final String text;
   final TextStyle style;
-  final TextAlign textAlign;
 }
 
 /// Loading artwork and status copy for a bounded AR surface.
@@ -101,7 +99,7 @@ class ArLoadingLayout extends StatelessWidget {
           if (index > 0) SizedBox(height: statusLineSpacing),
           Text(
             statusLines[index].text,
-            textAlign: statusLines[index].textAlign,
+            textAlign: TextAlign.center,
             style: defaultStyle.merge(statusLines[index].style),
           ),
         ],
@@ -124,7 +122,7 @@ class ArLoadingLayout extends StatelessWidget {
           text: line.text,
           style: defaultStyle.merge(line.style),
         ),
-        textAlign: line.textAlign,
+        textAlign: TextAlign.center,
         textDirection: Directionality.of(context),
         textScaler: textScaler,
         locale: Localizations.maybeLocaleOf(context),

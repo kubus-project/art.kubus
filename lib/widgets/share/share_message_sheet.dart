@@ -16,6 +16,7 @@ import '../common/programme_load_failure.dart';
 import '../creator/flat/creator_fields.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../inline_loading.dart';
+import '../common/kubus_problem_line.dart';
 
 class ShareMessageSheet extends StatefulWidget {
   const ShareMessageSheet({
@@ -102,27 +103,11 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     }
 
     try {
-      final response = await BackendApiService()
-          .search(query: q, type: 'profiles', limit: 20);
+      final found = await BackendApiService().searchProfiles(q);
       if (!mounted || generation != _searchGeneration) return;
 
-      final results = response['results'];
-      if (response['success'] != true || results is! Map) {
-        _finishFailedSearch(generation);
-        return;
-      }
-      final profiles = results['profiles'];
-      if (profiles is! List) {
-        _finishFailedSearch(generation);
-        return;
-      }
-
-      final list = <Map<String, dynamic>>[];
-      for (final profile in profiles) {
-        if (profile is Map<String, dynamic>) list.add(profile);
-      }
       setState(() {
-        _searchResults = list;
+        _searchResults = found;
         _isSearching = false;
         _searchFailed = false;
       });
@@ -152,18 +137,9 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
   Future<void> _sendTo(Map<String, dynamic> profile, String name) async {
     if (_isSending) return;
 
-    final walletAddr = (profile['wallet_address'] ??
-            profile['walletAddress'] ??
-            profile['wallet'] ??
-            profile['walletAddr'] ??
-            profile['id'])
-        ?.toString()
-        .trim();
-
-    final rawUsername = (profile['username'] ?? '').toString().trim();
-    final username = rawUsername.startsWith('@')
-        ? rawUsername.substring(1).trim()
-        : rawUsername;
+    final identity = _profileIdentity(profile);
+    final walletAddr = identity.walletAddr;
+    final username = identity.username;
     final recipientWallet =
         (walletAddr?.isNotEmpty == true ? walletAddr! : username).trim();
     if (recipientWallet.isEmpty) return;
@@ -208,17 +184,9 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     AppLocalizations l10n,
     Map<String, dynamic> profile,
   ) {
-    final walletAddr = (profile['wallet_address'] ??
-            profile['walletAddress'] ??
-            profile['wallet'] ??
-            profile['walletAddr'] ??
-            profile['id'])
-        ?.toString()
-        .trim();
-    final rawUsername = (profile['username'] ?? '').toString().trim();
-    final username = rawUsername.startsWith('@')
-        ? rawUsername.substring(1).trim()
-        : rawUsername;
+    final identity = _profileIdentity(profile);
+    final walletAddr = identity.walletAddr;
+    final username = identity.username;
     final displayName =
         (profile['displayName'] ?? profile['display_name'])?.toString().trim();
     final avatar = (profile['avatar'] ?? profile['avatar_url'])?.toString();
@@ -325,7 +293,7 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
             ),
             if (_sendError != null) ...[
               const SizedBox(height: KubusSpace.s13),
-              CreatorProblem(_sendError!),
+              KubusProblemLine(_sendError!),
             ],
             const SizedBox(height: KubusSpace.s13),
             if (_isSearching)
@@ -365,5 +333,22 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         ),
       ),
     );
+  }
+
+  ({String? walletAddr, String username}) _profileIdentity(
+    Map<String, dynamic> profile,
+  ) {
+    final walletAddr = (profile['wallet_address'] ??
+            profile['walletAddress'] ??
+            profile['wallet'] ??
+            profile['walletAddr'] ??
+            profile['id'])
+        ?.toString()
+        .trim();
+    final rawUsername = (profile['username'] ?? '').toString().trim();
+    final username = rawUsername.startsWith('@')
+        ? rawUsername.substring(1).trim()
+        : rawUsername;
+    return (walletAddr: walletAddr, username: username);
   }
 }

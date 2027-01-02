@@ -36,10 +36,10 @@ class KubusCubeItem {
     required this.onPressed,
     this.photo,
     this.id,
-    this.isNew = false,
-    this.semanticLabel,
     this.keepsStartEdge = false,
   })  : glyph = null,
+        isNew = false,
+        semanticLabel = null,
         isOpen = false,
         current = null,
         showLabel = true,
@@ -523,6 +523,37 @@ class KubusCubePainter extends CustomPainter {
       old.openEdge != openEdge;
 }
 
+/// The ink edge of a cube's right face, over a picture that fills it. The cube
+/// stands in the top left corner with edges of [edge].
+class KubusCubeRightOutlinePainter extends CustomPainter {
+  const KubusCubeRightOutlinePainter({required this.edge, required this.ink});
+
+  final double edge;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = math.sqrt(3) * edge;
+    canvas.drawPath(
+      Path()
+        ..addPolygon([
+          Offset(w / 2, edge),
+          Offset(w, edge / 2),
+          Offset(w, 1.5 * edge),
+          Offset(w / 2, 2 * edge),
+        ], true),
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(KubusCubeRightOutlinePainter old) =>
+      old.edge != edge || old.ink != ink;
+}
+
 /// The columns a stair stands on.
 @immutable
 class KubusStairSteps {
@@ -568,7 +599,7 @@ class KubusStairSteps {
   double get rise => KubusTitleRamp.slope * (column + gap);
 }
 
-/// A menu of cubes that climbs or falls with the screen's title.
+/// A menu of cubes that falls in equal steps.
 ///
 /// Use this on its own, under the title area. To rest a stair against the word
 /// itself, give the items to `KubusSquareTitle.stair`.
@@ -576,14 +607,12 @@ class KubusCubeStair extends StatelessWidget {
   const KubusCubeStair({
     super.key,
     required this.items,
-    required this.slant,
     this.columnWidth,
     this.step,
   });
 
   /// At most four on a phone and three in the title columns on desktop.
   final List<KubusCubeItem> items;
-  final KubusSlant slant;
   final double? columnWidth;
   final double? step;
 
@@ -598,9 +627,7 @@ class KubusCubeStair extends StatelessWidget {
             step: step,
           );
           final labelled = KubusCube.labelsFit(context, items, steps.column);
-          double top(int index) =>
-              steps.rise *
-              (slant == KubusSlant.falling ? index : items.length - 1 - index);
+          double top(int index) => steps.rise * index;
           var height = 0.0;
           for (final (index, item) in items.indexed) {
             height = math.max(
@@ -625,7 +652,6 @@ class KubusCubeStair extends StatelessWidget {
                     child: KubusCube(
                       item: item,
                       width: steps.column,
-                      slant: slant,
                       labelled: labelled,
                     ),
                   ),

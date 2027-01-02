@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -9,11 +7,11 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/messaging/private_message_attachment.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/frames.dart';
 
 const route =
     '/api/messages/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/messages/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/attachments/cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -65,41 +63,26 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
-          final boundaryKey = GlobalKey();
           await tester.pumpWidget(MaterialApp(
             locale: Locale(locale),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             theme: dark ? theme.darkTheme : theme.lightTheme,
-            home: RepaintBoundary(
-                key: boundaryKey,
-                child: const Scaffold(
-                    body: Center(
-                        child: PrivateMessageAttachment(
-                  url: route,
-                  filename: 'synthetic-private-image.png',
-                  mimeType: 'image/png',
-                )))),
+            home: const Scaffold(
+                body: Center(
+                    child: PrivateMessageAttachment(
+              url: route,
+              filename: 'synthetic-private-image.png',
+              mimeType: 'image/png',
+            ))),
           ));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.byType(Image), findsOneWidget);
           expect(find.byType(TextButton), findsOneWidget);
-          final evidence = Platform.environment['KUBUS_TEST_EVIDENCE_DIR'];
-          if (evidence != null) {
-            await tester.runAsync(() async {
-              final boundary = boundaryKey.currentContext!.findRenderObject()
-                  as RenderRepaintBoundary;
-              final image = await boundary.toImage();
-              final data =
-                  await image.toByteData(format: ui.ImageByteFormat.png);
-              await File(
-                      '$evidence/attachment-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}.png')
-                  .writeAsBytes(data!.buffer.asUint8List());
-              image.dispose();
-            });
-          }
-          await AccountIdentity.notifyChanged();
+          await saveFrame(tester,
+              'attachment-${width.toInt()}-$locale-${dark ? 'dark' : 'light'}');
+          AccountIdentity.notifyListenersChanged();
           await tester.pumpAndSettle();
           expect(find.byType(Image), findsNothing);
           expect(find.byType(TextButton), findsNothing);

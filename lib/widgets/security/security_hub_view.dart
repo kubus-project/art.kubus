@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'recent_sign_in_sheet.dart';
 import '../inline_loading.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +27,6 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/common/kubus_account_watch.dart';
-import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_flat_link.dart';
 import '../common/kubus_problem_line.dart';
@@ -43,18 +41,29 @@ import '../navigation/kubus_place.dart';
 import '../wallet_backup_prompts.dart';
 import 'security_danger_zone.dart';
 import 'security_method_row.dart';
+import '../common/kubus_copy.dart';
 
 enum SecurityHubMode {
   requiredSetup,
   manage,
 }
 
-enum SecuritySection {
-  localDevice,
-  account,
-  wallet,
-  danger,
-}
+/// The stored names of the auto-lock times and how they are shown.
+Map<String, String> autoLockLabels(AppLocalizations l10n) => {
+      'Immediately': l10n.settingsAutoLockImmediately,
+      '10 seconds': l10n.settingsAutoLock10Seconds,
+      '30 seconds': l10n.settingsAutoLock30Seconds,
+      '1 minute': l10n.settingsAutoLock1Minute,
+      '5 minutes': l10n.settingsAutoLock5Minutes,
+      '15 minutes': l10n.settingsAutoLock15Minutes,
+      '30 minutes': l10n.settingsAutoLock30Minutes,
+      '1 hour': l10n.settingsAutoLock1Hour,
+      '3 hours': l10n.settingsAutoLock3Hours,
+      '6 hours': l10n.settingsAutoLock6Hours,
+      '12 hours': l10n.settingsAutoLock12Hours,
+      '1 day': l10n.settingsAutoLock1Day,
+      'Never': l10n.settingsAutoLockNever,
+    };
 
 enum _RequiredSetupStep {
   pin,
@@ -65,13 +74,11 @@ class SecurityHubView extends StatefulWidget {
   const SecurityHubView({
     super.key,
     required this.mode,
-    this.initialSection = SecuritySection.account,
     this.onRequiredSetupComplete,
     this.onBackupStateChanged,
   });
 
   final SecurityHubMode mode;
-  final SecuritySection initialSection;
   final VoidCallback? onRequiredSetupComplete;
   final Future<void> Function()? onBackupStateChanged;
 
@@ -503,19 +510,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final gate = context.read<SecurityGateProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final hasPin = await walletProvider.hasPin();
-    if (!mounted) return;
-    if (!hasPin) {
-      final values = await _showPinSheet();
-      if (!mounted || values == null) return;
-      final saved = await _setLocalPin(
-        pin: values.pin,
-        confirm: values.confirm,
-      );
-      if (!mounted || !saved) return;
-      final nowHasPin = await walletProvider.hasPin();
-      if (!mounted || !nowHasPin) return;
-    }
+    if (!await _ensurePinForBiometrics(walletProvider) || !mounted) return;
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -575,19 +570,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final gate = context.read<SecurityGateProvider>();
     final l10n = AppLocalizations.of(context)!;
-    final hasPin = await walletProvider.hasPin();
-    if (!mounted) return;
-    if (!hasPin) {
-      final values = await _showPinSheet();
-      if (!mounted || values == null) return;
-      final saved = await _setLocalPin(
-        pin: values.pin,
-        confirm: values.confirm,
-      );
-      if (!mounted || !saved) return;
-      final nowHasPin = await walletProvider.hasPin();
-      if (!mounted || !nowHasPin) return;
-    }
+    if (!await _ensurePinForBiometrics(walletProvider) || !mounted) return;
     setState(() => _busy = true);
     try {
       final current = await SettingsService.loadSettings();
@@ -621,6 +604,23 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _ensurePinForBiometrics(WalletProvider walletProvider) async {
+    final hasPin = await walletProvider.hasPin();
+    if (!mounted) return false;
+    if (!hasPin) {
+      final values = await _showPinSheet();
+      if (!mounted || values == null) return false;
+      final saved = await _setLocalPin(
+        pin: values.pin,
+        confirm: values.confirm,
+      );
+      if (!mounted || !saved) return false;
+      final nowHasPin = await walletProvider.hasPin();
+      if (!mounted || !nowHasPin) return false;
+    }
+    return true;
   }
 
   /// Adding or removing a passkey changes who can reach the account and, for a
@@ -659,7 +659,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         () => _passkeyProtectionService.registerAccountPasskey(
           api: BackendApiService(),
           deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
-          purpose: 'account_sign_in',
         ),
         attempt: attempt,
       );
@@ -687,7 +686,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final accountHeld = kubusAccountHeld(context);
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.securityHubRemoveAccountPasskeyTitle,
       body: l10n.securityHubRemoveAccountPasskeyBody,
       action: l10n.accountPasskeyRemoveAction,
@@ -774,7 +774,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final step = _holdIdentity();
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.securityHubRemoveWalletRecoveryPasskeyTitle,
       body: l10n.securityHubRemoveWalletRecoveryPasskeyBody,
       action: l10n.securityHubRemoveRecoveryPasskeyAction,
@@ -1060,7 +1061,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     if (_busy) return;
     final l10n = AppLocalizations.of(context)!;
     final step = _holdIdentity();
-    final confirmed = await _confirmDestructive(
+    final confirmed = await showKubusConfirm(
+      context,
       title: l10n.walletBackupProtectionDeleteBackupTitle,
       body: l10n.securityHubDeleteBackupDialogBody,
       action: l10n.walletBackupProtectionDeleteBackupAction,
@@ -1184,37 +1186,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     await _refresh();
     if (!mounted || !step.held()) return;
     await widget.onBackupStateChanged?.call();
-  }
-
-  Future<bool> _confirmDestructive({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final result = await showKubusDialog<bool>(
-      context: context,
-      builder: (dialogContext) => KubusAlertDialog(
-        size: KubusDialogSize.compact,
-        title: Text(title),
-        content: KubusFamilyBrandText(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: KubusColorRoles.of(dialogContext).destructive,
-              foregroundColor: KubusColorRoles.of(dialogContext).onDestructive,
-            ),
-            child: Text(action),
-          ),
-        ],
-      ),
-    );
-    return result == true;
   }
 
   String _friendlySecurityError(Object error, AppLocalizations l10n) {
@@ -1437,29 +1408,10 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     );
   }
 
-  String _autoLockLabel(String value, AppLocalizations l10n) =>
-      <String, String>{
-        'Immediately': l10n.settingsAutoLockImmediately,
-        '10 seconds': l10n.settingsAutoLock10Seconds,
-        '30 seconds': l10n.settingsAutoLock30Seconds,
-        '1 minute': l10n.settingsAutoLock1Minute,
-        '5 minutes': l10n.settingsAutoLock5Minutes,
-        '15 minutes': l10n.settingsAutoLock15Minutes,
-        '30 minutes': l10n.settingsAutoLock30Minutes,
-        '1 hour': l10n.settingsAutoLock1Hour,
-        '3 hours': l10n.settingsAutoLock3Hours,
-        '6 hours': l10n.settingsAutoLock6Hours,
-        '12 hours': l10n.settingsAutoLock12Hours,
-        '1 day': l10n.settingsAutoLock1Day,
-        'Never': l10n.settingsAutoLockNever,
-      }[value] ??
-      value;
-
   Future<void> _copyWalletAddress(String address) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
-    await Clipboard.setData(ClipboardData(text: address));
-    if (!mounted) return;
+    if (!await copyOrShow(context, address) || !mounted) return;
     messenger.showKubusSnackBar(
       SnackBar(content: Text(l10n.walletHomeAddressCopiedToast)),
       tone: KubusSnackBarTone.success,
@@ -1759,7 +1711,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         description: pinUnread
             ? l10n.securityStateNotRead
             : locksItself
-                ? _autoLockLabel(gate.settings.autoLockTime, l10n)
+                ? autoLockLabels(l10n)[gate.settings.autoLockTime] ??
+                    gate.settings.autoLockTime
                 : l10n.securityStateAutoLockOff,
         helper: !pinUnread && locksItself
             ? l10n.settingsAutoLockNotSignOutHint

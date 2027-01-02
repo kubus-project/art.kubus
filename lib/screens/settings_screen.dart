@@ -16,8 +16,8 @@ import '../providers/themeprovider.dart';
 import '../providers/config_provider.dart';
 import '../providers/glass_capabilities_provider.dart';
 import '../providers/notification_provider.dart';
-import '../providers/web3provider.dart';
 import '../providers/wallet_provider.dart';
+import '../utils/wallet_utils.dart';
 import '../utils/wallet_presentation_state.dart';
 import '../providers/platform_provider.dart';
 import '../providers/profile_provider.dart';
@@ -58,6 +58,7 @@ import 'web3/wallet/wallet_backup_protection_screen.dart';
 import 'auth/sign_in_screen.dart';
 import 'security/two_step_manage_screen.dart';
 import 'security/two_step_setup_screen.dart';
+import '../widgets/security/security_hub_view.dart';
 import '../../config/config.dart';
 import '../providers/locale_provider.dart';
 import '../utils/wallet_backup_status.dart';
@@ -83,7 +84,6 @@ import '../widgets/settings/account_passkeys_settings.dart';
 import '../widgets/settings/blocked_people_settings.dart';
 import '../utils/kubus_date_format.dart';
 import '../widgets/common/settings_check.dart';
-import '../widgets/creator/flat/creator_fields.dart';
 import '../widgets/common/kubus_whole_words.dart';
 import '../widgets/wallet/wallet_transaction_history_sheet.dart';
 
@@ -107,15 +107,6 @@ class SettingsScreen extends StatefulWidget {
   final String? initialPage;
   final bool desktop;
   final bool embeddedInShell;
-
-  @visibleForTesting
-  static bool showsInfrastructureGroup({
-    required bool hasAccountContext,
-    required bool devControls,
-    required bool wallet,
-    required bool availabilityNodes,
-  }) =>
-      hasAccountContext && (devControls || wallet || availabilityNodes);
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -203,7 +194,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final page = widget.initialPage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final wide = widget.desktop && MediaQuery.sizeOf(context).width >= 1024;
+      final wide = widget.desktop &&
+          MediaQuery.sizeOf(context).width >= KubusGrid.desktopFrom;
       if (_cameBack) {
         if (_selected != null && !wide) _keepStep(true);
       } else if (page != null) {
@@ -234,17 +226,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       mounted && !_changing && generation == _generation;
 
   Future<T?> _accountDialog<T>(
-      {required BuildContext context,
-      required WidgetBuilder builder,
-      bool barrierDismissible = true}) async {
+      {required BuildContext context, required WidgetBuilder builder}) async {
     final generation = _generation;
     Route<dynamic>? route;
     try {
       return await showKubusDialog<T>(
           context: context,
-          useBackdropFilterOverride: false,
-          barrierColor: settingsBarrier(context),
-          barrierDismissible: barrierDismissible,
+          barrierColor: kubusBarrierColor(context),
           builder: (ctx) {
             route = ModalRoute.of(ctx);
             if (route != null) _accountDialogs.add(route!);

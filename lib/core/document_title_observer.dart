@@ -177,12 +177,8 @@ class DocumentTitleObserver extends NavigatorObserver {
   }
 
   @override
-  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (route is! PageRoute<dynamic>) return;
-    _stack.remove(route);
-    _entityTitles.remove(route);
-    _schedule();
-  }
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      didPop(route, previousRoute);
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {

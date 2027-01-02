@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/web3/institution/institution_detail_screen.dart';
-import 'package:art_kubus/screens/web3/institution/institution_exhibitions.dart';
+import 'package:art_kubus/screens/web3/institution/institution_programme.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
@@ -366,7 +366,7 @@ void main() {
             body: ValueListenableBuilder<String>(
           valueListenable: selected,
           builder: (context, id, _) =>
-              InstitutionExhibitions(institutionId: id),
+              VenueProgramme(institutionId: id, events: false),
         )));
     selected.value = _other;
     await tester.pump();

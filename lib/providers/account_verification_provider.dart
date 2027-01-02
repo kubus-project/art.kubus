@@ -268,7 +268,6 @@ class AccountVerificationProvider extends ChangeNotifier {
     String? website,
     String? location,
     String? requesterTitle,
-    String? contactEmail,
     String? evidenceUrl,
     bool confirmNotDuplicate = false,
   }) async {
@@ -283,7 +282,6 @@ class AccountVerificationProvider extends ChangeNotifier {
       website: website,
       location: location,
       requesterTitle: requesterTitle,
-      contactEmail: contactEmail,
       evidenceUrl: evidenceUrl,
       confirmNotDuplicate: confirmNotDuplicate,
     );

@@ -6,16 +6,6 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
           ? l10n.authSecureAccountSettingsAddPasswordSubtitle
           : l10n.authSecureAccountSettingsAddEmailPasswordSubtitle;
 
-  Future<void> _handleReadOnlyWalletReconnect(
-    WalletProvider walletProvider,
-  ) async {
-    await WalletReconnectAction.handleReadOnlyReconnect(
-      context: context,
-      walletProvider: walletProvider,
-      refreshBackendSession: true,
-    );
-  }
-
   String _getCapabilityDisplayName(
     AppLocalizations l10n,
     PlatformCapability capability,
@@ -88,8 +78,6 @@ extension _SettingsScreenStatePart1 on _SettingsScreenState {
 // Part of signing out: it stays while the account leaves.
               closesWithAccount: false,
               size: KubusDialogSize.compact,
-              backgroundColor: Theme.of(dialogContext).colorScheme.surface,
-              shape: const RoundedRectangleBorder(),
               title: Text(l10n.desktopSettingsDisconnectWalletDialogTitle),
               content: Column(
                 mainAxisSize: MainAxisSize.min,

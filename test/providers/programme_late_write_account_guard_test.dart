@@ -21,7 +21,7 @@ final _poap = <String, dynamic>{
 class _Api extends Fake implements BackendApiService {
   final created = Completer<Exhibition?>();
   final updated = Completer<Exhibition?>();
-  final deleted = Completer<bool>();
+  final deleted = Completer<void>();
   final linked = Completer<Map<String, dynamic>>();
   final unlinked = Completer<Map<String, dynamic>>();
   final claimed = Completer<ExhibitionPoapStatus?>();
@@ -59,7 +59,7 @@ class _Api extends Fake implements BackendApiService {
       updated.future;
 
   @override
-  Future<bool> deleteExhibition(String id) => deleted.future;
+  Future<void> deleteExhibition(String id) => deleted.future;
 
   @override
   Future<Map<String, dynamic>> linkExhibitionArtworks(
@@ -70,6 +70,11 @@ class _Api extends Fake implements BackendApiService {
   Future<Map<String, dynamic>> unlinkExhibitionArtwork(
           String exhibitionId, String artworkId) =>
       unlinked.future;
+
+  @override
+  Future<Map<String, dynamic>> upsertExhibitionPoap(
+          String exhibitionId, Map<String, dynamic> payload) async =>
+      <String, dynamic>{};
 
   @override
   Future<ExhibitionPoapStatus?> claimExhibitionPoap(
@@ -117,7 +122,6 @@ void main() {
     expect(provider.exhibitions.map((e) => e.title), ['Second account']);
     expect(provider.exhibitionById('x')?.artworkIds, isEmpty);
     expect(provider.poapStatusFor('x'), isNull);
-    expect(provider.isMutating, isFalse);
     expect(provider.isRelationSyncing, isFalse);
     expect(provider.isPoapClaiming, isFalse);
   }
@@ -141,7 +145,7 @@ void main() {
   test('a late delete removes nothing', () async {
     final write = provider.deleteExhibition('x');
     await _switch(provider);
-    api.deleted.complete(true);
+    api.deleted.complete();
     await write;
     expectUntouched();
   });
@@ -170,7 +174,6 @@ void main() {
     await _switch(provider);
     api.uploaded.complete(<String, dynamic>{'uploadedUrl': '/cover.jpg'});
     expect(await write, isNull);
-    expect(provider.isUploadingCover, isFalse);
   });
 
   test('a late exhibition claim is not kept', () async {
@@ -192,23 +195,48 @@ void main() {
   });
 
   test('a late write does not end the busy state of the next one', () async {
-    final first = provider.updateExhibition('x', <String, dynamic>{});
+    final first = provider.linkExhibitionArtworks('x', ['art']);
     provider.clearAccountScopedState();
-    provider.createExhibition(<String, dynamic>{}).ignore();
-    api.updated.complete(null);
+    provider.unlinkExhibitionArtwork('x', 'art').ignore();
+    api.linked.complete(<String, dynamic>{});
     await first;
-    expect(provider.isMutating, isTrue);
+    expect(provider.isRelationSyncing, isTrue);
   });
 
   test('a late badge read leaves the newer read loading', () async {
-    final first = provider.fetchExhibitionPoap('x', force: true);
+    final first = provider.fetchExhibitionPoap('x');
     provider.clearAccountScopedState();
-    final second = provider.fetchExhibitionPoap('x', force: true);
+    final second = provider.fetchExhibitionPoap('x');
     api.badges.first.complete(null);
     await first;
     expect(provider.isPoapLoading, isTrue);
     api.badges.last.complete(null);
     await second;
     expect(provider.isPoapLoading, isFalse);
+  });
+  test('a badge read that began before a claim does not undo it', () async {
+    final read = provider.fetchExhibitionPoap('x');
+    final claim = provider.claimExhibitionPoap('x');
+    api.claimed.complete(ExhibitionPoapStatus.fromJson(_poap));
+    await claim;
+    api.badges.single.complete(ExhibitionPoapStatus.fromJson(
+        <String, dynamic>{..._poap, 'claimed': false}));
+    expect((await read)?.claimed, isTrue);
+    expect(provider.poapStatusFor('x')?.claimed, isTrue);
+  });
+
+  test('a failed refresh after a badge write keeps the next account\'s badge',
+      () async {
+    final write = provider.upsertExhibitionPoap('x', <String, dynamic>{});
+    while (api.badges.isEmpty) {
+      await pumpEventQueue();
+    }
+    await _switch(provider);
+    final next = provider.fetchExhibitionPoap('x');
+    api.badges.last.complete(ExhibitionPoapStatus.fromJson(_poap));
+    await next;
+    api.badges.first.completeError(StateError('outage'));
+    await write;
+    expect(provider.poapStatusFor('x'), isNotNull);
   });
 }

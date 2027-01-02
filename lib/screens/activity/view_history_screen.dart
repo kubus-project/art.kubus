@@ -17,17 +17,10 @@ import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/search/kubus_search_result_list.dart';
 import '../../widgets/search/kubus_search_result_row.dart';
 import '../../widgets/settings_confirmation.dart';
-import '../desktop/desktop_shell_scope.dart';
 
 /// The works opened on this device, newest first, by the local day.
-class ViewHistoryScreen extends StatefulWidget implements DesktopStripTitle {
-  const ViewHistoryScreen({super.key, this.embedded = false});
-
-  final bool embedded;
-
-  @override
-  String desktopStripTitle(BuildContext context) =>
-      AppLocalizations.of(context)!.viewHistoryHeading;
+class ViewHistoryScreen extends StatefulWidget {
+  const ViewHistoryScreen({super.key});
 
   @override
   State<ViewHistoryScreen> createState() => _ViewHistoryScreenState();
@@ -172,7 +165,7 @@ class _ViewHistoryScreenState extends State<ViewHistoryScreen> {
     return KubusPersonalPage(
       title: l10n.viewHistoryHeading,
       place: KubusPlace.profile,
-      embedded: widget.embedded,
+      embedded: false,
       children: children,
     );
   }

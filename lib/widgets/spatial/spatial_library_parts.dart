@@ -14,6 +14,7 @@ import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_tap_area.dart';
 import '../kubus_button.dart';
+import '../common/kubus_kind_square.dart';
 
 /// The action's name, made specific by what actually failed.
 ///
@@ -62,23 +63,11 @@ class SpatialStateLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = style ?? KubusFamilyType.of(context).body;
-    final line = MediaQuery.textScalerOf(context).scale(text.fontSize!) *
-        (text.height ?? 1.2);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: EdgeInsets.only(
-              top: ((line - KubusSpace.s13) / 2).clamp(0, double.infinity)),
-          child: ColoredBox(
-            color: color,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
-          ),
-        ),
-        const SizedBox(width: KubusSpace.s8),
-        Flexible(child: Text(label, style: text)),
-      ],
+    return KubusSquareLine(
+      color: color,
+      style: text,
+      shrink: true,
+      child: Text(label, style: text),
     );
   }
 }

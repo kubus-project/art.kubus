@@ -110,41 +110,17 @@ bool matchesCanonicalPublicEntry({
     return false;
   }
 
-  final requestedType = switch (requestedTarget.type) {
-    ShareEntityType.artwork => 'artwork',
-    ShareEntityType.profile => 'profile',
-    ShareEntityType.event => 'event',
-    ShareEntityType.exhibition => 'exhibition',
-    ShareEntityType.collection => 'collection',
-    ShareEntityType.post => 'post',
-    ShareEntityType.nft => 'collectible',
-    ShareEntityType.institution => 'institution',
-    ShareEntityType.marker => null,
-  };
-  if (requestedType == null ||
-      seededTarget.type != requestedType ||
+  if (requestedTarget.type == ShareEntityType.marker) return false;
+  if (seededTarget.type !=
+          PublicEntityTakeoverProvider.wireTypeFor(requestedTarget.type) ||
       seededTarget.id != requestedTarget.id.trim()) {
     return false;
   }
 
   final locale = requestedTarget.localeCode;
-  if (locale != 'en' && locale != 'sl') return false;
-  final segment = switch (requestedTarget.type) {
-    ShareEntityType.artwork => locale == 'sl' ? 'umetnine' : 'artworks',
-    ShareEntityType.profile => locale == 'sl' ? 'profili' : 'profiles',
-    ShareEntityType.event => locale == 'sl' ? 'dogodki' : 'events',
-    ShareEntityType.exhibition => locale == 'sl' ? 'razstave' : 'exhibitions',
-    ShareEntityType.collection => locale == 'sl' ? 'zbirke' : 'collections',
-    ShareEntityType.post => locale == 'sl' ? 'objave' : 'posts',
-    ShareEntityType.nft =>
-      locale == 'sl' ? 'zbirateljski-predmeti' : 'collectibles',
-    ShareEntityType.institution =>
-      locale == 'sl' ? 'institucije' : 'institutions',
-    ShareEntityType.marker => null,
-  };
-  if (segment == null) return false;
+  if (locale == null || (locale != 'en' && locale != 'sl')) return false;
   final requestedPath =
-      '/$locale/$segment/${Uri.encodeComponent(requestedTarget.id.trim())}';
+      requestedTarget.type.publicPath(requestedTarget.id, locale);
   return requestedPath == seededTarget.path;
 }
 
@@ -178,16 +154,9 @@ bool matchesLocalizedCanonicalPublicEntryAddress({
     return false;
   }
 
-  final englishPath = _localizedCanonicalPublicEntryPath(
-    requestedTarget.type,
-    requestedTarget.id,
-    'en',
-  );
-  final slovenianPath = _localizedCanonicalPublicEntryPath(
-    requestedTarget.type,
-    requestedTarget.id,
-    'sl',
-  );
+  final englishPath = requestedTarget.type.publicPath(requestedTarget.id, 'en');
+  final slovenianPath =
+      requestedTarget.type.publicPath(requestedTarget.id, 'sl');
   // The language may change; the query and the fragment belong to the link.
   final seededRoute = Uri.tryParse(seededTarget.browserRoute);
   return seededRoute != null &&
@@ -201,30 +170,6 @@ bool matchesLocalizedCanonicalPublicEntryAddress({
             canonicalPath: slovenianPath,
             browserPath: browserUri.path,
           ));
-}
-
-String? _localizedCanonicalPublicEntryPath(
-  ShareEntityType type,
-  String id,
-  String locale,
-) {
-  final segment = switch (type) {
-    ShareEntityType.artwork => locale == 'sl' ? 'umetnine' : 'artworks',
-    ShareEntityType.profile => locale == 'sl' ? 'profili' : 'profiles',
-    ShareEntityType.event => locale == 'sl' ? 'dogodki' : 'events',
-    ShareEntityType.exhibition => locale == 'sl' ? 'razstave' : 'exhibitions',
-    ShareEntityType.collection => locale == 'sl' ? 'zbirke' : 'collections',
-    ShareEntityType.post => locale == 'sl' ? 'objave' : 'posts',
-    ShareEntityType.nft =>
-      locale == 'sl' ? 'zbirateljski-predmeti' : 'collectibles',
-    ShareEntityType.institution =>
-      locale == 'sl' ? 'institucije' : 'institutions',
-    ShareEntityType.marker => null,
-  };
-  if (segment == null) {
-    return null;
-  }
-  return '/$locale/$segment/${Uri.encodeComponent(id.trim())}';
 }
 
 /// Keeps the mobile Navigator route identifiable as the exact browser entry
@@ -439,13 +384,11 @@ class DesktopShellScope extends InheritedWidget {
   void replaceSubScreen({
     required String title,
     required Widget child,
-    List<Widget>? actions,
     Key? key,
   }) {
     final screen = DesktopSubScreen(
       key: key ?? UniqueKey(),
       title: title,
-      actions: actions,
       child: child,
     );
     final replace = replaceScreen;
@@ -473,11 +416,10 @@ bool openInDesktopShell(
   BuildContext context, {
   required String title,
   required Widget child,
-  List<Widget>? actions,
 }) {
   final shellScope = DesktopShellScope.of(context);
   if (shellScope == null) return false;
-  shellScope.pushSubScreen(title: title, child: child, actions: actions);
+  shellScope.pushSubScreen(title: title, child: child);
   return true;
 }
 
@@ -486,9 +428,6 @@ Future<void> openInShell(
   required Widget page,
   required String title,
   Widget? phonePage,
-
-  /// The phone detail already owns its island and Back affordance.
-  bool phonePageOwnsIsland = false,
   bool replace = false,
 }) async {
   final shellScope = DesktopShellScope.of(context);
@@ -505,7 +444,6 @@ Future<void> openInShell(
     title: title,
     page: page,
     phonePage: phonePage,
-    phonePageOwnsIsland: phonePageOwnsIsland,
     place: _currentPhonePlace(context),
   );
   final route = MaterialPageRoute<void>(builder: (_) => routePage);
@@ -525,14 +463,12 @@ class _StandaloneShellRoute extends StatelessWidget {
     required this.title,
     required this.page,
     required this.phonePage,
-    required this.phonePageOwnsIsland,
     required this.place,
   });
 
   final String title;
   final Widget page;
   final Widget? phonePage;
-  final bool phonePageOwnsIsland;
   final KubusPlace place;
 
   @override
@@ -544,7 +480,8 @@ class _StandaloneShellRoute extends StatelessWidget {
     }
     return KubusPhoneDetailFrame(
       place: place,
-      showIsland: !phonePageOwnsIsland,
+      // The phone detail already owns its island and Back affordance.
+      showIsland: false,
       child: phonePage ?? page,
     );
   }
@@ -585,9 +522,6 @@ enum DesktopFunctionsPanel {
 class DesktopSubScreen extends StatefulWidget {
   // One block inside the corner, then the square, its block and a title gap.
   static const _inset = KubusOffsetBlock.desktopDepth;
-  static const _leadingGap = KubusOffsetBlock.desktopDepth + KubusSpace.s13;
-  static const titleInset =
-      _inset + KubusHeaderMetrics.actionHitArea + _leadingGap;
 
   final String title;
   final Widget child;
@@ -683,12 +617,9 @@ class _DesktopSubScreenState extends State<DesktopSubScreen> {
               color: roles.ground,
               child: KubusScreenHeaderBar(
                 title: title,
-                compact: true,
                 minHeight: KubusHeaderMetrics.actionHitArea,
-                titleStyle: KubusTextStyles.screenTitle,
                 titleColor: roles.foreground,
                 leading: back,
-                leadingGap: DesktopSubScreen._leadingGap,
                 actions: actions,
                 padding: padding,
               ),

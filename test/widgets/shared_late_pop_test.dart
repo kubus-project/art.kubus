@@ -434,7 +434,7 @@ void main() {
       await _frames(tester);
       final l10n = AppLocalizations.of(
           tester.element(find.byType(desktop.UserProfileScreen)))!;
-      await tester.tap(find.byTooltip(l10n.userProfileMoreTooltip).first);
+      await tester.tap(find.byTooltip(l10n.commonMore).first);
       await _frames(tester);
       await tester.tap(find.text(l10n.userProfileMoreOptionsBlockUser));
       await _frames(tester);

@@ -113,7 +113,6 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     required String text,
   }) {
     _cells[identity] = _SideTooltipCell(
-      identity: identity,
       targetKey: targetKey,
       viewport: viewport,
       text: text,
@@ -205,7 +204,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
       if (fallback != null && _cells.containsKey(fallback)) {
         _show(fallback, _SideTooltipTrigger.focus);
       } else {
-        _hide(immediate: false);
+        _hide();
       }
     });
   }
@@ -248,7 +247,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     if (fallback != null && _cells.containsKey(fallback)) {
       _show(fallback, _SideTooltipTrigger.hover);
     } else {
-      _hide(immediate: false);
+      _hide();
     }
   }
 
@@ -267,7 +266,7 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     required bool enabled,
   }) {
     if (!enabled || text == null) {
-      _removeCell(identity, deferPortalMutation: true);
+      _removeCell(identity);
       return;
     }
     _setCell(
@@ -285,10 +284,9 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
   }
 
   @override
-  void cellDisposed(Object identity) =>
-      _removeCell(identity, deferPortalMutation: true);
+  void cellDisposed(Object identity) => _removeCell(identity);
 
-  void _removeCell(Object identity, {required bool deferPortalMutation}) {
+  void _removeCell(Object identity) {
     _cells.remove(identity);
     if (_pendingHoverOwner == identity) _cancelHoverTimer();
     if (_focusedOwner == identity) _focusedOwner = null;
@@ -314,17 +312,12 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     _animation.stop();
     _animation.value = 0;
     _scheduleHostRebuild();
-    if (deferPortalMutation) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _visibleCell == null && _portalShowing) {
-          _portalController.hide();
-          _portalShowing = false;
-        }
-      });
-    } else {
-      _portalController.hide();
-      _portalShowing = false;
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visibleCell == null && _portalShowing) {
+        _portalController.hide();
+        _portalShowing = false;
+      }
+    });
   }
 
   void _cancelHoverTimer() {
@@ -413,19 +406,10 @@ class KubusIslandSideTooltipHostState extends State<KubusIslandSideTooltipHost>
     _rebuild();
   }
 
-  void _hide({required bool immediate}) {
+  void _hide() {
     _visibleOwner = null;
     _visibleTrigger = null;
-    if (immediate) {
-      _visibleCell = null;
-      _targetRectInOverlay = null;
-      _animation
-        ..stop()
-        ..value = 0;
-      _hidePortal();
-    } else {
-      _animation.reverse();
-    }
+    _animation.reverse();
     _rebuild();
   }
 
@@ -637,13 +621,11 @@ enum _SideTooltipTrigger { focus, hover }
 
 class _SideTooltipCell {
   const _SideTooltipCell({
-    required this.identity,
     required this.targetKey,
     required this.viewport,
     required this.text,
   });
 
-  final Object identity;
   final GlobalKey targetKey;
   final RenderBox? viewport;
   final String text;

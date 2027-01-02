@@ -16,14 +16,12 @@ import '../../../providers/artwork_drafts_provider.dart';
 import '../../../services/account_identity.dart';
 import '../../../providers/collab_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/wallet_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/nft_minting_service.dart';
 import '../../../utils/artwork_navigation.dart';
 import '../../../utils/authored_by_self.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/image_dimensions.dart';
-import '../../../utils/wallet_utils.dart';
+import '../../../utils/wallet_action_guard.dart';
 import '../../../widgets/authored_by_self_toggle.dart';
 import '../../../widgets/collaboration_panel.dart';
 import '../../../widgets/common/kubus_family_brand.dart';
@@ -42,18 +40,14 @@ import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
 import 'artwork_ar_manager_screen.dart';
+import '../../../utils/map_coordinate_rules.dart';
+import '../../../utils/pick_image_file.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
   final String draftId;
-  final VoidCallback? onCreated;
-  final bool forceDraftOnly;
 
-  const ArtworkCreatorScreen({
-    super.key,
-    required this.draftId,
-    this.onCreated,
-    this.forceDraftOnly = false,
-  });
+  const ArtworkCreatorScreen({super.key, required this.draftId});
 
   @override
   State<ArtworkCreatorScreen> createState() => _ArtworkCreatorScreenState();
@@ -157,27 +151,18 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   // Helpers
   // ---------------------------------------------------------------------------
 
-  /// A coordinate as typed, with a comma or a dot.
-  static double? _coordinate(String text) =>
-      double.tryParse(text.trim().replaceAll(',', '.'));
-
-  bool _validateLatLng(double lat, double lng) =>
-      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-
   void _updateLocationFromFields(ArtworkDraftsProvider drafts) {
-    final lat = _coordinate(_latController.text);
-    final lng = _coordinate(_lngController.text);
-    if (lat == null || lng == null) return;
-    if (!_validateLatLng(lat, lng)) return;
-    setState(() => _location = LatLng(lat, lng));
+    final place = parseCoordinates(_latController.text, _lngController.text);
+    if (place == null) return;
+    setState(() => _location = place);
     drafts.updateLocation(
       draftId: widget.draftId,
       enabled: true,
       locationName: _locationNameController.text.trim().isEmpty
           ? null
           : _locationNameController.text.trim(),
-      latitude: lat,
-      longitude: lng,
+      latitude: place.latitude,
+      longitude: place.longitude,
     );
   }
 
@@ -185,15 +170,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (!AppConfig.web3Enabled || !AppConfig.allowsDestination('wallet')) {
       return '';
     }
-    final profileProvider = context.read<ProfileProvider>();
-    final walletProvider = context.read<WalletProvider?>();
-    final web3Provider = context.read<Web3Provider?>();
-    return WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: walletProvider?.currentWalletAddress ??
-          web3Provider?.walletAddress ??
-          '',
-    );
+    return actingWalletAddress(context);
   }
 
   Future<ImageDimensions?> _decodeImage(Uint8List bytes) =>
@@ -261,21 +238,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
+    final file = await pickImageFile(context, fallbackName: 'cover.png');
+    if (file == null || !mounted) return;
     final bytes = file.bytes;
-
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
 
     final decoded = await _decodeImage(bytes);
     if (!mounted) return;
@@ -307,7 +272,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setCover(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: file.name.trim().isEmpty ? 'cover.png' : file.name,
+      fileName: file.name,
       width: width,
       height: height,
     );
@@ -317,20 +282,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
 
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
+    final file = await pickImageFile(context, fallbackName: 'badge.png');
+    if (file == null || !mounted) return;
     final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonActionFailedToast)),
-      );
-      return;
-    }
 
     final decoded = await _decodeImage(bytes);
     if (!mounted) return;
@@ -354,7 +308,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     drafts.setPoapImage(
       draftId: widget.draftId,
       bytes: bytes,
-      fileName: file.name.trim().isEmpty ? 'badge.png' : file.name,
+      fileName: file.name,
       width: width,
       height: height,
     );
@@ -444,19 +398,16 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (latText.isEmpty || lngText.isEmpty) {
       return l10n.artworkDraftCoordinatesRequired;
     }
-    final lat = _coordinate(latText);
-    final lng = _coordinate(lngText);
-    if (lat == null || lng == null || !_validateLatLng(lat, lng)) {
-      return l10n.artworkDraftCoordinatesInvalid;
-    }
+    final place = parseCoordinates(latText, lngText);
+    if (place == null) return l10n.artworkDraftCoordinatesInvalid;
     drafts.updateLocation(
       draftId: widget.draftId,
       enabled: true,
       locationName: nameText.isEmpty ? null : nameText,
-      latitude: lat,
-      longitude: lng,
+      latitude: place.latitude,
+      longitude: place.longitude,
     );
-    _location = LatLng(lat, lng);
+    _location = place;
     return null;
   }
 
@@ -549,7 +500,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
     try {
       context.read<AppRefreshProvider>().triggerPortfolio();
-    } catch (_) {}
+    } catch (_) {
+      // The created artwork stays valid if this optional refresh fails.
+    }
 
     if (inviteResult != null) {
       messenger.showKubusSnackBar(SnackBar(content: Text(inviteResult)));
@@ -621,7 +574,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     if (!AppConfig.web3Enabled) return;
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final wallet = _resolveWalletAddress(context);
     final artwork = context
         .read<ArtworkDraftsProvider>()
@@ -653,7 +605,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       context: context,
       builder: (context) => KubusAlertDialog(
         size: KubusDialogSize.compact,
-        backgroundColor: scheme.surface,
         title: Text(l10n.pushArchiveObjectCreatingTitle),
         content: Row(
           children: [
@@ -681,7 +632,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         seriesName: seriesName,
         seriesDescription: seriesDescription,
         totalSupply: supply,
-        rarity: CollectibleRarity.rare,
         type: CollectibleType.nft,
         mintPrice: mintPrice,
         royaltyPercentage: royalty,
@@ -721,10 +671,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   void _done(ArtworkDraftsProvider drafts, Artwork created) {
-    if (widget.onCreated != null) {
-      widget.onCreated!.call();
-      return;
-    }
     _creatorRouteLeaving = true;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
@@ -874,7 +820,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       ],
       if (_needsCover && draft.coverBytes == null) ...[
         const SizedBox(height: KubusSpace.s13),
-        CreatorProblem(l10n.artworkDraftCoverRequired),
+        KubusProblemLine(l10n.artworkDraftCoverRequired),
       ],
       for (var i = 0; i < draft.gallery.length; i++)
         _galleryRow(drafts, draft, i),
@@ -954,7 +900,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final wide = KubusGrid.of(context).isDesktop;
-    final forced = widget.forceDraftOnly;
     final busy = draft.isSubmitting;
     final collab = AppConfig.isFeatureEnabled('collabInvites');
     final invites = draft.collaborationInvites.length;
@@ -982,13 +927,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         SettingsCheck(
           key: const Key('creator_keep_draft'),
           title: l10n.artworkCreatorKeepDraft,
-          help: !forced
-              ? l10n.artworkCreatorKeepDraftHelp
-              : (AppConfig.web3Enabled
-                  ? l10n.artworkCreatorDraftOnlyDao
-                  : l10n.artworkCreatorDraftOnlyUntilApproval),
-          value: forced || !draft.isPublic,
-          onChanged: forced || busy
+          help: l10n.artworkCreatorKeepDraftHelp,
+          value: !draft.isPublic,
+          onChanged: busy
               ? null
               : (v) => drafts.updateBasics(
                     draftId: widget.draftId,
@@ -1153,40 +1094,18 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
             draftId: widget.draftId,
             enabled: true,
             locationName: v.trim().isEmpty ? null : v.trim(),
-            latitude: _coordinate(_latController.text),
-            longitude: _coordinate(_lngController.text),
+            latitude: parseLatitude(_latController.text),
+            longitude: parseLongitude(_lngController.text),
           ),
         ),
         const SizedBox(height: KubusSpace.s21),
-        _pair(
+        CreatorFieldPair(
           coordinate(_latController, l10n.artworkCreatorLatitude),
           coordinate(_lngController, l10n.artworkCreatorLongitude),
         ),
       ],
     ];
   }
-
-  /// Two short fields side by side, or one under the other when narrow.
-  Widget _pair(Widget first, Widget second) => LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      first,
-                      const SizedBox(height: KubusSpace.s21),
-                      second,
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: first),
-                      const SizedBox(width: KubusSpace.s13),
-                      Expanded(child: second),
-                    ],
-                  ),
-      );
 
   // ---------------------------------------------------------------------------
   // Step 3: publish
@@ -1388,7 +1307,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
           maxLines: 3,
         ),
         gap,
-        _pair(
+        CreatorFieldPair(
           field(
             _nftSupplyController,
             l10n.artworkEditionSizeLabel,
@@ -1675,11 +1594,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final collab = AppConfig.isFeatureEnabled('collabInvites') &&
         context.read<ProfileProvider>().isSignedIn &&
         created.id.isNotEmpty;
-    Widget action(String label, KubusGlyph icon, VoidCallback onPressed) =>
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
-        );
     return [
       Semantics(
         liveRegion: true,
@@ -1731,13 +1645,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       ),
       const SizedBox(height: KubusSpace.s21),
       if (draft.arEnabled)
-        action(
+        CreatorLink.leading(
           l10n.artworkCreatorManageAr,
           KubusGlyph.scan,
           () => unawaited(_openArManager(created.id)),
         ),
       if (edition)
-        action(
+        CreatorLink.leading(
           l10n.artworkCreatorCreateEditionSeries,
           KubusGlyph.token,
           () => unawaited(_mintNftForCreated(draft: draft)),
@@ -1771,7 +1685,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final l10n = AppLocalizations.of(context)!;
     final wide = KubusGrid.of(context).isDesktop;
     final step = draft.currentStep;
-    final toDraft = widget.forceDraftOnly || !draft.isPublic;
+    final toDraft = !draft.isPublic;
     // What the last press said wins over an older publish error.
     final problem = _problem ?? draft.submitError;
 
@@ -1812,7 +1726,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (problem != null) ...[
-          CreatorProblem(problem),
+          KubusProblemLine(problem),
           const SizedBox(height: KubusSpace.s13),
         ],
         Wrap(
@@ -1863,11 +1777,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
         if (!_didInitFromDraft) {
           _applyDraftToControllers(draft);
-          if (widget.forceDraftOnly && draft.isPublic) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              drafts.updateBasics(draftId: widget.draftId, isPublic: false);
-            });
-          }
           _didInitFromDraft = true;
         }
 

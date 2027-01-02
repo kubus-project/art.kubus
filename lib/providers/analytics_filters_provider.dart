@@ -93,12 +93,4 @@ class AnalyticsFiltersProvider extends ChangeNotifier {
     _explicitMetricContexts.add(normalizedContext);
     notifyListeners();
   }
-
-  void setArtistTimeframe(String timeframe) {
-    setTimeframeFor(artistContextKey, timeframe);
-  }
-
-  void setInstitutionTimeframe(String timeframe) {
-    setTimeframeFor(institutionContextKey, timeframe);
-  }
 }

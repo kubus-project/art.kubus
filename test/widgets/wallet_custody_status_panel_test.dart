@@ -7,7 +7,6 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
-import 'package:art_kubus/widgets/common/kubus_flat_panel.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,6 +179,39 @@ void main() {
         find.text(l10n.walletSecurityRecoveryNotNeededValue), findsOneWidget);
   });
 
+  for (final (state, source) in const [
+    (WalletAuthorityState.localSignerReady, WalletSignerSource.local),
+    (WalletAuthorityState.externalWalletReady, WalletSignerSource.external),
+  ]) {
+    testWidgets('a wallet that can sign offers no restore or connect: $state',
+        (tester) async {
+      final external = source == WalletSignerSource.external;
+      await tester.pumpWidget(
+        _wrap(
+          WalletCustodyStatusPanel(
+            authority: _snapshot(
+              state: state,
+              signerSource: source,
+              hasLocalSigner: !external,
+              hasExternalSigner: external,
+              externalWalletConnected: external,
+              hasEncryptedBackup: true,
+            ),
+            onRestoreSigner: () {},
+            onConnectExternalWallet: () {},
+          ),
+          profile: _signedIn(method: AuthSignInMethod.email),
+        ),
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(WalletCustodyStatusPanel)),
+      )!;
+      expect(find.text(l10n.walletSecurityStatusTitle), findsOneWidget);
+      expect(find.text(l10n.walletSecurityRestoreSignerAction), findsNothing);
+      expect(find.text(l10n.walletSecurityConnectExternalAction), findsNothing);
+    });
+  }
+
   testWidgets(
       'walletless account shows no wallet as a neutral state, not an error',
       (tester) async {
@@ -302,7 +334,6 @@ void main() {
     final l10n = AppLocalizations.of(context)!;
     final bodySize = KubusFamilyType.of(context).body.fontSize;
 
-    expect(find.byType(KubusFlatPanel), findsNothing);
     for (final label in <String>[
       l10n.walletSecurityStatusTitle,
       l10n.walletSecuritySignInMethodLabel,

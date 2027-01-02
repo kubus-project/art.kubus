@@ -812,7 +812,11 @@ void main() {
     final (provider, api, item) = await waitingSave();
 
     AccountIdentity.setAccountKey('');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.session,
+      AccountIdentity.purgeChangedAccount,
+    );
     await provider.identityCleanupForTesting;
     await provider.initialize(syncBackend: false);
     expect(provider.savedPostIds, isEmpty, reason: 'a guest sees none of it');
@@ -831,7 +835,11 @@ void main() {
     final (provider, api, _) = await waitingSave();
 
     AccountIdentity.setAccountKey('');
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.session,
+      AccountIdentity.purgeChangedAccount,
+    );
     AccountIdentity.setAccountKey('account-b');
     AccountIdentity.notifyListenersChanged();
     await provider.identityCleanupForTesting;
@@ -845,7 +853,11 @@ void main() {
     final (provider, api, _) = await waitingSave();
 
     AccountIdentity.setAccountKey('');
-    await AccountIdentity.notifyChanged(kind: AccountCleanupKind.signOut);
+    AccountIdentity.notifyListenersChanged();
+    await AccountIdentity.runCleanup(
+      AccountCleanupKind.signOut,
+      AccountIdentity.purgeChangedAccount,
+    );
     await pumpEventQueue();
     await provider.identityCleanupForTesting;
     expect(await storedState(), everyElement(isNull));

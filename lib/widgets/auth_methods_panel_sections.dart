@@ -24,17 +24,14 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
     required this.roles,
     required this.showCompactEmailForm,
     required this.showInlineWalletFlow,
-    required this.compactLayout,
     required this.enableWallet,
     required this.enableEmail,
     required this.enableGoogle,
-    required this.showAlternativeMethods,
     required this.isGoogleSubmitting,
     required this.showPreferredGoogleContinuation,
     required this.emailFormShell,
     required this.inlineWalletSurface,
     required this.onShowCompactEmailForm,
-    required this.onToggleAlternativeMethods,
     required this.onShowConnectWalletModal,
     required this.onGooglePressed,
     this.onGoogleTimeout,
@@ -59,11 +56,9 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
   final KubusColorRoles roles;
   final bool showCompactEmailForm;
   final bool showInlineWalletFlow;
-  final bool compactLayout;
   final bool enableWallet;
   final bool enableEmail;
   final bool enableGoogle;
-  final bool showAlternativeMethods;
   final bool isGoogleSubmitting;
 
   /// The visitor already chose Google upstream (contextual gate) and this is
@@ -74,7 +69,6 @@ class AuthMethodsPanelRegistrationMethods extends StatelessWidget {
   final Widget emailFormShell;
   final Widget inlineWalletSurface;
   final VoidCallback onShowCompactEmailForm;
-  final ValueChanged<bool> onToggleAlternativeMethods;
   final VoidCallback onShowConnectWalletModal;
   final VoidCallback onGooglePressed;
   final ValueChanged<String>? onGoogleTimeout;
@@ -298,8 +292,6 @@ class AuthMethodsPanelEmailFormShell extends StatelessWidget {
 class AuthMethodsPanelInlineWalletSurface extends StatelessWidget {
   const AuthMethodsPanelInlineWalletSurface({
     super.key,
-    required this.initialStep,
-    required this.requiredWalletAddress,
     required this.onRequestClose,
     required this.onFlowComplete,
     required this.onSigningInChanged,
@@ -308,8 +300,6 @@ class AuthMethodsPanelInlineWalletSurface extends StatelessWidget {
 
   final ConnectWalletBack? back;
   final ValueChanged<bool> onSigningInChanged;
-  final int initialStep;
-  final String? requiredWalletAddress;
   final VoidCallback onRequestClose;
   final ValueChanged<Object?> onFlowComplete;
 
@@ -318,9 +308,7 @@ class AuthMethodsPanelInlineWalletSurface extends StatelessWidget {
     return ConnectWallet(
       embedded: true,
       authInline: true,
-      initialStep: initialStep,
       telemetryAuthFlow: 'signup',
-      requiredWalletAddress: requiredWalletAddress,
       onRequestClose: onRequestClose,
       onFlowComplete: onFlowComplete,
       onSigningInChanged: onSigningInChanged,

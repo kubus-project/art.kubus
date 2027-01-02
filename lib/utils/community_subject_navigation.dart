@@ -8,6 +8,7 @@ import '../screens/events/exhibition_detail_screen.dart';
 import '../screens/desktop/desktop_shell.dart';
 import 'artwork_navigation.dart';
 import 'institution_navigation.dart';
+import 'community_screen_utils.dart';
 
 class CommunitySubjectNavigation {
   CommunitySubjectNavigation._();
@@ -22,23 +23,9 @@ class CommunitySubjectNavigation {
     final isDesktop = DesktopBreakpoints.isDesktop(context);
     final shellScope = DesktopShellScope.of(context);
 
-    String fallbackTitle() {
-      if (l10n == null) return 'Subject';
-      switch (normalizedType) {
-        case 'artwork':
-          return l10n.commonArtwork;
-        case 'exhibition':
-          return l10n.commonExhibition;
-        case 'collection':
-          return l10n.commonCollection;
-        case 'institution':
-          return l10n.commonInstitution;
-        case 'event':
-          return l10n.commonEvent;
-        default:
-          return l10n.commonDetails;
-      }
-    }
+    String fallbackTitle() => l10n == null
+        ? 'Subject'
+        : communitySubjectTypeLabel(l10n, normalizedType);
 
     if (normalizedType == 'artwork') {
       await openArtwork(context, subject.id, source: 'community_subject');

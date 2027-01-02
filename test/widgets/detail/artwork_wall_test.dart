@@ -140,28 +140,18 @@ void main() {
     expect(find.text('Show more artworks'), findsNothing);
   });
 
-  testWidgets('a press opens; selection mode marks and speaks the choice',
+  testWidgets('a press opens the work and speaks it as a button',
       (tester) async {
     final opened = <int>[];
     final semantics = tester.ensureSemantics();
     await _pump(tester, ArtworkWall(items: _works(2, open: opened.add)));
     await tester.tap(find.text('Work 1'));
     expect(opened, [1]);
-    expect(find.byKey(const ValueKey('wall-choice:w0:true')), findsNothing);
-
-    await _pump(
-        tester,
-        ArtworkWall(
-            items: _works(2, open: opened.add), selected: const {'w0'}));
-    expect(find.byKey(const ValueKey('wall-choice:w0:true')), findsOneWidget);
-    expect(find.byKey(const ValueKey('wall-choice:w1:false')), findsOneWidget);
     expect(
         tester.getSemantics(find.bySemanticsLabel('Work 0, Maja Novak')),
         matchesSemantics(
           label: 'Work 0, Maja Novak',
           isButton: true,
-          hasSelectedState: true,
-          isSelected: true,
           hasEnabledState: true,
           isEnabled: true,
           isFocusable: true,
@@ -188,30 +178,16 @@ void main() {
     expect(read, ['Work 0', 'Work 1', 'Work 2', 'Work 3']);
   });
 
-  testWidgets('a pending work says so; a failed one can be asked again',
-      (tester) async {
-    var retried = 0;
+  testWidgets('a pending work says so', (tester) async {
     await _pump(
         tester,
-        ArtworkWall(items: [
-          const ArtworkWallItem(id: 'w0', state: ArtworkWallState.pending),
-          ArtworkWallItem(
-              id: 'w1',
-              state: ArtworkWallState.failed,
-              onRetry: () => retried++),
+        const ArtworkWall(items: [
+          ArtworkWallItem(id: 'w0', state: ArtworkWallState.pending),
         ]));
     expect(find.text('Loading'), findsNothing);
     expect(find.bySemanticsLabel('Loading'), findsOneWidget);
-    expect(find.text('Failed to load'), findsOneWidget);
-    final retry = tester.getSize(find
-        .ancestor(of: find.text('Retry'), matching: find.byType(ConstrainedBox))
-        .first);
-    expect(retry.height, greaterThanOrEqualTo(44));
-    expect(retry.width, greaterThanOrEqualTo(44));
     final bar = tester.widget<InlineLoading>(find.byType(InlineLoading));
     expect(bar.color, KubusFamilyColors.light.secondary);
-    await tester.tap(find.text('Retry'));
-    expect(retried, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -239,8 +215,6 @@ void main() {
                   ..._works(3),
                   const ArtworkWallItem(
                       id: 'p', state: ArtworkWallState.pending),
-                  ArtworkWallItem(
-                      id: 'f', state: ArtworkWallState.failed, onRetry: () {}),
                 ]),
               ),
             ),
@@ -308,10 +282,9 @@ void main() {
       ArtworkWall(items: _works(6), profileLayout: true),
       width: 688,
     );
-    Size cell(int i) => tester.getSize(find
-        .descendant(
-            of: find.byKey(ValueKey('wall:w$i')), matching: find.byType(Stack))
-        .first);
+    Size cell(int i) => tester.getSize(find.descendant(
+        of: find.byKey(ValueKey('wall:w$i')),
+        matching: find.byType(ArtworkWallDrawing)));
     final width = (688 - 2 * 21) / 3;
     for (var i = 0; i < 6; i++) {
       expect(cell(i).width, closeTo(width, .5));

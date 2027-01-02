@@ -6,6 +6,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../models/map_marker_subject.dart';
 import '../../../providers/tile_providers.dart';
 import '../../../utils/kubus_family_tokens.dart';
+import '../../../utils/map_coordinate_rules.dart';
 import '../../art_map_view.dart';
 import '../../authored_by_self_toggle.dart';
 import '../../common/kubus_dropdown.dart';
@@ -127,14 +128,6 @@ class MarkerAttribution extends StatelessWidget {
   }
 }
 
-LatLng markerCoordinates(
-    TextEditingController lat, TextEditingController lng, LatLng fallback) {
-  final a = double.tryParse(lat.text), b = double.tryParse(lng.text);
-  return a != null && b != null && a.abs() <= 90 && b.abs() <= 180
-      ? LatLng(a, b)
-      : fallback;
-}
-
 String markerCoordinateText(LatLng p) =>
     '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}';
 
@@ -157,20 +150,18 @@ class MarkerCoordinates extends StatelessWidget {
           label: l.mapMarkerDialogLatitudeLabel,
           numeric: true,
           onChanged: onChanged,
-          validator: (v) =>
-              (double.tryParse(v ?? '')?.abs() ?? double.infinity) <= 90
-                  ? null
-                  : l.mapMarkerDialogValidLatitudeError),
+          validator: (v) => parseLatitude(v ?? '') == null
+              ? l.mapMarkerDialogValidLatitudeError
+              : null),
       const SizedBox(height: 13),
       MarkerField(
           controller: lng,
           label: l.mapMarkerDialogLongitudeLabel,
           numeric: true,
           onChanged: onChanged,
-          validator: (v) =>
-              (double.tryParse(v ?? '')?.abs() ?? double.infinity) <= 180
-                  ? null
-                  : l.mapMarkerDialogValidLongitudeError),
+          validator: (v) => parseLongitude(v ?? '') == null
+              ? l.mapMarkerDialogValidLongitudeError
+              : null),
       if (useCenter != null)
         TextButton(
             onPressed: useCenter,

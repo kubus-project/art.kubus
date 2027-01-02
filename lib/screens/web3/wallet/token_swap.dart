@@ -22,7 +22,6 @@ import '../../../widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import 'package:art_kubus/utils/wallet_action_guard.dart';
-import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
@@ -65,11 +64,6 @@ class _TokenSwapState extends State<TokenSwap> {
   /// Set while the page says that the earlier equal payment had arrived.
   Future<void> Function()? _acknowledgeArrived;
   (String, BigInt, String)? _arrivedPayment;
-  (String?, String, String) _payer(WalletProvider wallet) => (
-        wallet.currentWalletAddress,
-        wallet.currentSolanaNetwork,
-        AccountIdentity.accountKey,
-      );
   bool _isFetchingQuote = false;
   SwapQuote? _quote;
   String? _amountError;
@@ -111,29 +105,6 @@ class _TokenSwapState extends State<TokenSwap> {
     final list = provider.transferTokens;
     list.sort((a, b) => b.balance.compareTo(a.balance));
     return list;
-  }
-
-  /// "Connect external wallet" opens the external wallets. Without a wallet
-  /// the account needs one first.
-  void _connectExternal() {
-    final walletProvider = context.read<WalletProvider>();
-    if (walletProvider.hasWalletIdentity) {
-      return openConnectWallet(context, external: true);
-    }
-    unawaited(WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: context.read<ProfileProvider>(),
-      walletProvider: walletProvider,
-    ));
-  }
-
-  Future<void> _handleReadOnlyReconnect() async {
-    final walletProvider = context.read<WalletProvider>();
-    await WalletReconnectAction.handleReadOnlyReconnect(
-      context: context,
-      walletProvider: walletProvider,
-      refreshBackendSession: true,
-    );
   }
 
   @override
@@ -219,7 +190,7 @@ class _TokenSwapState extends State<TokenSwap> {
                   ),
                 ),
               ),
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -252,6 +223,7 @@ class _TokenSwapState extends State<TokenSwap> {
     bool linkagePending = false,
     required bool isSignedIn,
   }) {
+    final walletProvider = context.read<WalletProvider>();
     final canRestore = authority.canRestoreFromEncryptedBackup;
     // Until linkage settles, neither "no wallet" nor "connect one" is shown.
     final title = linkagePending
@@ -289,60 +261,73 @@ class _TokenSwapState extends State<TokenSwap> {
               l10n.walletActionRecoveryNeededToast,
           };
 
-    return KubusPage(
+    return _buildWalletStatePage(
       title: _pageWord(l10n.walletSwapTitle),
-      place: KubusPlace.wallet,
-      onBack: () => Navigator.of(context).pop(),
-      slivers: <Widget>[
-        SliverConstrainedCrossAxis(
-          maxExtent: 640,
-          sliver: SliverMainAxisGroup(
-            slivers: <Widget>[
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: KubusFamilyType.of(context).section),
-                    const SizedBox(height: KubusSpace.s13),
-                    Text(body, style: KubusFamilyType.of(context).body),
-                    const SizedBox(height: KubusSpace.s21),
-                    WalletCustodyStatusPanel(
-                      authority: authority,
-                      hasOtherInkAction: true,
-                      compact: true,
-                      onRestoreSigner:
-                          canRestore ? _handleReadOnlyReconnect : null,
-                      onConnectExternalWallet:
-                          authority.hasWalletIdentity ? _connectExternal : null,
-                    ),
-                    const SizedBox(height: KubusSpace.s21),
-                    KubusButton(
-                      form: true,
-                      isFullWidth: true,
-                      label: canRestore
-                          ? l10n.commonReconnect
-                          : !isSignedIn &&
-                                  authority.state ==
-                                      WalletAuthorityState.noWallet
-                              ? l10n.commonContinue
-                              : l10n.walletSecurityConnectExternalAction,
-                      onPressed: () {
-                        if (canRestore) {
-                          _handleReadOnlyReconnect();
-                          return;
-                        }
-                        _connectExternal();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(title, style: KubusFamilyType.of(context).section),
+          const SizedBox(height: KubusSpace.s13),
+          Text(body, style: KubusFamilyType.of(context).body),
+          const SizedBox(height: KubusSpace.s21),
+          WalletCustodyStatusPanel(
+            authority: authority,
+            compact: true,
+            onRestoreSigner: canRestore
+                ? () => WalletReconnectAction.reconnect(context, walletProvider)
+                : null,
+            onConnectExternalWallet: authority.hasWalletIdentity
+                ? () => WalletActionGuard.connectExternal(
+                      context: context,
+                      walletProvider: walletProvider,
+                    )
+                : null,
           ),
-        ),
-      ],
+          const SizedBox(height: KubusSpace.s21),
+          KubusButton(
+            form: true,
+            isFullWidth: true,
+            label: canRestore
+                ? l10n.commonReconnect
+                : !isSignedIn &&
+                        authority.state == WalletAuthorityState.noWallet
+                    ? l10n.commonContinue
+                    : l10n.walletSecurityConnectExternalAction,
+            onPressed: () {
+              if (canRestore) {
+                WalletReconnectAction.reconnect(context, walletProvider);
+                return;
+              }
+              WalletActionGuard.connectExternal(
+                context: context,
+                walletProvider: walletProvider,
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _buildWalletStatePage({
+    required String title,
+    required Widget child,
+  }) =>
+      KubusPage(
+        title: title,
+        place: KubusPlace.wallet,
+        onBack: () => Navigator.of(context).pop(),
+        slivers: <Widget>[
+          SliverConstrainedCrossAxis(
+            maxExtent: 640,
+            sliver: SliverMainAxisGroup(
+              slivers: <Widget>[
+                SliverToBoxAdapter(child: child),
+              ],
+            ),
+          ),
+        ],
+      );
 
   Widget _buildDisabledState(AppLocalizations l10n) {
     final type = KubusFamilyType.of(context);
@@ -385,37 +370,24 @@ class _TokenSwapState extends State<TokenSwap> {
   ) {
     final unread =
         walletProvider.holdingsArePending || walletProvider.holdingsDidNotLoad;
-    return KubusPage(
+    return _buildWalletStatePage(
       title: _pageWord(l10n.walletSwapTitle),
-      place: KubusPlace.wallet,
-      onBack: () => Navigator.of(context).pop(),
-      slivers: <Widget>[
-        SliverConstrainedCrossAxis(
-          maxExtent: 640,
-          sliver: SliverMainAxisGroup(
-            slivers: <Widget>[
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    if (!unread) ...<Widget>[
-                      Text(
-                        l10n.walletSwapNoTokensTitle,
-                        style: KubusFamilyType.of(context).section,
-                      ),
-                      const SizedBox(height: KubusSpace.s8),
-                    ],
-                    WalletHoldingsEmpty(
-                      walletProvider: walletProvider,
-                      emptyText: l10n.walletSwapNoTokensDescription,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (!unread) ...<Widget>[
+            Text(
+              l10n.walletSwapNoTokensTitle,
+              style: KubusFamilyType.of(context).section,
+            ),
+            const SizedBox(height: KubusSpace.s8),
+          ],
+          WalletHoldingsEmpty(
+            walletProvider: walletProvider,
+            emptyText: l10n.walletSwapNoTokensDescription,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -467,22 +439,6 @@ class _TokenSwapState extends State<TokenSwap> {
             .take(4)) ...<Widget>[
           const SizedBox(height: KubusSpace.s13),
           WalletTransactionCard(transaction: transaction, compact: true),
-        ],
-        // The wallet's own page says all of this; here only when signing is
-        // missing.
-        if (!walletProvider.canTransact) ...<Widget>[
-          const SizedBox(height: KubusSpace.s34),
-          WalletCustodyStatusPanel(
-            authority: walletProvider.authority,
-            hasOtherInkAction: true,
-            compact: true,
-            onRestoreSigner:
-                walletProvider.authority.canRestoreFromEncryptedBackup
-                    ? _handleReadOnlyReconnect
-                    : null,
-            onConnectExternalWallet:
-                walletProvider.canTransact ? null : _connectExternal,
-          ),
         ],
       ],
     );
@@ -936,8 +892,8 @@ class _TokenSwapState extends State<TokenSwap> {
     final to = walletProvider.transactionToken(_toMint);
     final quote = _quote;
     final owner = walletProvider.currentWalletAddress;
-    final payer = _payer(walletProvider);
-    bool current() => payer == _payer(walletProvider);
+    final payer = walletProvider.payer;
+    bool current() => payer == walletProvider.payer;
     final units = from?.enteredUnits(_fromController.text);
     if (from == null ||
         to == null ||

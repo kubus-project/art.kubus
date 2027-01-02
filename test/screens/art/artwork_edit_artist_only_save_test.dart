@@ -11,9 +11,12 @@ import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/art/artwork_edit_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/profile_package_mutation_tracker.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../support/account_session_fixture.dart';
@@ -280,6 +283,58 @@ void main() {
     expect(tester.widget<TextField>(_artist(l10n)).controller!.text,
         'Osnutek umetnika');
     expect(find.text(l10n.commonSavedToast), findsNothing);
+  });
+
+  testWidgets(
+      '[EN/phone] delete asks once, removes the work and frees it for others',
+      (tester) async {
+    AccountSessionFixture.start(accountId: _account, wallet: _wallet);
+    addTearDown(AccountSessionFixture.end);
+    final requests = <String>[];
+    BackendApiService().setHttpClient(MockClient((request) async {
+      requests.add('${request.method} ${request.url.path}');
+      return http.Response('{"success":true}', 200);
+    }));
+    final rig = _Rig(_Api());
+    await _open(tester, rig, const Size(390, 844), const Locale('en'));
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    final delete = find.byKey(const Key('artwork_edit_delete'));
+    await tester.scrollUntilVisible(delete, 300,
+        scrollable: find.byType(Scrollable).first);
+    Future<void> press(Finder what) async {
+      await tester.ensureVisible(what);
+      await tester.pump();
+      await tester.tap(what);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    // Another page is writing this work: no second question opens.
+    final held = rig.artworks
+        .takeArtworkReservation(_id, ArtworkReservationKind.publication)!;
+    await press(delete);
+    expect(find.text(l10n.artistGalleryDeleteConfirmBody('Synthetic work')),
+        findsNothing);
+    rig.artworks.releaseArtworkReservation(
+        _id, ArtworkReservationKind.publication, held);
+
+    await press(delete);
+    await press(find.text(l10n.commonCancel).last);
+    expect(requests.where((r) => r.startsWith('DELETE')), isEmpty);
+    expect(rig.artworks.isArtworkReserved(_id), isFalse);
+
+    ProfilePackageMutationTracker.clearDebugEventsForTesting();
+    await press(delete);
+    await press(find.text(l10n.commonDelete).last);
+    expect(requests, contains('DELETE /api/artworks/$_id'));
+    expect(rig.artworks.getArtworkById(_id), isNull);
+    expect(ProfilePackageMutationTracker.debugEvents.map((e) => e.kind),
+        contains(ProfilePackageMutationKind.artworkDeleted));
+    expect(rig.artworks.isArtworkReserved(_id), isFalse);
+    expect(find.textContaining('Synthetic work', findRichText: true),
+        findsWidgets);
+    expect(find.byType(SnackBar), findsOneWidget);
   });
 
   testWidgets(

@@ -21,7 +21,6 @@ import 'package:art_kubus/providers/security_gate_provider.dart';
 import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/settings_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/screens/web3/wallet/mnemonic_reveal_screen.dart';
@@ -307,8 +306,6 @@ void main() {
         ChangeNotifierProvider<PlatformProvider>.value(
             value: qaPlatformProvider()),
         ChangeNotifierProvider<WalletProvider>.value(value: wallet),
-        ChangeNotifierProvider(
-            create: (_) => Web3Provider()..bindWalletProvider(wallet)),
         ChangeNotifierProvider<SecurityGateProvider>.value(
             value: gate ?? _Gate()),
         if (security != null)

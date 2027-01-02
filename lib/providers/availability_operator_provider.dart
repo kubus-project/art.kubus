@@ -10,24 +10,18 @@ class AvailabilityOperatorTokenRecord {
     required this.label,
     required this.walletAddress,
     required this.tokenPrefix,
-    required this.scopes,
     required this.status,
     this.expiresAt,
     this.lastUsedAt,
-    this.revokedAt,
-    this.createdAt,
   });
 
   final String id;
   final String label;
   final String walletAddress;
   final String tokenPrefix;
-  final List<String> scopes;
   final String status;
   final DateTime? expiresAt;
   final DateTime? lastUsedAt;
-  final DateTime? revokedAt;
-  final DateTime? createdAt;
 
   factory AvailabilityOperatorTokenRecord.fromJson(Map<String, dynamic> json) {
     return AvailabilityOperatorTokenRecord(
@@ -35,15 +29,9 @@ class AvailabilityOperatorTokenRecord {
       label: (json['label'] ?? '').toString(),
       walletAddress: (json['walletAddress'] ?? '').toString(),
       tokenPrefix: (json['tokenPrefix'] ?? '').toString(),
-      scopes: (json['scopes'] as List<dynamic>? ?? const <dynamic>[])
-          .map((scope) => scope.toString())
-          .where((scope) => scope.trim().isNotEmpty)
-          .toList(growable: false),
       status: (json['status'] ?? 'active').toString(),
       expiresAt: DateTime.tryParse((json['expiresAt'] ?? '').toString()),
       lastUsedAt: DateTime.tryParse((json['lastUsedAt'] ?? '').toString()),
-      revokedAt: DateTime.tryParse((json['revokedAt'] ?? '').toString()),
-      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
     );
   }
 }
@@ -62,14 +50,8 @@ class AvailabilityNodeStatusSnapshot {
   const AvailabilityNodeStatusSnapshot({
     required this.status,
     required this.pendingKub8,
-    required this.settledKub8,
-    required this.noRewardEpochs,
     this.archivePendingKub8 = 0,
     this.computePendingKub8 = 0,
-    this.nodeId,
-    this.nodeLabel,
-    this.peerId,
-    this.lastHeartbeatAt,
     this.publicCidsPinned = 0,
     this.publicCidsTracked = 0,
     this.rewardableCidsPinned = 0,
@@ -77,20 +59,9 @@ class AvailabilityNodeStatusSnapshot {
     this.uptimeTodayHours = 0,
     this.publicArchiveCoverage = 0,
     this.estimatedContributionScore = 0,
-    this.publicReplicaBytes = 0,
-    this.privateSpatialBytes = 0,
-    this.jobsRunning = 0,
-    this.jobsQueued = 0,
-    this.workerHealth,
-    this.nodeVersion,
-    this.verificationStatus,
   });
 
   final String status;
-  final String? nodeId;
-  final String? nodeLabel;
-  final String? peerId;
-  final DateTime? lastHeartbeatAt;
   final int publicCidsPinned;
   final int publicCidsTracked;
   final int rewardableCidsPinned;
@@ -99,25 +70,13 @@ class AvailabilityNodeStatusSnapshot {
   final double publicArchiveCoverage;
   final double estimatedContributionScore;
   final double pendingKub8;
-  final double settledKub8;
-  final int noRewardEpochs;
   final double archivePendingKub8;
   final double computePendingKub8;
-  final int publicReplicaBytes;
-  final int privateSpatialBytes;
-  final int jobsRunning;
-  final int jobsQueued;
-  final String? workerHealth;
-  final String? nodeVersion;
-  final String? verificationStatus;
 
   factory AvailabilityNodeStatusSnapshot.fromJson({
     required Map<String, dynamic> statusJson,
     required Map<String, dynamic> rewardsJson,
   }) {
-    final node = statusJson['node'] is Map<String, dynamic>
-        ? statusJson['node'] as Map<String, dynamic>
-        : <String, dynamic>{};
     final heartbeat = statusJson['latestHeartbeat'] is Map<String, dynamic>
         ? statusJson['latestHeartbeat'] as Map<String, dynamic>
         : <String, dynamic>{};
@@ -149,14 +108,6 @@ class AvailabilityNodeStatusSnapshot {
         _int(metadata['pinnedPublicCidCount'] ?? heartbeat['pinnedCidCount']);
     return AvailabilityNodeStatusSnapshot(
       status: (statusJson['status'] ?? 'offline').toString(),
-      nodeId:
-          (node['id'] ?? '').toString().isEmpty ? null : node['id'].toString(),
-      nodeLabel: (node['label'] ?? node['nodeKey'] ?? '').toString(),
-      peerId: (heartbeat['peerId'] ?? '').toString().isEmpty
-          ? null
-          : heartbeat['peerId'].toString(),
-      lastHeartbeatAt:
-          DateTime.tryParse((heartbeat['receivedAt'] ?? '').toString()),
       publicCidsPinned: pinned,
       publicCidsTracked: tracked,
       rewardableCidsPinned: _int(metadata['pinnedRewardableCidCount']),
@@ -166,19 +117,8 @@ class AvailabilityNodeStatusSnapshot {
           tracked > 0 ? pinned / tracked : _num(archive['coverageScore']),
       estimatedContributionScore: _num(archive['effectivePoints']),
       pendingKub8: _num(summary['pendingKub8']),
-      settledKub8: _num(summary['settledKub8']),
-      noRewardEpochs: _int(summary['noRewardEpochs']),
       archivePendingKub8: _num(archiveContribution['pendingKub8']),
       computePendingKub8: _num(computeContribution['pendingKub8']),
-      publicReplicaBytes: _int(metadata['publicReplicaBytes']),
-      privateSpatialBytes: _int(metadata['localPrivateSpatialBytes']),
-      jobsRunning: _int(metadata['jobsRunning']),
-      jobsQueued: _int(metadata['jobsQueued']),
-      workerHealth: metadata['spatialWorkerHealth']?.toString(),
-      nodeVersion: metadata['nodeVersion']?.toString(),
-      verificationStatus:
-          (archive['verificationStatus'] ?? metadata['verificationStatus'])
-              ?.toString(),
     );
   }
 
@@ -199,13 +139,13 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
   /// Raised when the account changes: what was read before is gone, and an
   /// answer asked for before it is dropped.
   int _epoch = 0;
+  int get epoch => _epoch;
 
   void _forgetAccount() {
     _epoch++;
     _isLoading = false;
     _error = null;
     _tokens = const <AvailabilityOperatorTokenRecord>[];
-    _createdToken = null;
     _nodeStatus = null;
     notifyListeners();
   }
@@ -221,13 +161,11 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
   String? _error;
   List<AvailabilityOperatorTokenRecord> _tokens =
       const <AvailabilityOperatorTokenRecord>[];
-  CreatedAvailabilityOperatorToken? _createdToken;
   AvailabilityNodeStatusSnapshot? _nodeStatus;
 
   bool get isLoading => _isLoading;
   String? get error => _error;
   List<AvailabilityOperatorTokenRecord> get tokens => _tokens;
-  CreatedAvailabilityOperatorToken? get createdToken => _createdToken;
   AvailabilityNodeStatusSnapshot? get nodeStatus => _nodeStatus;
 
   Future<void> loadTokens({required String walletAddress}) async {
@@ -244,8 +182,8 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
     required int expiresInDays,
   }) async {
     CreatedAvailabilityOperatorToken? created;
+    final epoch = _epoch;
     await _run(() async {
-      final epoch = _epoch;
       final response = await _api.createAvailabilityOperatorToken(
         label: label,
         walletAddress: walletAddress,
@@ -265,11 +203,9 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
         token: token,
         record: AvailabilityOperatorTokenRecord.fromJson(recordMap),
       );
-      if (epoch != _epoch) return;
-      _createdToken = created;
       try {
         await _loadTokensInternal(walletAddress: walletAddress);
-        await _loadNodeStatusInternal();
+        if (epoch == _epoch) await _loadNodeStatusInternal();
       } catch (e) {
         AppConfig.debugPrint(
           'AvailabilityOperatorProvider token refresh failed after create: $e',
@@ -277,7 +213,10 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
       }
     });
     final made = created;
-    if (made == null) throw StateError('Authentication session changed');
+    // Shown to nobody once the account it was made for has left.
+    if (made == null || epoch != _epoch) {
+      throw StateError('Authentication session changed');
+    }
     return made;
   }
 
@@ -286,17 +225,13 @@ class AvailabilityOperatorProvider extends ChangeNotifier {
     required String walletAddress,
   }) async {
     await _run(() async {
+      final epoch = _epoch;
       await _api.revokeAvailabilityOperatorToken(
         tokenId,
-        reason: 'user_revoked',
       );
+      if (epoch != _epoch) return;
       await _loadTokensInternal(walletAddress: walletAddress);
     });
-  }
-
-  void clearCreatedToken() {
-    _createdToken = null;
-    notifyListeners();
   }
 
   String buildEnvSnippet({

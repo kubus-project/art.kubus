@@ -53,7 +53,6 @@ class ExternalWalletSignerService extends ChangeNotifier {
 
   static const String callbackScheme = kExternalWalletCallbackScheme;
   static const String callbackHost = kExternalWalletCallbackHost;
-  static const String callbackUri = kExternalWalletCallbackUri;
 
   BrowserSolanaWalletService _browserWalletService =
       createBrowserSolanaWalletService();
@@ -165,22 +164,6 @@ class ExternalWalletSignerService extends ChangeNotifier {
       _connectedSessionIdentity = null;
       _connectedSessionTopic = null;
       _connectorMode = _ExternalWalletConnectorMode.browserInjected;
-      return true;
-    }());
-  }
-
-  @visibleForTesting
-  void resetBrowserWalletService() {
-    assert(() {
-      _connectionGeneration++;
-      _browserWalletService = createBrowserSolanaWalletService();
-      _isWebForTesting = null;
-      _reownAvailableForTesting = null;
-      _connectedAddress = null;
-      _connectedWalletName = null;
-      _connectedSessionIdentity = null;
-      _connectedSessionTopic = null;
-      _connectorMode = _ExternalWalletConnectorMode.none;
       return true;
     }());
   }
@@ -836,7 +819,9 @@ class ExternalWalletSignerService extends ChangeNotifier {
     Object? code;
     try {
       code = (error as dynamic).code;
-    } catch (_) {}
+    } catch (_) {
+      // Browser errors without a code still use the message check below.
+    }
     if (error == 4001 || code == 4001 || code?.toString() == '4001') {
       return true;
     }
@@ -923,13 +908,6 @@ class ExternalWalletSignerService extends ChangeNotifier {
       }
     }
     return null;
-  }
-
-  bool matchesCanonicalWallet(String? canonicalWallet) {
-    final expected = (canonicalWallet ?? '').trim();
-    final connected = (_connectedAddress ?? '').trim();
-    if (expected.isEmpty || connected.isEmpty) return false;
-    return WalletUtils.equals(expected, connected);
   }
 
   void _log(String message) {

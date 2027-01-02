@@ -370,8 +370,8 @@ class GuestSessionService {
     _launchSnapshotCapturedAt = value?.toUtc();
   }
 
-  static String _clip(String value, int maxLen) =>
-      value.length > maxLen ? value.substring(0, maxLen) : value;
+  static String _clip(String value) =>
+      value.length > 200 ? value.substring(0, 200) : value;
 
   /// Trims and bounds an acquisition tag while rejecting address-like or
   /// structured values that could carry personal data from a launch URL.
@@ -395,7 +395,7 @@ class GuestSessionService {
         ).hasMatch(value)) {
       return null;
     }
-    return _clip(value, 200);
+    return _clip(value);
   }
 
   /// Parse the launch URL and preserve functional guest routing plus consented

@@ -112,7 +112,6 @@ Future<void> _snapshotWithout() async {
   ]);
   SharedPreferences.setMockInitialValues(<String, Object>{
     'public_snapshot_registry_cache_v1': registry,
-    'public_snapshot_registry_raw_cache_v1': registry,
     for (final key in const ['events', 'exhibitions']) ...{
       'public_snapshot_dataset_raw_cache_v1_$key': other,
       'public_snapshot_dataset_cid_cache_v1_$key': cid,
@@ -178,19 +177,23 @@ class _Invites implements CollabApi {
 /// Zero everywhere it answered; the exhibitions read failed.
 class _ZeroStats extends StatsProvider {
   @override
-  StatsSnapshot? getSnapshot(
+  StatsRead<StatsSnapshot> snapshot(
           {required String entityType,
           required String entityId,
           List<String> metrics = const <String>[],
-          String scope = 'public',
-          String? groupBy}) =>
-      StatsSnapshot(
+          String scope = 'public'}) =>
+      (
+        value: StatsSnapshot(
           entityType: entityType,
           entityId: entityId,
           scope: scope,
           metrics: metrics,
           counters: {for (final metric in metrics) metric: 0},
-          generatedAt: null);
+          generatedAt: null,
+        ),
+        isLoading: false,
+        error: null,
+      );
 }
 
 class _FailedExhibitions extends ExhibitionsProvider {

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,14 +10,12 @@ import '../../../models/artwork.dart';
 import '../../../providers/artwork_provider.dart';
 import '../../../providers/collections_provider.dart';
 import '../../../providers/profile_provider.dart';
-import '../../../providers/web3provider.dart';
 import '../../../services/account_identity.dart';
 import '../../../utils/artwork_author_key.dart';
 import '../../../utils/artwork_authorship.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/media_url_resolver.dart';
-import '../../../utils/wallet_utils.dart';
 import '../../../widgets/common/kubus_cached_image.dart';
 import '../../../widgets/creator/creator_kit.dart'
     show CreatorDescriptionTextField;
@@ -29,6 +26,9 @@ import '../../../widgets/creator/flat/unsaved_guard.dart';
 import '../../../widgets/disk_cached_artwork_image.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../art/collection_settings_screen.dart';
+import '../../../widgets/common/kubus_problem_line.dart';
+import '../../../utils/pick_image_file.dart';
+import '../../../utils/wallet_action_guard.dart';
 
 /// Making a collection. After the first save on desktop the same page goes on
 /// as the collection's own, so a second save changes it.
@@ -111,12 +111,8 @@ class _CollectionCreatorState extends State<CollectionCreator> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final profile = context.read<ProfileProvider>().currentUser;
-    final web3 = context.read<Web3Provider>();
     final authorKey = ArtworkAuthorKey.resolve(
-      walletAddress: WalletUtils.coalesce(
-        walletAddress: profile?.walletAddress,
-        wallet: web3.walletAddress,
-      ),
+      walletAddress: actingWalletAddress(context),
       accountId: profile?.accountId,
       profileId: profile?.id,
     );
@@ -162,26 +158,11 @@ class _CollectionCreatorState extends State<CollectionCreator> {
   }
 
   Future<void> _pickCoverImage() async {
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-    final failedToast = l10n.commonActionFailedToast;
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    // Closing the picker is a change of mind, not a failure.
-    if (picked == null || !mounted) return;
-    final file = picked.files.single;
-    final bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(failedToast)),
-      );
-      return;
-    }
+    final file = await pickImageFile(context, fallbackName: 'cover.jpg');
+    if (file == null || !mounted) return;
     setState(() {
-      _coverBytes = bytes;
-      _coverFileName = file.name.trim();
+      _coverBytes = file.bytes;
+      _coverFileName = file.name;
     });
   }
 
@@ -190,8 +171,6 @@ class _CollectionCreatorState extends State<CollectionCreator> {
     final l10n = AppLocalizations.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     final collectionsProvider = context.read<CollectionsProvider>();
-    final profileProvider = context.read<ProfileProvider>();
-    final web3Provider = context.read<Web3Provider>();
 
     final nameProblem = _nameController.text.trim().isEmpty
         ? l10n.collectionCreatorNameRequiredError
@@ -219,10 +198,9 @@ class _CollectionCreatorState extends State<CollectionCreator> {
       String? thumbnailUrl;
       if (_coverBytes != null) {
         if (AccountIdentity.accountEpoch != accountEpoch) return;
-        final safeName = (_coverFileName ?? 'cover.jpg').trim();
         thumbnailUrl = await collectionsProvider.uploadCollectionThumbnail(
           bytes: _coverBytes!,
-          fileName: safeName.isEmpty ? 'cover.jpg' : safeName,
+          fileName: _coverFileName!,
         );
         if (AccountIdentity.accountEpoch != accountEpoch) return;
         if (!mounted) return;
@@ -244,10 +222,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
             : _descriptionController.text.trim(),
         isPublic: _isPublic,
         thumbnailUrl: thumbnailUrl,
-        walletAddress: WalletUtils.coalesce(
-          walletAddress: profileProvider.currentUser?.walletAddress,
-          wallet: web3Provider.walletAddress,
-        ),
+        walletAddress: actingWalletAddress(context),
       );
       if (AccountIdentity.accountEpoch != accountEpoch) return;
 
@@ -262,10 +237,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
 
       var collectionId = createResult.collectionId;
       if (collectionId == null) {
-        final walletAddress = WalletUtils.coalesce(
-          walletAddress: profileProvider.currentUser?.walletAddress,
-          wallet: web3Provider.walletAddress,
-        );
+        final walletAddress = actingWalletAddress(context);
         if (createResult.refreshRequired) {
           if (AccountIdentity.accountEpoch != accountEpoch) return;
           await collectionsProvider.loadCollections(
@@ -391,16 +363,11 @@ class _CollectionCreatorState extends State<CollectionCreator> {
         collectionIndex: -1,
         collectionName: _nameController.text.trim(),
         collectionId: createdId,
-        embedded: widget.embedded,
       );
     }
 
     final profileProvider = context.watch<ProfileProvider>();
-    final web3Provider = context.watch<Web3Provider>();
-    final walletAddress = WalletUtils.coalesce(
-      walletAddress: profileProvider.currentUser?.walletAddress,
-      wallet: web3Provider.walletAddress,
-    );
+    final walletAddress = actingWalletAddress(context, listen: true);
     // Wallet when the account has one; otherwise the account id.
     final authorKey = ArtworkAuthorKey.resolve(
       walletAddress: walletAddress,
@@ -479,7 +446,7 @@ class _CollectionCreatorState extends State<CollectionCreator> {
           ),
           foot: [
             if (_partialSuccessWithoutId) ...[
-              CreatorProblem(
+              KubusProblemLine(
                 _selectedArtworkIds.isEmpty
                     ? l10n.collectionCreatorPartialSuccessInfoBox
                     : '${l10n.collectionCreatorPartialSuccessInfoBox} '

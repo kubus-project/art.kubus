@@ -19,7 +19,6 @@ Token _token(String mint, String symbol, String name, double balance) {
     type: TokenType.erc20,
     balance: balance,
     value: 0,
-    changePercentage: 0,
     contractAddress: mint,
     decimals: 6,
     network: 'Solana',
@@ -84,7 +83,7 @@ void main() {
     expect(find.text('0.75'), findsNWidgets(2));
     // No fiat total without a real price source; no glass hero.
     expect(find.textContaining(r'$'), findsNothing);
-    expect(find.byType(LiquidGlassCard), findsNothing);
+    expect(find.byType(LiquidGlassPanel), findsNothing);
     // Full address is spoken, the visible value is truncated machine text.
     expect(find.bySemanticsLabel('Wallet address $_address'), findsOneWidget);
     expect(find.byTooltip('Copy address'), findsOneWidget);

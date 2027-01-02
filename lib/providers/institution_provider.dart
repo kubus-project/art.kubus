@@ -13,9 +13,6 @@ class InstitutionProvider extends ChangeNotifier {
   final InstitutionStorage _storage = InstitutionStorage();
 
   List<Institution> _institutions = [];
-  List<Event> _events = [];
-  Institution? _selectedInstitution;
-  Event? _selectedEvent;
   final Map<String, Future<Institution?>> _institutionLoads =
       <String, Future<Institution?>>{};
   bool _isLoading = false;
@@ -76,9 +73,9 @@ class InstitutionProvider extends ChangeNotifier {
 
   void _handleAccountIdentityChanged() => clearAccountScopedState();
 
-  /// Drops the institutions and events held in memory for the account that
-  /// just signed out. The device storage they came from is purged on the same
-  /// change, and the next [initialize] rebuilds the lists from the public read.
+  /// Drops the institutions held in memory for the account that just signed
+  /// out. The device storage they came from is purged on the same change, and
+  /// the next [initialize] rebuilds the list from the public read.
   void clearAccountScopedState() {
     final wasInitialized = _initialized;
     _institutionsReadFailed = false;
@@ -87,15 +84,12 @@ class InstitutionProvider extends ChangeNotifier {
     final epoch = _accountEpoch;
     _institutions = [];
     _askedFor.clear();
-    _events = [];
-    _selectedInstitution = null;
-    _selectedEvent = null;
     _isLoading = false;
     notifyListeners();
     if (wasInitialized) {
-      // Screens read these lists without loading them, so the public lists are
+      // Screens read this list without loading it, so the public list is
       // requested again for the account now in use.
-      unawaited(_reloadPublicLists(epoch));
+      unawaited(_reloadPublicList(epoch));
     }
   }
 
@@ -113,10 +107,10 @@ class InstitutionProvider extends ChangeNotifier {
     ];
   }
 
-  /// Requests the public institution and event lists again. The device storage
-  /// is not read here: it is purged on the same identity change and may still
-  /// hold the previous account's records when this runs.
-  Future<void> _reloadPublicLists(int epoch) async {
+  /// Requests the public institution list again. The device storage is not
+  /// read here: it is purged on the same identity change and may still hold
+  /// the previous account's records when this runs.
+  Future<void> _reloadPublicList(int epoch) async {
     await _tryLoadFromBackendAndPersist(epoch);
     if (epoch == _accountEpoch) notifyListeners();
   }
@@ -124,15 +118,7 @@ class InstitutionProvider extends ChangeNotifier {
   // Getters
   List<Institution> get institutions =>
       List.unmodifiable(_mergedInstitutions());
-  List<Event> get events => List.unmodifiable(
-      _events.map(_hydrateEventInstitution).toList(growable: false));
-  Institution? get selectedInstitution {
-    final selected = _selectedInstitution;
-    if (selected == null) return null;
-    return getInstitutionById(selected.id) ?? selected;
-  }
 
-  Event? get selectedEvent => _selectedEvent;
   bool get isLoading => _isLoading;
   bool get initialized => _initialized;
 
@@ -208,11 +194,9 @@ class InstitutionProvider extends ChangeNotifier {
     try {
       // Load local cache first for instant UI and offline mode.
       final localInstitutions = await _storage.loadInstitutions();
-      final localEvents = await _storage.loadEvents();
       // Read for an account that has since signed out: nothing is kept.
       if (epoch != _accountEpoch) return;
       _institutions = _withAskedFor(localInstitutions);
-      _events = List.of(localEvents);
 
       if (_institutions.isEmpty && seedMockIfEmpty) {
         _seedMockData();
@@ -251,33 +235,13 @@ class InstitutionProvider extends ChangeNotifier {
       final nextInstitutions =
           institutionsJson.map((e) => Institution.fromJson(e)).toList();
 
-      // What is on now is asked for by itself, so a long past never crowds it
-      // out. Past events stay findable.
-      final now = DateTime.now();
-      final from =
-          DateTime(now.year, now.month, now.day - 1).toUtc().toIso8601String();
-      final eventPages = await Future.wait([
-        api.listEventsThrough(from: from),
-        api.listEventsThrough(to: from),
-      ]).onError((_, __) => const []);
-      final seenEvents = <String>{};
-      final nextEvents = eventPages
-          .expand((page) => page)
-          .map(_eventFromBackendJson)
-          .where((e) => e.id.isNotEmpty && seenEvents.add(e.id))
-          .toList();
       // A response for an account that has since signed out is not kept.
       if (epoch != _accountEpoch) return;
 
       // An unanswered read leaves an empty list here.
       // Only overwrite local state when the backend returns real data.
-      if (nextInstitutions.isNotEmpty || nextEvents.isNotEmpty) {
-        if (nextInstitutions.isNotEmpty) {
-          _institutions = _withAskedFor(nextInstitutions);
-        }
-        if (nextEvents.isNotEmpty) {
-          _events = nextEvents;
-        }
+      if (nextInstitutions.isNotEmpty) {
+        _institutions = _withAskedFor(nextInstitutions);
         await _persist();
       }
     } catch (e) {
@@ -286,18 +250,6 @@ class InstitutionProvider extends ChangeNotifier {
         debugPrint('InstitutionProvider: backend load failed (ignored): $e');
       }
     }
-  }
-
-  Event _eventFromBackendJson(Map<String, dynamic> json) {
-    final institutionId = (json['institutionId'] ??
-            json['institution_id'] ??
-            (json['institution'] is Map ? json['institution']['id'] : null) ??
-            '')
-        .toString()
-        .trim();
-    final institution =
-        institutionId.isEmpty ? null : getInstitutionById(institutionId);
-    return Event.fromBackendJson(json, institution: institution);
   }
 
   void _seedMockData() {
@@ -327,86 +279,9 @@ class InstitutionProvider extends ChangeNotifier {
         createdAt: now.subtract(const Duration(days: 180)),
       ),
     ];
-
-    _events = [
-      Event(
-        id: 'evt_demo_1',
-        title: 'Digital Dreams Exhibition',
-        description:
-            'A curated showcase of contemporary digital art from emerging artists.',
-        type: EventType.exhibition,
-        category: EventCategory.digital,
-        institutionId: 'inst_demo_1',
-        institution: _institutions.first,
-        startDate: now.add(const Duration(days: 3)),
-        endDate: now.add(const Duration(days: 10)),
-        location: 'Main Gallery',
-        latitude: 52.2297,
-        longitude: 21.0122,
-        price: 25.0,
-        capacity: 200,
-        currentAttendees: 156,
-        isPublic: true,
-        allowRegistration: true,
-        featuredArtworkIds: const [],
-        artistIds: const [],
-        createdAt: now.subtract(const Duration(days: 7)),
-        createdBy: 'system',
-      ),
-      Event(
-        id: 'evt_demo_2',
-        title: 'Modern Art Workshop',
-        description:
-            'Hands-on workshop on modern art techniques and AR presentation.',
-        type: EventType.workshop,
-        category: EventCategory.mixedMedia,
-        institutionId: 'inst_demo_1',
-        institution: _institutions.first,
-        startDate: now.subtract(const Duration(days: 2)),
-        endDate: now.add(const Duration(days: 1)),
-        location: 'Workshop Room A',
-        latitude: 52.2297,
-        longitude: 21.0122,
-        price: 50.0,
-        capacity: 30,
-        currentAttendees: 28,
-        isPublic: true,
-        allowRegistration: true,
-        featuredArtworkIds: const [],
-        artistIds: const [],
-        createdAt: now.subtract(const Duration(days: 14)),
-        createdBy: 'system',
-      ),
-      Event(
-        id: 'evt_demo_3',
-        title: 'Artist Talk Series',
-        description: 'Monthly talk with contemporary artists and collectors.',
-        type: EventType.conference,
-        category: EventCategory.art,
-        institutionId: 'inst_demo_1',
-        institution: _institutions.first,
-        startDate: now.add(const Duration(days: 15)),
-        endDate: now.add(const Duration(days: 15, hours: 2)),
-        location: 'Auditorium',
-        latitude: 52.2297,
-        longitude: 21.0122,
-        price: 15.0,
-        capacity: 100,
-        currentAttendees: 67,
-        isPublic: true,
-        allowRegistration: true,
-        featuredArtworkIds: const [],
-        artistIds: const [],
-        createdAt: now.subtract(const Duration(days: 30)),
-        createdBy: 'system',
-      ),
-    ];
   }
 
-  Future<void> _persist() async {
-    await _storage.saveInstitutions(_institutions);
-    await _storage.saveEvents(_events);
-  }
+  Future<void> _persist() => _storage.saveInstitutions(_institutions);
 
   // Institutions come only from the backend (and its device cache). A listing is
   // never fabricated from a wallet or a profile flag: authority over a listing is
@@ -414,156 +289,7 @@ class InstitutionProvider extends ChangeNotifier {
   List<Institution> _mergedInstitutions() =>
       List<Institution>.from(_institutions);
 
-  Event _hydrateEventInstitution(Event event) {
-    final institution = getInstitutionById(event.institutionId);
-    if (institution == null ||
-        _institutionsEqual(event.institution, institution)) {
-      return event;
-    }
-    return event.copyWith(institution: institution);
-  }
-
-  bool _institutionsEqual(Institution? a, Institution? b) {
-    if (identical(a, b)) return true;
-    if (a == null || b == null) return a == b;
-
-    return a.id == b.id &&
-        a.name == b.name &&
-        a.description == b.description &&
-        a.type == b.type &&
-        a.address == b.address &&
-        a.latitude == b.latitude &&
-        a.longitude == b.longitude &&
-        a.contactEmail == b.contactEmail &&
-        a.website == b.website &&
-        a.coverImageUrl == b.coverImageUrl &&
-        a.logoUrl == b.logoUrl &&
-        a.logoAttribution == b.logoAttribution &&
-        a.coverAttribution == b.coverAttribution &&
-        a.visitorAccess == b.visitorAccess &&
-        listEquals(a.disciplines, b.disciplines) &&
-        a.stats.totalVisitors == b.stats.totalVisitors &&
-        a.stats.activeEvents == b.stats.activeEvents &&
-        a.stats.artworkViews == b.stats.artworkViews &&
-        a.stats.revenue == b.stats.revenue &&
-        a.stats.visitorGrowth == b.stats.visitorGrowth &&
-        a.stats.revenueGrowth == b.stats.revenueGrowth &&
-        a.isVerified == b.isVerified &&
-        a.createdAt == b.createdAt;
-  }
-
-  // Event management
-  List<Event> getUpcomingEvents() {
-    final now = DateTime.now();
-    return events.where((event) => event.startDate.isAfter(now)).toList()
-      ..sort((a, b) => a.startDate.compareTo(b.startDate));
-  }
-
-  List<Event> getActiveEvents() {
-    return events.where((event) => event.isActive).toList();
-  }
-
-  List<Event> getEventsByCategory(EventCategory category) {
-    return events.where((event) => event.category == category).toList();
-  }
-
-  Future<void> createEvent(Event event) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    _events.add(event);
-    await _storage.saveEvents(_events);
-    notifyListeners();
-  }
-
-  Future<void> updateEvent(Event event) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    final index = _events.indexWhere((e) => e.id == event.id);
-    if (index != -1) {
-      _events[index] = event;
-      await _storage.saveEvents(_events);
-      notifyListeners();
-    }
-  }
-
-  Future<void> deleteEvent(String eventId) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    _events.removeWhere((event) => event.id == eventId);
-    if (_selectedEvent?.id == eventId) {
-      _selectedEvent = null;
-    }
-    await _storage.saveEvents(_events);
-    notifyListeners();
-  }
-
-  Future<void> registerForEvent(String eventId, String userId) async {
-    final normalizedUserId = userId.trim();
-    if (normalizedUserId.isEmpty) {
-      throw ArgumentError('userId cannot be empty');
-    }
-
-    final index = _events.indexWhere((e) => e.id == eventId);
-    if (index == -1) {
-      throw StateError('Event not found');
-    }
-    final event = _events[index];
-    if (event.hasCapacity && event.allowRegistration) {
-      final registrations =
-          await _storage.loadRegistrationsForUser(normalizedUserId);
-      if (registrations.contains(eventId)) return;
-
-      registrations.add(eventId);
-      await _storage.saveRegistrationsForUser(normalizedUserId, registrations);
-
-      _events[index] =
-          event.copyWith(currentAttendees: event.currentAttendees + 1);
-      await _storage.saveEvents(_events);
-      notifyListeners();
-    }
-  }
-
   // Institution management
-  void selectInstitution(Institution? institution) {
-    _selectedInstitution = institution;
-    notifyListeners();
-  }
-
-  void selectEvent(Event? event) {
-    _selectedEvent = event;
-    notifyListeners();
-  }
-
-  Future<void> createInstitution(Institution institution) async {
-    _institutions.add(institution);
-    await _storage.saveInstitutions(_institutions);
-    notifyListeners();
-  }
-
-  Future<void> updateInstitution(Institution institution) async {
-    final index = _institutions.indexWhere((i) => i.id == institution.id);
-    if (index != -1) {
-      _institutions[index] = institution;
-      await _storage.saveInstitutions(_institutions);
-      notifyListeners();
-    }
-  }
-
-  Future<void> deleteInstitution(String institutionId) async {
-    _institutions.removeWhere((institution) => institution.id == institutionId);
-    _events.removeWhere((event) => event.institutionId == institutionId);
-    if (_selectedInstitution?.id == institutionId) {
-      _selectedInstitution = null;
-    }
-    if (_selectedEvent?.institutionId == institutionId) {
-      _selectedEvent = null;
-    }
-    await _persist();
-    notifyListeners();
-  }
 
   Future<void> refreshData() async {
     await _loadData(seedMockIfEmpty: false, tryBackend: true);

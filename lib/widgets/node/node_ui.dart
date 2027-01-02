@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
@@ -9,8 +8,9 @@ import '../inline_loading.dart';
 import '../navigation/kubus_family_header.dart';
 import '../common/kubus_family_brand.dart';
 import '../common/kubus_icon.dart';
-import '../kubus_snackbar.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../common/kubus_kind_square.dart';
+import '../common/kubus_copy.dart';
 
 /// Shared parts of the kubus Node screens: flat on the family ground, no glass
 /// and no cards. Severity is always a 13 px square with its words.
@@ -47,25 +47,16 @@ class NodeStatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = nodeSeverityColor(context, severity);
+    final style = dense
+        ? KubusFamilyType.of(context).small
+        : KubusFamilyType.of(context).smallStrong;
     return Semantics(
       liveRegion: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ColoredBox(
-            color: color,
-            child: const SizedBox.square(dimension: KubusSpace.s13),
-          ),
-          const SizedBox(width: KubusSpace.s8),
-          Flexible(
-            child: KubusFamilyBrandText(
-              label,
-              style: dense
-                  ? KubusFamilyType.of(context).small
-                  : KubusFamilyType.of(context).smallStrong,
-            ),
-          ),
-        ],
+      child: KubusSquareLine(
+        color: color,
+        style: style,
+        shrink: true,
+        child: KubusFamilyBrandText(label, style: style),
       ),
     );
   }
@@ -101,13 +92,8 @@ class NodeIdentifierRow extends StatelessWidget {
           tooltip: MaterialLocalizations.of(context).copyButtonLabel,
           icon: KubusIcon(KubusGlyph.copy,
               color: KubusFamilyColors.of(context).ink),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: value));
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showKubusSnackBar(
-              SnackBar(content: Text(l10n.kubusNodeCopiedToast)),
-            );
-          },
+          onPressed: () =>
+              copyOrShow(context, value, copied: l10n.kubusNodeCopiedToast),
         ),
       ],
     );
@@ -212,76 +198,6 @@ class _NodeDisclosureState extends State<NodeDisclosure> {
                 )
               : const SizedBox.shrink(),
         ),
-      ],
-    );
-  }
-}
-
-/// Stage-based progress. Used where the runtime cannot estimate completion, so
-/// the UI shows which stage is running rather than an invented percentage.
-class NodeStageProgress extends StatelessWidget {
-  const NodeStageProgress({
-    super.key,
-    required this.stages,
-    required this.currentIndex,
-    this.fraction,
-    this.failed = false,
-  });
-
-  final List<String> stages;
-  final int currentIndex;
-
-  /// Non-null only where the runtime reports a real fraction.
-  final double? fraction;
-  final bool failed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final safeIndex = currentIndex.clamp(0, stages.length - 1);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            for (var i = 0; i < stages.length; i++) ...[
-              if (i > 0) const SizedBox(width: KubusSpacing.xs),
-              Expanded(
-                child: AnimatedContainer(
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: failed && i >= safeIndex
-                        ? scheme.outlineVariant
-                        : i <= safeIndex
-                            ? scheme.primary
-                            : scheme.outlineVariant,
-                    borderRadius: BorderRadius.zero,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: KubusSpacing.sm),
-        Text(
-          stages[safeIndex],
-          style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        if (fraction != null) ...[
-          const SizedBox(height: KubusSpacing.sm),
-          InlineLoading(
-            height: 6,
-            progress: fraction,
-            borderRadius: BorderRadius.circular(KubusRadius.xs),
-            expand: true,
-          ),
-        ],
       ],
     );
   }

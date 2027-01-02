@@ -1,9 +1,31 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../models/event.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/programme_schedule.dart';
 import 'record_opening.dart';
+
+String programmeStatusLabel(AppLocalizations l10n, String? raw) {
+  final value = (raw ?? '').trim().toLowerCase();
+  if (value.isEmpty) return l10n.commonUnknown;
+  if (value == 'published') return l10n.commonPublished;
+  if (value == 'draft') return l10n.commonDraft;
+  return value;
+}
+
+/// The kind of an event in words; another code reads [fallback], or "Event".
+String eventTypeLabel(AppLocalizations l10n, String? raw, {String? fallback}) =>
+    switch (raw?.trim().toLowerCase()) {
+      'workshop' => l10n.eventCreatorEventTypeWorkshop,
+      'talk' => l10n.eventCreatorEventTypeTalk,
+      'performance' => l10n.eventCreatorEventTypePerformance,
+      'conference' => l10n.eventCreatorEventTypeConference,
+      'gallery_opening' => l10n.eventCreatorEventTypeGalleryOpening,
+      'auction' => l10n.eventCreatorEventTypeAuction,
+      _ => fallback ?? l10n.mapMarkerSubjectTypeEvent,
+    };
 
 /// What the date square does not say about a record's time: the hours, the day
 /// it ends when that is another one, and the time zone of a foreign place.
@@ -13,6 +35,21 @@ class RecordWhen {
   final ProgrammeScheduleProjection projection;
   final AppLocalizations l10n;
   final bool exhibition;
+
+  static ProgrammeScheduleProjection eventForContext(
+    BuildContext context,
+    KubusEvent event,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    return ProgrammeScheduleProjection.forEvent(
+      event,
+      locale: l10n.localeName,
+      now: DateTime.now(),
+      formatTime: (value) => KubusDateFormat.wallClock(context, value),
+      words: ProgrammeRangeWords.of(l10n),
+      formatZone: l10n.eventDetailScheduleTimeZone,
+    );
+  }
 
   /// An exhibition over several days: its hours are an opening evening and a
   /// last evening, never the hours of one day.

@@ -95,7 +95,6 @@ void main() {
     final card = ProfileEventShowcaseData.fromMap(
       {'id': 'e', 'startsAt': '2027-05-01T22:30:00.000Z'},
       fallbackTitle: 't',
-      fallbackLocation: 'l',
     );
     expect(card.startWall, DateTime.utc(2027, 5, 2, 0, 30));
   });

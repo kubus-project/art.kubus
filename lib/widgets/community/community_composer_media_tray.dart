@@ -13,6 +13,7 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_stock_icon.dart';
+import '../../utils/external_link_opener.dart';
 
 /// Ordered thumbnails for the Community composer, shared by mobile and desktop.
 ///
@@ -23,13 +24,11 @@ class CommunityComposerMediaTray extends StatelessWidget {
   const CommunityComposerMediaTray({
     super.key,
     required this.controller,
-    this.thumbnailSize = 96,
-    this.showFailure = true,
   });
 
   final CommunityComposerMediaController controller;
-  final double thumbnailSize;
-  final bool showFailure;
+
+  static const double _thumbnailSize = 96;
 
   @override
   Widget build(BuildContext context) {
@@ -47,32 +46,15 @@ class CommunityComposerMediaTray extends StatelessWidget {
           children: [
             if (items.isNotEmpty || controller.publishError != null)
               const SizedBox(height: KubusSpace.s13),
-            if (showFailure && controller.publishError != null) ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  communityComposerFailureMessage(
-                    l10n,
-                    controller.publishError!,
-                    unuploadedMediaCount: controller.hasFailedUploads
-                        ? controller.unuploadedCount
-                        : null,
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
-                      ),
-                ),
-              ),
-              const SizedBox(height: KubusSpacing.xs),
-            ],
-            // Offered also where the host says the failure itself: the post may
-            // already be there.
+            // The host says the failure itself; this is offered here as the
+            // post may already be there.
             if (controller.publishError != null &&
                 communityPostAlreadyCommitted(controller.publishError!))
               TextButton.icon(
-                onPressed: () => launchUrl(
+                onPressed: () => openExternalLink(
+                  context,
                   Uri.parse(AppConfig.appBaseUrl).resolve('/community'),
-                  webOnlyWindowName: '_blank',
+                  mode: LaunchMode.platformDefault,
                 ),
                 icon: const KubusStockIcon(Icons.open_in_new, size: 18),
                 label: Text(l10n.communityComposerCheckFeed),
@@ -102,7 +84,7 @@ class CommunityComposerMediaTray extends StatelessWidget {
               ),
             if (items.isNotEmpty)
               SizedBox(
-                height: thumbnailSize + (items.length > 1 ? 44 : 0),
+                height: _thumbnailSize + (items.length > 1 ? 44 : 0),
                 child: ReorderableListView.builder(
                   scrollDirection: Axis.horizontal,
                   buildDefaultDragHandles: false,
@@ -125,7 +107,6 @@ class CommunityComposerMediaTray extends StatelessWidget {
                           item: item,
                           position: index + 1,
                           total: items.length,
-                          size: thumbnailSize,
                           locked: locked,
                           canMoveEarlier: index > 0,
                           canMoveLater: index < items.length - 1,
@@ -150,7 +131,6 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
     required this.item,
     required this.position,
     required this.total,
-    required this.size,
     required this.locked,
     required this.canMoveEarlier,
     required this.canMoveLater,
@@ -162,7 +142,6 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
   final CommunityComposerMediaItem item;
   final int position;
   final int total;
-  final double size;
   final bool locked;
   final bool canMoveEarlier;
   final bool canMoveLater;
@@ -185,12 +164,13 @@ class _CommunityComposerMediaThumbnail extends StatelessWidget {
           ? '$typeLabel, $positionLabel, ${item.name}'
           : '$typeLabel, $positionLabel',
       child: SizedBox(
-        width: size,
-        height: size + (total > 1 ? 44 : 0),
+        width: CommunityComposerMediaTray._thumbnailSize,
+        height:
+            CommunityComposerMediaTray._thumbnailSize + (total > 1 ? 44 : 0),
         child: Column(
           children: [
             SizedBox.square(
-              dimension: size,
+              dimension: CommunityComposerMediaTray._thumbnailSize,
               child: ClipRect(
                 child: DecoratedBox(
                   decoration: BoxDecoration(

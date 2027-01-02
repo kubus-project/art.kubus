@@ -35,8 +35,9 @@ class ARMarkerService {
     Map<String, double>? rotation,
   }) async {
     final LatLng location = artwork.position;
-    if (location.latitude == 0 && location.longitude == 0) {
-      debugPrint('ARMarkerService: Artwork ${artwork.id} has invalid coordinates');
+    if (!artwork.hasValidLocation) {
+      debugPrint(
+          'ARMarkerService: Artwork ${artwork.id} has invalid coordinates');
       return null;
     }
 
@@ -49,7 +50,6 @@ class ARMarkerService {
         'artist': artwork.artist,
         if (metadata != null) ...metadata,
       },
-      uploadToBoth: true,
     );
 
     final cid = uploadResults['cid'];
@@ -80,7 +80,8 @@ class ARMarkerService {
       modelURL: url,
       storageProvider: provider,
       scale: scale,
-      rotation: rotation ?? artwork.arRotation ?? const {'x': 0, 'y': 0, 'z': 0},
+      rotation:
+          rotation ?? artwork.arRotation ?? const {'x': 0, 'y': 0, 'z': 0},
       enableAnimation: artwork.arEnableAnimation ?? false,
       animationName: artwork.arAnimationName,
       metadata: {

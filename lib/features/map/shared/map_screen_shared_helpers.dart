@@ -30,33 +30,12 @@ import '../../../widgets/map/marker_model.dart';
 import '../../../widgets/map_marker_style_config.dart';
 import '../../../widgets/map/cards/kubus_discovery_card.dart';
 import '../../../widgets/map/discovery/kubus_discovery_path_card.dart';
+import '../detail/marker_info_detail_presentation.dart';
 import 'map_marker_overlay_presentation.dart';
 import 'marker_overlay_card_metrics.dart';
 import '../map_layers_manager.dart';
 import '../controller/kubus_map_controller.dart';
-import '../../../screens/map_core/map_ui_state_coordinator.dart';
-import '../../../widgets/common/kubus_pointer_shield.dart';
-import '../../../widgets/common/kubus_stock_icon.dart';
-
-/// Shared helper utilities used by both MapScreen (mobile) and DesktopMapScreen.
-///
-/// Intentionally:
-/// - no provider reads
-/// - no navigation side-effects
-/// - no long-lived state
-///
-/// These helpers are extracted to reduce duplication while keeping the
-/// screen-local method signatures stable.
-class KubusMapWebPointerInterceptor {
-  const KubusMapWebPointerInterceptor._();
-
-  /// Wraps [child] with [KubusPointerShield] on web to prevent pointer events
-  /// leaking through overlays to MapLibre's DOM surface.
-  static Widget wrap({required Widget child, bool enabled = true}) {
-    if (!kIsWeb || !enabled) return child;
-    return KubusPointerShield(child: child);
-  }
-}
+import '../../../widgets/common/kubus_kind_square.dart';
 
 class KubusMapRouteAwareHelpers {
   const KubusMapRouteAwareHelpers._();
@@ -73,6 +52,17 @@ class KubusMapRouteAwareHelpers {
 class KubusMapSurfaceTransitionHelpers {
   const KubusMapSurfaceTransitionHelpers._();
 
+  static void panelVisibility(
+    bool open,
+    bool previous,
+    VoidCallback resume,
+    ValueChanged<bool> changed,
+  ) {
+    if (!open) resume();
+    if (open == previous) return;
+    changed(open);
+  }
+
   /// Lets an outgoing map surface finish before a modal route snapshots the
   /// underlying scene. This prevents a dismissed glass preview from remaining
   /// visibly frozen behind the modal barrier on web platform views.
@@ -84,58 +74,8 @@ class KubusMapSurfaceTransitionHelpers {
   }
 }
 
-class KubusMapTutorialNav {
-  const KubusMapTutorialNav._();
-
-  static void dismiss({
-    required bool mounted,
-    required MapUiStateCoordinator coordinator,
-    required AsyncCallback persistSeen,
-  }) {
-    if (!mounted) return;
-    final idx = coordinator.value.tutorial.index;
-    coordinator.setTutorial(show: false, index: idx);
-    unawaited(persistSeen());
-  }
-
-  static void next({
-    required bool mounted,
-    required MapUiStateCoordinator coordinator,
-    required int stepsLength,
-    required VoidCallback onDismiss,
-  }) {
-    if (!mounted) return;
-    final current = coordinator.value.tutorial;
-    if (current.index >= stepsLength - 1) {
-      onDismiss();
-      return;
-    }
-    coordinator.setTutorial(show: true, index: current.index + 1);
-  }
-
-  static void back({
-    required bool mounted,
-    required MapUiStateCoordinator coordinator,
-  }) {
-    if (!mounted) return;
-    final current = coordinator.value.tutorial;
-    if (current.index <= 0) return;
-    coordinator.setTutorial(show: true, index: current.index - 1);
-  }
-}
-
 class KubusMarkerLayerAnimationHelpers {
   const KubusMarkerLayerAnimationHelpers._();
-
-  static void startSelectionPopAnimation({
-    required bool styleInitialized,
-    required AnimationController animationController,
-    required VoidCallback requestMarkerLayerStyleUpdate,
-  }) {
-    if (!styleInitialized) return;
-    animationController.forward(from: 0.0);
-    requestMarkerLayerStyleUpdate();
-  }
 
   /// Starts/stops the ambient marker animation ticker (drives the dot pulse and
   /// the floating-badge bob). Runs whenever the map is visible/active.
@@ -190,6 +130,15 @@ class KubusMarkerLayerAnimationHelpers {
 
 class KubusMapLifecycleHelpers {
   const KubusMapLifecycleHelpers._();
+
+  static Size? viewportSize(GlobalKey key) {
+    final context = key.currentContext;
+    final renderObject = context?.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      return renderObject.size;
+    }
+    return null;
+  }
 
   static void handleMapCreated({
     required ml.MapLibreMapController controller,
@@ -674,55 +623,6 @@ class KubusMapMarkerHelpers {
         return Icons.location_on_outlined;
     }
   }
-
-  static String markerTypeLabel(AppLocalizations l10n, ArtMarkerType type) {
-    switch (type) {
-      case ArtMarkerType.artwork:
-        return l10n.mapMarkerTypeArtworks;
-      case ArtMarkerType.streetArt:
-        return l10n.mapMarkerTypeStreetArt;
-      case ArtMarkerType.institution:
-        return l10n.mapMarkerTypeInstitutions;
-      case ArtMarkerType.event:
-        return l10n.mapMarkerTypeEvents;
-      case ArtMarkerType.exhibition:
-        return l10n.commonExhibition;
-      case ArtMarkerType.residency:
-        return l10n.mapMarkerTypeResidencies;
-      case ArtMarkerType.drop:
-        return l10n.mapMarkerTypeDrops;
-      case ArtMarkerType.experience:
-        return l10n.mapMarkerTypeExperiences;
-      case ArtMarkerType.other:
-        return l10n.mapMarkerTypeMisc;
-    }
-  }
-
-  static Widget markerImageFallback({
-    required Color baseColor,
-    required ColorScheme scheme,
-    required ArtMarker marker,
-  }) {
-    final hasExhibitions =
-        marker.isExhibitionMarker || marker.exhibitionSummaries.isNotEmpty;
-    final icon = hasExhibitions
-        ? AppColorUtils.exhibitionIcon
-        : resolveArtMarkerIcon(marker.type);
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            baseColor.withValues(alpha: 0.25),
-            baseColor.withValues(alpha: 0.55),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: KubusStockIcon(icon, color: scheme.onPrimary, size: 42),
-    );
-  }
 }
 
 class KubusMapTaskProgressRow {
@@ -789,37 +689,33 @@ class KubusMapTaskProgressRow {
                     KubusSpace.s13 -
                     value.width));
         final stacked = beside.computeLineMetrics().length > 2;
-        final line = value.height;
         value.dispose();
         beside.dispose();
-        return Row(
-          // The square, the name and the count stand on one line, the meter
-          // under it.
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // The category's colour is its 13 px square and the meter.
-            Padding(
-              padding: EdgeInsets.only(top: math.max(0, (line - 13) / 2)),
-              child: ColoredBox(
-                  color: accent, child: const SizedBox.square(dimension: 13)),
-            ),
-            const SizedBox(width: KubusSpace.s8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name, style: type.smallStrong),
-                  if (stacked) Text(count, style: type.smallStrong),
-                  const SizedBox(height: 4),
-                  meter,
-                ],
+        // The square, the name and the count stand on one line, the meter
+        // under it. The category's colour is its square and the meter.
+        return KubusSquareLine(
+          color: accent,
+          style: type.smallStrong,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: type.smallStrong),
+                    if (stacked) Text(count, style: type.smallStrong),
+                    const SizedBox(height: 4),
+                    meter,
+                  ],
+                ),
               ),
-            ),
-            if (!stacked) ...[
-              const SizedBox(width: KubusSpace.s13),
-              Text(count, style: type.smallStrong),
+              if (!stacked) ...[
+                const SizedBox(width: KubusSpace.s13),
+                Text(count, style: type.smallStrong),
+              ],
             ],
-          ],
+          ),
         );
       }),
     );
@@ -835,15 +731,12 @@ class KubusMapDiscoveryCardHelpers {
     required VoidCallback onToggleExpanded,
     required Widget Function(TaskProgress progress) buildTaskRow,
     required TextStyle? titleStyle,
-    TextStyle? percentStyle,
     required EdgeInsets glassPadding,
     BoxConstraints? constraints,
     bool enableMouseRegion = false,
     MouseCursor mouseCursor = SystemMouseCursors.basic,
-    double expandButtonSize = 48,
     double badgeGap = KubusSpacing.sm,
     double tasksTopGap = KubusSpacing.sm,
-    double surfaceRadius = 0,
     KubusDiscoveryExpansionDirection expansionDirection =
         KubusDiscoveryExpansionDirection.downward,
     bool compactWhenCollapsed = false,
@@ -881,15 +774,12 @@ class KubusMapDiscoveryCardHelpers {
       compactWhenCollapsed: compactWhenCollapsed,
       compactProgressLabel: compactProgressLabel,
       titleStyle: titleStyle,
-      percentStyle: percentStyle,
       glassPadding: glassPadding,
       constraints: constraints,
       enableMouseRegion: enableMouseRegion,
       mouseCursor: mouseCursor,
-      expandButtonSize: expandButtonSize,
       badgeGap: badgeGap,
       tasksTopGap: tasksTopGap,
-      surfaceRadius: surfaceRadius,
     );
   }
 }
@@ -1064,27 +954,6 @@ class KubusMarkerOverlayHelpers {
     return null;
   }
 
-  static String? subjectTypeLabel(
-    AppLocalizations l10n,
-    MapMarkerOverlayLinkedSubjectKind kind,
-  ) {
-    switch (kind) {
-      case MapMarkerOverlayLinkedSubjectKind.artwork:
-        return l10n.commonArtwork;
-      case MapMarkerOverlayLinkedSubjectKind.exhibition:
-        return l10n.commonExhibition;
-      case MapMarkerOverlayLinkedSubjectKind.event:
-        return l10n.mapMarkerSubjectTypeEvent;
-      case MapMarkerOverlayLinkedSubjectKind.institution:
-        return l10n.commonInstitution;
-      case MapMarkerOverlayLinkedSubjectKind.group:
-        return l10n.mapMarkerSubjectTypeGroup;
-      case MapMarkerOverlayLinkedSubjectKind.misc:
-      case MapMarkerOverlayLinkedSubjectKind.none:
-        return null;
-    }
-  }
-
   static KubusMarkerOverlayCard buildOverlayCard({
     required BuildContext context,
     required ArtMarker marker,
@@ -1142,7 +1011,7 @@ class KubusMarkerOverlayHelpers {
       canPresentExhibition: canPresentExhibition,
       distanceText: distanceText,
       description: presentation.description,
-      linkedSubjectTypeLabel: subjectTypeLabel(
+      linkedSubjectTypeLabel: markerInfoSubjectTypeLabel(
         l10n,
         presentation.linkedSubject.kind,
       ),
@@ -1181,7 +1050,6 @@ class KubusMarkerOverlayHelpers {
               label: l10n.mapMarkerMoreInfo,
               tooltip: l10n.mapMarkerMoreInfo,
               isActive: false,
-              activeColor: baseColor,
               onTap: onOpenDetails)
       ],
       stackCount: stackCount,

@@ -19,7 +19,6 @@ import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
-import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
@@ -38,7 +37,6 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -145,8 +143,6 @@ Future<List<String>> pumpProductSurface(
         ChangeNotifierProvider<StatsProvider>(create: (_) => StatsProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
-        if (AppConfig.web3Enabled)
-          ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<TaskProvider>(create: (_) => TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
             create: (_) => ArtworkProvider()),
@@ -189,8 +185,6 @@ Future<List<String>> pumpProductSurface(
             create: (_) => PromotionProvider()),
         ChangeNotifierProvider<CacheProvider>(create: (_) => CacheProvider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
-        ChangeNotifierProvider<DesktopDashboardStateProvider>(
-            create: (_) => DesktopDashboardStateProvider()),
         ...extraProviders,
       ],
       child: Consumer<LocaleProvider>(

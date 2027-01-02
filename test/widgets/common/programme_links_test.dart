@@ -1,7 +1,6 @@
 // Review round 1: links wrap, look like links and share one height.
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/event.dart';
-import 'package:art_kubus/widgets/common/programme_cover.dart';
 import 'package:art_kubus/widgets/common/programme_detail_head.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'package:art_kubus/widgets/common/programme_source_credit.dart';
@@ -101,27 +100,5 @@ void main() {
     );
     expect(title.style!.fontSize, 34);
     expect(find.text('abcdefgh'), findsOneWidget);
-  });
-
-  testWidgets('18 a failed photograph keeps the drawing and a named Retry',
-      (tester) async {
-    await tester.pumpWidget(_host(SizedBox(
-      height: 300,
-      child: ProgrammePhotoImage(
-        imageUrl: 'https://photos.example/missing.jpg',
-        fallback: const ColoredBox(
-            key: ValueKey<String>('drawing'), color: Color(0xFF000000)),
-        onImageSize: (_) {},
-      ),
-    )));
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump(const Duration(milliseconds: 500));
-    }
-    expect(find.byKey(const ValueKey<String>('drawing')), findsOneWidget);
-    expect(find.text('The photo didn\u2019t load.'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 }

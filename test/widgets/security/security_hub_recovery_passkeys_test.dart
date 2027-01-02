@@ -169,7 +169,6 @@ Future<_Wallet> _open(
         home: Scaffold(
           body: SecurityHubView(
             mode: SecurityHubMode.manage,
-            initialSection: SecuritySection.wallet,
             onBackupStateChanged: onBackupStateChanged,
           ),
         ),

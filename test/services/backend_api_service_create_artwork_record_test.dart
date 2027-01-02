@@ -84,7 +84,6 @@ void main() {
       imageAuthor: 'Photo Creator',
       imageLicense: 'CC BY-SA 4.0',
       imageAttribution: 'Photo Creator / CC BY-SA 4.0',
-      imageSourceUrl: 'https://example.test/source',
     );
 
     expect(artwork, isNotNull);
@@ -98,7 +97,6 @@ void main() {
       requestBody['imageAttribution'],
       'Photo Creator / CC BY-SA 4.0',
     );
-    expect(requestBody['imageSourceUrl'], 'https://example.test/source');
     expect(artwork.imageAuthor, 'Photo Creator');
     expect(artwork.imageLicense, 'CC BY-SA 4.0');
   });

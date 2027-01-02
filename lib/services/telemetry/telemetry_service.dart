@@ -20,7 +20,7 @@ import 'optional_analytics_consent.dart';
 import 'telemetry_event.dart';
 import 'telemetry_event_queue.dart';
 import 'telemetry_sender.dart';
-import 'telemetry_uuid.dart';
+import '../../utils/uuid.dart';
 
 /// A grant and what was true at the moment it was given.
 typedef _ObservedGrant = ({Uri? url, String? revision, String accountKey});
@@ -92,15 +92,10 @@ class TelemetryService {
   // be tied to later account and contribution milestones.
   Map<String, Object?> _entryAttribution = const <String, Object?>{};
 
-  static final RegExp _uuidRegex = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   String? get currentSessionId {
     if (!_initialized || !_enabled) return null;
     final value = _sessionId.trim();
-    if (!_uuidRegex.hasMatch(value)) return null;
+    if (!looksLikeRfcUuid(value)) return null;
     return value;
   }
 
@@ -176,7 +171,7 @@ class TelemetryService {
     _observedConsentRevision = consent.revision;
     _initialized = true;
     if (!_enabled) return;
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _actorUserId = _actorFromSource(prefs);
     _entryAttribution = _loadEntryAttribution(prefs);
     _restoreSession(prefs);
@@ -213,7 +208,9 @@ class TelemetryService {
     unawaited(SharedPreferences.getInstance().then((prefs) {
       if (epoch != _privacyEpoch || !_enabled) return;
       _actorUserId = _actorFromSource(prefs);
-    }).catchError((Object _) {}));
+    }).catchError((Object _) {
+      // Actor refresh failure only leaves analytics attribution unavailable.
+    }));
   }
 
   void _accountChanged() {
@@ -305,7 +302,7 @@ class TelemetryService {
       // reporting, server version); rotating then would split an active
       // session and let once-per-session events fire again.
       if (!previous) {
-        _sessionId = TelemetryUuid.v4();
+        _sessionId = randomUuid();
         _sessionStartUtc = DateTime.now().toUtc();
         _refreshActorOnEnable();
         _startConsentedSession(_grantToStart);
@@ -316,9 +313,10 @@ class TelemetryService {
 
   void _startConsentedSession(_ObservedGrant? grant) {
     late final Future<void> start;
-    start = _startConsentedSessionFromCurrentState(grant)
-        .catchError((Object _) {})
-        .whenComplete(() {
+    start =
+        _startConsentedSessionFromCurrentState(grant).catchError((Object _) {
+      // A failed startup must not poison later consent changes.
+    }).whenComplete(() {
       if (identical(_consentedStart, start)) _consentedStart = null;
     });
     _consentedStart = start;
@@ -341,7 +339,9 @@ class TelemetryService {
     bool stillCurrent() => epoch == _privacyEpoch && _enabled;
     try {
       await _privacyCleanup;
-    } catch (_) {}
+    } catch (_) {
+      // Current consent startup continues after prior cleanup failure.
+    }
     if (!stillCurrent()) return;
     Map<String, Object?>? appEntryAttribution;
     if (grant != null) {
@@ -441,7 +441,7 @@ class TelemetryService {
       KubusClientContext.instance.setEnabled(false);
     });
     if (_initialized) {
-      _sessionId = TelemetryUuid.v4();
+      _sessionId = randomUuid();
       _sessionStartUtc = DateTime.now().toUtc();
       if (_enabled) _syncClientContext();
     }
@@ -477,7 +477,7 @@ class TelemetryService {
   /// and Slovenian experiences. Language tag only — never a region-precise or
   /// user-identifying value.
   void setLocale(String? languageTag) {
-    _locale = _clampText(languageTag, 16);
+    _locale = clampedText(languageTag, 16);
   }
 
   void notifyRoute(PageRoute<dynamic> route) {
@@ -551,7 +551,7 @@ class TelemetryService {
     await trackEvent(AppTelemetryEventTypes.screenView);
 
     if (_isOnboardingScreen(_screenName, _screenRoute)) {
-      await _trackOncePerSession(AppTelemetryEventTypes.onboardingEnter);
+      await _trackOnce(AppTelemetryEventTypes.onboardingEnter);
     }
 
     if (_isSignInViewScreen(_screenName, _screenRoute)) {
@@ -566,23 +566,23 @@ class TelemetryService {
   Future<void> trackOnboardingComplete({required String reason}) async {
     await ensureInitialized();
     if (!_enabled) return;
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.onboardingComplete,
-      extra: {'success': true, 'onboarding_reason': _clampText(reason, 64)},
+      extra: {'success': true, 'onboarding_reason': clampedText(reason, 64)},
     );
   }
 
   Future<void> trackSignInAttempt({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signInAttempt,
-      extra: {'method': _clampText(method, 32), 'success': false},
+      extra: {'method': clampedText(method, 32), 'success': false},
     );
   }
 
   Future<void> trackSignInSuccess({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signInSuccess,
-      extra: {'method': _clampText(method, 32), 'success': true},
+      extra: {'method': clampedText(method, 32), 'success': true},
     );
   }
 
@@ -590,27 +590,21 @@ class TelemetryService {
     required String method,
     required String errorClass,
   }) async {
-    await trackEvent(
-      AppTelemetryEventTypes.signInFailure,
-      extra: {
-        'method': _clampText(method, 32),
-        'success': false,
-        'error_class': _clampText(errorClass, 64),
-      },
-    );
+    await _authFailure(
+        AppTelemetryEventTypes.signInFailure, method, errorClass);
   }
 
   Future<void> trackSignUpAttempt({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signUpAttempt,
-      extra: {'method': _clampText(method, 32), 'success': false},
+      extra: {'method': clampedText(method, 32), 'success': false},
     );
   }
 
   Future<void> trackSignUpSuccess({required String method}) async {
     await trackEvent(
       AppTelemetryEventTypes.signUpSuccess,
-      extra: {'method': _clampText(method, 32), 'success': true},
+      extra: {'method': clampedText(method, 32), 'success': true},
     );
   }
 
@@ -618,12 +612,21 @@ class TelemetryService {
     required String method,
     required String errorClass,
   }) async {
+    await _authFailure(
+        AppTelemetryEventTypes.signUpFailure, method, errorClass);
+  }
+
+  Future<void> _authFailure(
+    String eventType,
+    String method,
+    String errorClass,
+  ) async {
     await trackEvent(
-      AppTelemetryEventTypes.signUpFailure,
+      eventType,
       extra: {
-        'method': _clampText(method, 32),
+        'method': clampedText(method, 32),
         'success': false,
-        'error_class': _clampText(errorClass, 64),
+        'error_class': clampedText(errorClass, 64),
       },
     );
   }
@@ -636,54 +639,41 @@ class TelemetryService {
   /// can attribute ad clicks to guest app/map usage. Campaign attribution
   /// (utm_*, entry_intent) is attached automatically via `_buildMetadata`.
   Future<void> trackGuestAppLoaded() async {
-    await _trackOncePerSession(AppTelemetryEventTypes.guestAppLoaded);
+    await _trackOnce(AppTelemetryEventTypes.guestAppLoaded);
   }
 
   Future<void> trackGuestMapLoaded() async {
-    await _trackOncePerSession(AppTelemetryEventTypes.guestMapLoaded);
+    await _trackOnce(AppTelemetryEventTypes.guestMapLoaded);
   }
 
   /// Public discovery funnel. These power institutional pilot reporting (how
   /// visitors discover and engage with a programme). Pass only ids / coarse
   /// context — never precise location history.
   Future<void> trackMapOpened() async {
-    await _trackOncePerSession(AppTelemetryEventTypes.mapOpened);
+    await _trackOnce(AppTelemetryEventTypes.mapOpened);
   }
 
   /// First deliberate map interaction of the session (see
   /// [AppTelemetryEventTypes.mapEngaged]). Callers decide what counts as
   /// deliberate; this only guarantees the once-per-session bound.
   Future<void> trackMapEngaged({required String kind}) async {
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.mapEngaged,
-      extra: {'kind': _clampText(kind, 32)},
+      extra: {'kind': clampedText(kind, 32)},
     );
   }
 
-  Future<void> trackNearbyDiscoveryUsed() async {
-    await trackEvent(AppTelemetryEventTypes.nearbyDiscoveryUsed);
-  }
-
-  Future<void> trackArtworkViewed(
-    String artworkId, {
-    String? institutionId,
-  }) async {
+  Future<void> trackArtworkViewed(String artworkId) async {
     await trackEvent(
       AppTelemetryEventTypes.artworkViewed,
-      extra: {
-        'artwork_id': artworkId,
-        if (institutionId != null) 'institution_id': institutionId,
-      },
+      extra: {'artwork_id': artworkId},
     );
   }
 
-  Future<void> trackEventViewed(String eventId, {String? institutionId}) async {
+  Future<void> trackEventViewed(String eventId) async {
     await trackEvent(
       AppTelemetryEventTypes.eventViewed,
-      extra: {
-        'event_id': eventId,
-        if (institutionId != null) 'institution_id': institutionId,
-      },
+      extra: {'event_id': eventId},
     );
   }
 
@@ -691,42 +681,6 @@ class TelemetryService {
     await trackEvent(
       AppTelemetryEventTypes.institutionViewed,
       extra: {'institution_id': institutionId},
-    );
-  }
-
-  Future<void> trackRouteOpened(String routeId) async {
-    await trackEvent(
-      AppTelemetryEventTypes.routeOpened,
-      extra: {'route_id': routeId},
-    );
-  }
-
-  Future<void> trackRouteStarted(String routeId) async {
-    await trackEvent(
-      AppTelemetryEventTypes.routeStarted,
-      extra: {'route_id': routeId},
-    );
-  }
-
-  Future<void> trackRouteCompleted(String routeId) async {
-    await trackEvent(
-      AppTelemetryEventTypes.routeCompleted,
-      extra: {'route_id': routeId},
-    );
-  }
-
-  Future<void> trackQrOpened({
-    String? campaign,
-    String? targetType,
-    String? targetId,
-  }) async {
-    await trackEvent(
-      AppTelemetryEventTypes.qrOpened,
-      extra: {
-        if (campaign != null) 'campaign': campaign,
-        if (targetType != null) 'target_type': targetType,
-        if (targetId != null) 'target_id': targetId,
-      },
     );
   }
 
@@ -790,36 +744,10 @@ class TelemetryService {
         'kind': type.wireValue,
       };
 
-  /// Reserved for a genuine one-time public artist-identity creation or claim.
-  ///
-  /// Intentionally has no call site: artist standing in this product is derived
-  /// from profile fields and DAO review, so there is no moment to fire it at.
-  /// See `docs/analytics/campaign-activation-contract.md`.
-  @visibleForTesting
-  Future<void> trackArtistProfileCreated({bool claimed = false}) async {
-    await trackEvent(
-      AppTelemetryEventTypes.artistProfileCreated,
-      extra: {'claimed': claimed},
-    );
-  }
-
-  Future<void> trackInstitutionalCtaClicked(String cta) async {
-    await trackEvent(
-      AppTelemetryEventTypes.institutionalCtaClicked,
-      extra: {'cta': cta},
-    );
-  }
-
-  Future<void> trackExhibitionViewed(
-    String exhibitionId, {
-    String? institutionId,
-  }) async {
+  Future<void> trackExhibitionViewed(String exhibitionId) async {
     await trackEvent(
       AppTelemetryEventTypes.exhibitionViewed,
-      extra: {
-        'exhibition_id': exhibitionId,
-        if (institutionId != null) 'institution_id': institutionId,
-      },
+      extra: {'exhibition_id': exhibitionId},
     );
   }
 
@@ -839,11 +767,7 @@ class TelemetryService {
   }) async {
     await trackEvent(
       AppTelemetryEventTypes.protectedActionClicked,
-      extra: {
-        'action_type': actionType,
-        'target_type': targetType,
-        if (sourceScreen != null) 'source_screen': sourceScreen,
-      },
+      extra: _gateFields(actionType, targetType, sourceScreen),
     );
   }
 
@@ -854,14 +778,10 @@ class TelemetryService {
     required String targetType,
     String? sourceScreen,
   }) async {
-    await _trackOnceWithKey(
+    await _trackOnce(
       AppTelemetryEventTypes.authGateViewed,
       dedupeKey: '$actionType:$targetType',
-      extra: {
-        'action_type': actionType,
-        'target_type': targetType,
-        if (sourceScreen != null) 'source_screen': sourceScreen,
-      },
+      extra: _gateFields(actionType, targetType, sourceScreen),
     );
   }
 
@@ -872,13 +792,20 @@ class TelemetryService {
   }) async {
     await trackEvent(
       AppTelemetryEventTypes.authGateDismissed,
-      extra: {
+      extra: _gateFields(actionType, targetType, sourceScreen),
+    );
+  }
+
+  Map<String, Object?> _gateFields(
+    String actionType,
+    String targetType,
+    String? sourceScreen,
+  ) =>
+      {
         'action_type': actionType,
         'target_type': targetType,
         if (sourceScreen != null) 'source_screen': sourceScreen,
-      },
-    );
-  }
+      };
 
   Future<void> trackAuthMethodSelected({
     required String method,
@@ -888,7 +815,7 @@ class TelemetryService {
     await trackEvent(
       AppTelemetryEventTypes.authMethodSelected,
       extra: {
-        'auth_method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
         if (actionType != null) 'action_type': actionType,
         if (targetType != null) 'target_type': targetType,
       },
@@ -904,8 +831,8 @@ class TelemetryService {
     await trackEvent(
       AppTelemetryEventTypes.registrationSubmitted,
       extra: {
-        'auth_method': _clampText(method, 32),
-        'method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
+        'method': clampedText(method, 32),
         'requires_email_verification': requiresEmailVerification,
       },
     );
@@ -919,14 +846,14 @@ class TelemetryService {
   }
 
   Future<void> trackEmailVerificationViewed() async {
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.emailVerificationViewed,
       extra: {'auth_method': 'email'},
     );
   }
 
   Future<void> trackEmailVerified() async {
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.emailVerified,
       extra: {'auth_method': 'email', 'success': true},
     );
@@ -938,12 +865,12 @@ class TelemetryService {
     required String method,
     required bool isNewAccount,
   }) async {
-    await _trackOnceWithKey(
+    await _trackOnce(
       AppTelemetryEventTypes.accountSessionCreated,
       dedupeKey: method,
       extra: {
-        'auth_method': _clampText(method, 32),
-        'method': _clampText(method, 32),
+        'auth_method': clampedText(method, 32),
+        'method': clampedText(method, 32),
         'is_new_account': isNewAccount,
         'success': true,
       },
@@ -955,7 +882,7 @@ class TelemetryService {
     required String targetType,
     String? sourceScreen,
   }) async {
-    await _trackOnceWithKey(
+    await _trackOnce(
       AppTelemetryEventTypes.pendingActionRestored,
       dedupeKey: '$actionType:$targetType',
       extra: {
@@ -971,7 +898,7 @@ class TelemetryService {
     required String actionType,
     required String targetType,
   }) async {
-    await _trackOnceWithKey(
+    await _trackOnce(
       AppTelemetryEventTypes.pendingActionConfirmationViewed,
       dedupeKey: '$actionType:$targetType',
       extra: {
@@ -986,7 +913,7 @@ class TelemetryService {
     required String actionType,
     required String targetType,
   }) async {
-    await _trackOnceWithKey(
+    await _trackOnce(
       AppTelemetryEventTypes.pendingActionCompleted,
       dedupeKey: '$actionType:$targetType',
       extra: {
@@ -1011,7 +938,7 @@ class TelemetryService {
         'action_type': actionType,
         'target_type': targetType,
         'continuation_status': 'failed',
-        'failure_stage': _clampText(failureStage, 48),
+        'failure_stage': clampedText(failureStage, 48),
         'success': false,
       },
     );
@@ -1080,23 +1007,23 @@ class TelemetryService {
   }
 
   Future<void> trackActivationPromptViewed({required String trigger}) async {
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.activationPromptViewed,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
   Future<void> trackActivationPromptDismissed({required String trigger}) async {
     await trackEvent(
       AppTelemetryEventTypes.activationPromptDismissed,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
   Future<void> trackActivationPromptAccepted({required String trigger}) async {
     await trackEvent(
       AppTelemetryEventTypes.activationPromptAccepted,
-      extra: {'prompt_trigger': _clampText(trigger, 32)},
+      extra: {'prompt_trigger': clampedText(trigger, 32)},
     );
   }
 
@@ -1146,17 +1073,15 @@ class TelemetryService {
   /// This is the denominator for direct-acquisition campaigns, which never
   /// emit [AppTelemetryEventTypes.guestAppLoaded] because they land straight on
   /// `/register` rather than through the guest map.
-  Future<void> trackAppEntry({
-    Map<String, Object?>? entryAttribution,
-  }) async {
+  Future<void> trackAppEntry() async {
     final epoch = _privacyEpoch;
     // A grant being acted on emits this session's entry with the address it was
     // made under; the ordinary entry must not get in before it.
-    if (entryAttribution == null && _consentedStart != null) {
+    if (_consentedStart != null) {
       await _consentedStart;
       if (epoch != _privacyEpoch) return;
     }
-    await _emitAppEntry(entryAttribution);
+    await _emitAppEntry(null);
   }
 
   Future<void> _emitAppEntry(Map<String, Object?>? entryAttribution) async {
@@ -1180,7 +1105,7 @@ class TelemetryService {
         key: null,
       ...currentEntry,
     };
-    await _trackOncePerSession(
+    await _trackOnce(
       AppTelemetryEventTypes.appEntry,
       extra: extra,
     );
@@ -1203,7 +1128,7 @@ class TelemetryService {
 
     final metadata = _buildMetadata(extra: extra);
     final payload = AppTelemetryEvent(
-      eventId: TelemetryUuid.v4(),
+      eventId: randomUuid(),
       eventTimeUtc: DateTime.now().toUtc(),
       eventType: normalizedEventType,
       sessionId: _sessionId,
@@ -1271,6 +1196,7 @@ class TelemetryService {
     }
   }
 
+  @visibleForTesting
   Future<void> flushNow() async {
     await ensureInitialized();
     if (!_enabled) return;
@@ -1295,7 +1221,7 @@ class TelemetryService {
     );
 
     final event = AppTelemetryEvent(
-      eventId: TelemetryUuid.v4(),
+      eventId: randomUuid(),
       eventTimeUtc: now,
       eventType: AppTelemetryEventTypes.screenDuration,
       sessionId: _sessionId,
@@ -1308,8 +1234,9 @@ class TelemetryService {
     if (!await _permissionStillCurrent(epoch)) return;
   }
 
-  Future<void> _trackOncePerSession(
+  Future<void> _trackOnce(
     String eventType, {
+    String? dedupeKey,
     Map<String, Object?> extra = const {},
   }) async {
     final epoch = _privacyEpoch;
@@ -1318,31 +1245,8 @@ class TelemetryService {
     if (!wasEnabled || !await _permissionStillCurrent(epoch)) return;
     _rotateSessionIfNeeded();
 
-    final key = '$_sessionId::$eventType';
-    if (_onceKeys.contains(key)) return;
-    _onceKeys.add(key);
-    unawaited(_persistOnceKeys());
-    await trackEvent(eventType, extra: extra);
-  }
-
-  /// Emits [eventType] at most once per session per [dedupeKey].
-  ///
-  /// Funnel stages are driven by navigation and rebuilds, so the same stage can
-  /// legitimately be reached several times for the same target. Keying the
-  /// guard by target keeps counts honest without suppressing a genuinely
-  /// different attempt later in the session.
-  Future<void> _trackOnceWithKey(
-    String eventType, {
-    required String dedupeKey,
-    Map<String, Object?> extra = const {},
-  }) async {
-    final epoch = _privacyEpoch;
-    final wasEnabled = _enabled;
-    await ensureInitialized();
-    if (!wasEnabled || !await _permissionStillCurrent(epoch)) return;
-    _rotateSessionIfNeeded();
-
-    final key = '$_sessionId::$eventType::$dedupeKey';
+    final keySuffix = dedupeKey == null ? '' : '::$dedupeKey';
+    final key = '$_sessionId::$eventType$keySuffix';
     if (_onceKeys.contains(key)) return;
     _onceKeys.add(key);
     unawaited(_persistOnceKeys());
@@ -1356,9 +1260,10 @@ class TelemetryService {
   }) {
     final base = <String, Object?>{
       'property': AppTelemetryConfig.property,
-      'screen_name': _clampText(screenOverride ?? _screenName, 64) ?? 'unknown',
-      'screen_route': _clampText(screenRouteOverride ?? _screenRoute, 160),
-      'flow_stage': _clampText(_flowStage, 32) ?? 'main',
+      'screen_name':
+          clampedText(screenOverride ?? _screenName, 64) ?? 'unknown',
+      'screen_route': clampedText(screenRouteOverride ?? _screenRoute, 160),
+      'flow_stage': clampedText(_flowStage, 32) ?? 'main',
       'app_version': AppInfo.version,
       'build_number': AppInfo.buildNumber,
       'platform': _platformName(),
@@ -1489,7 +1394,7 @@ class TelemetryService {
     _privacyEpoch += 1;
     await _privacyCleanup;
     await _queue.clear();
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _sessionStartUtc = DateTime.now().toUtc();
     _onceKeys.clear();
     if (!_enabled) return;
@@ -1503,7 +1408,7 @@ class TelemetryService {
     if (now.difference(_sessionStartUtc) < AppTelemetryConfig.sessionRotation) {
       return;
     }
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _sessionStartUtc = now;
     _onceKeys.clear();
     _syncClientContext();
@@ -1529,7 +1434,7 @@ class TelemetryService {
       final age =
           start == null ? null : DateTime.now().toUtc().difference(start);
       if (id is! String ||
-          !_uuidRegex.hasMatch(id) ||
+          !looksLikeRfcUuid(id) ||
           age == null ||
           age.isNegative ||
           age >= AppTelemetryConfig.sessionRotation) {
@@ -1674,13 +1579,7 @@ class TelemetryService {
   static String? _normalizeUuid(String? value) {
     final v = (value ?? '').trim();
     if (v.isEmpty) return null;
-    return _uuidRegex.hasMatch(v) ? v : null;
-  }
-
-  static String? _clampText(String? value, int maxLen) {
-    final raw = (value ?? '').trim();
-    if (raw.isEmpty) return null;
-    return raw.length > maxLen ? raw.substring(0, maxLen) : raw;
+    return looksLikeRfcUuid(v) ? v : null;
   }
 
   void _scheduleFlush(Duration delay) {

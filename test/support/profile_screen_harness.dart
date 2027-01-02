@@ -1,6 +1,8 @@
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
+import 'package:art_kubus/widgets/detail/gallery_presentation.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/community/community_interactions.dart';
+import 'package:art_kubus/models/gallery_presentation.dart';
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/models/user_profile.dart';
@@ -31,7 +33,6 @@ import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/task_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
@@ -185,6 +186,7 @@ Future<void> pumpProfileSurface(
   bool ownerWalletless = false,
   Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>? loadOutcome,
   Future<ProfileExtendedPackage?>? initialExtendedPackageFuture,
+  String? outerGalleryHostId,
 }) async {
   final resolvedUser = user ?? ProfileFixtures.user();
 
@@ -256,6 +258,13 @@ Future<void> pumpProfileSurface(
   final capturedChild = captureBoundaryKey == null
       ? paintedChild
       : RepaintBoundary(key: captureBoundaryKey, child: paintedChild);
+  final scopedChild = outerGalleryHostId == null
+      ? capturedChild
+      : GalleryHostScope(
+          type: GalleryHostType.profile,
+          hostId: outerGalleryHostId,
+          builder: (_) => capturedChild,
+        );
 
   await tester.pumpWidget(
     MultiProvider(
@@ -279,7 +288,6 @@ Future<void> pumpProfileSurface(
             create: (_) => AnalyticsFiltersProvider()),
         ChangeNotifierProvider<ChatProvider>(create: (_) => ChatProvider()),
         ChangeNotifierProvider<WalletProvider>(create: (_) => WalletProvider()),
-        ChangeNotifierProvider<Web3Provider>(create: (_) => Web3Provider()),
         ChangeNotifierProvider<TaskProvider>(
             create: (_) => taskProvider ?? TaskProvider()),
         ChangeNotifierProvider<ArtworkProvider>(
@@ -335,7 +343,7 @@ Future<void> pumpProfileSurface(
             padding: systemBars,
             viewPadding: systemBars,
           ),
-          child: capturedChild,
+          child: scopedChild,
         ),
       ),
     ),

@@ -17,16 +17,15 @@ Ordinary pull requests target `dev`.
 Only release and emergency hotfix pull requests target `master`.
 
 ## Theme + tokens
-- Use family colors and theme roles. Selection always uses family blue.
-- Build family screens on `KubusPage` with `KubusSquareTitle` and `KubusIcon`.
-  Leave the island clearance to the frame or use `KubusIslandMetrics`.
+- Follow the [Design system](../../docs/DESIGN_SYSTEM.md) for family layout, tick color,
+  island clearance and wordmarks.
 - Use tokens from `lib/utils/design_tokens.dart` (`KubusSpacing`, `KubusRadius`, `KubusLayout`, `KubusTypography`).
 - Use semantic roles from `lib/utils/kubus_color_roles.dart` and `AppColorUtils` for markers/feature accents.
-- New UI follows the family design: brand names in lower case, the word `kubus` always bold italic, and no eyebrow labels, pills, mono captions, gradients or glass (existing map glass is reused, not extended). Reduced motion must look right: inspect that mode first.
+- Reduced motion must look right: inspect that mode first.
 - Screens compose shared providers, services, models and widgets; they do not own duplicate domain state. Accounts work without a wallet; wallet-scoped actions may require one.
 
 ## Media resolution
-- Use `ArtworkMediaResolver.resolveCover(...)` and `MediaUrlResolver.resolve(...)` (see `lib/utils/*_resolver.dart`).
+- Follow [URL resolution](../../docs/ARCHITECTURE.md#url-resolution).
 
 ## Map UX rules (from `lib/screens/map_screen.dart`)
 - Isometric view is gated by `AppConfig.isFeatureEnabled('mapIsometricView')` and walking navigation by `'mapWalkingNavigation'`.
@@ -35,18 +34,18 @@ Only release and emergency hotfix pull requests target `master`.
 - Marker colors must use `AppColorUtils.markerSubjectColor(...)` + `KubusColorRoles`.
 
 ## AR UX rules (from `lib/screens/art/ar_screen.dart`)
-- AR is platform‑gated; on web the screen redirects to `DownloadAppScreen`.
-- Keep AR chrome transparent so the root ground colour (`KubusProductBackground`) can paint; the AR view itself stays opaque.
+- Follow [AR availability](../../docs/ARCHITECTURE.md#overview).
+- Use family ground behind `ArScreenChrome` and keep the live view opaque.
 
 ## Async safety
 - After any `await`, guard `if (!mounted) return;` (see `MapScreen` and `ARScreen`). Dispose listeners, controllers and timers.
 
 ## Audit watchlist (screens)
 - Tutorial overlays must block pointer gestures on web (no touch-through to map).
-- Map web style URL handling must avoid double `assets/` prefix and use production-safe fallback styles (`MapStyleService`; the demo-tile fallback is debug-only, never on web).
+- Map web style URL handling and fallback: follow the [basemap contract](../../docs/map-system.md#basemap-provider).
 
 ## Spatial system
-Both map screens use the shared spatial layer (`KubusMapController`, `MapLayersManager`, one selection owner); read `docs/map-system.md` and the root `AGENTS.md` before changing either. A map target (deep link, search result) is one deliberate camera move: switch follow-me off first (`_yieldFollowToDeliberateCamera`), because every compass heading update re-aims the camera while following and cancels the move. Selection stays single-owner; do not add map state to the screen.
+Both map screens share one spatial layer and one selection owner. Read the root `AGENTS.md` and the [Map system](../../docs/map-system.md#navigation-camera-and-panel-continuity) before changing either, including how a map target takes over from follow mode. Do not add map state to the screen.
 
 ## Keeping this file true
 A change that makes this file wrong (a path, class, flag, command or rule) updates it in the same pull request. At each release it is read against the code once and re-dated.

@@ -390,7 +390,8 @@ class PendingActionExecutor {
         PendingActionOutcome.targetUnavailable,
       );
     }
-    final result = await _sendFollow(intent.targetId.trim());
+    final result =
+        await _sendFollow(intent.targetId.trim(), intent.targetLabel);
     if (result.pending) {
       // A queued request only tells us the pre-request local state. Keep this
       // continuation retryable until the server confirms the relationship.
@@ -406,18 +407,20 @@ class PendingActionExecutor {
   /// An account UUID target follows through the account-id route; anything
   /// else is a wallet and keeps the wallet route. The two are never mixed: a
   /// wallet-keyed replay of an account id would hit the wrong endpoint.
-  Future<UserFollowMutationResult> _sendFollow(String targetId) {
+  Future<UserFollowMutationResult> _sendFollow(String targetId, String? name) {
     final accountId = UserService.accountIdOrNull(targetId);
     if (accountId != null) {
       final override = _setAccountFollow;
       return override != null
           ? override(accountId, shouldFollow: true)
-          : UserService.setFollowStateByUserId(accountId, shouldFollow: true);
+          : UserService.setFollowStateByUserId(accountId,
+              shouldFollow: true, displayName: name);
     }
     final override = _setWalletFollow;
     return override != null
         ? override(targetId, shouldFollow: true)
-        : UserService.setFollowState(targetId, shouldFollow: true);
+        : UserService.setFollowState(targetId,
+            shouldFollow: true, displayName: name);
   }
 
   PendingActionOutcome _classify(Object error) {

@@ -110,7 +110,7 @@ void main() {
     AccountIdentity.resetForTesting();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     BackendApiService().setAuthTokenForTesting(_validAuthToken);
-    await AccountIdentity.notifyChanged();
+    AccountIdentity.notifyListenersChanged();
   });
 
   tearDown(() {
@@ -148,7 +148,7 @@ void main() {
       expect(provider.myExhibitions.map((e) => e.id),
           <String>['exhibition-draft']);
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.myExhibitions, isEmpty);
       expect(provider.exhibitionById('exhibition-draft'), isNull);
@@ -202,7 +202,7 @@ void main() {
       addTearDown(provider.dispose);
 
       final load = provider.loadExhibitions(refresh: true, mine: true);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       gate.complete();
       await load;
 
@@ -230,7 +230,7 @@ void main() {
       await provider.loadEvents(refresh: true);
       expect(provider.events.single.id, 'event-1');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.events, isEmpty);
       expect(provider.eventById('event-1'), isNull);
@@ -261,7 +261,7 @@ void main() {
       await provider.loadCollections(refresh: true);
       expect(provider.collections.single.id, 'collection-1');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
 
       expect(provider.collections, isEmpty);
       expect(provider.getCollectionById('collection-1'), isNull);
@@ -269,30 +269,20 @@ void main() {
     });
   });
 
-  group('institutions and events held in memory', () {
+  group('institutions held in memory', () {
     test(
-        'institutions and events are cleared when the account changes, and '
-        'the public list is requested again', () async {
-      // Every load asks for the institutions once.
+        'institutions are cleared when the account changes, and the public '
+        'list is requested again', () async {
       var loads = 0;
       final reloadGate = Completer<void>();
       BackendApiService().setHttpClient(MockClient((request) async {
         if (request.url.path == '/api/institutions') {
-          loads += 1;
-          return _jsonResponse(<String, Object?>{
-            'institutions': <Object?>[_institutionPayload(id: 'inst-1')],
-          });
-        }
-        if (request.url.path == '/api/events') {
-          final load = loads;
+          final load = ++loads;
           // The first load is the previous account's list. The reload waits
           // until the test has checked that nothing of that list is left.
           if (load > 1) await reloadGate.future;
-          final id = load == 1 ? 'event-1' : 'event-2';
           return _jsonResponse(<String, Object?>{
-            'data': <String, Object?>{
-              'events': <Object?>[_eventPayload(id: id)],
-            },
+            'institutions': <Object?>[_institutionPayload(id: 'inst-$load')],
           });
         }
         return http.Response('Unexpected request ${request.url}', 500);
@@ -301,20 +291,21 @@ void main() {
       addTearDown(provider.dispose);
 
       await provider.initialize();
-      expect(provider.events.single.id, 'event-1');
+      expect(provider.institutions.single.id, 'inst-1');
 
-      await AccountIdentity.notifyChanged();
-      expect(provider.events, isEmpty, reason: 'nothing of the old list left');
+      AccountIdentity.notifyListenersChanged();
+      expect(provider.institutions, isEmpty,
+          reason: 'nothing of the old list left');
 
       // Screens already open are told when the list is there again.
       final shown = <String>[];
-      provider
-          .addListener(() => shown.addAll(provider.events.map((e) => e.id)));
+      provider.addListener(
+          () => shown.addAll(provider.institutions.map((i) => i.id)));
       reloadGate.complete();
       for (var i = 0; i < 400 && shown.isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
-      expect(shown, ['event-2']);
+      expect(shown, ['inst-2']);
     });
   });
 
@@ -339,7 +330,7 @@ void main() {
       await provider.refreshWalletCollectibleIndex(_walletA);
       expect(requests, hasLength(1), reason: 'cached within the session');
 
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await provider.refreshWalletCollectibleIndex(_walletA);
       expect(requests, hasLength(2), reason: 'refetched after the switch');
     });
@@ -367,7 +358,7 @@ void main() {
       addTearDown(provider.dispose);
 
       final read = provider.refreshWalletCollectibleIndex(_walletA);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       gate.complete();
       await read;
 
@@ -409,12 +400,11 @@ void main() {
       expect(provider.achievementProgress, isNotEmpty);
       expect(provider.taskProgress, isNotEmpty);
 
-      final changed = AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       // Cleared when the change is announced, before the first await. The
       // re-request that follows refills progress only once its response lands.
       expect(provider.achievementProgress, isEmpty);
       expect(provider.taskProgress, isEmpty);
-      await changed;
       await pumpEventQueue();
     });
 
@@ -436,7 +426,7 @@ void main() {
 
       final nextToken = _tokenForWallet(_walletB);
       BackendApiService().setAuthTokenForTesting(nextToken);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await pumpEventQueue();
 
       expect(authorizations, hasLength(2));
@@ -461,7 +451,7 @@ void main() {
       expect(requests, 1);
 
       BackendApiService().setAuthTokenForTesting(null);
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       await pumpEventQueue();
 
       expect(requests, 1);
@@ -488,7 +478,7 @@ void main() {
       expect(requests, 1);
 
       BackendApiService().setAuthTokenForTesting(_tokenForWallet(_walletB));
-      await AccountIdentity.notifyChanged();
+      AccountIdentity.notifyListenersChanged();
       previousRead.complete(_jsonResponse(_progressPayload(1)));
       await staleLoad;
       await pumpEventQueue();

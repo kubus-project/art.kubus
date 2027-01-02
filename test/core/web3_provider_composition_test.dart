@@ -2,7 +2,6 @@ import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/core/web3_provider_composition.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/services/public_action_outbox_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:flutter/material.dart';
@@ -65,7 +64,6 @@ void main() {
         context.read<PublicActionOutboxService>(),
         isA<PublicActionOutboxService>(),
       );
-      expect(context.read<Web3Provider>(), isA<Web3Provider>());
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

@@ -20,10 +20,8 @@ import '../../utils/kubus_date_format.dart';
 import '../identity/kubus_identity_avatar.dart';
 import '../artwork_detail/artwork_comment_edit_dialog.dart';
 import '../collaboration_panel.dart';
-import '../glass_components.dart';
 import '../inline_loading.dart';
 import '../kubus_snackbar.dart';
-import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_account_watch.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
@@ -54,12 +52,10 @@ class ArtworkCommentsPanelController {
 
 class ArtworkCollaboratorsExpandableCard extends StatefulWidget {
   final Artwork artwork;
-  final bool initiallyExpanded;
 
   const ArtworkCollaboratorsExpandableCard({
     super.key,
     required this.artwork,
-    this.initiallyExpanded = false,
   });
 
   @override
@@ -69,32 +65,25 @@ class ArtworkCollaboratorsExpandableCard extends StatefulWidget {
 
 class _ArtworkCollaboratorsExpandableCardState
     extends State<ArtworkCollaboratorsExpandableCard> {
-  late bool _expanded;
+  bool _expanded = false;
   String? _successfulEmptyScope;
   String? _activeScope;
-
-  @override
-  void initState() {
-    super.initState();
-    _expanded = widget.initiallyExpanded;
-  }
 
   @override
   void didUpdateWidget(covariant ArtworkCollaboratorsExpandableCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artwork.id != widget.artwork.id) {
-      _expanded = widget.initiallyExpanded;
+      _expanded = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileProvider>();
-    final canManage = profile.isCurrentAccount(widget.artwork.walletAddress);
+    final canManage = profile.ownsArtwork(widget.artwork);
     final scope = _scopeKey(
       widget.artwork.id,
       widget.artwork.walletAddress,
-      AccountIdentity.accountKey,
       canManage,
     );
     if (_activeScope != scope) {
@@ -161,11 +150,10 @@ class _ArtworkCollaboratorsExpandableCardState
                       if (!mounted) return;
                       final currentCanManage = context
                           .read<ProfileProvider>()
-                          .isCurrentAccount(widget.artwork.walletAddress);
+                          .ownsArtwork(widget.artwork);
                       final currentScope = _scopeKey(
                         widget.artwork.id,
                         widget.artwork.walletAddress,
-                        AccountIdentity.accountKey,
                         currentCanManage,
                       );
                       if (currentScope == scope) {
@@ -187,18 +175,16 @@ class _ArtworkCollaboratorsExpandableCardState
   static String _scopeKey(
     String artworkId,
     String? ownerWallet,
-    String accountKey,
     bool canManage,
   ) {
     final normalizedOwner = ownerWallet?.trim().toLowerCase() ?? '';
-    return '$artworkId|$normalizedOwner|$accountKey|$canManage';
+    return '$artworkId|$normalizedOwner|${AccountIdentity.accountKey}|$canManage';
   }
 }
 
 class ArtworkCommentsExpandableCard extends StatefulWidget {
   final Artwork artwork;
   final bool isSignedIn;
-  final bool initiallyExpanded;
   final ArtworkCommentsLayoutMode layoutMode;
   final BoxConstraints compactListConstraints;
   final ArtworkCommentsPanelController? controller;
@@ -210,7 +196,6 @@ class ArtworkCommentsExpandableCard extends StatefulWidget {
     super.key,
     required this.artwork,
     required this.isSignedIn,
-    this.initiallyExpanded = true,
     this.layoutMode = ArtworkCommentsLayoutMode.compact,
     this.compactListConstraints = const BoxConstraints(
       minHeight: 120,
@@ -256,20 +241,19 @@ class _ArtworkCommentsExpandableCardState
   PendingActionProvider? _pendingActions;
   PendingActionIntent? _restoredCommentIntent;
   String? _loadedArtworkId;
-  late bool _expanded;
+  bool _expanded = true;
   final Set<String> _deleteDialogOpenCommentIds = <String>{};
   final Set<String> _deleteInFlightCommentIds = <String>{};
 
   @override
   void initState() {
     super.initState();
-    _expanded = widget.initiallyExpanded;
     _commentController = TextEditingController();
     _commentFocusNode = FocusNode();
     _commentsScrollController = ScrollController();
     widget.controller?._attach(_openAndScrollToTop);
     _takeRememberedWords();
-    _ensureCommentsLoaded(force: true);
+    _ensureCommentsLoaded();
   }
 
   @override
@@ -284,8 +268,8 @@ class _ArtworkCommentsExpandableCardState
     if (oldWidget.artwork.id != widget.artwork.id) {
       _takeRememberedWords();
       _restoredCommentIntent = null;
-      _expanded = widget.initiallyExpanded;
-      _ensureCommentsLoaded(force: true);
+      _expanded = true;
+      _ensureCommentsLoaded();
       _restoreKeptCommentDraft();
     }
   }
@@ -296,7 +280,9 @@ class _ArtworkCommentsExpandableCardState
     PendingActionProvider? next;
     try {
       next = context.read<PendingActionProvider>();
-    } catch (_) {}
+    } catch (_) {
+      // A record page can run without pending-action tracking.
+    }
     if (!identical(next, _pendingActions)) {
       _pendingActions?.removeListener(_restoreKeptCommentDraft);
       _pendingActions = next;
@@ -345,10 +331,9 @@ class _ArtworkCommentsExpandableCardState
 
   bool _commentsQueued = false;
 
-  void _ensureCommentsLoaded({bool force = false}) {
+  void _ensureCommentsLoaded() {
     final artworkId = widget.artwork.id.trim();
     if (artworkId.isEmpty) return;
-    if (!force && _loadedArtworkId == artworkId) return;
     _loadedArtworkId = artworkId;
     // Reading tells its listeners at once, which is not allowed while this
     // frame is still being built. Until then the card already says it reads.
@@ -357,7 +342,7 @@ class _ArtworkCommentsExpandableCardState
       if (!mounted || _loadedArtworkId != artworkId) return;
       setState(() => _commentsQueued = false);
       unawaited(
-        context.read<ArtworkProvider>().loadComments(artworkId, force: force),
+        context.read<ArtworkProvider>().loadComments(artworkId, force: true),
       );
     });
   }
@@ -437,7 +422,7 @@ class _ArtworkCommentsExpandableCardState
                   iconSize: 20,
                   visualDensity: VisualDensity.compact,
                   tooltip: l10n.commonRefresh,
-                  onPressed: () => _ensureCommentsLoaded(force: true),
+                  onPressed: () => _ensureCommentsLoaded(),
                   icon: const KubusIcon(KubusGlyph.refresh),
                 ),
                 if (onClose != null)
@@ -518,7 +503,7 @@ class _ArtworkCommentsExpandableCardState
     if (loadError != null) {
       return _buildCommentsError(
         AppLocalizations.of(context)!.communityCommentsLoadFailed,
-        onRetry: () => _ensureCommentsLoaded(force: true),
+        onRetry: () => _ensureCommentsLoaded(),
       );
     }
     if (comments.isEmpty) {
@@ -625,55 +610,20 @@ class _ArtworkCommentsExpandableCardState
     final canModify =
         context.read<ProfileProvider>().isCurrentAccount(comment.userId);
 
-    Future<void> showHistory() async {
-      if (!comment.isEdited || comment.originalContent == null) return;
-      await showKubusDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          return KubusAlertDialog(
-            title: Text(l10n.commentHistoryTitle),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.commentHistoryCurrentLabel,
-                    style: KubusTextStyles.sectionTitle,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    comment.content,
-                    style: KubusTextStyles.detailBody,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.commentHistoryOriginalLabel,
-                    style: KubusTextStyles.sectionTitle,
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    comment.originalContent ?? '',
-                    style: KubusTextStyles.detailBody,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(l10n.commonClose),
-              ),
-            ],
-          );
-        },
-      );
-    }
-
-    Future<void> promptEdit() => showArtworkCommentEditDialog(
+    Future<void> showHistory() => showCommentHistoryDialog(
           context: context,
-          artworkId: widget.artwork.id,
-          comment: comment,
-          provider: provider,
+          current: comment.content,
+          original: comment.originalContent ?? '',
+        );
+
+    Future<void> promptEdit() => showCommentEditDialog(
+          context: context,
+          content: comment.content,
+          onSave: (content) => provider.editArtworkComment(
+            artworkId: widget.artwork.id,
+            commentId: comment.id,
+            content: content,
+          ),
           sessionStillHeld: kubusAccountHeld(context),
         );
 
@@ -686,29 +636,8 @@ class _ArtworkCommentsExpandableCardState
       final messenger = ScaffoldMessenger.of(context);
       final accountStillHeld = kubusAccountHeld(context);
       _deleteDialogOpenCommentIds.add(comment.id);
-      final confirmed = await showKubusDialog<bool>(
+      final confirmed = await showCommentDeleteConfirmation(
         context: context,
-        builder: (dialogContext) {
-          return KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            title: Text(l10n.commentDeleteConfirmTitle),
-            content: Text(l10n.commentDeleteConfirmMessage),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: KubusColorRoles.of(context).destructive,
-                  foregroundColor: KubusColorRoles.of(context).onDestructive,
-                ),
-                child: Text(l10n.commonDelete),
-              ),
-            ],
-          );
-        },
       ).whenComplete(() {
         _deleteDialogOpenCommentIds.remove(comment.id);
       });

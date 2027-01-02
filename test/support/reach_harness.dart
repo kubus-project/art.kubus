@@ -40,7 +40,7 @@ class ReachStats extends StatsApiService {
     this.onlyBefore = false,
   });
 
-  /// A whole period of numbers, for the pictures.
+  /// A whole period of numbers.
   final bool rich;
 
   /// The server says it did not count the views.
@@ -218,7 +218,6 @@ Future<List<String>> mountReach(
   Locale locale = const Locale('en'),
   double textScale = 1,
   bool embedded = false,
-  GlobalKey? boundary,
 }) async {
   final statsProvider = statsApi == null ? null : _Stats(statsApi);
   if (statsProvider != null) addTearDown(statsProvider.dispose);
@@ -245,10 +244,7 @@ Future<List<String>> mountReach(
     locale: locale,
     signedInProfile: profile,
     extraProviders: extraProviders,
-    child: RepaintBoundary(
-      key: boundary,
-      child: InstitutionReachScreen(embedded: embedded),
-    ),
+    child: InstitutionReachScreen(embedded: embedded),
     settle: const Duration(milliseconds: 100),
     textScale: textScale,
   );

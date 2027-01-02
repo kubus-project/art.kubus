@@ -24,9 +24,6 @@ class TutorialOverlayPresenter extends StatefulWidget {
 
   static const Key rootKey =
       ValueKey<String>('kubus_tutorial_overlay_presenter');
-  static const Key tooltipKey = ValueKey<String>('kubus_tutorial_tooltip');
-  static const Key highlightTapRegionKey =
-      ValueKey<String>('kubus_tutorial_highlight_tap_region');
 
   @override
   State<TutorialOverlayPresenter> createState() =>

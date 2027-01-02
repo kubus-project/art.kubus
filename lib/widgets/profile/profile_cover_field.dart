@@ -6,7 +6,7 @@ import '../../models/user_profile.dart';
 import '../../utils/family_picture_variant.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/media_url_resolver.dart';
-import '../common/kubus_atmosphere.dart';
+import '../common/kubus_hover_response.dart';
 
 enum _Role { artist, institution, personal }
 
@@ -124,7 +124,7 @@ class ProfileCoverField extends StatelessWidget {
                 radius: 1.3,
                 colors: [
                   accent.withValues(
-                    alpha: KubusAtmosphere.accentFieldAlpha(brightness) * 0.8,
+                    alpha: brightness == Brightness.dark ? 0.16 : 0.104,
                   ),
                   accent.withValues(alpha: 0),
                 ],

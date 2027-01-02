@@ -41,12 +41,11 @@ class GoogleSignInAttempt {
 }
 
 class _GoogleAuthConfigurationException implements Exception {
-  const _GoogleAuthConfigurationException(this.message);
-
-  final String message;
+  const _GoogleAuthConfigurationException();
 
   @override
-  String toString() => message;
+  String toString() =>
+      'Google sign-in configuration error: No ID token returned.';
 }
 
 class GoogleAuthService {
@@ -153,9 +152,7 @@ class GoogleAuthService {
     final idToken = auth.idToken;
 
     if (idToken == null || idToken.isEmpty) {
-      throw const _GoogleAuthConfigurationException(
-        'Google sign-in configuration error: No ID token returned.',
-      );
+      throw const _GoogleAuthConfigurationException();
     }
 
     return GoogleAuthResult(
@@ -235,40 +232,6 @@ class GoogleAuthService {
 
   String _configurationExceptionMessage(GoogleSignInException exception) {
     return 'Google sign-in configuration error: ${exception.code.name}.';
-  }
-
-  /// Sign out the current user.
-  /// - Mobile: Removes account from the device
-  /// - Web: Clears the session (user can still be signed in to Google account in browser)
-  Future<void> signOut() async {
-    if (!_initialized) {
-      return;
-    }
-
-    try {
-      await GoogleSignIn.instance.signOut();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('GoogleAuthService.signOut: ${e.runtimeType}');
-      }
-    }
-  }
-
-  /// Disconnect the app's access to the user's Google account.
-  /// - Mobile: Removes account and disconnects app
-  /// - Web: Disconnects app access (user remains signed in to Google)
-  Future<void> disconnect() async {
-    if (!_initialized) {
-      return;
-    }
-
-    try {
-      await GoogleSignIn.instance.disconnect();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('GoogleAuthService.disconnect: ${e.runtimeType}');
-      }
-    }
   }
 }
 

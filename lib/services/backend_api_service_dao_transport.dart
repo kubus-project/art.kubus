@@ -1,25 +1,13 @@
 part of 'backend_api_service.dart';
 
-List<Map<String, dynamic>> _backendApiDecodeDaoMapList(dynamic raw) {
-  if (raw is! List) return const <Map<String, dynamic>>[];
-  return raw
-      .whereType<Map>()
-      .map((item) => Map<String, dynamic>.from(item))
-      .toList(growable: false);
-}
-
 Future<List<Map<String, dynamic>>> _backendApiGetDAOProposals(
-  BackendApiService service, {
-  int limit = 50,
-  int offset = 0,
-  String? status,
-}) async {
+  BackendApiService service,
+) async {
   try {
     final uri = Uri.parse('${service.baseUrl}/api/dao/proposals').replace(
       queryParameters: <String, String>{
-        'limit': '$limit',
-        'offset': '$offset',
-        if (status != null && status.isNotEmpty) 'status': status,
+        'limit': '50',
+        'offset': '0',
       },
     );
     final response = await service._get(
@@ -30,7 +18,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOProposals(
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return _backendApiDecodeDaoMapList(data['data'] ?? data['proposals']);
+      return RecordValues.maps(data['data'] ?? data['proposals']);
     } else if (response.statusCode == 404) {
       return const <Map<String, dynamic>>[];
     } else {
@@ -71,26 +59,15 @@ Future<Map<String, dynamic>?> _backendApiCreateDAOProposal(
 }
 
 Future<List<Map<String, dynamic>>> _backendApiGetDAOVotes(
-  BackendApiService service, {
-  String? proposalId,
-  int limit = 100,
-  int offset = 0,
-}) async {
+  BackendApiService service,
+) async {
   try {
-    final uri = proposalId == null
-        ? Uri.parse('${service.baseUrl}/api/dao/votes').replace(
-            queryParameters: <String, String>{
-              'limit': '$limit',
-              'offset': '$offset',
-            },
-          )
-        : Uri.parse('${service.baseUrl}/api/dao/proposals/$proposalId/votes')
-            .replace(
-            queryParameters: <String, String>{
-              'limit': '$limit',
-              'offset': '$offset',
-            },
-          );
+    final uri = Uri.parse('${service.baseUrl}/api/dao/votes').replace(
+      queryParameters: const <String, String>{
+        'limit': '100',
+        'offset': '0',
+      },
+    );
     final response = await service._get(
       uri,
       includeAuth: false,
@@ -99,7 +76,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOVotes(
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return _backendApiDecodeDaoMapList(data['votes'] ?? data['data']);
+      return RecordValues.maps(data['votes'] ?? data['data']);
     } else if (response.statusCode == 404) {
       return const <Map<String, dynamic>>[];
     } else {
@@ -149,7 +126,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAODelegates(
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return _backendApiDecodeDaoMapList(data['delegates'] ?? data['data']);
+      return RecordValues.maps(data['delegates'] ?? data['data']);
     } else if (response.statusCode == 404) {
       return const <Map<String, dynamic>>[];
     } else {
@@ -204,7 +181,7 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOTransactions(
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      return _backendApiDecodeDaoMapList(data['data'] ?? data['transactions']);
+      return RecordValues.maps(data['data'] ?? data['transactions']);
     } else if (response.statusCode == 404) {
       return const <Map<String, dynamic>>[];
     } else {
@@ -215,69 +192,5 @@ Future<List<Map<String, dynamic>>> _backendApiGetDAOTransactions(
   } catch (e) {
     AppConfig.debugPrint('BackendApiService.getDAOTransactions failed: $e');
     rethrow;
-  }
-}
-
-class BackendDaoTransport {
-  const BackendDaoTransport(this._service);
-
-  final BackendApiService _service;
-
-  Future<List<Map<String, dynamic>>> getProposals({
-    String? status,
-    int page = 1,
-    int limit = 20,
-  }) {
-    return _service.getDAOProposals(
-      status: status,
-      limit: limit,
-      offset: (page - 1) * limit,
-    );
-  }
-
-  Future<Map<String, dynamic>?> createProposal({
-    required Map<String, dynamic> envelope,
-  }) {
-    return _service.createDAOProposal(envelope: envelope);
-  }
-
-  Future<List<Map<String, dynamic>>> getVotes({
-    String? proposalId,
-    int limit = 100,
-    int offset = 0,
-  }) {
-    return _service.getDAOVotes(
-      proposalId: proposalId,
-      limit: limit,
-      offset: offset,
-    );
-  }
-
-  Future<Map<String, dynamic>?> submitVote({
-    required String proposalId,
-    required Map<String, dynamic> envelope,
-  }) {
-    return _service.submitDAOVote(
-      proposalId: proposalId,
-      envelope: envelope,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getDelegates() {
-    return _service.getDAODelegates();
-  }
-
-  Future<Map<String, dynamic>?> delegateVotingPower({
-    required String delegateId,
-    required Map<String, dynamic> envelope,
-  }) {
-    return _service.delegateVotingPower(
-      delegateId: delegateId,
-      envelope: envelope,
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> getTransactions() {
-    return _service.getDAOTransactions();
   }
 }

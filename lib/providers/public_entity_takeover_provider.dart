@@ -85,23 +85,10 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     }
 
     final raw = _bootstrap;
-    if (raw == null || !_supportsBootstrapVersion(raw['version'])) return null;
-    final identity = _asStringMap(raw['identity']);
-    final presentation = _asStringMap(raw['presentation']);
     final current = _target;
-    if (identity == null || presentation == null || current == null) {
-      return null;
-    }
-    final identityMatches = identity['type'] == current.type &&
-        identity['id'] == current.id &&
-        identity['locale'] == current.locale &&
-        identity['canonicalPath'] == current.path;
-    final presentationMatches = presentation['version'] == raw['version'] &&
-        presentation['type'] == current.type &&
-        presentation['id'] == current.id &&
-        presentation['locale'] == current.locale &&
-        presentation['canonicalPath'] == current.path;
-    if (!identityMatches || !presentationMatches) return null;
+    if (raw == null || current == null) return null;
+    final presentation = _matchingBootstrapPresentation(raw, current);
+    if (presentation == null) return null;
     return Map<String, dynamic>.unmodifiable(presentation);
   }
 
@@ -144,7 +131,17 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
       return null;
     }
     final raw = _bootstrap;
-    if (raw == null || !_supportsBootstrapVersion(raw['version'])) return null;
+    if (raw == null) return null;
+    final presentation = _matchingBootstrapPresentation(raw, current);
+    if (presentation == null) return null;
+    return _asStringMap(presentation['links']);
+  }
+
+  Map<String, dynamic>? _matchingBootstrapPresentation(
+    Map<String, dynamic> raw,
+    PublicEntityTakeoverTarget current,
+  ) {
+    if (!_supportsBootstrapVersion(raw['version'])) return null;
     final identity = _asStringMap(raw['identity']);
     final presentation = _asStringMap(raw['presentation']);
     if (identity == null || presentation == null) return null;
@@ -158,7 +155,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation['locale'] == current.locale &&
         presentation['canonicalPath'] == current.path;
     if (!identityMatches || !presentationMatches) return null;
-    return _asStringMap(presentation['links']);
+    return presentation;
   }
 
   bool _matchesLocalizedRecordPath(
@@ -167,7 +164,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     String pathname,
   ) {
     for (final language in const <String>['en', 'sl']) {
-      final path = localizedCanonicalPath(type, id, language);
+      final path = type.publicPath(id, language);
       if (PublicEntryNavigation.matchesEntryPath(
         canonicalPath: path,
         browserPath: pathname,
@@ -178,18 +175,9 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return false;
   }
 
-  ShareEntityType? _shareType(String type) => switch (type) {
-        'artwork' => ShareEntityType.artwork,
-        'profile' => ShareEntityType.profile,
-        'event' => ShareEntityType.event,
-        'exhibition' => ShareEntityType.exhibition,
-        'collection' => ShareEntityType.collection,
-        'post' => ShareEntityType.post,
-        'marker' => ShareEntityType.marker,
-        'collectible' => ShareEntityType.nft,
-        'institution' => ShareEntityType.institution,
-        _ => null
-      };
+  ShareEntityType? _shareType(String type) => ShareEntityType.values
+      .where((value) => wireTypeFor(value) == type)
+      .firstOrNull;
 
   void seed({
     required Uri initialUri,
@@ -203,10 +191,8 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
 
     final locale = target.localeCode;
     if (locale == null || (locale != 'en' && locale != 'sl')) return;
-    final segment = _localizedSegment(target.type, locale);
-    final type = _wireType(target.type);
-    if (segment == null || type == null) return;
-    final expectedPath = '/$locale/$segment/${Uri.encodeComponent(target.id)}';
+    final type = wireTypeFor(target.type);
+    final expectedPath = target.type.publicPath(target.id, locale);
     if (initialUri.path != expectedPath) return;
     final startupBrowserRoute =
         PublicEntryNavigation.instance.takeStartupBrowserRouteFor(expectedPath);
@@ -284,11 +270,11 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         presentation == null) {
       return null;
     }
-    final type = _wireType(target.type);
+    final type = wireTypeFor(target.type);
     final locale = target.localeCode;
     final id = target.id.trim();
     final path = _target?.path;
-    if (type == null || locale == null || path == null || id.isEmpty) {
+    if (locale == null || path == null || id.isEmpty) {
       return null;
     }
     if (identity['type'] != type ||
@@ -344,10 +330,6 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return null;
   }
 
-  String? returnRouteForArtwork(String artworkId) {
-    return returnRouteFor(ShareEntityType.artwork, artworkId);
-  }
-
   /// Sign-in return route for a protected action on [type]/[entityId]: the
   /// exact canonical public URL when that entity is the current public entry,
   /// otherwise [fallback] (a compact in-app alias).
@@ -370,21 +352,17 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
   String? returnRouteFor(ShareEntityType type, String entityId) {
     final current = _target;
     if (current == null ||
-        current.type != _wireType(type) ||
+        current.type != wireTypeFor(type) ||
         current.id != entityId) {
       return null;
     }
     return current.browserRoute;
   }
 
-  Future<void> markArtworkReady(String artworkId) {
-    return markEntityReady(ShareEntityType.artwork, artworkId);
-  }
-
   Future<void> markEntityReady(ShareEntityType type, String entityId) {
     final current = _target;
     if (current == null ||
-        current.type != _wireType(type) ||
+        current.type != wireTypeFor(type) ||
         current.id != entityId ||
         _readyDispatched ||
         _resolvedNotFoundDispatched) {
@@ -410,19 +388,30 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     return Future<void>.value();
   }
 
+  PublicEntityTakeoverTarget? _pendingTerminalTargetFor(
+    ShareEntityType type,
+    String entityId,
+  ) {
+    final current = _target;
+    if (current == null ||
+        current.type != wireTypeFor(type) ||
+        current.id != entityId ||
+        _readyDispatched ||
+        _resolvedNotFoundDispatched ||
+        _failureDispatched) {
+      return null;
+    }
+    return current;
+  }
+
   /// Reports that [entityId] could not be loaded for lack of an answer (rate
   /// limit, outage, transport). The web host shows its failed state with a
   /// manual Refresh. Idempotent, and a no-op unless this entity still owns a
   /// pending takeover, so a failure never covers a page that is already ready.
   /// Nothing here retries, reloads, or changes the address.
   Future<void> markEntityFailed(ShareEntityType type, String entityId) {
-    final current = _target;
-    if (current == null ||
-        current.type != _wireType(type) ||
-        current.id != entityId ||
-        _readyDispatched ||
-        _resolvedNotFoundDispatched ||
-        _failureDispatched) {
+    final current = _pendingTerminalTargetFor(type, entityId);
+    if (current == null) {
       return Future<void>.value();
     }
     _failureDispatched = true;
@@ -446,13 +435,8 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
     ShareEntityType type,
     String entityId,
   ) {
-    final current = _target;
-    if (current == null ||
-        current.type != _wireType(type) ||
-        current.id != entityId ||
-        _readyDispatched ||
-        _resolvedNotFoundDispatched ||
-        _failureDispatched) {
+    final current = _pendingTerminalTargetFor(type, entityId);
+    if (current == null) {
       return Future<void>.value();
     }
     _resolvedNotFoundDispatched = true;
@@ -476,46 +460,7 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         left?.browserRoute == right.browserRoute;
   }
 
-  /// The localized canonical path of an entity (`/en/artworks/{id}`,
-  /// `/sl/umetnine/{id}`); any language other than `sl` uses English.
-  static String localizedCanonicalPath(
-    ShareEntityType type,
-    String entityId,
-    String languageCode,
-  ) {
-    final locale = languageCode == 'sl' ? 'sl' : 'en';
-    return '/$locale/${_localizedSegment(type, locale)}/${Uri.encodeComponent(entityId.trim())}';
-  }
-
-  static String? _localizedSegment(ShareEntityType type, String locale) {
-    return switch (type) {
-      ShareEntityType.artwork => locale == 'sl' ? 'umetnine' : 'artworks',
-      ShareEntityType.profile => locale == 'sl' ? 'profili' : 'profiles',
-      ShareEntityType.event => locale == 'sl' ? 'dogodki' : 'events',
-      ShareEntityType.exhibition => locale == 'sl' ? 'razstave' : 'exhibitions',
-      ShareEntityType.collection => locale == 'sl' ? 'zbirke' : 'collections',
-      ShareEntityType.post => locale == 'sl' ? 'objave' : 'posts',
-      ShareEntityType.marker => locale == 'sl' ? 'zemljevid' : 'map',
-      ShareEntityType.nft =>
-        locale == 'sl' ? 'zbirateljski-predmeti' : 'collectibles',
-      ShareEntityType.institution =>
-        locale == 'sl' ? 'institucije' : 'institutions',
-    };
-  }
-
-  /// The wire type of a takeover entity, or null for a type the gateway never
-  /// hands over to the app.
-  String? _wireType(ShareEntityType type) {
-    return switch (type) {
-      ShareEntityType.artwork => 'artwork',
-      ShareEntityType.profile => 'profile',
-      ShareEntityType.event => 'event',
-      ShareEntityType.exhibition => 'exhibition',
-      ShareEntityType.collection => 'collection',
-      ShareEntityType.post => 'post',
-      ShareEntityType.marker => 'marker',
-      ShareEntityType.nft => 'collectible',
-      ShareEntityType.institution => 'institution',
-    };
-  }
+  /// The name the public page uses for an entity's type.
+  static String wireTypeFor(ShareEntityType type) =>
+      type == ShareEntityType.nft ? 'collectible' : type.name;
 }

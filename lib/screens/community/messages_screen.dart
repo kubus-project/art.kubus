@@ -41,12 +41,12 @@ import '../../providers/collab_provider.dart';
 import '../../providers/main_tab_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
-import 'package:file_picker/file_picker.dart';
 import '../../services/event_bus.dart';
 import '../../utils/profile_handle.dart';
 import '../../utils/creator_display_format.dart';
 import '../../utils/wallet_utils.dart';
 import '../../widgets/kubus_snackbar.dart';
+import '../../utils/media_mime.dart';
 import '../../utils/media_url_resolver.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../widgets/creator/flat/creator_fields.dart';
@@ -55,6 +55,8 @@ import '../../widgets/glass_components.dart';
 import '../../widgets/identity/kubus_identity_avatar.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_inputs_while_busy.dart';
+import '../../utils/pick_image_file.dart';
+import '../../widgets/common/kubus_problem_line.dart';
 
 Future<bool> uploadCreatedConversationAvatarWithRetry({
   required ChatProvider chatProvider,
@@ -183,111 +185,23 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (cached == null) {
             try {
               await UserService.initialize();
-            } catch (_) {}
+            } catch (_) {
+              // Existing ChatProvider entries remain available for the list.
+            }
           }
         }
-      } catch (_) {}
-      if (!mounted || !initialCacheScope.isCurrent) return;
-      // After ensuring persisted cache is available, seed our per-screen maps for immediate render
-      try {
-        _seedInitialConversationMaps();
-      } catch (_) {}
-    });
-    try {
-      final allConvs = _chatProvider.conversations;
-      for (final c in allConvs) {
-        try {
-          final pre = _chatProvider.getPreloadedProfileMapsForConversation(
-            c.id,
-          );
-          final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-          final names = (pre['names'] as Map<String, String?>?) ?? {};
-          final membersList = (pre['members'] as List<dynamic>? ?? const []);
-          if (membersList.isNotEmpty) {
-            _setConversationMembers(c.id, membersList);
-          }
-          // Seed with provider preloaded maps first
-          if (avatars.isNotEmpty) {
-            final firstKey =
-                avatars.keys.isNotEmpty ? avatars.keys.first : null;
-            if (firstKey != null) {
-              _storeConversationAvatar(
-                c.id,
-                avatars[firstKey],
-                walletHint: firstKey,
-              );
-            }
-          }
-          if (names.isNotEmpty) {
-            final firstKey = names.keys.isNotEmpty ? names.keys.first : null;
-            if (firstKey != null) {
-              _conversationNames[c.id] = names[firstKey] ?? '';
-            }
-          }
-          // Then attempt to pick values from persisted UserService cache to reduce flicker
-          final convMap = _conversationAvatars[c.id];
-          if (convMap == null || convMap.isEmpty) {
-            if (membersList.isNotEmpty) {
-              final firstWallet = _resolveMemberWallet(membersList.first);
-              final cachedUser = UserService.getCachedUser(firstWallet) ??
-                  _chatProvider.getCachedUser(firstWallet);
-              if (cachedUser != null) {
-                // Prefer an explicit profile image from cache; do not fabricate a placeholder here.
-                if (cachedUser.profileImageUrl != null &&
-                    cachedUser.profileImageUrl!.isNotEmpty) {
-                  _storeConversationAvatar(
-                    c.id,
-                    cachedUser.profileImageUrl,
-                    walletHint: cachedUser.id,
-                  );
-                }
-                _conversationNames[c.id] = cachedUser.name;
-              }
-            }
-          }
-        } catch (_) {}
+      } catch (_) {
+        // Startup cache seeding is optional; the live conversation list follows.
       }
-      if (mounted) setState(() {});
-    } catch (_) {}
+      if (!mounted || !initialCacheScope.isCurrent) return;
+      _seedConversations();
+    });
+    _seedConversations();
     // Proactively ensure members are loaded only for conversations that matter immediately.
     // Strategy: prefetch for conversations with unread messages plus N most recent conversations.
     try {
       final allConvs = _chatProvider.conversations;
       if (allConvs.isNotEmpty) {
-        // Synchronously populate our per-screen caches from provider preloaded maps so
-        // the UI shows avatars and names immediately on first build, avoiding flicker.
-        for (final c in allConvs) {
-          try {
-            final pre = _chatProvider.getPreloadedProfileMapsForConversation(
-              c.id,
-            );
-            final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-            final names = (pre['names'] as Map<String, String?>?) ?? {};
-            final membersList = (pre['members'] as List<dynamic>? ?? const []);
-            if (membersList.isNotEmpty) {
-              _setConversationMembers(c.id, membersList);
-            }
-            if (avatars.isNotEmpty) {
-              // For direct conversations choose the avatar associated with the first avatar entry
-              final firstKey =
-                  avatars.keys.isNotEmpty ? avatars.keys.first : null;
-              if (firstKey != null) {
-                _storeConversationAvatar(
-                  c.id,
-                  avatars[firstKey],
-                  walletHint: firstKey,
-                );
-              }
-            }
-            if (names.isNotEmpty) {
-              final firstKey = names.keys.isNotEmpty ? names.keys.first : null;
-              if (firstKey != null) {
-                _conversationNames[c.id] = names[firstKey] ?? '';
-              }
-            }
-            // Do not set generated safe avatars here; let AvatarWidget render a safe fallback when needed.
-          } catch (_) {}
-        }
         final unreadIds = <String>{};
         final unreadMap = _chatProvider.unreadCounts;
         for (final c in allConvs) {
@@ -311,7 +225,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
             allConvs.where((c) => toPrefetchIds.contains(c.id)).toList();
         _loadConversationAvatars(targetConvs: toPrefetchConvs);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Avatar prefetch is optional; safe avatar fallbacks remain available.
+    }
   }
 
   Object? _addressClaim;
@@ -557,55 +473,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final allConvs = _chatProvider.conversations;
       _sayRemoved(allConvs);
       _retainDesktopConversationSelection(allConvs);
-      // Seed avatars and display names synchronously from provider preloads and persisted cache
-      try {
-        for (final c in allConvs) {
-          try {
-            final pre = _chatProvider.getPreloadedProfileMapsForConversation(
-              c.id,
-            );
-            final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-            final names = (pre['names'] as Map<String, String?>?) ?? {};
-            final membersList = (pre['members'] as List<dynamic>? ?? const []);
-            if (membersList.isNotEmpty) {
-              _setConversationMembers(c.id, membersList);
-            }
-            if (avatars.isNotEmpty) {
-              final firstKey =
-                  avatars.keys.isNotEmpty ? avatars.keys.first : null;
-              if (firstKey != null) {
-                _storeConversationAvatar(
-                  c.id,
-                  avatars[firstKey],
-                  walletHint: firstKey,
-                );
-              }
-            }
-            if (names.isNotEmpty) {
-              final firstKey = names.keys.isNotEmpty ? names.keys.first : null;
-              if (firstKey != null) {
-                _conversationNames[c.id] = names[firstKey] ?? '';
-              }
-            }
-            if ((_conversationAvatars[c.id] ?? '').isEmpty) {
-              if (membersList.isNotEmpty) {
-                final firstWallet = _resolveMemberWallet(membersList.first);
-                final cached = UserService.getCachedUser(firstWallet) ??
-                    _chatProvider.getCachedUser(firstWallet);
-                if (cached != null) {
-                  _storeConversationAvatar(
-                    c.id,
-                    cached.profileImageUrl,
-                    walletHint: cached.id,
-                  );
-                  _conversationNames[c.id] = cached.name;
-                }
-              }
-            }
-          } catch (_) {}
-        }
-        if (mounted) setState(() {});
-      } catch (_) {}
+      _seedConversations();
       if (allConvs.isNotEmpty) {
         final unreadIds = <String>{};
         final unreadMap = _chatProvider.unreadCounts;
@@ -618,59 +486,42 @@ class _MessagesScreenState extends State<MessagesScreen> {
             allConvs.where((c) => toPrefetchIds.contains(c.id)).toList();
         _loadConversationAvatars(targetConvs: toPrefetchConvs);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Avatar prefetch is optional; safe avatar fallbacks remain available.
+    }
   }
 
-  void _seedInitialConversationMaps() {
-    try {
-      final allConvs = _chatProvider.conversations;
-      for (final c in allConvs) {
-        try {
-          final pre = _chatProvider.getPreloadedProfileMapsForConversation(
-            c.id,
-          );
-          final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-          final names = (pre['names'] as Map<String, String?>?) ?? {};
-          final membersList = (pre['members'] as List<dynamic>? ?? const []);
-          if (membersList.isNotEmpty) {
-            _setConversationMembers(c.id, membersList);
-          }
-          if (avatars.isNotEmpty) {
-            final firstKey =
-                avatars.keys.isNotEmpty ? avatars.keys.first : null;
-            if (firstKey != null) {
-              _storeConversationAvatar(
-                c.id,
-                avatars[firstKey],
-                walletHint: firstKey,
-              );
-            }
-          }
-          if (names.isNotEmpty) {
-            final firstKey = names.keys.isNotEmpty ? names.keys.first : null;
-            if (firstKey != null) {
-              _conversationNames[c.id] = names[firstKey] ?? '';
-            }
-          }
-          if ((_conversationAvatars[c.id] ?? '').isEmpty) {
-            if (membersList.isNotEmpty) {
-              final firstWallet = _resolveMemberWallet(membersList.first);
-              final cachedUser = UserService.getCachedUser(firstWallet) ??
-                  _chatProvider.getCachedUser(firstWallet);
-              if (cachedUser != null) {
-                _storeConversationAvatar(
-                  c.id,
-                  cachedUser.profileImageUrl,
-                  walletHint: cachedUser.id,
-                );
-                _conversationNames[c.id] = cachedUser.name;
-              }
-            }
-          }
-        } catch (_) {}
+  /// Shows at once the people the chat and the person cache already know.
+  void _seedConversations() {
+    for (final c in _chatProvider.conversations) {
+      final known = _chatProvider.knownPeopleOf(c.id);
+      _setConversationMembers(c.id, known.members);
+      if (known.avatars.entries.firstOrNull case final picture?) {
+        _storeConversationAvatar(
+          c.id,
+          picture.value,
+          walletHint: picture.key,
+        );
       }
-      if (mounted) setState(() {});
-    } catch (_) {}
+      if (known.names.isNotEmpty) {
+        _conversationNames[c.id] = known.names.values.first ?? '';
+      }
+      if ((_conversationAvatars[c.id] ?? '').isNotEmpty ||
+          known.members.isEmpty) {
+        continue;
+      }
+      final wallet = _resolveMemberWallet(known.members.first);
+      final person = UserService.getCachedUser(wallet) ??
+          _chatProvider.getCachedUser(wallet);
+      if (person == null) continue;
+      _storeConversationAvatar(
+        c.id,
+        person.profileImageUrl,
+        walletHint: person.id,
+      );
+      _conversationNames[c.id] = person.name;
+    }
+    if (mounted) setState(() {});
   }
 
   void _setConversationMembers(
@@ -695,16 +546,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return normalized;
   }
 
-  String _resolveMemberWallet(dynamic entry, {String? fallback}) {
-    if (entry == null) return WalletUtils.normalize(fallback);
+  String _resolveMemberWallet(dynamic entry) {
+    if (entry == null) return '';
     if (entry is String) return WalletUtils.normalize(entry);
     if (entry is Map<String, dynamic>) {
-      return WalletUtils.resolveFromMap(entry, fallback: fallback);
+      return WalletUtils.resolveFromMap(entry);
     }
     try {
       return WalletUtils.normalize(entry.toString());
     } catch (_) {
-      return WalletUtils.normalize(fallback);
+      return '';
     }
   }
 
@@ -754,16 +605,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  String? _normalizeAvatarUrl(String? raw) {
-    return MediaUrlResolver.resolve(raw);
-  }
-
   bool _storeConversationAvatar(
     String conversationId,
     String? avatarUrl, {
     String? walletHint,
   }) {
-    final normalized = _normalizeAvatarUrl(avatarUrl);
+    final normalized = MediaUrlResolver.resolve(avatarUrl);
     if (normalized == null || normalized.isEmpty) {
       _conversationAvatars.remove(conversationId);
       return false;
@@ -787,7 +634,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           url == UserService.safeAvatarUrl(normalizedWallet)) {
         return true;
       }
-    } catch (_) {}
+    } catch (_) {
+      // An unknown avatar URL is treated as non-fabricated by this optional check.
+    }
     return false;
   }
 
@@ -830,7 +679,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 }
               }
             }
-          }).catchError((_) {}),
+          }).catchError((_) {
+            // A failed member read leaves this conversation on its avatar fallback.
+          }),
         );
       }
       // Limit concurrency: process in batches of 6
@@ -845,7 +696,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (!mounted || !cacheScope.isCurrent) return;
       try {
         EventBus().emitProfilesUpdated(users);
-      } catch (_) {}
+      } catch (_) {
+        // Fetched profiles are already applied; this event only informs listeners.
+      }
       for (final c in convToWallet.keys) {
         final walletsForConv = convToWallet[c]!;
         _setConversationMembers(c, walletsForConv);
@@ -888,7 +741,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  Widget _buildGroupAvatar(List<String> wallets, double size) {
+  Widget _buildGroupAvatar(List<String> wallets) {
+    const size = 55.0;
     // Build a composite avatar widget from up to 4 member avatars.
     final count = wallets.length;
     if (count == 0) {
@@ -1492,21 +1346,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
     String widgetWallet = otherWallet.isNotEmpty ? otherWallet : c.id;
     // Prefer provider preloaded avatars when available (avoid local per-screen duplication)
     if ((avatar == null || avatar.isEmpty)) {
-      try {
-        final pre = Provider.of<ChatProvider>(
-          context,
-          listen: false,
-        ).getPreloadedProfileMapsForConversation(c.id);
-        final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-        if (avatars.isNotEmpty) {
-          final firstKey = avatars.keys.isNotEmpty ? avatars.keys.first : '';
-          if (firstKey.isNotEmpty) {
-            avatar = avatars[firstKey];
-          }
-        }
-      } catch (_) {}
+      avatar = cp.knownPeopleOf(c.id).avatars.values.firstOrNull;
     }
-    avatar = _normalizeAvatarUrl(avatar);
+    avatar = MediaUrlResolver.resolve(avatar);
     if (_isFabricatedAvatar(avatar, widgetWallet)) {
       avatar = null;
     }
@@ -1529,7 +1371,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       );
     } else if (c.isGroup) {
       if (memberWallets.isNotEmpty) {
-        leading = _buildGroupAvatar(memberWallets, 55);
+        leading = _buildGroupAvatar(memberWallets);
       } else {
         leading = _defaultPicture(c);
       }
@@ -1542,15 +1384,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
         if (cached != null && (cached.profileImageUrl ?? '').isNotEmpty) {
           fallbackAvatar = cached.profileImageUrl!;
         } else {
-          try {
-            final pre = cp.getPreloadedProfileMapsForConversation(
-              c.id,
-            );
-            final avatars = (pre['avatars'] as Map<String, String?>?) ?? {};
-            if (avatars.containsKey(otherWallet)) {
-              fallbackAvatar = avatars[otherWallet];
-            }
-          } catch (_) {}
+          fallbackAvatar = cp.knownPeopleOf(c.id).avatars[otherWallet];
           // As a last-resort, check persisted UserService cache synchronously
           if (fallbackAvatar == null || fallbackAvatar.isEmpty) {
             final persisted = UserService.getCachedUser(
@@ -1564,7 +1398,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
         }
         // Prefer any explicit avatar; do not fabricate a placeholder
         // here; AvatarWidget will render a safe fallback.
-        final effectiveFallbackAvatar = _normalizeAvatarUrl(fallbackAvatar);
+        final effectiveFallbackAvatar =
+            MediaUrlResolver.resolve(fallbackAvatar);
         final sanitizedFallback = _isFabricatedAvatar(
           effectiveFallbackAvatar,
           otherWallet,
@@ -1744,16 +1579,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (!mounted) return;
     List<String>? finalMembers = wallets.isNotEmpty ? wallets : null;
     if (finalMembers == null) {
-      try {
-        final p = cp.getPreloadedProfileMapsForConversation(
-          c.id,
-        );
-        final inferred =
-            (p['members'] as List<dynamic>?)?.cast<String>() ?? <String>[];
-        if (inferred.isNotEmpty) {
-          finalMembers = inferred;
-        }
-      } catch (_) {}
+      final known = cp.knownPeopleOf(c.id).members;
+      if (known.isNotEmpty) finalMembers = known;
     }
     // As last-resort, try screen-level conv->wallet mapping
     if ((finalMembers == null || finalMembers.isEmpty) &&
@@ -1877,7 +1704,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (!mounted || !cacheScope.isCurrent) return;
           try {
             EventBus().emitProfilesUpdated(users);
-          } catch (_) {}
+          } catch (_) {
+            // Fetched profiles are already applied; this event only informs listeners.
+          }
           if (users.isNotEmpty) {
             final u = users.firstWhere(
               (x) => wallets.contains(x.id),
@@ -1979,7 +1808,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
     PublicEntryNavigation.instance.releasePageAddress(_addressClaim);
     try {
       _chatProvider.removeListener(_onChatProviderChanged);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when ChatProvider has already been disposed.
+    }
     _search.dispose();
     super.dispose();
   }
@@ -2023,6 +1854,8 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
   final Map<String, String> _memberLabels = {};
   String? _avatarName;
   final List<Map<String, dynamic>> _memberSuggestions = [];
+  bool _searchFailed = false;
+  Timer? _searchWait;
   Uint8List? _avatarBytes;
   bool _isGroup = false;
   bool _isCreating = false;
@@ -2037,6 +1870,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
 
   @override
   void dispose() {
+    _searchWait?.cancel();
     _members.dispose();
     _title.dispose();
     super.dispose();
@@ -2057,6 +1891,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
         .toList();
     final members = <String>[..._memberList, ...manualMembers];
     final avatarBytes = isGroup ? _avatarBytes : null;
+    final avatarName = _avatarName ?? '';
     _createGeneration++;
     final cacheScope = AccountCacheScope.capture();
     final navigator = Navigator.of(context);
@@ -2110,8 +1945,8 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           chatProvider: cp,
           conversationId: res.id,
           bytes: avatarBytes,
-          filename: 'group_avatar.png',
-          contentType: 'image/png',
+          filename: avatarName,
+          contentType: mimeTypeForFileName(avatarName) ?? 'image/png',
         );
         if (!mounted || !cacheScope.isCurrent) return;
         if (!uploaded) {
@@ -2140,73 +1975,46 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       _memberList.isNotEmpty ||
       _members.text.split(',').any((entry) => entry.trim().isNotEmpty);
 
-  Future<void> _search(String v) async {
-    if (v.trim().isEmpty) {
-      setState(() => _memberSuggestions.clear());
-      return;
-    }
-    try {
-      final resp = await _api.search(
-        query: v.trim(),
-        type: 'profiles',
-        limit: 6,
-      );
-      final list = <Map<String, dynamic>>[];
-      if (resp['success'] == true) {
-        // search may return results in different shapes; handle both
-        if (resp['results'] is Map<String, dynamic>) {
-          final data = resp['results'] as Map<String, dynamic>;
-          final profiles = (data['profiles'] as List<dynamic>?) ??
-              (data['results'] as List<dynamic>?) ??
-              [];
-          for (final d in profiles) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {}
-          }
-        } else if (resp['data'] is List) {
-          for (final d in resp['data']) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {}
-          }
-        } else if (resp['data'] is Map<String, dynamic>) {
-          final data = resp['data'] as Map<String, dynamic>;
-          final profiles = (data['profiles'] as List<dynamic>?) ?? [];
-          for (final d in profiles) {
-            try {
-              list.add(d as Map<String, dynamic>);
-            } catch (_) {}
-          }
-        }
+  void _search(String value) {
+    _searchWait?.cancel();
+    final query = value.trim();
+    setState(() {
+      _searchFailed = false;
+      if (query.isEmpty) _memberSuggestions.clear();
+    });
+    if (query.isEmpty) return;
+    _searchWait = Timer(const Duration(milliseconds: 300), () async {
+      final scope = AccountCacheScope.capture();
+      List<Map<String, dynamic>>? found;
+      try {
+        found = await _api.searchProfiles(query, limit: 6);
+      } catch (e) {
+        debugPrint('CreateConversationDialog: profile search error: $e');
       }
-      if (!mounted) return;
+      // An answer to what the field no longer says is dropped.
+      if (!mounted || !scope.isCurrent || _members.text.trim() != query) return;
       setState(() {
-        _memberSuggestions.clear();
-        _memberSuggestions.addAll(list);
+        _searchFailed = found == null;
+        _memberSuggestions
+          ..clear()
+          ..addAll(found ?? const []);
       });
-    } catch (e) {
-      debugPrint(
-        'CreateConversationDialog: profile search error: $e',
-      );
-    }
+    });
   }
 
   Future<void> _pickAvatar() async {
     final generation = _createGeneration;
-    try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
-      if (!mounted || generation != _createGeneration || _isCreating) return;
-      if (result?.files.isNotEmpty ?? false) {
-        final file = result!.files.first;
-        setState(() {
-          _avatarBytes = file.bytes;
-          _avatarName = file.name;
-        });
-      }
-    } catch (e) {
-      debugPrint('CreateConversationDialog: avatar pick error: $e');
+    final file = await pickImageFile(context, fallbackName: 'group.png');
+    if (file == null ||
+        !mounted ||
+        generation != _createGeneration ||
+        _isCreating) {
+      return;
     }
+    setState(() {
+      _avatarBytes = file.bytes;
+      _avatarName = file.name;
+    });
   }
 
   Widget _suggestion(Map<String, dynamic> s) {
@@ -2312,7 +2120,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                   hintMaxLines: 2,
                 ),
                 style: type.body,
-                onChanged: (v) => unawaited(_search(v)),
+                onChanged: _search,
               ),
             ),
             if (_memberList.isNotEmpty)
@@ -2346,6 +2154,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
                   ],
                 ),
               ),
+            if (_searchFailed) KubusProblemLine(l10n.commonDidNotLoad),
             for (final suggestion in _memberSuggestions)
               _suggestion(suggestion),
             if (_isGroup) ...[
@@ -2421,7 +2230,7 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
       if (showSubmit) const SizedBox(height: KubusSpace.s34),
       if (_failure case final failure?) ...[
         if (!showSubmit) const SizedBox(height: KubusSpace.s21),
-        CreatorProblem(failure, key: _failureKey),
+        KubusProblemLine(failure, key: _failureKey),
         if (showSubmit) const SizedBox(height: KubusSpace.s13),
       ],
       if (showSubmit)

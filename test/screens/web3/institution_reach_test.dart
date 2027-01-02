@@ -87,6 +87,13 @@ void main() {
     expect(errors, isEmpty);
     expect(find.text('This did not load.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+    // A screen reader is told that the read failed.
+    expect(
+        find.ancestor(
+            of: find.text('Retry'),
+            matching: find.byWidgetPredicate((widget) =>
+                widget is Semantics && widget.properties.liveRegion == true)),
+        findsOneWidget);
     expect(find.text('0'), findsNothing);
     for (final heading in <String>['In all', 'Over time']) {
       expect(find.text(heading), findsNothing, reason: heading);

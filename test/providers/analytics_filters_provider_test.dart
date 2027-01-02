@@ -39,10 +39,11 @@ void main() {
   test('AnalyticsFiltersProvider normalizes and validates timeframes', () {
     final provider = AnalyticsFiltersProvider();
 
-    provider.setArtistTimeframe(' 7D ');
+    provider.setTimeframeFor(AnalyticsFiltersProvider.artistContextKey, ' 7D ');
     expect(provider.artistTimeframe, '7d');
 
-    provider.setInstitutionTimeframe('1Y');
+    provider.setTimeframeFor(
+        AnalyticsFiltersProvider.institutionContextKey, '1Y');
     expect(provider.institutionTimeframe, '1y');
 
     provider.setTimeframeFor(AnalyticsFiltersProvider.profileContextKey, '90D');
@@ -57,7 +58,8 @@ void main() {
       '24h',
     );
 
-    provider.setArtistTimeframe('invalid');
+    provider.setTimeframeFor(
+        AnalyticsFiltersProvider.artistContextKey, 'invalid');
     expect(provider.artistTimeframe, '7d');
   });
 
@@ -118,13 +120,13 @@ void main() {
     var notifications = 0;
     provider.addListener(() => notifications += 1);
 
-    provider.setArtistTimeframe('30d');
+    provider.setTimeframeFor(AnalyticsFiltersProvider.artistContextKey, '30d');
     expect(notifications, 0);
 
-    provider.setArtistTimeframe('7d');
+    provider.setTimeframeFor(AnalyticsFiltersProvider.artistContextKey, '7d');
     expect(notifications, 1);
 
-    provider.setArtistTimeframe('7d');
+    provider.setTimeframeFor(AnalyticsFiltersProvider.artistContextKey, '7d');
     expect(notifications, 1);
 
     provider.setMetricFor(

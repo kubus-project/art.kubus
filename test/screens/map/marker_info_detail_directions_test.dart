@@ -233,7 +233,9 @@ void main() {
       }
       final lines = source.split('\n');
       for (var i = 0; i < lines.length; i++) {
-        if (!lines[i].contains('launchUrl(')) continue;
+        if (!lines[i].contains(RegExp(r'launchUrl\(|openExternalLink\('))) {
+          continue;
+        }
         if (_launchSharesMethodWithMapReference(lines, i, _mapReference)) {
           offenders.add('$path:${i + 1} launches a URL near map code');
         }

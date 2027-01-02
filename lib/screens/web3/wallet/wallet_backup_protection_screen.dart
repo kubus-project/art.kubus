@@ -18,7 +18,6 @@ class WalletBackupProtectionScreen extends StatelessWidget
   Widget build(BuildContext context) {
     return SecurityHubScreen(
       mode: SecurityHubMode.manage,
-      initialSection: SecuritySection.wallet,
       onBackupStateChanged: onBackupStateChanged,
     );
   }

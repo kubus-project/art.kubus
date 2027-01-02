@@ -278,10 +278,7 @@ void main() {
       api.setHttpClient(createPlatformHttpClient());
     });
 
-    final candidates = await provider.loadComputeCandidates(
-      inputBytes: 4096,
-      minimumVramBytes: 8192,
-    );
+    final candidates = await provider.loadComputeCandidates(inputBytes: 4096);
 
     expect(apiRequests, hasLength(1));
     expect(apiRequests.single.method, 'GET');
@@ -291,13 +288,12 @@ void main() {
     expect(apiRequests.single.url.queryParameters, {
       'type': 'spatial.reconstruct',
       'inputBytes': '4096',
-      'minimumVramBytes': '8192',
+      'minimumVramBytes': '0',
     });
     expect(apiRequests.single.headers['Authorization'], 'Bearer $token');
     expect(candidates.single.nodeId, 'provider-1');
     expect(candidates.single.label, 'studio-node-47');
     expect(candidates.single.jobsAhead, 0);
-    expect(provider.computeCandidates, candidates);
     expect(
       nodeRequests.any((request) =>
           request.body.contains(token) ||

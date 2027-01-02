@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../providers/locale_provider.dart';
 import 'share_types.dart';
 
 enum AppRouteIntentType {
@@ -87,41 +88,20 @@ class ShareDeepLinkTarget {
     this.localeCode,
   });
 
-  const ShareDeepLinkTarget.exhibitionClaimReady({
-    required String exhibitionId,
-    required String attendanceMarkerId,
-    String? claimProofToken,
-    String? handoffToken,
-    String? proofSource,
-    String? localeCode,
-  }) : this(
-          type: ShareEntityType.exhibition,
-          id: exhibitionId,
-          attendanceMarkerId: attendanceMarkerId,
-          claimReady: true,
-          claimProofToken: claimProofToken,
-          handoffToken: handoffToken,
-          proofSource: proofSource,
-          localeCode: localeCode,
-        );
-
   ShareDeepLinkTarget copyWith({
     ShareEntityType? type,
     String? id,
-    String? attendanceMarkerId,
-    bool? claimReady,
     String? claimProofToken,
-    String? handoffToken,
     String? proofSource,
     String? localeCode,
   }) {
     return ShareDeepLinkTarget(
       type: type ?? this.type,
       id: id ?? this.id,
-      attendanceMarkerId: attendanceMarkerId ?? this.attendanceMarkerId,
-      claimReady: claimReady ?? this.claimReady,
+      attendanceMarkerId: attendanceMarkerId,
+      claimReady: claimReady,
       claimProofToken: claimProofToken ?? this.claimProofToken,
-      handoffToken: handoffToken ?? this.handoffToken,
+      handoffToken: handoffToken,
       proofSource: proofSource ?? this.proofSource,
       localeCode: localeCode ?? _currentLocaleCode,
     );
@@ -139,25 +119,11 @@ class ShareDeepLinkTarget {
 class ShareDeepLinkCodec {
   const ShareDeepLinkCodec();
 
-  static const Map<String, AppRouteIntentType> _localizedCanonicalHeads = {
-    'en/artworks': AppRouteIntentType.artwork,
-    'sl/umetnine': AppRouteIntentType.artwork,
-    'en/profiles': AppRouteIntentType.profile,
-    'sl/profili': AppRouteIntentType.profile,
-    'en/events': AppRouteIntentType.event,
-    'sl/dogodki': AppRouteIntentType.event,
-    'en/exhibitions': AppRouteIntentType.exhibition,
-    'sl/razstave': AppRouteIntentType.exhibition,
-    'en/posts': AppRouteIntentType.post,
-    'sl/objave': AppRouteIntentType.post,
-    'en/collections': AppRouteIntentType.collection,
-    'sl/zbirke': AppRouteIntentType.collection,
-    'en/collectibles': AppRouteIntentType.nft,
-    'sl/zbirateljski-predmeti': AppRouteIntentType.nft,
-    'en/institutions': AppRouteIntentType.institution,
-    'sl/institucije': AppRouteIntentType.institution,
-    'en/map': AppRouteIntentType.marker,
-    'sl/zemljevid': AppRouteIntentType.marker,
+  static final Map<String, AppRouteIntentType> _localizedCanonicalHeads = {
+    for (final type in ShareEntityType.values) ...{
+      'en/${type.publicWords.$1}': AppRouteIntentType.values.byName(type.name),
+      'sl/${type.publicWords.$2}': AppRouteIntentType.values.byName(type.name),
+    },
   };
 
   AppRouteIntent? parseIntent(Uri uri) {
@@ -192,7 +158,7 @@ class ShareDeepLinkCodec {
         if (canonicalSegments.length != 3 && !isClaimReadyTail) return null;
         final id = canonicalSegments[2].trim();
         if (id.isEmpty) return null;
-        return _intentFromType(canonicalType, id, uri: uri, segmentIndex: 1);
+        return _intentFromType(canonicalType, id);
       }
     }
 
@@ -221,14 +187,14 @@ class ShareDeepLinkCodec {
         final id = rawId.trim();
         if (id.isEmpty) continue;
 
-        return _intentFromType(intentType, id, uri: uri, segmentIndex: i);
+        return _intentFromType(intentType, id);
       }
     }
 
     final queryType = _intentTypeForHead((uri.queryParameters['type'] ?? ''));
     final queryId = (uri.queryParameters['id'] ?? '').trim();
     if (queryType != null && queryId.isNotEmpty) {
-      return _intentFromType(queryType, queryId, uri: uri);
+      return _intentFromType(queryType, queryId);
     }
 
     return null;
@@ -280,26 +246,13 @@ class ShareDeepLinkCodec {
     );
   }
 
-  String canonicalPathForTarget(
-    ShareDeepLinkTarget target, {
-    bool includeProofTokens = true,
-  }) {
+  String canonicalPathForTarget(ShareDeepLinkTarget target) {
     final basePath = canonicalPathFor(target.type, target.id);
     if (target.isClaimReadyExhibition) {
       final query = <String, String>{'handoff': 'claim-ready'};
       final markerId = (target.attendanceMarkerId ?? '').trim();
       if (markerId.isNotEmpty) {
         query['attendanceMarkerId'] = markerId;
-      }
-      if (includeProofTokens) {
-        final claimProofToken = (target.claimProofToken ?? '').trim();
-        if (claimProofToken.isNotEmpty) {
-          query['claimProofToken'] = claimProofToken;
-        }
-        final handoffToken = (target.handoffToken ?? '').trim();
-        if (handoffToken.isNotEmpty) {
-          query['handoffToken'] = handoffToken;
-        }
       }
       final proofSource = (target.proofSource ?? '').trim();
       if (proofSource.isNotEmpty) {
@@ -315,12 +268,7 @@ class ShareDeepLinkCodec {
     return '/${_canonicalHeadForType(type)}/$encodedId';
   }
 
-  AppRouteIntent _intentFromType(
-    AppRouteIntentType type,
-    String id, {
-    Uri? uri,
-    int? segmentIndex,
-  }) {
+  AppRouteIntent _intentFromType(AppRouteIntentType type, String id) {
     switch (type) {
       case AppRouteIntentType.marker:
         return AppRouteIntent.marker(id);
@@ -333,11 +281,6 @@ class ShareDeepLinkCodec {
       case AppRouteIntentType.profile:
         return AppRouteIntent.profile(id);
       case AppRouteIntentType.exhibition:
-        final claimReady = _isClaimReadyUri(uri, segmentIndex: segmentIndex);
-        final markerId = _claimReadyMarkerFromUri(uri);
-        if (claimReady && (markerId ?? '').trim().isNotEmpty) {
-          return AppRouteIntent.exhibition(id);
-        }
         return AppRouteIntent.exhibition(id);
       case AppRouteIntentType.collection:
         return AppRouteIntent.collection(id);
@@ -348,23 +291,6 @@ class ShareDeepLinkCodec {
       case AppRouteIntentType.map:
         return const AppRouteIntent.map();
     }
-  }
-
-  bool _isClaimReadyUri(Uri? uri, {int? segmentIndex}) {
-    if (uri == null) return false;
-    final handoff = (uri.queryParameters['handoff'] ?? '').trim().toLowerCase();
-    if (handoff == 'claim-ready') return true;
-    final claimReady = (uri.queryParameters['claimReady'] ??
-            uri.queryParameters['claim_ready'])
-        ?.toString()
-        .trim()
-        .toLowerCase();
-    if (claimReady == 'true') return true;
-    if (segmentIndex != null && uri.pathSegments.length > segmentIndex + 2) {
-      final segment = uri.pathSegments[segmentIndex + 2].trim().toLowerCase();
-      if (segment == 'claim-ready' || segment == 'claim_ready') return true;
-    }
-    return false;
   }
 
   String? _claimReadyMarkerFromUri(Uri? uri) {
@@ -427,41 +353,18 @@ class ShareDeepLinkCodec {
   }
 
   String? _localeCodeFromUri(Uri uri) {
-    for (final segment in uri.pathSegments) {
-      final normalized = segment.trim().toLowerCase();
-      if (normalized == 'en' || normalized == 'sl') return normalized;
+    // A public address can sit below a base path; an id is never a language.
+    final parts = uri.pathSegments.map((s) => s.trim().toLowerCase()).toList();
+    for (var i = 0; i + 1 < parts.length; i++) {
+      if (_localizedCanonicalHeads.containsKey('${parts[i]}/${parts[i + 1]}')) {
+        return parts[i];
+      }
     }
-    final queryLocale =
-        (uri.queryParameters['lang'] ?? uri.queryParameters['locale'])
-            ?.trim()
-            .toLowerCase();
-    return queryLocale == 'en' || queryLocale == 'sl' ? queryLocale : null;
+    return LocaleProvider.localeCodeFromUri(uri);
   }
 
-  ShareEntityType? _shareTypeForIntent(AppRouteIntentType type) {
-    switch (type) {
-      case AppRouteIntentType.marker:
-        return ShareEntityType.marker;
-      case AppRouteIntentType.artwork:
-        return ShareEntityType.artwork;
-      case AppRouteIntentType.event:
-        return ShareEntityType.event;
-      case AppRouteIntentType.post:
-        return ShareEntityType.post;
-      case AppRouteIntentType.profile:
-        return ShareEntityType.profile;
-      case AppRouteIntentType.exhibition:
-        return ShareEntityType.exhibition;
-      case AppRouteIntentType.collection:
-        return ShareEntityType.collection;
-      case AppRouteIntentType.nft:
-        return ShareEntityType.nft;
-      case AppRouteIntentType.institution:
-        return ShareEntityType.institution;
-      case AppRouteIntentType.map:
-        return null;
-    }
-  }
+  ShareEntityType? _shareTypeForIntent(AppRouteIntentType type) =>
+      ShareEntityType.values.asNameMap()[type.name];
 
   AppRouteIntentType? _intentTypeForHead(String headRaw) {
     final head = headRaw.trim().toLowerCase();

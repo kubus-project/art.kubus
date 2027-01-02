@@ -121,13 +121,20 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                       controller: _composerMedia,
                       glyph: KubusGlyph.camera,
                       label: l10n.communityComposerMediaAddPhotos,
-                      onPressed: _isPosting ? null : _pickPhotos,
+                      onPressed: _isPosting
+                          ? null
+                          : () => addCommunityComposerMedia(
+                              context, _composerMedia),
                     ),
                     CommunityComposerMediaAddAction(
                       controller: _composerMedia,
                       glyph: KubusGlyph.video,
                       label: l10n.communityComposerMediaAddVideo,
-                      onPressed: _isPosting ? null : _pickVideo,
+                      onPressed: _isPosting
+                          ? null
+                          : () => addCommunityComposerMedia(
+                              context, _composerMedia,
+                              video: true),
                     ),
                     CommunityComposerAddAction(
                       glyph: KubusGlyph.link,
@@ -141,13 +148,12 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                     ),
                   ],
                 ),
-                _buildSubjectAttachmentCard(hub, showLink: false),
+                _buildSubjectAttachmentCard(hub),
                 _buildLocationAttachmentCard(hub),
               ],
             ),
             media: CommunityComposerMediaTray(
               controller: _composerMedia,
-              showFailure: false,
             ),
             category: _buildCategorySelector(),
             metadata: _buildTagMentionRow(),
@@ -267,22 +273,7 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                 );
                 if (!requestIsCurrent(generation)) return;
                 setSheetState(() {
-                  suggestions = trending
-                      .map((item) {
-                        final count = item['count'] ??
-                            item['search_count'] ??
-                            item['post_count'] ??
-                            item['frequency'];
-                        return <String, dynamic>{
-                          'tag': item['term'] ??
-                              item['tag'] ??
-                              item['query'] ??
-                              '',
-                          if (count != null) 'count': count,
-                        };
-                      })
-                      .where((item) => item['tag'].toString().isNotEmpty)
-                      .toList();
+                  suggestions = trending;
                   suggestionsRequested = true;
                   isLoading = false;
                 });
@@ -569,24 +560,12 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
     });
   }
 
-  bool _isCurrentUserPost(CommunityPost post) {
-    try {
-      return Provider.of<ProfileProvider>(context, listen: false)
-          .isCurrentAccountActor(
-        accountId: post.authorUserId,
-        wallet: post.authorWallet,
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
   Future<void> _showPostOptionsForPost(CommunityPost post) async {
     if (!mounted) return;
     final fence = CommunitySessionFence(
       context.read<CommunityHubProvider>(),
     );
-    final isOwner = _isCurrentUserPost(post);
+    final isOwner = context.read<ProfileProvider>().wrotePost(post);
 
     final action = await showCommunityPostOptionsSheet(
       context: context,
@@ -666,7 +645,9 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
               hub.removeGroupPost(post.groupId!, post.id);
             }
             hub.removeArtFeedPost(post.id);
-          } catch (_) {}
+          } catch (_) {
+            // The server deletion is confirmed; the community refresh follows.
+          }
           _appRefreshProvider?.triggerCommunity();
         },
       );

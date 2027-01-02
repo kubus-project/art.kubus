@@ -7,8 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/artwork.dart';
 import '../models/artwork_comment.dart';
 import '../models/kubus_node_models.dart';
-import '../services/ar_content_service.dart';
-import '../services/art_content_service.dart';
 import '../services/account_identity.dart';
 import '../services/backend_api_service.dart';
 import '../services/profile_package_mutation_tracker.dart';
@@ -31,7 +29,6 @@ class ArtworkProvider extends ChangeNotifier {
   final Map<String, Artwork> _artworkById = <String, Artwork>{};
   final Map<String, List<ArtworkComment>> _comments = {};
   final Map<String, String?> _commentLoadErrors = <String, String?>{};
-  final Map<String, String?> _commentSubmitErrors = <String, String?>{};
   final Map<String, int> _commentOperationGenerations = <String, int>{};
   final Set<String> _commentLikesUnderWay = <String>{};
   final Map<String, bool> _loadingStates = {};
@@ -257,7 +254,6 @@ class ArtworkProvider extends ChangeNotifier {
 
     _comments.clear();
     _commentLoadErrors.clear();
-    _commentSubmitErrors.clear();
     _commentOperationGenerations.clear();
     _commentLikesUnderWay.clear();
 
@@ -344,14 +340,14 @@ class ArtworkProvider extends ChangeNotifier {
 
   Future<T> releaseArtworkReservationWhenSettled<T>(
     String artworkId,
-    ArtworkReservationKind kind,
     Object reservation,
     Future<T> submittedOperation,
   ) async {
     try {
       return await submittedOperation;
     } finally {
-      releaseArtworkReservation(artworkId, kind, reservation);
+      releaseArtworkReservation(
+          artworkId, ArtworkReservationKind.edition, reservation);
     }
   }
 
@@ -643,31 +639,6 @@ class ArtworkProvider extends ChangeNotifier {
     }).toList();
   }
 
-  /// Get discovered artworks
-  List<Artwork> get discoveredArtworks {
-    return _artworks.where((artwork) => artwork.isDiscovered).toList();
-  }
-
-  /// Get favorite artworks
-  List<Artwork> get favoriteArtworks {
-    return _artworks
-        .where(
-          (artwork) => artwork.isFavoriteByCurrentUser || artwork.isFavorite,
-        )
-        .toList();
-  }
-
-  /// Get user's own artworks (created by current user)
-  List<Artwork> get userArtworks {
-    if (_walletsWithPrivateArtworks.isNotEmpty) {
-      return artworksForWallet(_walletsWithPrivateArtworks.last);
-    }
-    if (_walletsWithPublicArtworks.isNotEmpty) {
-      return artworksForWallet(_walletsWithPublicArtworks.last);
-    }
-    return const <Artwork>[];
-  }
-
   List<Artwork> artworksForWallet(String walletAddress) {
     final normalizedWallet = WalletUtils.normalize(walletAddress);
     if (normalizedWallet.isEmpty) {
@@ -679,14 +650,8 @@ class ArtworkProvider extends ChangeNotifier {
       return artworkWallet == normalizedWallet;
     }).toList(growable: false);
 
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
-  }
-
-  static int _compareArtworkCreationDate(Artwork a, Artwork b) {
-    if (a.hasCreatedAt != b.hasCreatedAt) return a.hasCreatedAt ? -1 : 1;
-    final byDate = a.hasCreatedAt ? b.createdAt.compareTo(a.createdAt) : 0;
-    return byDate != 0 ? byDate : a.id.compareTo(b.id);
   }
 
   /// Artwork library visible for [key]. Wallet behavior stays legacy-compatible;
@@ -707,7 +672,7 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id))
         .toList(growable: false);
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
   }
 
@@ -732,17 +697,12 @@ class ArtworkProvider extends ChangeNotifier {
     final matches = _artworks
         .where((artwork) => ids.contains(artwork.id) && artwork.isPublic)
         .toList(growable: false);
-    matches.sort(_compareArtworkCreationDate);
+    matches.sort(Artwork.compareNewestFirst);
     return matches;
   }
 
   String? authorListErrorFor(ArtworkAuthorKey key) =>
       _authorListErrors[key.cacheKey];
-
-  /// Get artworks by category
-  List<Artwork> getArtworksByCategory(String category) {
-    return _artworks.where((artwork) => artwork.category == category).toList();
-  }
 
   /// Add or update artwork
   void addOrUpdateArtwork(
@@ -815,100 +775,6 @@ class ArtworkProvider extends ChangeNotifier {
     return artwork;
   }
 
-  void _invalidateShowcaseForArtwork(Artwork artwork) {
-    final wallet = artwork.walletAddress;
-    if (wallet != null && wallet.trim().isNotEmpty) {
-      ProfilePackageMutationTracker.showcaseChanged(wallet);
-    }
-  }
-
-  /// Create a brand-new artwork with optional AR assets
-  Future<Artwork?> createArtwork({
-    required String title,
-    required String description,
-    required LatLng position,
-    required String artistName,
-    required int rewards,
-    required Uint8List coverImageBytes,
-    required String coverImageFilename,
-    List<String> tags = const [],
-    String category = 'General',
-    bool isPublic = true,
-    bool arEnabled = true,
-    Uint8List? modelBytes,
-    String? modelFilename,
-    double modelScale = 1.0,
-    Map<String, dynamic>? metadata,
-  }) async {
-    if (arEnabled && (modelBytes == null || modelFilename == null)) {
-      throw ArgumentError('AR-enabled artworks require a 3D asset.');
-    }
-
-    const operation = 'create_artwork';
-    final epoch = _accountEpoch;
-    final loadingGeneration = _beginLoading(operation);
-    try {
-      final coverUrl = await ArtContentService.uploadMedia(
-        coverImageBytes,
-        coverImageFilename,
-        metadata: {'type': 'artwork_cover', 'title': title},
-      );
-
-      String? modelCid;
-      String? modelUrl;
-      if (arEnabled) {
-        final uploadResult = await ARContentService.uploadContent(
-          modelBytes!,
-          modelFilename!,
-          metadata: {'type': 'ar_model', 'title': title, 'artist': artistName},
-        );
-        modelCid = uploadResult['cid'];
-        modelUrl = uploadResult['url'];
-      }
-
-      final artwork = Artwork(
-        id: 'artwork_${DateTime.now().millisecondsSinceEpoch}',
-        title: title,
-        artist: artistName,
-        description: description,
-        imageUrl: coverUrl,
-        position: position,
-        status: ArtworkStatus.undiscovered,
-        arEnabled: arEnabled && (modelCid != null || modelUrl != null),
-        rewards: rewards,
-        createdAt: DateTime.now(),
-        arScale: arEnabled ? modelScale : null,
-        model3DCID: modelCid,
-        model3DURL: modelUrl,
-        tags: tags,
-        category: category,
-        metadata: {
-          'isPublic': isPublic,
-          'createdFrom': 'artist_studio',
-          if (metadata != null) ...metadata,
-        },
-      );
-
-      // A created artwork that arrives after a sign-out is not cached for the
-      // next account.
-      if (epoch != _accountEpoch) return null;
-      addOrUpdateArtwork(artwork);
-      final wallet = artwork.walletAddress;
-      if (wallet != null && wallet.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.artworkChanged(
-          artwork,
-          kind: ProfilePackageMutationKind.artworkCreated,
-        );
-      }
-      return artwork;
-    } catch (e) {
-      if (epoch == _accountEpoch) _setError('Failed to create artwork: $e');
-      return null;
-    } finally {
-      _endLoading(operation, loadingGeneration);
-    }
-  }
-
   /// Remove artwork
   void removeArtwork(String artworkId) {
     _artworks.removeWhere((artwork) => artwork.id == artworkId);
@@ -919,13 +785,24 @@ class ArtworkProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deletes [artwork] on the server and drops it from the cache, also when
+  /// the page that asked is gone.
+  Future<void> deleteArtwork(Artwork artwork) async {
+    await BackendApiService().deleteArtwork(artwork.id);
+    ProfilePackageMutationTracker.artworkChanged(
+      artwork,
+      kind: ProfilePackageMutationKind.artworkDeleted,
+    );
+    removeArtwork(artwork.id);
+  }
+
   /// Caches [artwork] only while [epoch] is still the account in use. Returns
   /// whether it was cached: a result that arrives after a sign-out is not
   /// written back into the next account's cache.
   bool _cacheForAccount(int epoch, Artwork artwork) {
     if (epoch != _accountEpoch) return false;
     addOrUpdateArtwork(artwork);
-    _invalidateShowcaseForArtwork(artwork);
+    ProfilePackageMutationTracker.showcaseChanged(artwork.walletAddress ?? '');
     return true;
   }
 
@@ -1280,61 +1157,6 @@ class ArtworkProvider extends ChangeNotifier {
     }
   }
 
-  /// Mark artwork as discovered
-  Future<void> discoverArtwork(String artworkId) async {
-    final epoch = _accountEpoch;
-    final loadingGeneration = _beginLoading('discover_$artworkId');
-    try {
-      final artwork = getArtworkById(artworkId);
-      if (artwork != null && !artwork.isDiscovered) {
-        final updatedArtwork = artwork.copyWith(
-          status: ArtworkStatus.discovered,
-          discoveredAt: DateTime.now(),
-          discoveryCount: artwork.reportedDiscoveryCount == null
-              ? null
-              : artwork.discoveryCount + 1,
-        );
-        addOrUpdateArtwork(updatedArtwork);
-
-        // Auto-save discovered artwork
-        if (_savedItemsProvider != null &&
-            !_savedItemsProvider!.isArtworkSaved(artworkId)) {
-          await _savedItemsProvider!.setArtworkSaved(
-            artworkId,
-            true,
-            timestamp: DateTime.now(),
-          );
-          if (epoch == _accountEpoch) {
-            addOrUpdateArtwork(
-              updatedArtwork.copyWith(isFavoriteByCurrentUser: true),
-            );
-          }
-        }
-
-        // Sync with backend and reconcile server discovery count.
-        try {
-          final serverCount = await _backendApi.discoverArtworkWithCount(
-            artworkId,
-          );
-          if (serverCount != null && epoch == _accountEpoch) {
-            final latest = getArtworkById(artworkId);
-            if (latest != null) {
-              addOrUpdateArtwork(latest.copyWith(discoveryCount: serverCount));
-            }
-          }
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint('ArtworkProvider: discoverArtwork sync failed: $e');
-          }
-        }
-      }
-    } catch (e) {
-      _setError('Failed to discover artwork: $e');
-    } finally {
-      _endLoading('discover_$artworkId', loadingGeneration);
-    }
-  }
-
   /// Increment view count
   Future<void> incrementViewCount(String artworkId) async {
     try {
@@ -1383,8 +1205,6 @@ class ArtworkProvider extends ChangeNotifier {
     try {
       final fetched = await _backendApi.getArtworkComments(
         artworkId: artworkId,
-        page: 1,
-        limit: 100,
       );
       // Comments fetched for an account that has since changed are dropped.
       if (epoch != _accountEpoch ||
@@ -1429,8 +1249,6 @@ class ArtworkProvider extends ChangeNotifier {
   bool commentsKnown(String artworkId) => _comments.containsKey(artworkId);
 
   String? commentLoadError(String artworkId) => _commentLoadErrors[artworkId];
-  String? commentSubmitError(String artworkId) =>
-      _commentSubmitErrors[artworkId];
 
   int _advanceCommentOperationGeneration(String artworkId) {
     final generation = (_commentOperationGenerations[artworkId] ?? 0) + 1;
@@ -1448,7 +1266,6 @@ class ArtworkProvider extends ChangeNotifier {
   }) async {
     final epoch = _accountEpoch;
     final loadingGeneration = _beginLoading('comment_$artworkId');
-    _commentSubmitErrors[artworkId] = null;
     try {
       await _backendApi.createArtworkComment(
         artworkId: artworkId,
@@ -1459,8 +1276,7 @@ class ArtworkProvider extends ChangeNotifier {
       await loadComments(artworkId, force: true);
     } catch (e) {
       if (epoch == _accountEpoch) {
-        _commentSubmitErrors[artworkId] = 'Failed to add comment: $e';
-        _setError(_commentSubmitErrors[artworkId]!);
+        _setError('Failed to add comment: $e');
       }
       rethrow;
     } finally {
@@ -1548,7 +1364,6 @@ class ArtworkProvider extends ChangeNotifier {
       throw const ArtworkCommentEditAlreadyInFlightException();
     }
     final epoch = _accountEpoch;
-    _commentSubmitErrors[artworkId] = null;
     final loadingGeneration = _beginLoading(operation);
     try {
       await _backendApi.editArtworkComment(
@@ -1559,8 +1374,7 @@ class ArtworkProvider extends ChangeNotifier {
       await loadComments(artworkId, force: true);
     } catch (e) {
       if (epoch == _accountEpoch) {
-        _commentSubmitErrors[artworkId] = 'Failed to edit comment: $e';
-        _setError(_commentSubmitErrors[artworkId]!);
+        _setError('Failed to edit comment: $e');
       }
       rethrow;
     } finally {
@@ -1578,7 +1392,6 @@ class ArtworkProvider extends ChangeNotifier {
     final operation = 'delete_comment_${artworkId}_$commentId';
     if (isLoading(operation)) return false;
     final epoch = _accountEpoch;
-    _commentSubmitErrors[artworkId] = null;
     final loadingGeneration = _beginLoading(operation);
     try {
       final updatedCount = await _backendApi.deleteArtworkComment(commentId);
@@ -1594,8 +1407,7 @@ class ArtworkProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       if (epoch == _accountEpoch) {
-        _commentSubmitErrors[artworkId] = 'Failed to delete comment: $e';
-        _setError(_commentSubmitErrors[artworkId]!);
+        _setError('Failed to delete comment: $e');
       }
       rethrow;
     } finally {
@@ -1723,7 +1535,6 @@ class ArtworkProvider extends ChangeNotifier {
   /// One person's works to the last page: a full page may hide more behind it.
   /// A page that brings nothing new ends the reading, and so does the bound.
   Future<List<Artwork>> _everyArtworkPage(
-    int limit,
     Future<List<Artwork>> Function(int page) read,
   ) async {
     final byId = <String, Artwork>{};
@@ -1733,7 +1544,7 @@ class ArtworkProvider extends ChangeNotifier {
       for (final item in items) {
         byId.putIfAbsent(item.id, () => item);
       }
-      if (items.length < limit || byId.length == before) break;
+      if (items.length < 100 || byId.length == before) break;
     }
     return byId.values.toList(growable: false);
   }
@@ -1758,7 +1569,6 @@ class ArtworkProvider extends ChangeNotifier {
     final epoch = _accountEpoch;
     try {
       final walletArtworks = await _everyArtworkPage(
-        100,
         (page) => _backendApi.getArtworks(
           walletAddress: walletAddress,
           includePrivateForWallet: includePrivateForWallet,
@@ -1838,7 +1648,6 @@ class ArtworkProvider extends ChangeNotifier {
       await Future.wait<void>([
         if (accountId != null && accountId.isNotEmpty)
           _everyArtworkPage(
-            100,
             (page) =>
                 _backendApi.getArtworks(mine: true, page: page, limit: 100),
           ).then<void>(
@@ -1932,7 +1741,9 @@ class ArtworkProvider extends ChangeNotifier {
               if (map is Map<String, dynamic>) {
                 return ViewHistoryEntry.fromJson(map);
               }
-            } catch (_) {}
+            } catch (_) {
+              // One malformed entry should not hide readable history beside it.
+            }
             return null;
           }).whereType<ViewHistoryEntry>(),
         );
@@ -1960,13 +1771,6 @@ class ArtworkProvider extends ChangeNotifier {
   List<ViewHistoryEntry> get viewHistoryEntries =>
       List.unmodifiable(_viewHistory);
 
-  List<Artwork> getViewHistoryArtworks() {
-    return _viewHistory
-        .map((entry) => getArtworkById(entry.artworkId))
-        .whereType<Artwork>()
-        .toList();
-  }
-
   /// Removes what was opened before [cutoff] from this device's history.
   Future<void> pruneViewHistoryOlderThan(DateTime cutoff) async {
     final generation = _historyGeneration;
@@ -1984,7 +1788,9 @@ class ArtworkProvider extends ChangeNotifier {
         key,
         _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
       );
-    } catch (_) {}
+    } catch (_) {
+      // Storage failure leaves the pruned in-memory history in place.
+    }
   }
 
   /// Applies the account's activity history choice to this device, once for
@@ -2007,7 +1813,9 @@ class ArtworkProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (generation == _historyGeneration) await prefs.remove(key);
-    } catch (_) {}
+    } catch (_) {
+      // The clear remains in memory when preference storage fails.
+    }
   }
 
   Future<void> _recordViewHistory(Artwork artwork) async {
@@ -2035,7 +1843,9 @@ class ArtworkProvider extends ChangeNotifier {
         key,
         _viewHistory.map((e) => jsonEncode(e.toJson())).toList(),
       );
-    } catch (_) {}
+    } catch (_) {
+      // A history write failure does not block the current page view.
+    }
 
     if (generation != _historyGeneration) return;
     try {
@@ -2044,7 +1854,9 @@ class ArtworkProvider extends ChangeNotifier {
         artworkTitle: artwork.title,
         markerId: artwork.arMarkerId,
       );
-    } catch (_) {}
+    } catch (_) {
+      // The activity log is best effort after the in-memory view update.
+    }
 
     notifyListeners();
   }

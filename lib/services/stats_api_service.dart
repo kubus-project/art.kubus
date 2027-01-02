@@ -5,11 +5,50 @@ import 'package:flutter/foundation.dart';
 import '../models/stats/stats_models.dart';
 import 'backend_api_service.dart';
 
+class StatsQuery {
+  static String _entityKey(String entityType, String entityId, String scope) =>
+      '${entityType.trim().toLowerCase()}|${entityId.trim()}|'
+      '${scope.trim().toLowerCase()}';
+
+  static String snapshotKey({
+    required String entityType,
+    required String entityId,
+    required List<String> metrics,
+    required String scope,
+    required String? groupBy,
+  }) {
+    final sortedMetrics = metrics
+        .map((metric) => metric.trim())
+        .where((metric) => metric.isNotEmpty)
+        .toList()
+      ..sort();
+    return 'snapshot|${_entityKey(entityType, entityId, scope)}|'
+        '${sortedMetrics.join(",")}|${(groupBy ?? '').trim().toLowerCase()}';
+  }
+
+  static String seriesKey({
+    required String entityType,
+    required String entityId,
+    required String metric,
+    required String bucket,
+    required String timeframe,
+    required String? from,
+    required String? to,
+    required String? groupBy,
+    required String scope,
+  }) {
+    return 'series|${_entityKey(entityType, entityId, scope)}|${metric.trim()}|'
+        '${bucket.trim().toLowerCase()}|${timeframe.trim().toLowerCase()}|'
+        '${(from ?? '').trim()}|${(to ?? '').trim()}|'
+        '${(groupBy ?? '').trim().toLowerCase()}';
+  }
+}
+
 class StatsApiService {
   final BackendApiService _api;
 
   // Cross-provider cache/dedupe: multiple surfaces still call StatsApiService
-  // directly (ProfileProvider/WalletProvider/Web3Provider). Keeping a small
+  // directly (ProfileProvider/WalletProvider). Keeping a small
   // static cache avoids duplicate network calls and reduces UI jitter.
   static const Duration _snapshotTtl = Duration(seconds: 60);
   static const Duration _seriesTtl = Duration(seconds: 120);
@@ -35,48 +74,6 @@ class StatsApiService {
     _seriesCache.clear();
     _inFlightSnapshots.clear();
     _inFlightSeries.clear();
-  }
-
-  static String _snapshotKey({
-    required String entityType,
-    required String entityId,
-    required List<String> metrics,
-    required String scope,
-    required String? groupBy,
-  }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedScope = scope.trim().toLowerCase();
-    final sortedMetrics = metrics
-        .map((m) => m.trim())
-        .where((m) => m.isNotEmpty)
-        .toList()
-      ..sort();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'snapshot|$normalizedEntityType|$normalizedEntityId|$normalizedScope|${sortedMetrics.join(",")}|$group';
-  }
-
-  static String _seriesKey({
-    required String entityType,
-    required String entityId,
-    required String metric,
-    required String bucket,
-    required String timeframe,
-    required String? from,
-    required String? to,
-    required String? groupBy,
-    required String scope,
-  }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedMetric = metric.trim();
-    final normalizedBucket = bucket.trim().toLowerCase();
-    final normalizedScope = scope.trim().toLowerCase();
-    final normalizedTimeframe = timeframe.trim().toLowerCase();
-    final normalizedFrom = (from ?? '').trim();
-    final normalizedTo = (to ?? '').trim();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'series|$normalizedEntityType|$normalizedEntityId|$normalizedScope|$normalizedMetric|$normalizedBucket|$normalizedTimeframe|$normalizedFrom|$normalizedTo|$group';
   }
 
   static bool _isFresh(DateTime fetchedAt, Duration ttl) {
@@ -105,7 +102,7 @@ class StatsApiService {
     String? groupBy,
     bool forceRefresh = false,
   }) async {
-    final key = _snapshotKey(
+    final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
@@ -125,7 +122,9 @@ class StatsApiService {
       return inFlight;
     }
 
-    final future = () async {
+    // Only the newest request for a key may fill the cache.
+    late final Future<StatsSnapshot> future;
+    future = () async {
       final data = await _api.getStatsSnapshot(
         entityType: entityType,
         entityId: entityId,
@@ -134,8 +133,10 @@ class StatsApiService {
         groupBy: groupBy,
       );
       final snapshot = StatsSnapshot.fromJson(data);
-      _snapshotCache[key] = _CacheEntry(snapshot, DateTime.now());
-      _pruneCacheIfNeeded(_snapshotCache, _maxSnapshotCacheEntries);
+      if (identical(_inFlightSnapshots[key], future)) {
+        _snapshotCache[key] = _CacheEntry(snapshot, DateTime.now());
+        _pruneCacheIfNeeded(_snapshotCache, _maxSnapshotCacheEntries);
+      }
       return snapshot;
     }();
 
@@ -143,7 +144,9 @@ class StatsApiService {
     try {
       return await future;
     } finally {
-      _inFlightSnapshots.remove(key);
+      if (identical(_inFlightSnapshots[key], future)) {
+        _inFlightSnapshots.remove(key);
+      }
     }
   }
 
@@ -153,13 +156,11 @@ class StatsApiService {
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
-    String? groupBy,
   }) async {
     final data = await _api.getOwnerStatsSnapshot(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
-      groupBy: groupBy,
     );
     return StatsSnapshot.fromJson(data);
   }
@@ -176,7 +177,7 @@ class StatsApiService {
     String scope = 'public',
     bool forceRefresh = false,
   }) async {
-    final key = _seriesKey(
+    final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
       metric: metric,
@@ -200,7 +201,9 @@ class StatsApiService {
       return inFlight;
     }
 
-    final future = () async {
+    // Only the newest request for a key may fill the cache.
+    late final Future<StatsSeries> future;
+    future = () async {
       final data = await _api.getStatsSeries(
         entityType: entityType,
         entityId: entityId,
@@ -213,8 +216,10 @@ class StatsApiService {
         scope: scope,
       );
       final series = StatsSeries.fromJson(data);
-      _seriesCache[key] = _CacheEntry(series, DateTime.now());
-      _pruneCacheIfNeeded(_seriesCache, _maxSeriesCacheEntries);
+      if (identical(_inFlightSeries[key], future)) {
+        _seriesCache[key] = _CacheEntry(series, DateTime.now());
+        _pruneCacheIfNeeded(_seriesCache, _maxSeriesCacheEntries);
+      }
       return series;
     }();
 
@@ -222,55 +227,9 @@ class StatsApiService {
     try {
       return await future;
     } finally {
-      _inFlightSeries.remove(key);
-    }
-  }
-
-  static List<double> toChartSeries(StatsSeries? series, {int? maxPoints}) {
-    if (series == null) return const [];
-    final points = series.series;
-    if (points.isEmpty) return const [];
-    final trimmed =
-        (maxPoints != null && maxPoints > 0 && points.length > maxPoints)
-            ? points.sublist(points.length - maxPoints)
-            : points;
-    return trimmed.map((p) => p.v.toDouble()).toList(growable: false);
-  }
-
-  static String timeframeFromLabel(String label) {
-    final raw = label.trim().toLowerCase();
-    switch (raw) {
-      case '1d':
-      case '24h':
-      case '1 day':
-      case 'today':
-        return '24h';
-      case '7d':
-      case '7 days':
-      case 'this week':
-      case 'last 7 days':
-        return '7d';
-      case '30d':
-      case '30 days':
-      case 'this month':
-      case 'last 30 days':
-        return '30d';
-      case '90d':
-      case '90 days':
-      case '3 months':
-      case 'this quarter':
-      case 'last 90 days':
-        return '90d';
-      case '1y':
-      case '1 year':
-      case 'last year':
-      case 'this year':
-        return '1y';
-      case 'all':
-      case 'all time':
-        return '1y';
-      default:
-        return '30d';
+      if (identical(_inFlightSeries[key], future)) {
+        _inFlightSeries.remove(key);
+      }
     }
   }
 
@@ -303,24 +262,6 @@ class StatsApiService {
         return 'engagement';
       default:
         return statType;
-    }
-  }
-
-  static String entityTypeFromContext({required String entityType}) {
-    return entityType.trim();
-  }
-
-  static bool shouldFetchAnalytics({
-    required bool analyticsFeatureEnabled,
-    required bool analyticsPreferenceEnabled,
-  }) {
-    if (!analyticsFeatureEnabled) return false;
-    return analyticsPreferenceEnabled;
-  }
-
-  static void debugLog(String message) {
-    if (kDebugMode) {
-      debugPrint('StatsApiService: $message');
     }
   }
 }

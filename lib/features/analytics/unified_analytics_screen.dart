@@ -37,6 +37,7 @@ import 'widgets/analytics_figure.dart';
 import 'widgets/analytics_findings.dart';
 import 'widgets/analytics_period.dart';
 import 'widgets/analytics_period_bars.dart';
+import '../../core/place_navigation.dart';
 
 @visibleForTesting
 void handleAnalyticsBack(BuildContext context, {required bool hasAuthSession}) {
@@ -230,14 +231,7 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
     );
   }
 
-  void _openMap() {
-    final shellScope = DesktopShellScope.of(context);
-    if (shellScope != null) {
-      shellScope.navigateToRoute(ShellRoutes.map);
-      return;
-    }
-    Navigator.of(context).pushReplacementNamed(ShellRoutes.map);
-  }
+  void _openMap() => unawaited(openPlaceOverShell(context, KubusPlace.map));
 
   @override
   Widget build(BuildContext context) {
@@ -252,8 +246,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
 
     final viewerWallet = _resolveViewerWallet(profileProvider);
     final subjectId = _resolveSubjectId(preset, viewerWallet);
-    final currentProfile = profileProvider.currentUser;
-    final isOwner = WalletUtils.equals(viewerWallet, subjectId);
     final capabilities = AnalyticsCapabilityResolver.resolve(
       preset: preset,
       viewer: AnalyticsViewerContext(
@@ -262,10 +254,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
         persona: profileProvider.userPersona,
         artistStatus: verification.artistStatus,
         institutionAccess: verification.institutionAccess,
-        profileIsArtist: isOwner && (currentProfile?.isArtist ?? false),
-        profileIsInstitution:
-            isOwner && (currentProfile?.isInstitution ?? false),
-        isAdmin: false,
         analyticsBuildAvailable: statsProvider.analyticsBuildAvailable,
         analyticsPreferenceEnabled: configProvider.enableAnalytics,
       ),
@@ -358,32 +346,22 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       );
     }
 
-    final snapshot = subjectId.isEmpty
+    final snapshotRead = subjectId.isEmpty
         ? null
-        : statsProvider.getSnapshot(
+        : statsProvider.snapshot(
             entityType: entityType,
             entityId: subjectId,
             metrics: snapshotMetricIds,
             scope: scopeValue,
           );
+    final snapshot = snapshotRead?.value;
     final snapshotLoading = subjectId.isNotEmpty &&
-        statsProvider.isSnapshotLoading(
-          entityType: entityType,
-          entityId: subjectId,
-          metrics: snapshotMetricIds,
-          scope: scopeValue,
-        ) &&
+        snapshotRead?.isLoading == true &&
         snapshot == null;
     final snapshotFailed = subjectId.isNotEmpty &&
         snapshot == null &&
         !snapshotLoading &&
-        statsProvider.snapshotError(
-              entityType: entityType,
-              entityId: subjectId,
-              metrics: snapshotMetricIds,
-              scope: scopeValue,
-            ) !=
-            null;
+        snapshotRead?.error != null;
 
     final canLoadSeries = AnalyticsMetricRegistry.supportsSeriesFor(
           metric: selectedMetric,
@@ -420,8 +398,8 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
       );
     }
 
-    final series = canLoadSeries
-        ? statsProvider.getSeries(
+    final currentSeriesRead = canLoadSeries
+        ? statsProvider.series(
             entityType: entityType,
             entityId: subjectId,
             metric: selectedMetric.id,
@@ -433,8 +411,8 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             scope: scopeValue,
           )
         : null;
-    final previousSeries = canLoadSeries
-        ? statsProvider.getSeries(
+    final previousSeriesRead = canLoadSeries
+        ? statsProvider.series(
             entityType: entityType,
             entityId: subjectId,
             metric: selectedMetric.id,
@@ -446,30 +424,9 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
             scope: scopeValue,
           )
         : null;
-    final seriesError = canLoadSeries
-        ? statsProvider.seriesError(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.currentFrom.toIso8601String(),
-              to: window.currentTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            ) ??
-            statsProvider.seriesError(
-              entityType: entityType,
-              entityId: subjectId,
-              metric: selectedMetric.id,
-              bucket: window.bucket,
-              timeframe: window.timeframe,
-              from: window.previousFrom.toIso8601String(),
-              to: window.previousTo.toIso8601String(),
-              groupBy: groupBy?.apiValue,
-              scope: scopeValue,
-            )
-        : null;
+    final series = currentSeriesRead?.value;
+    final previousSeries = previousSeriesRead?.value;
+    final seriesError = currentSeriesRead?.error ?? previousSeriesRead?.error;
 
     final summary = AnalyticsSeriesTools.summarize(
       current: series,

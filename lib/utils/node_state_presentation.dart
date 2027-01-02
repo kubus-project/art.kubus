@@ -9,6 +9,8 @@
 /// testable without building a widget.
 library;
 
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../l10n/app_localizations.dart';
@@ -171,135 +173,6 @@ class NodeStatePresentation {
     return vramLabel;
   }
 
-  /// Local pipeline stages. Fewer than remote because there is no transfer, no
-  /// provider and no verification round trip.
-  static List<String> localStages(AppLocalizations l10n) => [
-        l10n.spatialStagePreparing,
-        l10n.spatialStageProcessingLocally,
-        l10n.spatialStageOptimising,
-        l10n.spatialStageCreatingPreview,
-        l10n.spatialStageComplete,
-      ];
-
-  /// Remote pipeline stages, aligned to the backend state machine.
-  static List<String> remoteStages(AppLocalizations l10n) => [
-        l10n.spatialStagePreparing,
-        l10n.spatialStageEncrypting,
-        l10n.spatialStageSending,
-        l10n.spatialStageWaitingForGpu,
-        l10n.spatialStageProcessing,
-        l10n.spatialStagePreparingArchive,
-        l10n.spatialStageReceiving,
-        l10n.spatialStageVerifying,
-        l10n.spatialStageComplete,
-      ];
-
-  /// A determinate bar only where the local worker reports a fraction.
-  static NodeJobProgress localJob(
-    AppLocalizations l10n,
-    String state,
-    double? progress,
-  ) {
-    switch (state) {
-      case 'queued':
-        return NodeJobProgress(
-          stageIndex: 0,
-          determinate: false,
-          body: l10n.spatialProgressLocalBody,
-        );
-      case 'running':
-        return NodeJobProgress(
-          stageIndex: (progress ?? 0) >= 0.9
-              ? 3
-              : (progress ?? 0) >= 0.6
-                  ? 2
-                  : 1,
-          determinate: progress != null,
-          fraction: progress?.clamp(0.0, 1.0),
-          body: l10n.spatialProgressLocalBody,
-        );
-      case 'completed':
-        return NodeJobProgress(
-          stageIndex: 4,
-          determinate: true,
-          fraction: 1,
-          complete: true,
-          body: l10n.spatialStageComplete,
-        );
-      case 'cancelled':
-        return NodeJobProgress(
-          stageIndex: 0,
-          determinate: false,
-          terminal: true,
-          body: l10n.spatialProgressLocalBody,
-        );
-      default:
-        return NodeJobProgress(
-          stageIndex: 0,
-          determinate: false,
-          terminal: true,
-          failed: true,
-          body: l10n.spatialFailedLocalBody,
-        );
-    }
-  }
-
-  /// Remote progress is stage-based, never a percentage: the backend cannot
-  /// estimate remaining time, and a smooth bar would be a fabrication.
-  static NodeJobProgress remoteJob(AppLocalizations l10n, String state) {
-    const stageByState = <String, int>{
-      'REQUESTED': 0,
-      'MATCHED': 2,
-      'ACCEPTED': 3,
-      'INPUT_READY': 3,
-      'RUNNING': 4,
-      'OUTPUT_READY': 5,
-      'RECEIVING': 6,
-      'VERIFYING': 7,
-      'VERIFIED': 7,
-      'COMPLETED': 8,
-    };
-    final normalized = state.toUpperCase();
-    final stage = stageByState[normalized];
-    if (stage != null) {
-      return NodeJobProgress(
-        stageIndex: stage,
-        determinate: false,
-        complete: normalized == 'COMPLETED',
-        terminal: normalized == 'COMPLETED',
-        body: l10n.spatialProgressRemoteBody,
-      );
-    }
-    return NodeJobProgress(
-      stageIndex: 0,
-      determinate: false,
-      terminal: true,
-      failed: normalized != 'CANCELLED',
-      body: normalized == 'CANCELLED'
-          ? l10n.spatialProgressRemoteBody
-          : l10n.spatialFailedRemoteBody,
-    );
-  }
-
-  /// API and runtime codes become sentences. The raw code stays available to
-  /// the caller for a "technical details" disclosure, but is never the headline.
-  static String translateError(AppLocalizations l10n, String? code) {
-    switch ((code ?? '').trim()) {
-      case 'NETWORK_PARTICIPATION_REQUIRED':
-        return l10n.spatialErrorParticipation;
-      case 'NO_COMPATIBLE_PROVIDER':
-        return l10n.spatialErrorNoProvider;
-      case 'COMPUTE_JOB_EXPIRED':
-        return l10n.spatialErrorExpired;
-      case 'PAYLOAD_RETRIEVAL_FAILED':
-        return l10n.spatialErrorRetrieval;
-      case 'backend_authorization_required':
-        return l10n.spatialErrorSignIn;
-      default:
-        return l10n.spatialErrorGeneric;
-    }
-  }
-
   static const List<String> _byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
 
   /// Storage is shown in whole human units. Operators read "12.4 GiB", never a
@@ -317,6 +190,10 @@ class NodeStatePresentation {
     final digits = exponent == 0 || scaled >= 100 ? 0 : 1;
     return '${_decimal(scaled, digits, locale)} ${_byteUnits[exponent]}';
   }
+
+  /// A size stated in whole megabytes, never "0 MB".
+  static int wholeMegabytes(int bytes) =>
+      math.max(1, (bytes / (1024 * 1024)).round());
 
   /// Ratios arrive as 0..1 fractions from the runtime.
   static String formatPercent(num? fraction, {String? locale}) {
@@ -344,28 +221,4 @@ class NodeStatePresentation {
     if (text.length <= head + tail + 1) return text;
     return '${text.substring(0, head)}…${text.substring(text.length - tail)}';
   }
-}
-
-/// Where a job has reached, in terms the progress UI can render directly.
-class NodeJobProgress {
-  const NodeJobProgress({
-    required this.stageIndex,
-    required this.determinate,
-    required this.body,
-    this.fraction,
-    this.complete = false,
-    this.terminal = false,
-    this.failed = false,
-  });
-
-  final int stageIndex;
-
-  /// False when the runtime cannot estimate progress; the UI then shows stages
-  /// rather than an invented percentage.
-  final bool determinate;
-  final double? fraction;
-  final String body;
-  final bool complete;
-  final bool terminal;
-  final bool failed;
 }

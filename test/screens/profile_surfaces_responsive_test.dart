@@ -5,11 +5,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/screens/events/event_detail_screen.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
 import 'package:art_kubus/widgets/detail/first_view_column.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
-import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
@@ -135,8 +132,6 @@ void main() {
           find.byKey(const ValueKey<String>('profile-opening-name')),
           findsOneWidget,
         );
-        // The old shared block is on neither page.
-        expect(find.byType(ProfileIdentityBlock), findsNothing);
       });
     }
   });
@@ -276,7 +271,6 @@ void main() {
             tester.widget<AvatarWidget>(find.byType(AvatarWidget).first);
         expect(avatar.avatarUrl, avatarUrl);
         // The role is said once, in words, with no badge or eyebrow beside it.
-        expect(find.byType(ArtistBadge), findsNothing);
         final l10n = AppLocalizations.of(
           tester.element(_openingIdentity),
         )!;
@@ -648,8 +642,6 @@ void main() {
         size: const Size(320, 900),
         user: variants['artist+institution'],
       );
-      expect(find.byType(ArtistBadge), findsNothing);
-      expect(find.byType(InstitutionBadge), findsNothing);
       expect(find.byKey(const ValueKey<String>('profile-avatar-role-badge')),
           findsNothing);
       final l10n = AppLocalizations.of(

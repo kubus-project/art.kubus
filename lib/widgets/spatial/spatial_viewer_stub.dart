@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/kubus_node_models.dart';
@@ -8,6 +7,7 @@ import '../../services/kubus_node_service.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../kubus_button.dart';
+import '../../utils/external_link_opener.dart';
 
 Widget buildSpatialViewer({
   required BuildContext context,
@@ -60,10 +60,9 @@ Widget buildSpatialViewer({
                       localPath: variant.localPath,
                       allowPublic: !content.unpublished,
                     );
-                    if (candidates.isNotEmpty) {
-                      await launchUrl(candidates.first.uri,
-                          mode: LaunchMode.externalApplication);
-                    }
+                    if (!context.mounted) return;
+                    await openExternalLink(
+                        context, candidates.firstOrNull?.uri);
                   },
                   glyph: KubusGlyph.external,
                   label: variant.role == 'spatial_archive'

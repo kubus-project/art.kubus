@@ -41,7 +41,9 @@ Future<void> closeNotifications() async {
     for (final notification in _openNotifications.toList(growable: false)) {
       try {
         notification.close();
-      } catch (_) {}
+      } catch (_) {
+        // A dismissed browser notification needs no further cleanup.
+      }
     }
     _openNotifications.clear();
 

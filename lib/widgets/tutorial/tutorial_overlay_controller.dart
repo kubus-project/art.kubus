@@ -22,14 +22,11 @@ class TutorialSession {
   final int currentIndex;
   final Future<void> Function()? onPersistSeen;
 
-  TutorialSession copyWith({
-    List<TutorialStepDefinition>? steps,
-    int? currentIndex,
-  }) {
+  TutorialSession copyWith({int? currentIndex}) {
     return TutorialSession(
       id: id,
       ownerRoute: ownerRoute,
-      steps: steps ?? this.steps,
+      steps: steps,
       currentIndex: currentIndex ?? this.currentIndex,
       onPersistSeen: onPersistSeen,
     );
@@ -42,8 +39,6 @@ class _SessionDriver extends ChangeNotifier
 
   TutorialSession _session;
   bool _visible = true;
-
-  TutorialSession get session => _session;
 
   @override
   bool get visible => _visible;
@@ -141,11 +136,6 @@ class _SessionDriver extends ChangeNotifier
     if (_session.steps.isEmpty) return '<none>';
     final index = _session.currentIndex.clamp(0, _session.steps.length - 1);
     return _session.steps[index].title;
-  }
-
-  void _debugLog(String message) {
-    if (!kDebugMode) return;
-    debugPrint('TutorialOverlayController: $message');
   }
 }
 
@@ -266,35 +256,6 @@ class TutorialOverlayController extends ChangeNotifier {
     );
   }
 
-  void next() {
-    _debugLog(
-      'next tutorialId=$_tutorialId ownerRoute=$_ownerRoute '
-      'visible=${_driver?.visible} index=${_driver?.currentIndex} '
-      'steps=${_driver?.steps.length}',
-    );
-    _driver?.next();
-  }
-
-  void back() {
-    _debugLog(
-      'back tutorialId=$_tutorialId ownerRoute=$_ownerRoute '
-      'visible=${_driver?.visible} index=${_driver?.currentIndex} '
-      'steps=${_driver?.steps.length}',
-    );
-    _driver?.back();
-  }
-
-  Future<void> dismiss() async {
-    final driver = _driver;
-    if (driver == null) return;
-    _debugLog(
-      'dismiss tutorialId=$_tutorialId ownerRoute=$_ownerRoute '
-      'visible=${driver.visible} index=${driver.currentIndex} '
-      'steps=${driver.steps.length}',
-    );
-    await driver.dismiss();
-  }
-
   void _handleDriverChanged() {
     final driver = _driver;
     _debugLog(
@@ -315,11 +276,6 @@ class TutorialOverlayController extends ChangeNotifier {
     _ownerRoute = null;
   }
 
-  void _debugLog(String message) {
-    if (!kDebugMode) return;
-    debugPrint('TutorialOverlayController: $message');
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -327,4 +283,9 @@ class TutorialOverlayController extends ChangeNotifier {
     _unbindCurrentDriver();
     super.dispose();
   }
+}
+
+void _debugLog(String message) {
+  if (!kDebugMode) return;
+  debugPrint('TutorialOverlayController: $message');
 }

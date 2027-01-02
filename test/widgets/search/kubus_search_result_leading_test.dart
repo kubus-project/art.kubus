@@ -37,7 +37,7 @@ String? _imageUrl(WidgetTester tester) {
 
 void main() {
   testWidgets(
-    'a renamed profile keeps its portrait and announces its current name',
+    'a renamed profile keeps its portrait, and its row is left to name it',
     (tester) async {
       for (final name in ['Maja Novak', 'Maja Kovač']) {
         await tester.pumpWidget(
@@ -62,7 +62,7 @@ void main() {
         expect(portrait.isInstitution, isFalse);
         expect(tester.getSize(tile), const Size.square(44));
         expect(find.byType(Image), findsNothing);
-        expect(find.bySemanticsLabel(name), findsOneWidget);
+        expect(find.bySemanticsLabel(name), findsNothing);
         expect(find.byType(Text), findsNothing);
       }
     },
@@ -78,7 +78,7 @@ void main() {
     expect(
         tester.widget<DefaultPortrait>(find.byType(DefaultPortrait)).subjectId,
         'anonymous');
-    expect(find.bySemanticsLabel('Anonymous artist'), findsOneWidget);
+    expect(find.bySemanticsLabel('Anonymous artist'), findsNothing);
     expect(find.byType(Image), findsNothing);
   });
 
@@ -182,8 +182,8 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     expect(image.image, isA<ResizeImage>());
     final resized = image.image as ResizeImage;
-    // The 44 px slot's border leaves 42 px for the image itself.
-    expect(resized.width, 126);
+    // The image fills the 44 px slot.
+    expect(resized.width, 132);
     expect(resized.height, isNull);
   });
 

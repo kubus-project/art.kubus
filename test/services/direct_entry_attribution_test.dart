@@ -1424,12 +1424,7 @@ void main() {
       svc.setActorUserId('11111111-1111-4111-8111-111111111111');
       await pumpEventQueue();
 
-      final pendingEntry = svc.trackAppEntry(
-        entryAttribution: const <String, Object?>{
-          'utm_campaign': 'actor-a-campaign',
-          'entry_route': '/register',
-        },
-      );
+      final pendingEntry = svc.trackAppEntry();
       svc.setActorUserId('22222222-2222-4222-8222-222222222222');
       await pendingEntry;
       await pumpEventQueue();

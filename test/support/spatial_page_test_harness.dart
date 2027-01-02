@@ -2,6 +2,8 @@ import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
+import 'package:art_kubus/widgets/common/kubus_square_title.dart';
+import 'package:art_kubus/widgets/kubus_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -60,4 +62,18 @@ Future<void> tapSpatialControl(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);
+}
+
+/// A spatial page has the family head (one title, one Back), none of the stock
+/// boxes and at most one filled action.
+void expectFamilyPage() {
+  for (final type in [AppBar, Card, ListTile]) {
+    expect(find.byType(type), findsNothing);
+  }
+  expect(find.byWidgetPredicate((widget) => widget is Chip), findsNothing);
+  expect(find.byType(KubusSquareTitle), findsOneWidget);
+  expect(find.byKey(const Key('page_back')), findsOneWidget);
+  final filled = find.byWidgetPredicate((widget) =>
+      widget is KubusButton && widget.variant == KubusButtonVariant.primary);
+  expect(filled.evaluate().length, lessThanOrEqualTo(1));
 }

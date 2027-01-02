@@ -39,19 +39,16 @@ class AuthEmailSignInAlternatives {
 
 /// R64 for the pages that set their own text button theme: a text that does
 /// something is blue and underlined; off, it is secondary without a line.
-/// [color] is for words that stand on a picture or a gradient, where blue
-/// cannot be read; they keep the line.
 ButtonStyle authTextActionStyle(
   BuildContext context, {
   required TextStyle? text,
-  Color? color,
 }) {
   final colors = KubusFamilyColors.of(context);
   return ButtonStyle(
     foregroundColor: WidgetStateProperty.resolveWith(
       (states) => states.contains(WidgetState.disabled)
-          ? (color ?? colors.secondary)
-          : (color ?? colors.active),
+          ? colors.secondary
+          : colors.active,
     ),
     textStyle: WidgetStateProperty.resolveWith((states) {
       final off = states.contains(WidgetState.disabled);

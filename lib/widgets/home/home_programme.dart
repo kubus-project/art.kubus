@@ -15,8 +15,6 @@ import '../../utils/kubus_date_format.dart';
 
 enum HomeGroup { week, opening, closing, now, past }
 
-DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
-
 bool homeScheduled(KubusEvent event) =>
     event.isPublished &&
     event.id.trim().isNotEmpty &&
@@ -32,17 +30,17 @@ DateTime homeScheduleDate(KubusEvent event, EventScheduleTime schedule,
 
 /// The day it is for the reader of an event that names no zone.
 DateTime _readerDay(DateTime instant) =>
-    _day(EventScheduleTime.wall(instant.toUtc())!);
+    civilDay(EventScheduleTime.wall(instant.toUtc())!);
 
 DateTime _homeScheduleEndDate(
   KubusEvent event,
   EventScheduleTime startSchedule,
   EventScheduleTime? endSchedule,
 ) {
-  final start = _day(homeScheduleDate(event, startSchedule));
+  final start = civilDay(homeScheduleDate(event, startSchedule));
   if (endSchedule == null) return start;
   final end = homeScheduleDate(event, endSchedule, end: true);
-  var endDate = _day(end);
+  var endDate = civilDay(end);
   if (endSchedule.hasTime &&
       endDate.isAfter(start) &&
       end.hour == 0 &&
@@ -88,7 +86,7 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
   // viewer's local calendar date.
   if (zone == null) {
     final today = _readerDay(instant);
-    final statedStart = _day(homeScheduleDate(event, start));
+    final statedStart = civilDay(homeScheduleDate(event, start));
     final statedEnd = _homeScheduleEndDate(event, start, event.endSchedule);
     if (over) {
       return {if (statedStart == today) HomeGroup.week, HomeGroup.past};
@@ -112,10 +110,10 @@ Set<HomeGroup> homeEventGroups(KubusEvent event, DateTime instant) {
       ],
     };
   }
-  final today = _day(tz.TZDateTime.from(instant, zone));
+  final today = civilDay(tz.TZDateTime.from(instant, zone));
   final monday = today.subtract(Duration(days: today.weekday - 1));
   final sunday = monday.add(const Duration(days: 6));
-  final s = _day(homeScheduleDate(event, start));
+  final s = civilDay(homeScheduleDate(event, start));
   final e = _homeScheduleEndDate(event, start, event.endSchedule);
   // As on the server, one that ran today stays in this week beside Past.
   if (over) return {if (s == today) HomeGroup.week, HomeGroup.past};
@@ -187,8 +185,8 @@ bool _eventIncludesInstant(
     if (start == null) return false;
     final at = instant.toUtc();
     if (!startSchedule.hasTime) {
-      final today = _day(tz.TZDateTime.from(at, zone));
-      final startDay = _day(homeScheduleDate(event, startSchedule));
+      final today = civilDay(tz.TZDateTime.from(at, zone));
+      final startDay = civilDay(homeScheduleDate(event, startSchedule));
       return today == startDay;
     }
     return !at.isBefore(start) &&
@@ -219,8 +217,9 @@ List<KubusEvent> homeEventsFor(
   for (final event in events) {
     if (!homeEventGroups(event, now).contains(group)) continue;
     final zone = event.scheduleLocation;
-    final today =
-        zone == null ? _readerDay(now) : _day(tz.TZDateTime.from(now, zone));
+    final today = zone == null
+        ? _readerDay(now)
+        : civilDay(tz.TZDateTime.from(now, zone));
     final start = homeScheduleDate(event, event.startSchedule!);
     final endSchedule = event.endSchedule;
     final end = endSchedule == null
@@ -228,13 +227,15 @@ List<KubusEvent> homeEventsFor(
         : homeScheduleDate(event, endSchedule, end: true);
     final ongoing = zone != null &&
         group == HomeGroup.week &&
-        _day(start).isBefore(today.subtract(Duration(days: today.weekday - 1)));
+        civilDay(start)
+            .isBefore(today.subtract(Duration(days: today.weekday - 1)));
     final byEnd = ongoing ||
         group == HomeGroup.closing ||
         group == HomeGroup.now ||
         group == HomeGroup.past;
-    final date = byEnd && !_day(end).isBefore(_day(start)) ? end : start;
-    final key = _day(date).add(
+    final date =
+        byEnd && !civilDay(end).isBefore(civilDay(start)) ? end : start;
+    final key = civilDay(date).add(
         Duration(hours: date.hour, minutes: date.minute, seconds: date.second));
     final over = group == HomeGroup.week &&
         ProgrammeScheduleProjection.eventHasEnded(event, now: now);
@@ -369,10 +370,10 @@ class _HomeProgrammeState extends State<HomeProgramme> {
                       date.millisecond == 0 &&
                       date.microsecond == 0;
                   final day = midnight
-                      ? _day(date).subtract(const Duration(days: 1))
-                      : _day(date);
+                      ? civilDay(date).subtract(const Duration(days: 1))
+                      : civilDay(date);
                   final detail = [
-                    event.venue?.name ?? event.locationName ?? event.city,
+                    event.placeName ?? event.placeTown,
                     if (clock.hasTime && !midnight)
                       KubusDateFormat.wallClock(context, date)
                   ].whereType<String>().join(' · ');

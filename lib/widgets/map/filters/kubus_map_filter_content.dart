@@ -24,7 +24,6 @@ class KubusMapFilterContent extends StatelessWidget {
     super.key,
     required this.state,
     required this.onChanged,
-    this.nearMeRadiusEnabled = true,
     this.resultCount,
     this.onShow,
     this.aboveShow,
@@ -32,17 +31,11 @@ class KubusMapFilterContent extends StatelessWidget {
     this.onClose,
     this.room = double.infinity,
     this.loading = false,
-    this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
-    this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
-  })  : assert(minNearMeRadiusKm < maxNearMeRadiusKm),
-        assert(minNearMeRadiusKm >= KubusMapFilterState.minNearMeRadiusKm),
-        assert(maxNearMeRadiusKm <= KubusMapFilterState.maxNearMeRadiusKm);
+  });
 
   final KubusMapFilterState state;
   final ValueChanged<KubusMapFilterState> onChanged;
 
-  /// Whether users may adjust the near-me radius.
-  final bool nearMeRadiusEnabled;
   final int? resultCount;
   final VoidCallback? onShow;
   final Widget? aboveShow;
@@ -55,8 +48,6 @@ class KubusMapFilterContent extends StatelessWidget {
   /// little: the word is then drawn only as large as it is seen whole.
   final double room;
   final bool loading;
-  final double minNearMeRadiusKm;
-  final double maxNearMeRadiusKm;
 
   /// The free line over the phone's panel.
   static const double _phoneTop = 3;
@@ -323,23 +314,19 @@ class KubusMapFilterContent extends StatelessWidget {
           heading(l10n.desktopMapSortDistance),
           Wrap(spacing: 8, children: [
             for (final km in <num>{1, 5, 10, state.nearMeRadiusKm})
-              if (km >= minNearMeRadiusKm && km <= maxNearMeRadiusKm)
+              if (km >= KubusMapFilterState.minNearMeRadiusKm &&
+                  km <= KubusMapFilterState.maxNearMeRadiusKm)
                 choice(
                     l10n.commonDistanceKm(
                         formatRadiusNumber(l10n, km.toDouble())),
                     state.nearMeRadiusKm == km,
-                    nearMeRadiusEnabled
-                        ? () => _emit(state
-                            .withScope(KubusMapScope.nearMe)
-                            .withNearMeRadiusKm(km.toDouble()))
-                        : null)
+                    () => _emit(state
+                        .withScope(KubusMapScope.nearMe)
+                        .withNearMeRadiusKm(km.toDouble())))
           ]),
           if (near)
             _NearMeRadiusControl(
                 value: state.nearMeRadiusKm,
-                enabled: nearMeRadiusEnabled,
-                min: minNearMeRadiusKm,
-                max: maxNearMeRadiusKm,
                 onChanged: (value) => _emit(state.withNearMeRadiusKm(value))),
           if (aboveShow != null) ...[
             const SizedBox(height: KubusSpace.s21),
@@ -406,21 +393,17 @@ class KubusMapFilterChoice extends StatelessWidget {
 class _NearMeRadiusControl extends StatelessWidget {
   const _NearMeRadiusControl({
     required this.value,
-    required this.enabled,
-    required this.min,
-    required this.max,
     required this.onChanged,
   });
 
   final double value;
-  final bool enabled;
-  final double min;
-  final double max;
   final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    const min = KubusMapFilterState.minNearMeRadiusKm;
+    const max = KubusMapFilterState.maxNearMeRadiusKm;
     final resolvedValue = value.clamp(min, max).toDouble();
     final label = l10n
         .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, resolvedValue));
@@ -429,7 +412,6 @@ class _NearMeRadiusControl extends StatelessWidget {
     return Semantics(
       container: true,
       label: label,
-      enabled: enabled,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -448,7 +430,7 @@ class _NearMeRadiusControl extends StatelessWidget {
             label: formatRadiusNumber(l10n, resolvedValue),
             semanticFormatterCallback: (radius) => l10n
                 .mapFilterNearMeRadiusLabel(formatRadiusNumber(l10n, radius)),
-            onChanged: enabled ? onChanged : null,
+            onChanged: onChanged,
           ),
         ],
       ),

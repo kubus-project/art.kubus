@@ -8,21 +8,18 @@ import '../../../models/art_marker.dart';
 import 'map_marker_collision_config.dart';
 
 /// Builds a stable same-location key using rounded coordinates.
-String mapMarkerCoordinateKey(
-  LatLng position, {
-  int decimals = MapMarkerCollisionConfig.coordinateKeyDecimals,
-}) {
+String mapMarkerCoordinateKey(LatLng position) {
+  const decimals = MapMarkerCollisionConfig.coordinateKeyDecimals;
   return '${position.latitude.toStringAsFixed(decimals)},${position.longitude.toStringAsFixed(decimals)}';
 }
 
 /// Groups markers by rounded same-location key.
 Map<String, List<ArtMarker>> groupMarkersByCoordinateKey(
-  Iterable<ArtMarker> markers, {
-  int decimals = MapMarkerCollisionConfig.coordinateKeyDecimals,
-}) {
+  Iterable<ArtMarker> markers,
+) {
   final grouped = <String, List<ArtMarker>>{};
   for (final marker in markers) {
-    final key = mapMarkerCoordinateKey(marker.position, decimals: decimals);
+    final key = mapMarkerCoordinateKey(marker.position);
     (grouped[key] ??= <ArtMarker>[]).add(marker);
   }
   return grouped;
@@ -31,12 +28,11 @@ Map<String, List<ArtMarker>> groupMarkersByCoordinateKey(
 /// Returns a coordinate key when every marker belongs to the same rounded
 /// location; otherwise returns null.
 String? sharedCoordinateKeyIfSameLocation(
-  Iterable<ArtMarker> markers, {
-  int decimals = MapMarkerCollisionConfig.coordinateKeyDecimals,
-}) {
+  Iterable<ArtMarker> markers,
+) {
   String? key;
   for (final marker in markers) {
-    final next = mapMarkerCoordinateKey(marker.position, decimals: decimals);
+    final next = mapMarkerCoordinateKey(marker.position);
     if (key == null) {
       key = next;
       continue;

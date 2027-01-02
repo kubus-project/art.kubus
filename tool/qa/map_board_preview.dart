@@ -96,7 +96,8 @@ Widget mapBoardApp() => MaterialApp(
                       showCreate: board != 5,
                       isometricViewActive: true,
                       onToggleIsometricView: noop,
-                      isometricViewTooltip: l.mapIsometricViewDisableTooltip)),
+                      isometricViewTooltipWhenActive:
+                          l.mapIsometricViewDisableTooltip)),
             if (board == 5)
               Positioned(
                   bottom: 111,
@@ -123,12 +124,18 @@ Widget mapBoardApp() => MaterialApp(
                               child: KubusMapFilterContent(
                                   state: KubusMapFilterState.defaults()
                                       .copyWith(nearMeRadiusKm: 1)
-                                      .toggleContentLayer(
-                                          ArtMarkerType.streetArt)
-                                      .toggleContentLayer(
-                                          ArtMarkerType.residency)
-                                      .toggleContentLayer(ArtMarkerType.other)
-                                      .toggleContentLayer(ArtMarkerType.drop)
+                                      .withContentLayerVisibility(
+                                          ArtMarkerType.streetArt,
+                                          visible: false)
+                                      .withContentLayerVisibility(
+                                          ArtMarkerType.residency,
+                                          visible: false)
+                                      .withContentLayerVisibility(
+                                          ArtMarkerType.other,
+                                          visible: false)
+                                      .withContentLayerVisibility(
+                                          ArtMarkerType.drop,
+                                          visible: false)
                                       .withArOnly(true),
                                   resultCount: 14,
                                   onShow: noop,
@@ -390,7 +397,6 @@ Widget sampleNear(BuildContext context, {bool desktop = false}) {
         radiusKm: 1,
         useGrid: false,
         sort: KubusNearbyArtSort.nearest,
-        accentColor: c.active,
         onClose: desktop ? noop : null,
         onRadiusTap: noop,
         onExpand: noop,
@@ -567,7 +573,6 @@ Widget sampleCard(BuildContext context, {bool desktop = false}) {
                               ? AppLocalizations.of(context)!.commonSave
                               : AppLocalizations.of(context)!.commonNavigate,
               isActive: false,
-              activeColor: colors.ink,
               onTap: noop),
       ]);
   return KubusMarkerOverlayCardWrapper(

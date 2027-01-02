@@ -28,32 +28,22 @@ void main() {
 
   test('small dialogs use the shared text action controls', () {
     const dialogs = <(String, String)>[
-      ('screens/art/ar_screen.dart', 'spatialCaptureRecordGoneTitle'),
-      ('screens/node/kubus_node_screen.dart', 'Future<void> _confirmUnpair'),
+      ('widgets/glass_components.dart', 'Future<bool> showKubusConfirm('),
       (
         'screens/spatial/artwork_spatial_mask_review_screen.dart',
         'spatialMaskReviewSummaryTitle'
       ),
       (
-        'widgets/spatial/spatial_viewer_native.dart',
+        'widgets/spatial/spatial_large_confirm.dart',
         'spatialArchiveConfirmTitle'
       ),
-      ('widgets/spatial/spatial_viewer_web.dart', 'spatialArchiveConfirmTitle'),
       (
         'utils/home/home_quick_action_executor.dart',
         'return KubusAlertDialog('
       ),
       (
         'screens/spatial/spatial_library_detail_screen.dart',
-        'spatialEditAssociationTitle'
-      ),
-      (
-        'screens/spatial/spatial_library_detail_screen.dart',
         'spatialRemotePrivacyTitle'
-      ),
-      (
-        'screens/spatial/spatial_library_detail_screen.dart',
-        'spatialLibraryDeleteRecord'
       ),
       (
         'widgets/community/community_composer_layout.dart',
@@ -69,6 +59,28 @@ void main() {
         reason: '$path: $marker',
       );
       expect(actions, contains('TextButton('), reason: '$path: $marker');
+    }
+  });
+
+  test('small questions are the shared one', () {
+    const questions = <(String, String)>[
+      ('screens/art/ar_screen.dart', 'spatialCaptureRecordGoneTitle'),
+      ('screens/node/kubus_node_screen.dart', 'kubusNodeUnpairBody'),
+      (
+        'screens/spatial/spatial_library_detail_screen.dart',
+        'spatialEditAssociationTitle'
+      ),
+      (
+        'screens/spatial/spatial_library_detail_screen.dart',
+        "warnings.join('\\n\\n')"
+      ),
+    ];
+    for (final (path, marker) in questions) {
+      expect(
+        File('lib/$path').readAsStringSync(),
+        matches(RegExp(r'showKubusConfirm\([^;]*' + RegExp.escape(marker))),
+        reason: '$path: $marker',
+      );
     }
   });
 }

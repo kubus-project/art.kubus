@@ -39,30 +39,6 @@ class ArtworkComment {
     this.replies = const [],
   });
 
-  /// Check if this is a reply to another comment
-  bool get isReply => parentCommentId != null;
-
-  /// Convert to Map for storage/API
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'artworkId': artworkId,
-      'userId': userId,
-      'userName': userName,
-      'userAvatarUrl': userAvatarUrl,
-      'content': content,
-      'originalContent': originalContent,
-      'createdAt': createdAt.toIso8601String(),
-      'updatedAt': updatedAt?.toIso8601String(),
-      'editedAt': editedAt?.toIso8601String(),
-      'likesCount': likesCount,
-      'isLikedByCurrentUser': isLikedByCurrentUser,
-      'isEdited': isEdited,
-      'parentCommentId': parentCommentId,
-      'replies': replies.map((reply) => reply.toMap()).toList(),
-    };
-  }
-
   /// Create from Map (from storage/API)
   factory ArtworkComment.fromMap(Map<String, dynamic> map) {
     DateTime? tryParseDateTime(dynamic value) {
@@ -129,34 +105,29 @@ class ArtworkComment {
     String? id,
     String? artworkId,
     String? userId,
-    String? userName,
-    String? userAvatarUrl,
     String? content,
     String? originalContent,
-    DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? editedAt,
     int? likesCount,
     bool? isLikedByCurrentUser,
-    bool? isEdited,
-    String? parentCommentId,
     List<ArtworkComment>? replies,
   }) {
     return ArtworkComment(
       id: id ?? this.id,
       artworkId: artworkId ?? this.artworkId,
       userId: userId ?? this.userId,
-      userName: userName ?? this.userName,
-      userAvatarUrl: userAvatarUrl ?? this.userAvatarUrl,
+      userName: userName,
+      userAvatarUrl: userAvatarUrl,
       content: content ?? this.content,
       originalContent: originalContent ?? this.originalContent,
-      createdAt: createdAt ?? this.createdAt,
+      createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       editedAt: editedAt ?? this.editedAt,
       likesCount: likesCount ?? this.likesCount,
       isLikedByCurrentUser: isLikedByCurrentUser ?? this.isLikedByCurrentUser,
-      isEdited: isEdited ?? this.isEdited,
-      parentCommentId: parentCommentId ?? this.parentCommentId,
+      isEdited: isEdited,
+      parentCommentId: parentCommentId,
       replies: replies ?? this.replies,
     );
   }

@@ -44,7 +44,6 @@ class _CompleterStatsApi extends StatsApiService {
     required String entityType,
     required String entityId,
     List<String> metrics = const [],
-    String? groupBy,
   }) {
     ownerRequests.add(entityId);
     final completer = Completer<StatsSnapshot>();

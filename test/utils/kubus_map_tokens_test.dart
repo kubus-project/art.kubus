@@ -1,29 +1,18 @@
 import 'package:art_kubus/features/map/shared/map_overlay_sizing.dart';
 import 'package:art_kubus/features/map/shared/marker_overlay_card_metrics.dart';
 import 'package:art_kubus/utils/app_animations.dart';
+import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('KubusMapLayoutTier', () {
-    test('uses deterministic inclusive tier boundaries', () {
-      expect(KubusMapLayoutTier.fromWidth(0), KubusMapLayoutTier.compact);
-      expect(KubusMapLayoutTier.fromWidth(767.999), KubusMapLayoutTier.compact);
-      expect(
-          KubusMapLayoutTier.fromWidth(768), KubusMapLayoutTier.intermediate);
-      expect(KubusMapLayoutTier.fromWidth(1199.999),
-          KubusMapLayoutTier.intermediate);
-      expect(KubusMapLayoutTier.fromWidth(1200), KubusMapLayoutTier.wide);
-    });
-  });
-
   group('KubusMapMetrics', () {
     test('keeps map controls at or above the useful touch target', () {
-      expect(KubusMapMetrics.minimumTouchTarget, greaterThanOrEqualTo(44));
+      expect(KubusHeaderMetrics.actionHitArea, greaterThanOrEqualTo(44));
       expect(
         KubusMapMetrics.mobileControlSize,
-        greaterThanOrEqualTo(KubusMapMetrics.minimumTouchTarget),
+        greaterThanOrEqualTo(KubusHeaderMetrics.actionHitArea),
       );
       expect(KubusMapMetrics.markerOverlayCardMinWidth, greaterThan(0));
       expect(
@@ -37,45 +26,6 @@ void main() {
         ),
         278,
       );
-    });
-
-    test('clamps search widths at representative viewports', () {
-      const widths = <double>[360, 768, 1024, 1280, 1440];
-
-      for (final width in widths) {
-        final search = KubusMapMetrics.resolveSearchWidth(width);
-
-        expect(search, greaterThan(0), reason: 'search at $width');
-        expect(search, lessThanOrEqualTo(KubusMapMetrics.searchMaxWidth));
-        expect(search, lessThan(width));
-      }
-
-      expect(KubusMapMetrics.resolveSearchWidth(360), 336);
-      expect(KubusMapMetrics.resolveSearchWidth(768), 720);
-    });
-
-    test('context panel preserves map area at intermediate and wide widths',
-        () {
-      expect(KubusMapMetrics.resolveDesktopContextPanelWidth(360), 0);
-
-      for (final width in <double>[768, 1024, 1280, 1440]) {
-        final panel = KubusMapMetrics.resolveDesktopContextPanelWidth(width);
-        expect(panel, greaterThan(0), reason: 'panel at $width');
-        expect(
-          panel / width,
-          lessThanOrEqualTo(
-            KubusMapMetrics.desktopContextPanelMaxViewportFraction,
-          ),
-          reason: 'panel share at $width',
-        );
-        expect(
-          panel,
-          lessThanOrEqualTo(KubusMapMetrics.desktopContextPanelMaxWidth),
-        );
-      }
-
-      expect(KubusMapMetrics.resolveDesktopContextPanelWidth(1280), 360);
-      expect(KubusMapMetrics.resolveDesktopContextPanelWidth(1440), 360);
     });
   });
 
@@ -109,7 +59,10 @@ void main() {
     });
 
     test('reduced motion removes spatial travel but keeps short feedback', () {
-      final motion = KubusMapMotion.defaults(reduceMotion: true);
+      final motion = KubusMapMotion.resolve(
+        animationTheme: AppAnimationTheme.defaults,
+        reduceMotion: true,
+      );
 
       expect(motion.reduced, isTrue);
       expect(motion.markerEnter.duration, AppAnimationTheme.defaults.short);
@@ -154,8 +107,14 @@ void main() {
     });
 
     test('default resolution is deterministic', () {
-      final first = KubusMapMotion.defaults();
-      final second = KubusMapMotion.defaults();
+      final first = KubusMapMotion.resolve(
+        animationTheme: AppAnimationTheme.defaults,
+        reduceMotion: false,
+      );
+      final second = KubusMapMotion.resolve(
+        animationTheme: AppAnimationTheme.defaults,
+        reduceMotion: false,
+      );
 
       expect(first.markerEnter.duration, second.markerEnter.duration);
       expect(first.clusterExpand.duration, second.clusterExpand.duration);

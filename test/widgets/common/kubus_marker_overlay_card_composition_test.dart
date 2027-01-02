@@ -97,7 +97,6 @@ KubusMarkerOverlayCard _card({
     onNextStacked: stackCount > 1 ? () {} : null,
     onPreviousStacked: stackCount > 1 ? () {} : null,
     onSelectStackIndex: stackCount > 1 ? (_) {} : null,
-    maxWidth: width,
     maxHeight: height,
   );
 }
@@ -359,15 +358,15 @@ void main() {
       );
 
       expect(
-        MarkerAttributionSection.rowCountForMarkerAndArtwork(marker, null),
-        3,
+        MarkerAttributionSection.rowValuesForMarkerAndArtwork(marker, null),
+        hasLength(3),
       );
       expect(
-        MarkerAttributionSection.rowCountForMarkerAndArtwork(
+        MarkerAttributionSection.rowValuesForMarkerAndArtwork(
           _eventMarker(),
           null,
         ),
-        0,
+        isEmpty,
       );
     });
   });
@@ -466,14 +465,12 @@ void main() {
                 icon: Icons.bookmark_border,
                 label: 'Save',
                 isActive: false,
-                activeColor: Colors.teal,
                 onTap: () {},
               ),
               MarkerOverlayActionSpec(
                 icon: Icons.share_outlined,
                 label: 'Share',
                 isActive: false,
-                activeColor: Colors.teal,
                 onTap: () {},
               ),
             ],
@@ -550,7 +547,6 @@ void main() {
                   icon: Icons.bookmark_border,
                   label: 'Save',
                   isActive: false,
-                  activeColor: Colors.teal,
                   onTap: () {},
                 ),
               ],

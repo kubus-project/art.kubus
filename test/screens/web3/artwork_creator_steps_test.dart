@@ -761,7 +761,8 @@ void main() {
     });
   }
 
-  testWidgets('coordinates take a comma, and the boxes hold what is stored',
+  testWidgets(
+      'coordinates take a comma but no NaN, and the boxes hold what is stored',
       (tester) async {
     final (drafts, id) = await open(tester);
     CreatorTextBox box(String label) => tester.widget<CreatorTextBox>(
@@ -776,8 +777,12 @@ void main() {
     await press(tester, find.byKey(const Key('creator_next')));
     await press(tester, find.byKey(const Key('creator_add_location')));
     expect(box('Place name').maxLength, 255);
-    await tester.enterText(within('Latitude'), '46,05');
+    await tester.enterText(within('Latitude'), 'NaN');
     await tester.enterText(within('Longitude'), '14,50');
+    await press(tester, find.byKey(const Key('creator_next')));
+    expect(find.byKey(const Key('creator_publish')), findsNothing);
+    expect(drafts.getDraft(id)!.latitude, isNull);
+    await tester.enterText(within('Latitude'), '46,05');
     await settle(tester);
     expect(drafts.getDraft(id)!.latitude, 46.05);
     expect(drafts.getDraft(id)!.longitude, 14.5);

@@ -113,7 +113,6 @@ void main() {
     final registry = await service.loadRegistry(forceRefresh: true);
     final artworks = await service.loadDatasetArray(
       'artworks',
-      forceRefresh: true,
     );
 
     expect(registry, isNotNull);
@@ -197,7 +196,6 @@ void main() {
 
     final initialExhibitions = await service.loadDatasetArray(
       'exhibitions',
-      forceRefresh: true,
     );
     expect(initialExhibitions, hasLength(1));
     expect(initialExhibitions.single['title'], 'Snapshot Exhibition');

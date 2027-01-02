@@ -71,7 +71,6 @@ void main() {
     expect(provider.isOpen, isTrue);
 
     final failedRefresh = provider.loadConfig(force: true);
-    expect(provider.configLoaded, isFalse);
     expect(provider.isOpen, isFalse);
     secondResponse.complete(
       http.Response(
@@ -84,7 +83,6 @@ void main() {
       ),
     );
     await failedRefresh;
-    expect(provider.configLoaded, isFalse);
     expect(provider.isOpen, isFalse);
   });
 
@@ -110,9 +108,9 @@ void main() {
     final provider = PromotionProvider(api: api);
     addTearDown(provider.dispose);
 
-    final firstRead = provider.loadMyRequests(force: true);
+    final firstRead = provider.loadMyRequests();
     AccountIdentity.setAccountKey('account-b');
-    await provider.loadMyRequests(force: true);
+    await provider.loadMyRequests();
     firstResponse.complete(
       http.Response(
         jsonEncode(<String, Object?>{
@@ -134,7 +132,6 @@ void main() {
 
     expect(provider.requestsLoaded, isTrue);
     expect(provider.myRequests, isEmpty);
-    await provider.loadMyRequests();
     expect(requestCount, 2);
   });
 
@@ -195,12 +192,14 @@ void main() {
     await expectLater(provider.loadHomeRails(locale: 'en'), completes);
 
     expect(provider.error, isNull);
-    expect(provider.lastFeaturedLocale, 'en');
     expect(provider.homeRails, hasLength(2));
-    expect(provider.railItemsFor(PromotionEntityType.artwork), hasLength(1));
-    expect(
-        provider.railItemsFor(PromotionEntityType.artwork).first.id, 'art-1');
-    expect(provider.railItemsFor(PromotionEntityType.profile), isEmpty);
+    List<HomeRailItem> itemsOf(PromotionEntityType type) => [
+          for (final rail in provider.homeRails)
+            if (rail.entityType == type) ...rail.items,
+        ];
+    expect(itemsOf(PromotionEntityType.artwork), hasLength(1));
+    expect(itemsOf(PromotionEntityType.artwork).first.id, 'art-1');
+    expect(itemsOf(PromotionEntityType.profile), isEmpty);
   });
 
   test('a late answer in the previous language cannot replace the opening',
@@ -209,10 +208,12 @@ void main() {
       'en': Completer<http.Response>(),
       'sl': Completer<http.Response>(),
     };
+    final asked = <String?>[];
     final api = BackendApiService();
     api.setHttpClient(
       MockClient((request) {
-        return pending[request.url.queryParameters['locale']]!.future;
+        asked.add(request.url.queryParameters['locale']);
+        return pending[asked.last]!.future;
       }),
     );
     final provider = PromotionProvider(api: api);
@@ -247,10 +248,10 @@ void main() {
     ));
     await english;
 
-    expect(provider.lastFeaturedLocale, 'sl');
     expect(provider.homeOpening?.title, 'Stenska poslikava');
-    expect(provider.homeRailsReadComplete, isTrue);
     expect(provider.featuredLoading, isFalse);
+    await provider.loadHomeRails(locale: 'sl');
+    expect(asked, <String>['en', 'sl']);
     provider.dispose();
   });
 
@@ -354,7 +355,7 @@ void main() {
     });
 
     final firstHome = provider.loadHomeRails(locale: 'en', force: true);
-    final firstPersonal = provider.loadMyRequests(force: true);
+    final firstPersonal = provider.loadMyRequests();
     await pumpEventQueue();
     personalAnswers.first.complete(
       http.Response('refused', 400),
@@ -378,7 +379,7 @@ void main() {
     expect(provider.homeError, isNull);
 
     final secondHome = provider.loadHomeRails(locale: 'en', force: true);
-    final secondPersonal = provider.loadMyRequests(force: true);
+    final secondPersonal = provider.loadMyRequests();
     await pumpEventQueue();
     homeAnswers.last.complete(http.Response('refused', 400));
     await secondHome;
@@ -718,11 +719,6 @@ void main() {
           targetEntityId: 'profile-a',
           entityType: PromotionEntityType.profile,
           rateCardId: 'rate-1',
-          placementTier: PromotionPlacementTier.boost,
-          durationDays: 7,
-          calculatedFiatPrice: 28.0,
-          calculatedKub8Price: 14.0,
-          discountAppliedPercent: 0,
           paymentMethod: PromotionPaymentMethod.kub8Spl,
           paymentStatus: 'awaiting_payment',
           reviewStatus: 'pending_review',
@@ -751,7 +747,7 @@ void main() {
     expect(provider.myRequests, isEmpty);
 
     AccountIdentity.setAccountKey('account-a');
-    await provider.loadMyRequests(force: true);
+    await provider.loadMyRequests();
     expect(provider.myRequests.single.id, 'account-a-request');
   });
 
@@ -903,11 +899,6 @@ void main() {
         targetEntityId: 'art-1',
         entityType: PromotionEntityType.artwork,
         rateCardId: 'rate-1',
-        placementTier: PromotionPlacementTier.boost,
-        durationDays: 7,
-        calculatedFiatPrice: 28.0,
-        calculatedKub8Price: 14.0,
-        discountAppliedPercent: 0,
         paymentMethod: PromotionPaymentMethod.kub8Spl,
         paymentStatus: 'awaiting_payment',
         reviewStatus: 'pending_review',
@@ -965,11 +956,6 @@ void main() {
           targetEntityId: 'art-1',
           entityType: PromotionEntityType.artwork,
           rateCardId: 'rate-1',
-          placementTier: PromotionPlacementTier.boost,
-          durationDays: 7,
-          calculatedFiatPrice: 28.0,
-          calculatedKub8Price: 14.0,
-          discountAppliedPercent: 0,
           paymentMethod: PromotionPaymentMethod.kub8Spl,
           paymentStatus: 'awaiting_payment',
           reviewStatus: 'pending_review',
@@ -1053,11 +1039,6 @@ void main() {
         targetEntityId: 'art-1',
         entityType: PromotionEntityType.artwork,
         rateCardId: 'rate-1',
-        placementTier: PromotionPlacementTier.boost,
-        durationDays: 7,
-        calculatedFiatPrice: 28.0,
-        calculatedKub8Price: 14.0,
-        discountAppliedPercent: 0,
         paymentMethod: PromotionPaymentMethod.kub8Spl,
         paymentStatus: 'awaiting_payment',
         reviewStatus: 'pending_review',

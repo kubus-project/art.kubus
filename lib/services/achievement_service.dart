@@ -64,7 +64,7 @@ class AchievementDefinition {
   final String description;
   final int tokenReward; // KUB8 tokens
   final bool isPOAP; // Is this a Proof of Attendance Protocol achievement
-  final String? eventId; // For POAP achievements
+// For POAP achievements
   final int requiredCount; // How many times action must be performed
   final CollectibleRarity rarity;
 
@@ -75,7 +75,6 @@ class AchievementDefinition {
     required this.description,
     required this.tokenReward,
     this.isPOAP = false,
-    this.eventId,
     this.requiredCount = 1,
     required this.rarity,
   });
@@ -487,48 +486,6 @@ class AchievementService {
     }
   }
 
-  /// Get user's unlocked achievements
-  Future<List<AchievementDefinition>> getUnlockedAchievements(
-    String userId,
-  ) async {
-    try {
-      final data = await _backendApi.getUserAchievements(userId);
-      final unlockedRaw =
-          data['unlocked'] as List<dynamic>? ?? const <dynamic>[];
-      final knownIds = achievementDefinitions.values.map((a) => a.id).toSet();
-      final unlockedIds = <String>{};
-
-      for (final item in unlockedRaw) {
-        if (item is String) {
-          final resolved = _resolveAchievementId(item, knownIds);
-          if (resolved != null) unlockedIds.add(resolved);
-        } else if (item is Map) {
-          final resolved = _resolveAchievementId(
-                item['type'] ??
-                    item['code'] ??
-                    item['achievementType'] ??
-                    item['achievement_type'],
-                knownIds,
-              ) ??
-              _resolveAchievementId(
-                item['achievementId'] ?? item['achievement_id'] ?? item['id'],
-                knownIds,
-              );
-          if (resolved != null) unlockedIds.add(resolved);
-        }
-      }
-
-      return achievementDefinitions.values
-          .where((achievement) => unlockedIds.contains(achievement.id))
-          .toList();
-    } catch (e) {
-      AppConfig.debugPrint(
-        'AchievementService: getUnlockedAchievements failed: $e',
-      );
-      return [];
-    }
-  }
-
   Future<backend_achievements.UserAchievementsSummary>
       getMyAchievements() async {
     final data = await _backendApi.getMyAchievements();
@@ -561,86 +518,5 @@ class AchievementService {
       result: result,
     );
     return result;
-  }
-
-  /// Get all available achievements from backend.
-  ///
-  /// Static definitions are used only when the backend list is unavailable.
-  Future<List<backend_achievements.AchievementDefinition>>
-      getAllAchievements() async {
-    try {
-      final achievementsData = await _backendApi.getAchievements();
-      final backendDefinitions = achievementsData
-          .map(backend_achievements.AchievementDefinition.fromJson)
-          .where((definition) => definition.code.trim().isNotEmpty)
-          .toList(growable: false);
-      AppConfig.debugPrint(
-        'AchievementService: fetched ${backendDefinitions.length} achievements from backend',
-      );
-      if (backendDefinitions.isNotEmpty) return backendDefinitions;
-    } catch (e) {
-      AppConfig.debugPrint('AchievementService: getAllAchievements failed: $e');
-    }
-    return _fallbackBackendDefinitions();
-  }
-
-  List<backend_achievements.AchievementDefinition>
-      _fallbackBackendDefinitions() {
-    return achievementDefinitions.values
-        .map(
-          (def) => backend_achievements.AchievementDefinition(
-            code: def.id,
-            title: def.title,
-            description: def.description,
-            category: _categoryForType(def.type),
-            rarity: def.rarity.name,
-            isPoap: def.isPOAP,
-            requiredCount: def.requiredCount,
-            // Offline fallback: no invented KUB8 reward.
-            kub8Reward: 0,
-          ),
-        )
-        .toList(growable: false);
-  }
-
-  String _categoryForType(AchievementType type) {
-    switch (type) {
-      case AchievementType.firstPost:
-      case AchievementType.influencer:
-      case AchievementType.communityBuilder:
-      case AchievementType.firstLike:
-      case AchievementType.popularCreator:
-      case AchievementType.firstComment:
-      case AchievementType.commentator:
-        return 'community';
-      case AchievementType.firstDiscovery:
-      case AchievementType.artExplorer:
-      case AchievementType.artMaster:
-      case AchievementType.artLegend:
-        return 'discovery';
-      case AchievementType.firstARView:
-      case AchievementType.arEnthusiast:
-      case AchievementType.arPro:
-        return 'ar';
-      case AchievementType.streetArtSpotter:
-      case AchievementType.streetArtScout:
-      case AchievementType.streetArtCurator:
-      case AchievementType.streetArtPatron:
-        return 'street_art';
-      case AchievementType.eventAttendee:
-      case AchievementType.galleryVisitor:
-      case AchievementType.workshopParticipant:
-        return 'events';
-      default:
-        return 'general';
-    }
-  }
-
-  String? _resolveAchievementId(dynamic rawValue, Set<String> knownIds) {
-    if (rawValue == null) return null;
-    final value = rawValue.toString().trim();
-    if (value.isEmpty) return null;
-    if (!knownIds.contains(value)) return null;
-    return value;
   }
 }

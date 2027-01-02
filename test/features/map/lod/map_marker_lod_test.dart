@@ -30,22 +30,7 @@ ArtMarker _marker(String id, double lat, double lng,
 
 void main() {
   group('tier boundaries', () {
-    test(
-      'far below the blend centre, mid from it, close at street approach',
-      () {
-        expect(KubusMarkerLod.tierForZoom(0), KubusMarkerLodTier.far);
-        expect(KubusMarkerLod.tierForZoom(2.55), KubusMarkerLodTier.far);
-        expect(KubusMarkerLod.tierForZoom(5.99), KubusMarkerLodTier.far);
-        expect(KubusMarkerLod.tierForZoom(6.0), KubusMarkerLodTier.mid);
-        expect(KubusMarkerLod.tierForZoom(10), KubusMarkerLodTier.mid);
-        expect(KubusMarkerLod.tierForZoom(14.49), KubusMarkerLodTier.mid);
-        expect(KubusMarkerLod.tierForZoom(14.5), KubusMarkerLodTier.close);
-        expect(KubusMarkerLod.tierForZoom(22), KubusMarkerLodTier.close);
-      },
-    );
-
-    test('a non-finite zoom is treated as far (cheapest, never blank)', () {
-      expect(KubusMarkerLod.tierForZoom(double.nan), KubusMarkerLodTier.far);
+    test('a non-finite zoom asks for no marker art and no cover', () {
       expect(KubusMarkerLod.needsMarkerArtwork(double.nan), isFalse);
       expect(KubusMarkerLod.allowsCovers(double.nan), isFalse);
     });
@@ -184,7 +169,7 @@ void main() {
       );
     }
 
-    test('flagged street pairs and covers fit, then reset by epoch', () {
+    test('flagged street pairs and covers fit, within one style epoch', () {
       final budget = KubusMarkerImageRegistrationBudget();
       final cover = _marker('cover', 46.05, 14.5);
       final coverBytes = modelPixelBytes(
@@ -285,13 +270,6 @@ void main() {
         budget.totalPixelBytesRegistered,
         lessThanOrEqualTo(KubusMarkerLod.maxRegisteredStreetAndCoverPixelBytes),
       );
-
-      budget.reset();
-      expect(budget.coverImageCount, 0);
-      expect(budget.streetImageCount, 0);
-      expect(budget.totalPixelBytesRegistered, 0);
-      expect(budget.streetPixelBytesRegistered, 0);
-      expect(budget.coverPixelBytesRegistered, 0);
     });
 
     test('cover image count cap applies after the byte cap', () {
@@ -534,22 +512,6 @@ void main() {
         1.0,
       ]);
       expect(expr[5], KubusMarkerLod.blendEndZoom);
-    });
-
-    test('with a selection the far stop keeps that marker fully visible', () {
-      final expr = KubusMarkerLod.markerOpacityExpression(
-        entryOpacity: 1.0,
-        selectedId: 'abc',
-      ) as List;
-      final hidden = expr[4] as List;
-      expect(hidden[0], 'case');
-      expect(hidden[1], const <Object>[
-        '==',
-        <Object>['id'],
-        'abc',
-      ]);
-      expect(hidden[2], 1.0);
-      expect(hidden[3], 1.0);
     });
 
     test('marker and hitbox geometry use the shared bottom anchor', () {

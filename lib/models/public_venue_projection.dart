@@ -1,5 +1,6 @@
 import '../utils/geo_bounds.dart';
 import 'event.dart';
+import '../utils/uuid.dart';
 
 /// The largest area one public venue read accepts: the route rejects a wider
 /// box than this instead of scanning the world. The client holds its own
@@ -75,9 +76,9 @@ class PublicVenueProjection {
     final lat = _coordinate(raw['lat'], min: -90, max: 90);
     final lng = _coordinate(raw['lng'], min: -180, max: 180);
     final roster = raw['items'];
-    if (!_isUuid(expectedInstitutionId) ||
+    if (!looksLikeRfcUuid(expectedInstitutionId) ||
         markerId == null ||
-        !_isUuid(markerId) ||
+        !looksLikeRfcUuid(markerId) ||
         institutionId != expectedInstitutionId ||
         name == null ||
         lat == null ||
@@ -153,7 +154,7 @@ class PublicVenueItemProjection {
     final title = _text(raw['title']);
     final normalizedType = type?.toLowerCase();
     if (id == null ||
-        !_isUuid(id) ||
+        !looksLikeRfcUuid(id) ||
         title == null ||
         (normalizedType != 'event' && normalizedType != 'exhibition')) {
       return null;
@@ -201,7 +202,3 @@ double? _coordinate(Object? value, {required double min, required double max}) {
       ? parsed
       : null;
 }
-
-bool _isUuid(String value) => RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-    ).hasMatch(value);

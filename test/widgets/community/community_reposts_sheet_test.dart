@@ -1,11 +1,14 @@
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/community/community_repost_flow.dart';
 import 'package:art_kubus/widgets/community/community_likes_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 const _wallet = 'RepostWa11etAddressForTheSheetRow1111111AAAA';
 
@@ -16,6 +19,27 @@ final _post = CommunityPost(
   content: 'Words',
   timestamp: DateTime(2026, 12, 12),
 );
+
+const _viewerId = '6f1c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f';
+
+CommunityPost _repostBy(String accountId) => CommunityPost(
+      id: 'repost-$accountId',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+        {
+          'author': {'userId': accountId, 'displayName': 'Maja'}
+        },
+        fallbackLabel: 'Unknown author',
+      ),
+      content: 'Words',
+      postType: 'repost',
+      timestamp: DateTime(2026, 12, 12),
+    );
+
+class _Viewer extends ProfileProvider {
+  @override
+  bool isCurrentAccountActor({String? accountId, String? wallet}) =>
+      accountId == _viewerId;
+}
 
 void main() {
   setUp(() => BackendApiService().setAuthTokenForTesting('signed-in'));
@@ -245,32 +269,49 @@ void main() {
     expect(calls, 0);
   });
 
-  testWidgets('an existing repost offers undo as its only action',
+  testWidgets('the viewer\'s own repost offers undo as its only action',
       (tester) async {
     CommunityRepostChoice? choice;
     var undoCalls = 0;
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () async {
-                choice = await showCommunityRepostFlow(
-                  context,
-                  post: _post,
-                  undoOnly: true,
-                  onQuickRepost: () {},
-                  onWriteRepost: () {},
-                  onUndo: () {
-                    undoCalls++;
-                  },
-                );
-              },
-              child: const Text('Open existing repost choices'),
-            ),
+      ChangeNotifierProvider<ProfileProvider>(
+        create: (_) => _Viewer(),
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (_, on, __) => !on
+                ? const SizedBox()
+                : Builder(
+                    builder: (context) => Scaffold(
+                      body: Column(
+                        children: [
+                          for (final (words, author) in [
+                            ('Open existing repost choices', _viewerId),
+                            ('Open another repost', 'someone-else'),
+                          ])
+                            TextButton(
+                              onPressed: () async {
+                                choice = await showCommunityRepostFlow(
+                                  context,
+                                  post: _repostBy(author),
+                                  onQuickRepost: () {},
+                                  onWriteRepost: () {},
+                                  onUndo: () {
+                                    undoCalls++;
+                                  },
+                                );
+                              },
+                              child: Text(words),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -287,6 +328,22 @@ void main() {
     await settle(tester);
     expect(choice, CommunityRepostChoice.undo);
     expect(undoCalls, 1);
+
+    // A page that went away under the sheet takes nothing back.
+    await tester.tap(find.text('Open existing repost choices'));
+    await settle(tester);
+    shown.value = false;
+    await settle(tester);
+    await tester.tap(find.text(l10n.communityUnrepostAction));
+    await settle(tester);
+    expect(undoCalls, 1);
+    shown.value = true;
+    await settle(tester);
+
+    await tester.tap(find.text('Open another repost'));
+    await settle(tester);
+    expect(find.text(l10n.communityUnrepostAction), findsNothing);
+    expect(find.text(l10n.communityQuickRepostAction), findsOneWidget);
   });
 }
 

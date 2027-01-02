@@ -3,7 +3,6 @@ import 'package:art_kubus/widgets/analytics_consent_prompt.dart';
 import 'package:art_kubus/widgets/tutorial/interactive_tutorial_overlay.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_controller.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_driver.dart';
-import 'package:art_kubus/widgets/tutorial/tutorial_overlay_mount.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_presenter.dart';
 import 'package:art_kubus/widgets/tutorial/tutorial_overlay_scope.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
@@ -76,7 +75,6 @@ void main() {
       steps: [
         TutorialStepDefinition(
           targetKey: targetKey,
-          targetLabel: 'Open the highlighted map control',
           title: 'Map control',
           body: 'Use the highlighted control.',
           onTargetTap: () => targetPresses += 1,
@@ -97,16 +95,11 @@ void main() {
     expect(FocusManager.instance.primaryFocus, same(mainActionNode));
     // The reader's own tree: a blocked part keeps its old words in the widget.
     expect(find.semantics.byLabel('Behind action'), findsNothing);
-    expect(find.bySemanticsLabel('Open the highlighted map control'),
-        findsOneWidget);
     expect(
-      tester
-          .getSemantics(
-            find.bySemanticsLabel('Open the highlighted map control'),
-          )
-          .getSemanticsData()
-          .hasAction(SemanticsAction.tap),
-      isTrue,
+      find.semantics.byPredicate((node) =>
+          node.label == 'Map control' &&
+          node.getSemanticsData().hasAction(SemanticsAction.tap)),
+      findsOne,
     );
 
     final highlighted = tester.widget<KubusPressable>(
@@ -138,12 +131,12 @@ void main() {
     expect(targetPresses, 1);
     expect(backgroundPresses, 0);
 
-    controller.next();
+    controller.driver!.next();
     await tester.pump();
     await tester.pump();
     expect(FocusManager.instance.primaryFocus, same(mainActionNode));
 
-    await controller.dismiss();
+    await controller.driver!.dismiss();
     await tester.pump();
     await tester.pump();
     expect(FocusManager.instance.primaryFocus, same(backgroundFocus));
@@ -197,7 +190,6 @@ void main() {
       steps: [
         TutorialStepDefinition(
           targetKey: targetKey,
-          targetLabel: 'Map canvas',
           title: 'Map',
           body: 'Explore the map.',
         ),
@@ -230,7 +222,7 @@ void main() {
       );
     }
 
-    await controller.dismiss();
+    await controller.driver!.dismiss();
     await tester.pump();
     expect(find.semantics.byLabel('Main navigation'), findsOne);
   });
@@ -321,15 +313,14 @@ void main() {
     }
   });
 
-  testWidgets(
-      'TutorialOverlayHost does not block taps with no tutorial visible',
+  testWidgets('the root presenter does not block taps with no tutorial visible',
       (tester) async {
     var tapCount = 0;
 
     await tester.pumpWidget(
       _buildApp(
         Scaffold(
-          body: TutorialOverlayHost(
+          body: _RootPresenter(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => tapCount += 1,
@@ -347,7 +338,7 @@ void main() {
   });
 
   testWidgets(
-      'TutorialOverlayHost blocks background taps during tutorial and restores after skip',
+      'the root presenter blocks background taps during tutorial and restores after skip',
       (tester) async {
     final targetKey = GlobalKey();
     var tapCount = 0;
@@ -356,10 +347,10 @@ void main() {
     await tester.pumpWidget(
       _buildApp(
         Scaffold(
-          body: TutorialOverlayHost(
+          body: _RootPresenter(
             child: Builder(
               builder: (context) {
-                controller = TutorialOverlayScope.of(context);
+                controller = TutorialOverlayScope.maybeOf(context)!;
                 return Stack(
                   children: [
                     Positioned.fill(
@@ -487,7 +478,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('TutorialOverlayHost shows tutorial through root app host',
+  testWidgets('a tutorial shows through the root app presenter',
       (tester) async {
     final targetKey = GlobalKey();
     late TutorialOverlayController controller;
@@ -498,12 +489,12 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         builder: (context, child) {
-          return TutorialOverlayHost(child: child ?? const SizedBox.shrink());
+          return _RootPresenter(child: child ?? const SizedBox.shrink());
         },
         home: Scaffold(
           body: Builder(
             builder: (context) {
-              controller = TutorialOverlayScope.of(context);
+              controller = TutorialOverlayScope.maybeOf(context)!;
               return Center(
                 child: SizedBox(
                   key: targetKey,
@@ -538,7 +529,7 @@ void main() {
     expect(find.text('Root host title'), findsOneWidget);
   });
 
-  testWidgets('TutorialOverlayHost keeps tutorial visible across frames',
+  testWidgets('the root presenter keeps the tutorial visible across frames',
       (tester) async {
     final targetKey = GlobalKey();
     late TutorialOverlayController controller;
@@ -546,10 +537,10 @@ void main() {
     await tester.pumpWidget(
       _buildApp(
         Scaffold(
-          body: TutorialOverlayHost(
+          body: _RootPresenter(
             child: Builder(
               builder: (context) {
-                controller = TutorialOverlayScope.of(context);
+                controller = TutorialOverlayScope.maybeOf(context)!;
                 return Center(
                   child: SizedBox(
                     key: targetKey,
@@ -705,7 +696,7 @@ void main() {
   });
 
   testWidgets(
-      'TutorialOverlayHost renders in full-window coordinates (sidebar layout)',
+      'the root presenter renders in full-window coordinates (sidebar layout)',
       (tester) async {
     final targetKey = GlobalKey();
     var targetTapCount = 0;
@@ -715,10 +706,10 @@ void main() {
     await tester.pumpWidget(
       _buildApp(
         Scaffold(
-          body: TutorialOverlayHost(
+          body: _RootPresenter(
             child: Builder(
               builder: (context) {
-                controller = TutorialOverlayScope.of(context);
+                controller = TutorialOverlayScope.maybeOf(context)!;
                 return Row(
                   children: [
                     const SizedBox(
@@ -841,5 +832,41 @@ class _MutableTutorialDriver extends ChangeNotifier
     deactivationReason = reason;
     _visible = false;
     notifyListeners();
+  }
+}
+
+/// The composition of `main_app.dart`: one controller, its scope, and the
+/// presenter over the whole page.
+class _RootPresenter extends StatefulWidget {
+  const _RootPresenter({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RootPresenter> createState() => _RootPresenterState();
+}
+
+class _RootPresenterState extends State<_RootPresenter> {
+  final TutorialOverlayController _controller = TutorialOverlayController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TutorialOverlayScope(
+      controller: _controller,
+      child: Stack(
+        children: [
+          widget.child,
+          Positioned.fill(
+            child: TutorialOverlayPresenter(controller: _controller),
+          ),
+        ],
+      ),
+    );
   }
 }

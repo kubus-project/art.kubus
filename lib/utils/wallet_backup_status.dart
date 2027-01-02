@@ -1,8 +1,31 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/stored_wallet_address.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The wallet whose recovery phrase needs backing up: wallet custody on this
+/// device, not account identity, so it resolves without a live session.
+Future<String?> backupCheckWallet({
+  required String? profileWallet,
+  required WalletProvider wallet,
+  SharedPreferences? prefs,
+}) async {
+  for (final candidate in [
+    profileWallet,
+    wallet.currentWalletAddress,
+    BackendApiService().getCurrentAuthWalletAddress(),
+  ]) {
+    final found = (candidate ?? '').trim();
+    if (found.isNotEmpty) return found;
+  }
+  return StoredWalletAddress.read(
+      prefs ?? await SharedPreferences.getInstance(),
+      const <String>['wallet_address', 'walletAddress', 'wallet']);
+}
 
 class WalletBackupStatusSnapshot {
   const WalletBackupStatusSnapshot({
@@ -16,25 +39,15 @@ class WalletBackupStatusSnapshot {
     required this.hasEncryptedServerBackup,
     required this.hasPasskeyProtection,
     this.encryptedBackupStatusKnown = true,
-    this.resolved = true,
-  });
+  }) : resolved = true;
 
   /// Nothing has been resolved yet: the copy stays neutral and never reads as
   /// "no wallet" or "restore" before the account's wallet linkage is known.
-  const WalletBackupStatusSnapshot.pending()
-      : walletAddress = null,
-        isSignedIn = false,
-        hasWalletIdentity = false,
-        hasSigner = false,
-        isReadOnlySession = false,
-        mnemonicBackupRequired = false,
-        mnemonicBackupConfirmed = false,
-        hasEncryptedServerBackup = false,
-        hasPasskeyProtection = false,
-        encryptedBackupStatusKnown = true,
-        resolved = false;
+  const WalletBackupStatusSnapshot.pending() : this._(resolved: false);
 
-  const WalletBackupStatusSnapshot.noWallet()
+  const WalletBackupStatusSnapshot.noWallet() : this._(resolved: true);
+
+  const WalletBackupStatusSnapshot._({required this.resolved})
       : walletAddress = null,
         isSignedIn = false,
         hasWalletIdentity = false,
@@ -44,8 +57,7 @@ class WalletBackupStatusSnapshot {
         mnemonicBackupConfirmed = false,
         hasEncryptedServerBackup = false,
         hasPasskeyProtection = false,
-        encryptedBackupStatusKnown = true,
-        resolved = true;
+        encryptedBackupStatusKnown = true;
 
   final String? walletAddress;
 
@@ -139,61 +151,6 @@ class WalletBackupStatusSnapshot {
         return l10n.settingsBackupStatusEncryptedServerBackup;
       case _WalletBackupStatusKind.noBackup:
         return l10n.settingsBackupStatusNoBackup;
-    }
-  }
-
-  String protectionHeadline(
-    AppLocalizations l10n, {
-    bool linkagePending = false,
-  }) {
-    switch (_statusKind(linkagePending: linkagePending)) {
-      case _WalletBackupStatusKind.loading:
-        return l10n.walletBackupProtectionCheckingHeadline;
-      case _WalletBackupStatusKind.noWallet:
-        return l10n.walletBackupProtectionNoWalletHeadline;
-      case _WalletBackupStatusKind.walletless:
-        return l10n.walletBackupProtectionWalletlessHeadline;
-      case _WalletBackupStatusKind.encryptedBackupRestoreAvailable:
-        return l10n.walletBackupProtectionEncryptedRestoreHeadline;
-      case _WalletBackupStatusKind.readOnly:
-        return l10n.walletBackupProtectionReadOnlyHeadline;
-      case _WalletBackupStatusKind.recoveryPhraseRequired:
-        return l10n.walletBackupProtectionRecoveryPhraseHeadline;
-      case _WalletBackupStatusKind.passkeyProtection:
-        return l10n.walletBackupProtectionPasskeyHeadline;
-      case _WalletBackupStatusKind.encryptedBackup:
-        return l10n.walletBackupProtectionEncryptedHeadline;
-      case _WalletBackupStatusKind.noBackup:
-        return l10n.walletBackupProtectionNoBackupHeadline;
-    }
-  }
-
-  String protectionBody(
-    AppLocalizations l10n, {
-    bool linkagePending = false,
-  }) {
-    switch (_statusKind(linkagePending: linkagePending)) {
-      case _WalletBackupStatusKind.loading:
-        return l10n.walletBackupProtectionCheckingBody;
-      case _WalletBackupStatusKind.noWallet:
-        return l10n.walletBackupProtectionNoWalletBody;
-      case _WalletBackupStatusKind.walletless:
-        return l10n.walletBackupProtectionWalletlessBody;
-      case _WalletBackupStatusKind.encryptedBackupRestoreAvailable:
-        return l10n.walletBackupProtectionEncryptedRestoreBody;
-      case _WalletBackupStatusKind.readOnly:
-        return _withBackupLookupHint(
-          l10n.walletBackupProtectionReadOnlyBody,
-          l10n,
-        );
-      case _WalletBackupStatusKind.recoveryPhraseRequired:
-        return l10n.walletBackupProtectionRecoveryPhraseBody;
-      case _WalletBackupStatusKind.passkeyProtection:
-        return l10n.walletBackupProtectionPasskeyBody;
-      case _WalletBackupStatusKind.encryptedBackup:
-        return l10n.walletBackupProtectionEncryptedBody;
-      case _WalletBackupStatusKind.noBackup:
-        return l10n.walletBackupProtectionNoBackupBody;
     }
   }
 }

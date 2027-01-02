@@ -53,42 +53,33 @@ UploadRateLimitedException _backendApiUploadRateLimitFromResponse(
 /// load. Timeouts (408), server errors and transport failures stay retryable.
 
 String? _backendApiResolveUploadedUrl(Map<String, dynamic> data) {
-  try {
-    if (data.containsKey('relativeUrl') &&
-        (data['relativeUrl'] as String).isNotEmpty) {
-      return data['relativeUrl'] as String;
-    }
-    if (data.containsKey('relative_url') &&
-        (data['relative_url'] as String).isNotEmpty) {
-      return data['relative_url'] as String;
-    }
+  final relative = _backendApiTrimmedString(data['relativeUrl']) ??
+      _backendApiTrimmedString(data['relative_url']);
+  if (relative != null) return relative;
 
-    String? normalizePublicPath(dynamic raw) {
-      final publicPath = _backendApiTrimmedString(raw);
-      if (publicPath == null) return null;
-      if (publicPath.startsWith('/uploads/') ||
-          publicPath.startsWith('uploads/')) {
-        return publicPath.startsWith('/') ? publicPath : '/$publicPath';
-      }
-      return '/uploads/$publicPath';
+  String? normalizePublicPath(dynamic raw) {
+    final publicPath = _backendApiTrimmedString(raw);
+    if (publicPath == null) return null;
+    if (publicPath.startsWith('/uploads/') ||
+        publicPath.startsWith('uploads/')) {
+      return publicPath.startsWith('/') ? publicPath : '/$publicPath';
     }
+    return '/uploads/$publicPath';
+  }
 
-    final publicPath = normalizePublicPath(data['publicPath']) ??
-        normalizePublicPath(data['public_path']);
-    if (publicPath != null) return publicPath;
+  final publicPath = normalizePublicPath(data['publicPath']) ??
+      normalizePublicPath(data['public_path']);
+  if (publicPath != null) return publicPath;
 
-    for (final key in const <String>[
-      'url',
-      'ipfsUrl',
-      'httpUrl',
-      'fileUrl',
-      'path'
-    ]) {
-      final value = _backendApiTrimmedString(data[key]);
-      if (value != null) return value;
-    }
-  } catch (_) {
-    return null;
+  for (final key in const <String>[
+    'url',
+    'ipfsUrl',
+    'httpUrl',
+    'fileUrl',
+    'path'
+  ]) {
+    final value = _backendApiTrimmedString(data[key]);
+    if (value != null) return value;
   }
   return null;
 }
@@ -96,21 +87,7 @@ String? _backendApiResolveUploadedUrl(Map<String, dynamic> data) {
 String? _backendApiGuessContentType(String fileName, String fileType) {
   final normalizedType = fileType.trim().toLowerCase();
   if (normalizedType.contains('/')) return normalizedType;
-  final lowerName = fileName.trim().toLowerCase();
-  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) {
-    return 'image/jpeg';
-  }
-  if (lowerName.endsWith('.png')) return 'image/png';
-  if (lowerName.endsWith('.webp')) return 'image/webp';
-  if (lowerName.endsWith('.gif')) return 'image/gif';
-  if (lowerName.endsWith('.svg')) return 'image/svg+xml';
-  if (lowerName.endsWith('.mp4')) return 'video/mp4';
-  if (lowerName.endsWith('.mov')) return 'video/quicktime';
-  if (lowerName.endsWith('.webm')) return 'video/webm';
-  if (lowerName.endsWith('.glb')) return 'model/gltf-binary';
-  if (lowerName.endsWith('.gltf')) return 'model/gltf+json';
-  if (lowerName.endsWith('.usdz')) return 'model/vnd.usdz+zip';
-  return null;
+  return mimeTypeForFileName(fileName);
 }
 
 String _backendApiNormalizeTargetStorage(String targetStorage) {
@@ -129,7 +106,9 @@ Map<String, dynamic>? _backendApiDecodeResponseObject(String? body) {
     if (decoded is Map) {
       return Map<String, dynamic>.from(decoded);
     }
-  } catch (_) {}
+  } catch (_) {
+    // Invalid optional upload response JSON is treated as absent.
+  }
   return null;
 }
 
@@ -350,9 +329,6 @@ Future<String?> _backendApiUploadMarkerCoverImageImpl(
   required String fileType,
   required String source,
   String? walletAddress,
-  bool compress = true,
-  UploadCompressionPolicy? compressionPolicy,
-  void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
   if (fileBytes.isEmpty) return null;
   final safeName = fileName.trim().isEmpty ? 'marker-cover.png' : fileName;
@@ -371,23 +347,10 @@ Future<String?> _backendApiUploadMarkerCoverImageImpl(
       'publicationScope': 'draft',
     },
     walletAddress: walletAddress,
-    compress: compress,
-    compressionPolicy: compressionPolicy,
-    onCompressionProgress: onCompressionProgress,
+    compress: true,
   );
 
-  final primary = _backendApiTrimmedString(upload['uploadedUrl']);
-  if (primary != null) return primary;
-
-  final data = upload['data'];
-  if (data is Map<String, dynamic>) {
-    return _backendApiResolveUploadedUrl(data) ?? primary;
-  }
-  if (data is Map) {
-    return _backendApiResolveUploadedUrl(Map<String, dynamic>.from(data)) ??
-        primary;
-  }
-  return null;
+  return _backendApiTrimmedString(upload['uploadedUrl']);
 }
 
 Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
@@ -397,7 +360,6 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
   required String fileType,
   Map<String, String>? metadata,
   bool compress = true,
-  UploadCompressionPolicy? compressionPolicy,
   void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
   service._debugLogThrottled(
@@ -428,7 +390,7 @@ Future<Map<String, dynamic>> _backendApiUploadAvatarToProfileImpl(
           'entity': 'profile',
           'kind': 'avatar',
         },
-        policy: compressionPolicy ?? UploadCompressionPolicyDto.standard,
+        policy: UploadCompressionPolicyDto.standard,
       ),
       onProgress: onCompressionProgress,
     );

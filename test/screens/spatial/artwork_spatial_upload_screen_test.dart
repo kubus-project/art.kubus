@@ -276,6 +276,12 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the upload page is a family page', (tester) async {
+    await mount(tester);
+    expectFamilyPage();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('changes requested keeps Preview and submit', (tester) async {
     draftReadData = <String, dynamic>{
       'id': 'draft-1',

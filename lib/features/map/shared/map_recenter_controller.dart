@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../../../services/walking_location_service.dart';
+import '../../../utils/map_coordinate_rules.dart';
 import '../navigation/walking_navigation_models.dart';
 
 /// Freshness and accuracy rules for centring the map on the user.
@@ -128,10 +129,9 @@ abstract final class MapRecenterPolicy {
     if (position == null || accuracyMeters == null || timestampMs == null) {
       return false;
     }
-    final latitude = position.latitude;
-    final longitude = position.longitude;
-    if (!latitude.isFinite || !longitude.isFinite) return false;
-    if (latitude.abs() > 90 || longitude.abs() > 180) return false;
+    if (!isUsableMapCoordinate(position.latitude, position.longitude)) {
+      return false;
+    }
     if (!accuracyMeters.isFinite || accuracyMeters <= 0) return false;
     final ageMs = now.millisecondsSinceEpoch - timestampMs;
     if (ageMs < -maxClockSkew.inMilliseconds) return false;

@@ -56,7 +56,6 @@ void main() {
                 _variant('spatial_preview', 'splat', '../private'),
               ],
             ),
-            constrained: true,
           ),
           isNull,
         );
@@ -73,7 +72,6 @@ void main() {
                 _variant('spatial_archive', 'sog', 'sog'),
               ],
             ),
-            constrained: true,
           ),
           isNull,
         );
@@ -134,7 +132,6 @@ void main() {
                 id: 'capture-1',
                 artworkId: 'art-1',
                 capturedAt: DateTime.utc(2026),
-                publishedAt: DateTime.utc(2026),
                 version: 1,
                 variants: withdrawn.history.single.variants,
                 isCurrent: false,
@@ -161,47 +158,10 @@ void main() {
       expect(
         ArSplatPlacementRules.preferredContentVariant(
           unpublished,
-          constrained: true,
         ),
         isNull,
       );
     });
-  });
-
-  test('the camera enforces its file and point budgets before rendering', () {
-    expect(
-      ArSplatPlacementRules.acceptsByteCounts(
-        declaredBytes: ArSplatPlacementRules.maxBytes,
-        receivedBytes: ArSplatPlacementRules.maxBytes,
-      ),
-      isTrue,
-    );
-    expect(
-      ArSplatPlacementRules.acceptsByteCounts(
-        declaredBytes: ArSplatPlacementRules.maxBytes + 1,
-        receivedBytes: 0,
-      ),
-      isFalse,
-    );
-    expect(
-      ArSplatPlacementRules.acceptsByteCounts(
-        declaredBytes: null,
-        receivedBytes: ArSplatPlacementRules.maxBytes + 1,
-      ),
-      isFalse,
-    );
-    expect(
-      ArSplatPlacementRules.acceptsPointCount(
-        ArSplatPlacementRules.maxPoints,
-      ),
-      isTrue,
-    );
-    expect(
-      ArSplatPlacementRules.acceptsPointCount(
-        ArSplatPlacementRules.maxPoints + 1,
-      ),
-      isFalse,
-    );
   });
 
   test(
@@ -296,6 +256,19 @@ void main() {
       expect(await streamedDestination.exists(), isFalse);
     },
   );
+
+  test('the camera refuses a file over its budget before rendering', () async {
+    expect(ArSplatCacheWriter().maxBytes, ArSplatPlacementRules.maxBytes);
+    final loader = ArSplatCacheLoader(
+      clientFactory: () => MockClient((_) async => fail('no request')),
+    );
+    addTearDown(loader.dispose);
+    await expectLater(
+      loader.download(_variant('spatial_preview', 'splat', 'scan-big',
+          sizeBytes: ArSplatPlacementRules.maxBytes + 1)),
+      throwsA(isA<ArSplatLoadLimitException>()),
+    );
+  });
 
   test('the gated loader sweeps only its own leftovers and keeps one scan',
       () async {
@@ -569,11 +542,12 @@ Future<void> _until(bool Function() ready) async {
   expect(ready(), isTrue);
 }
 
-SpatialVariant _variant(String role, String format, String cid) =>
+SpatialVariant _variant(String role, String format, String cid,
+        {int sizeBytes = 1024}) =>
     SpatialVariant(
       role: role,
       cid: cid,
-      sizeBytes: 1024,
+      sizeBytes: sizeBytes,
       mimeType: 'application/octet-stream',
       format: format,
       storageClass: 'ipfs',
@@ -586,7 +560,6 @@ ArtworkSpatialHistory _history(List<SpatialVariant> variants) =>
           id: 'capture-1',
           artworkId: 'art-1',
           capturedAt: DateTime.utc(2026),
-          publishedAt: DateTime.utc(2026),
           version: 1,
           variants: variants,
           isCurrent: true,

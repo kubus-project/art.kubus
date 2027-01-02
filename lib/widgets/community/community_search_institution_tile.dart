@@ -91,16 +91,13 @@ class CommunitySearchInstitutionTile extends StatelessWidget {
             children: [
               SizedBox.square(
                 dimension: KubusSpace.s55,
-                child: coverRef == null
-                    ? Center(child: fallback)
-                    : KubusCachedImage(
-                        imageUrl: coverRef,
-                        width: KubusSpace.s55,
-                        height: KubusSpace.s55,
-                        fit: BoxFit.cover,
-                        placeholderBuilder: (_) => Center(child: fallback),
-                        errorBuilder: (_, __, ___) => Center(child: fallback),
-                      ),
+                child: KubusCachedImage(
+                  imageUrl: coverRef,
+                  width: KubusSpace.s55,
+                  height: KubusSpace.s55,
+                  fit: BoxFit.cover,
+                  placeholderBuilder: (_) => Center(child: fallback),
+                ),
               ),
               const SizedBox(width: KubusSpace.s13),
               Expanded(

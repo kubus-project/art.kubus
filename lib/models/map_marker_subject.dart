@@ -12,6 +12,10 @@ enum MarkerSubjectType {
 }
 
 extension MarkerSubjectTypeX on MarkerSubjectType {
+  /// Whether a marker of this kind stands for a record that must be chosen.
+  bool get needsRecord =>
+      this != MarkerSubjectType.misc && this != MarkerSubjectType.streetArt;
+
   String get label {
     switch (this) {
       case MarkerSubjectType.artwork:
@@ -47,25 +51,6 @@ extension MarkerSubjectTypeX on MarkerSubjectType {
         return ArtMarkerType.residency;
       case MarkerSubjectType.misc:
         return ArtMarkerType.other;
-    }
-  }
-
-  String get defaultCategory {
-    switch (this) {
-      case MarkerSubjectType.artwork:
-        return 'Artwork';
-      case MarkerSubjectType.streetArt:
-        return 'Street Art';
-      case MarkerSubjectType.exhibition:
-        return 'Exhibition';
-      case MarkerSubjectType.institution:
-        return 'Institution';
-      case MarkerSubjectType.event:
-        return 'Event';
-      case MarkerSubjectType.group:
-        return 'Group';
-      case MarkerSubjectType.misc:
-        return 'Misc';
     }
   }
 }

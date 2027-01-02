@@ -252,20 +252,11 @@ class SupportConversation extends StatelessWidget {
           who,
           const SizedBox(height: KubusSpace.s8),
           if (team)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(
-                      top: KubusKindSquare.topBeside(context, type.body)),
-                  child: ColoredBox(
-                      color: colors.ink,
-                      child: const SizedBox.square(dimension: 13)),
-                ),
-                // As far from its square as a problem line (R68).
-                const SizedBox(width: KubusSpace.s8),
-                Flexible(child: Text(text, style: type.body)),
-              ],
+            KubusSquareLine(
+              color: colors.ink,
+              style: type.body,
+              shrink: true,
+              child: Text(text, style: type.body),
             )
           else
             FractionallySizedBox(

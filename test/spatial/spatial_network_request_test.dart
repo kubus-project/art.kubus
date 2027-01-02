@@ -328,8 +328,6 @@ class _StubNodeProvider extends KubusNodeProvider {
         id: 'remote-job-1',
         state: 'MATCHED',
         type: 'spatial.reconstruct',
-        protocolVersion: '1',
-        providerNodeId: 'provider-1',
       );
 
   @override
@@ -340,8 +338,6 @@ class _StubNodeProvider extends KubusNodeProvider {
       id: id,
       state: state,
       type: 'spatial.reconstruct',
-      protocolVersion: '1',
-      providerNodeId: 'provider-1',
       failure: state == 'FAILED'
           ? const <String, dynamic>{'reason': 'worker_crashed'}
           : null,

@@ -26,27 +26,6 @@ void main() {
     BackendApiService().setAuthTokenForTesting(null);
   });
 
-  test('refreshAuthTokenFromStorage is a non-transport compatibility shim',
-      () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'refresh_token': 'refresh-123',
-    });
-    var networkCalls = 0;
-
-    BackendApiService().setHttpClient(
-      MockClient((request) async {
-        networkCalls += 1;
-        return http.Response('Not Found', 404);
-      }),
-    );
-
-    final ok = await BackendApiService().refreshAuthTokenFromStorage();
-
-    expect(ok, isFalse);
-    expect(networkCalls, 0);
-    expect(BackendApiService().getAuthToken(), isNull);
-  });
-
   test('restoreExistingSession does not call missing refresh route', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'jwt_token': _buildJwt(
@@ -68,6 +47,25 @@ void main() {
     expect(ok, isFalse);
     expect(networkCalls, 0);
     expect(BackendApiService().getAuthToken(), isNull);
+  });
+
+  test('a stored session is reported as it stands, without a request',
+      () async {
+    var networkCalls = 0;
+    BackendApiService().setHttpClient(
+      MockClient((request) async {
+        networkCalls += 1;
+        return http.Response('Not Found', 404);
+      }),
+    );
+    final session = BackendApiService().session;
+
+    expect((await session.restoreStoredSession()).hasBackendSession, isFalse);
+    BackendApiService().setAuthTokenForTesting(_buildJwt(
+      expSeconds: DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+    ));
+    expect((await session.restoreStoredSession()).hasBackendSession, isTrue);
+    expect(networkCalls, 0);
   });
 
   test('registerWallet bootstraps account without restoring session', () async {

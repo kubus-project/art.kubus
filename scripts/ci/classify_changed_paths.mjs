@@ -60,7 +60,6 @@ export function classifyPaths(paths) {
     const sharedFlutter = matches(path, [
       /^lib\//,
       /^test\//,
-      /^integration_test\//,
       /^assets\//,
       /^tool\//,
       /^packages\/kubus_lints\//,
@@ -121,7 +120,7 @@ export function classifyPaths(paths) {
       /^pubspec\.yaml$/,
       /^version\.json$/,
       /^package\.json$/,
-      /^scripts\/(?:sync_versions\.js|sync_all_versions\.mjs|resolve_ci_build_metadata\.mjs)$/,
+      /^scripts\/(?:sync_all_versions\.mjs|resolve_ci_build_metadata\.mjs)$/,
     ]) || path === 'backend') {
       result.versioning = true;
       recognized = true;

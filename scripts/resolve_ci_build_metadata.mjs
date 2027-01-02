@@ -127,7 +127,6 @@ function main() {
       githubOutputPath,
       [
         `version=${metadata.version}`,
-        `build_date=${metadata.buildDate}`,
         `build_number=${metadata.buildNumber}`,
         '',
       ].join('\n'),

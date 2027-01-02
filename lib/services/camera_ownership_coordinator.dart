@@ -34,10 +34,10 @@ class CameraOwnershipCoordinator extends ChangeNotifier {
         _startScanner = startScanner,
         _startAr = startAr;
 
-  Future<void> Function()? _releaseScanner;
-  Future<void> Function()? _releaseAr;
-  Future<void> Function()? _startScanner;
-  Future<void> Function()? _startAr;
+  final Future<void> Function()? _releaseScanner;
+  final Future<void> Function()? _releaseAr;
+  final Future<void> Function()? _startScanner;
+  final Future<void> Function()? _startAr;
 
   CameraOwner _owner = CameraOwner.none;
   Future<void> _queue = Future<void>.value();
@@ -53,19 +53,6 @@ class CameraOwnershipCoordinator extends ChangeNotifier {
   /// Increments on every completed handoff, so a late callback from a previous
   /// owner can be recognized and ignored.
   int get generation => _generation;
-
-  @visibleForTesting
-  void configure({
-    Future<void> Function()? releaseScanner,
-    Future<void> Function()? releaseAr,
-    Future<void> Function()? startScanner,
-    Future<void> Function()? startAr,
-  }) {
-    _releaseScanner = releaseScanner ?? _releaseScanner;
-    _releaseAr = releaseAr ?? _releaseAr;
-    _startScanner = startScanner ?? _startScanner;
-    _startAr = startAr ?? _startAr;
-  }
 
   /// Hands the camera to [next].
   ///

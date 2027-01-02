@@ -11,7 +11,7 @@ import 'package:flutter/rendering.dart';
 /// The offset is kept under [place], never under a key above the page: a key
 /// would hand the same slot to every row, pager and disclosure inside it.
 class RestoringScrollController extends ScrollController {
-  RestoringScrollController(this.place, {super.debugLabel});
+  RestoringScrollController(this.place);
 
   /// What the page is called in the storage around it.
   final String place;

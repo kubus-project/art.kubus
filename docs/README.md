@@ -20,7 +20,8 @@ design versions or permanent implementation waves.
 ## Developer references
 
 - [Local verification](LOCAL_VERIFICATION.md): tools, docs doctor and QA commands.
-- [Features](FEATURES.md), [screen inventory](SCREENS.md), [screenshots](SCREENSHOTS.md).
+- [Features](FEATURES.md): the short public overview.
+- Examples: [screen inventory](SCREENS.md) and [screenshots](SCREENSHOTS.md).
 - [Open platform boundary](OPEN_PLATFORM.md) and [licensing](licensing.md).
 - [Client contribution](../CONTRIBUTING.md): client contributors can follow the public setup and leave the backend submodule uninitialized.
 - [Backend setup](../backend/README.md): for maintainers with access to the private backend repository.
@@ -38,15 +39,9 @@ design versions or permanent implementation waves.
   streaming, preservation and access details; product status belongs in Roadmap.
 - [Draft terms](legal/TERMS_OF_SERVICE.md) and [draft developer API terms](legal/DEVELOPER_API_TERMS.md).
 
-## Historical records and research
+## Records and research
 
-Release records retain software versions and their historical statements. Dated
-[organic discovery baseline](seo/organic-baseline-2026-10.md), benchmark artifacts,
-QA tools and evidence directories describe their pinned revisions/environments.
-Use their limitations when comparing results; do not infer current deployment,
-physical-device acceptance or a permanent performance guarantee.
-
-The former PRODUCT design/audit documents are consolidated into the permanent
-contracts above. Their original research remains available in Git history; retained
-[spatial evidence](evidence/product-v5-spatial/README.md) and existing capture/report
-artifacts provide reproducibility without a parallel active design hierarchy.
+Release records, dated captures and research, such as the
+[organic discovery baseline](seo/organic-baseline-2026-10.md) and the
+[spatial evidence](evidence/product-v5-spatial/README.md), describe their recorded
+revision and environment. Use the contracts above for current requirements.

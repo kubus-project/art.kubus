@@ -36,7 +36,6 @@ jobs:
       ios_mode: ${{ steps.source.outputs.ios_mode }}
       version: ${{ steps.metadata.outputs.version }}
       build_number: ${{ steps.metadata.outputs.build_number }}
-      build_date: ${{ steps.metadata.outputs.build_date }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with: { fetch-depth: 0, submodules: false }
@@ -178,7 +177,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ vars.KUBUS_WALLETCONNECT_PROJECT_ID }}
           KUBUS_APP_VERSION: ${{ needs.source.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ needs.source.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ needs.source.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
@@ -265,7 +263,6 @@ jobs:
           KUBUS_GOOGLE_IOS_CLIENT_ID: ${{ vars.KUBUS_GOOGLE_IOS_CLIENT_ID }}
           KUBUS_APP_VERSION: ${{ needs.source.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ needs.source.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ needs.source.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
@@ -400,7 +397,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ steps.profile.outputs.profile == 'web' && vars.KUBUS_WALLETCONNECT_PROJECT_ID || '' }}
           KUBUS_APP_VERSION: ${{ needs.source.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ needs.source.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ needs.source.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}
@@ -569,7 +565,6 @@ jobs:
           KUBUS_WALLETCONNECT_PROJECT_ID: ${{ vars.KUBUS_WALLETCONNECT_PROJECT_ID }}
           KUBUS_APP_VERSION: ${{ needs.source.outputs.version }}
           KUBUS_BUILD_NUMBER: ${{ needs.source.outputs.build_number }}
-          KUBUS_BUILD_DATE: ${{ needs.source.outputs.build_date }}
           KUBUS_ANALYTICS_APP_ENABLED: ${{ vars.KUBUS_ANALYTICS_APP_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_AUTOPLAY_ENABLED }}
           KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED: ${{ vars.KUBUS_COMMUNITY_VIDEO_POSTERS_ENABLED }}

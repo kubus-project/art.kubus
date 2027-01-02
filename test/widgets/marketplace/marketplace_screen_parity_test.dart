@@ -9,7 +9,6 @@ import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_marketplace_screen.dart';
 import 'package:art_kubus/screens/web3/marketplace/marketplace.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
@@ -19,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../support/stored_editions.dart';
 
 Artwork _marketplaceArtwork() {
   return Artwork(
@@ -108,7 +109,6 @@ Widget _buildApp({
   required CollectiblesProvider collectiblesProvider,
   required ThemeProvider themeProvider,
   required NavigationProvider navigationProvider,
-  required Web3Provider web3Provider,
   WalletProvider? walletProvider,
 }) {
   final resolvedWalletProvider =
@@ -119,7 +119,6 @@ Widget _buildApp({
       ChangeNotifierProvider.value(value: collectiblesProvider),
       ChangeNotifierProvider.value(value: themeProvider),
       ChangeNotifierProvider.value(value: navigationProvider),
-      ChangeNotifierProvider.value(value: web3Provider),
       ChangeNotifierProvider.value(value: resolvedWalletProvider),
       // The phone's island reads these.
       ChangeNotifierProvider(create: (_) => NotificationProvider()),
@@ -178,7 +177,6 @@ void main() {
     final collectiblesProvider = await _seedCollectibles(artworkProvider);
     final themeProvider = ThemeProvider();
     final navigationProvider = NavigationProvider();
-    final web3Provider = Web3Provider();
 
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -191,7 +189,6 @@ void main() {
         collectiblesProvider: collectiblesProvider,
         themeProvider: themeProvider,
         navigationProvider: navigationProvider,
-        web3Provider: web3Provider,
       ),
     );
     await _pumpFrames(tester);
@@ -212,7 +209,6 @@ void main() {
         collectiblesProvider: collectiblesProvider,
         themeProvider: themeProvider,
         navigationProvider: navigationProvider,
-        web3Provider: web3Provider,
       ),
     );
     await _pumpFrames(tester, count: 10);
@@ -233,7 +229,6 @@ void main() {
     final collectiblesProvider = await _seedCollectibles(artworkProvider);
     final themeProvider = ThemeProvider();
     final navigationProvider = NavigationProvider();
-    final web3Provider = Web3Provider();
 
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -245,7 +240,6 @@ void main() {
         collectiblesProvider: collectiblesProvider,
         themeProvider: themeProvider,
         navigationProvider: navigationProvider,
-        web3Provider: web3Provider,
       ),
     );
     await _pumpFrames(tester);
@@ -321,7 +315,6 @@ void main() {
         collectiblesProvider: collectiblesProvider,
         themeProvider: ThemeProvider(),
         navigationProvider: NavigationProvider(),
-        web3Provider: Web3Provider(),
         walletProvider: walletProvider,
       ),
     );

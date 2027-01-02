@@ -9,7 +9,6 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/socket_service.dart';
 import 'package:art_kubus/widgets/community/community_comment_row.dart';
-import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -20,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
+import 'package:art_kubus/widgets/common/kubus_problem_line.dart';
 
 /// A save that failed is said inside the dialog or sheet that stays open: a
 /// notice of the page would be behind it.
@@ -134,15 +134,27 @@ void main() {
     await _frames(tester, 5);
     await tester.tap(find.text(l10n.commonEdit).last);
     await _frames(tester, 5);
-    await tester.enterText(find.byType(TextFormField), 'Changed');
+    final field = find.descendant(
+        of: find.byType(KubusAlertDialog), matching: find.byType(TextField));
+    await tester.enterText(field, '  ');
+    await tester.pump();
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, l10n.commonSave))
+            .onPressed,
+        isNull,
+        reason: 'an empty comment is not sent');
+    await tester.enterText(field, 'Changed');
+    await tester.pump();
     await tester.tap(find.text(l10n.commonSave));
     await _frames(tester);
     expect(
       // R68: the square and the words under the field, above the actions.
       find.descendant(
           of: find.byType(KubusAlertDialog),
-          matching:
-              find.widgetWithText(CreatorProblem, l10n.commentEditFailedToast)),
+          matching: find.widgetWithText(
+              KubusProblemLine, l10n.commentEditFailedToast)),
       findsOneWidget,
     );
     // The whole sentence is read, also where it needs more than one line.

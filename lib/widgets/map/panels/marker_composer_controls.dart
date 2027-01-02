@@ -6,7 +6,6 @@ class MarkerField extends StatelessWidget {
       required this.controller,
       required this.label,
       this.validator,
-      this.lines = 1,
       this.numeric = false,
       this.onChanged,
       this.hint,
@@ -16,7 +15,6 @@ class MarkerField extends StatelessWidget {
   final String label;
   final String? hint, helper;
   final FormFieldValidator<String>? validator;
-  final int lines;
   final bool numeric, readOnly;
   final ValueChanged<String>? onChanged;
   @override
@@ -36,7 +34,7 @@ class MarkerField extends StatelessWidget {
                   signed: true,
                 )
               : null,
-          maxLines: lines,
+          maxLines: 1,
           hint: hint,
           helper: helper,
         ));
@@ -223,7 +221,8 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
           selected: open,
           onPressed: () => setState(() => open = !open),
           child: CustomPaint(
-              painter: framed ? _LinkBorder(c.secondary) : null,
+              painter:
+                  framed ? KubusDashedOutline(c.secondary, inset: 1) : null,
               child: Container(
                   constraints: const BoxConstraints(minHeight: 55),
                   padding: EdgeInsetsDirectional.fromSTEB(framed ? 13 : 0, 5,
@@ -245,25 +244,14 @@ class _MarkerDisclosureState extends State<MarkerDisclosure> {
   }
 }
 
-class _LinkBorder extends CustomPainter {
-  const _LinkBorder(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final edge = Path()..addRect((Offset.zero & size).deflate(1));
-    for (final m in edge.computeMetrics()) {
-      for (double d = 0; d < m.length; d += 10) {
-        canvas.drawPath(m.extractPath(d, d + 6), p);
-      }
-    }
-  }
+class MarkerCoverSelection {
+  const MarkerCoverSelection({this.bytes, this.fileName, this.mimeType});
 
-  @override
-  bool shouldRepaint(_LinkBorder oldDelegate) => oldDelegate.color != color;
+  final Uint8List? bytes;
+  final String? fileName;
+  final String? mimeType;
+
+  static MarkerCoverSelection clear() => const MarkerCoverSelection();
 }
 
 class MarkerCover extends StatelessWidget {
@@ -271,11 +259,13 @@ class MarkerCover extends StatelessWidget {
       {super.key,
       required this.bytes,
       required this.pick,
-      required this.remove,
-      this.existing});
+      required this.remove});
   final Uint8List? bytes;
   final VoidCallback pick, remove;
-  final Widget? existing;
+
+  static String mime(String fileName) =>
+      mimeTypeForFileName(fileName) ?? 'image/jpeg';
+
   @override
   Widget build(BuildContext context) {
     final c = KubusFamilyColors.of(context),
@@ -307,7 +297,7 @@ class MarkerCover extends StatelessWidget {
                     child: ColoredBox(
                         color: c.photo,
                         child: bytes == null
-                            ? existing
+                            ? null
                             : Image.memory(bytes!,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) =>
@@ -317,9 +307,7 @@ class MarkerCover extends StatelessWidget {
             flex: 3,
             child: Column(children: [
               action(
-                  bytes == null && existing == null
-                      ? l.mapMarkerDialogUploadCover
-                      : l.commonChange,
+                  bytes == null ? l.mapMarkerDialogUploadCover : l.commonChange,
                   KubusGlyph.camera,
                   pick),
               if (bytes != null) ...[
@@ -331,6 +319,11 @@ class MarkerCover extends StatelessWidget {
     ]);
   }
 }
+
+bool showOptionalArAsset(MarkerSubjectType type) =>
+    type != MarkerSubjectType.artwork &&
+    type != MarkerSubjectType.misc &&
+    type != MarkerSubjectType.streetArt;
 
 String markerSubjectLabel(AppLocalizations l10n, MarkerSubjectType type) {
   switch (type) {
@@ -348,28 +341,5 @@ String markerSubjectLabel(AppLocalizations l10n, MarkerSubjectType type) {
       return l10n.mapMarkerSubjectTypeGroup;
     case MarkerSubjectType.misc:
       return l10n.mapMarkerSubjectTypeMisc;
-  }
-}
-
-String _layerLabel(AppLocalizations l10n, ArtMarkerType type) {
-  switch (type) {
-    case ArtMarkerType.artwork:
-      return l10n.mapMarkerLayerArtwork;
-    case ArtMarkerType.streetArt:
-      return l10n.analyticsMetricPublicStreetArtAddedLabel;
-    case ArtMarkerType.institution:
-      return l10n.mapMarkerLayerInstitution;
-    case ArtMarkerType.event:
-      return l10n.mapMarkerLayerEvent;
-    case ArtMarkerType.exhibition:
-      return l10n.commonExhibition;
-    case ArtMarkerType.residency:
-      return l10n.mapMarkerLayerResidency;
-    case ArtMarkerType.drop:
-      return l10n.mapMarkerLayerDropReward;
-    case ArtMarkerType.experience:
-      return l10n.mapMarkerLayerArExperience;
-    case ArtMarkerType.other:
-      return l10n.mapMarkerLayerOther;
   }
 }

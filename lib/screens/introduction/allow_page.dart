@@ -126,9 +126,7 @@ class _AllowPageState extends State<AllowPage> {
                       .min(
                         20.0,
                         constraints.maxWidth /
-                            (2 *
-                                IntroductionMapGround.tileCount *
-                                0.8660254037844386),
+                            IntroductionMapGround.widthFor(1),
                       )
                       .toDouble();
                   return Semantics(

@@ -75,11 +75,11 @@ class _PendingAccountCleanup {
 /// announces identity changes, session starts, and a different account taking
 /// over.
 ///
-/// Listeners run synchronously when [notifyChanged] is called, before its first
-/// await, so account-scoped caches are dropped at the change itself. The
-/// device-level records that belong to one account (blocks and reports) are
-/// stored under a key scoped to that account, so a returning account finds
-/// them again. Other device-level data of the previous account is purged.
+/// Listeners run synchronously when [notifyListenersChanged] is called, so
+/// account-scoped caches are dropped at the change itself. The device-level
+/// records that belong to one account (blocks and reports) are stored under a
+/// key scoped to that account, so a returning account finds them again. Other
+/// device-level data of the previous account is purged during session cleanup.
 abstract final class AccountIdentity {
   static final List<VoidCallback> _listeners = <VoidCallback>[];
   static final List<VoidCallback> _anotherAccountListeners = <VoidCallback>[];
@@ -101,36 +101,21 @@ abstract final class AccountIdentity {
   static const String blockedWalletsKey = 'blocked_wallets_v1';
   static const String reportedPostsKey = 'reported_posts';
 
-  /// Preference keys purged on every identity change: data the previous
-  /// account must not leave behind for the next one on this device.
+  /// Preference keys purged on every identity change besides
+  /// [AccountCacheStore.legacyKeys]: data the previous account must not leave
+  /// behind for the next one on this device.
   static const List<String> _purgedKeys = <String>[
-    // Artwork view history: what the previous account browsed.
-    _historyKey,
-    blockedWalletsKey,
-    reportedPostsKey,
-    // Unowned pre-account history is discarded, never adopted by a new user.
-    'user_action_history',
     // How often the previous account opened each screen.
     'screen_visit_counts',
     'screen_last_visit_times',
-    // Local collectible and institution stores.
-    'collectibles_v1',
-    'collectible_series_v1',
+    // Local institution stores.
     InstitutionStorage.legacyInstitutionsKey,
     InstitutionStorage.institutionsKey,
-    'institution_events_v1',
-    // Profile preferences have one unscoped compatibility mirror. It belongs
-    // to the account that just left and must not hydrate the next session.
-    'private_profile',
-    'allow_messages',
-    'show_activity_status',
-    'show_achievements',
-    'showAchievements',
-    'share_last_visited_location',
+    InstitutionStorage.legacyEventsKey,
+    InstitutionStorage.eventsKey,
     // The last place the Art tab of Community was built around.
     'art_discovery_last_lat',
     'art_discovery_last_lng',
-    'show_collection',
   ];
 
   /// History and per-event registration records. All unowned and scoped
@@ -156,7 +141,7 @@ abstract final class AccountIdentity {
 
   /// Listeners told when a session starts (no session before, an account now).
   /// The owner of identity needs this one: a start announces nothing through
-  /// [notifyChanged] because no previous identity was cleared.
+  /// [notifyListenersChanged] because no previous identity was cleared.
   static final List<VoidCallback> _sessionStartListeners = <VoidCallback>[];
 
   /// Shared best-effort cleanup of legacy records with no trustworthy owner.
@@ -185,8 +170,8 @@ abstract final class AccountIdentity {
   }
 
   /// Records which account the session belongs to. Ordinary identity-change
-  /// listeners are notified by [notifyChanged]; a different non-empty account
-  /// is announced here, synchronously, to another-account listeners.
+  /// listeners are notified by [notifyListenersChanged]; a different non-empty
+  /// account is announced here, synchronously, to another-account listeners.
   ///
   /// A key that appears where there was none is a session start. It is announced
   /// to the start listeners, synchronously, whichever path set the token
@@ -305,15 +290,6 @@ abstract final class AccountIdentity {
 
   static void removeListener(VoidCallback listener) {
     _listeners.remove(listener);
-  }
-
-  /// Announces an identity change. Listeners run now; the returned future
-  /// completes once the device-level account keys are purged.
-  static Future<void> notifyChanged({
-    AccountCleanupKind kind = AccountCleanupKind.records,
-  }) async {
-    notifyListenersChanged();
-    await runCleanup(kind, purgeChangedAccount);
   }
 
   /// Runs cleanup in increasing scope under one future. Same-sized or smaller

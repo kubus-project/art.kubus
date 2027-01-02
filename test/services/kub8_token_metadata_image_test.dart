@@ -164,6 +164,9 @@ void main() {
     expect(info['logoUrl'], imageUrl);
     expect(info['logoUrl'], isNot(TokenIdentityRules.kub8LogoAsset));
     expect(TokenIdentityRules.isCanonicalKub8(wrongMint), isFalse);
+    expect(TokenIdentityRules.isCanonicalSol(wrongMint), isFalse);
+    expect(TokenIdentityRules.isCanonicalKub8(null), isFalse);
+    expect(TokenIdentityRules.isCanonicalSol(''), isFalse);
   });
 
   // Native SOL never reaches the SPL token lookup; wrapped SOL takes the

@@ -310,9 +310,7 @@ void _chatProviderBindToRefresh(
 void _chatProviderBindAuthContext(
   ChatProvider provider, {
   ProfileProvider? profileProvider,
-  String? accountId,
   String? walletAddress,
-  bool? isSignedIn,
 }) {
   try {
     if (profileProvider != null) provider._identityOwner = profileProvider;
@@ -324,9 +322,9 @@ void _chatProviderBindAuthContext(
           ? profileWallet
           : WalletUtils.normalize(walletAddress);
     }
-    final signedIn = isSignedIn ?? (profileProvider?.isSignedIn ?? false);
+    final signedIn = profileProvider?.isSignedIn ?? false;
     final resolvedAccountId =
-        (accountId ?? profileProvider?.currentUser?.accountId ?? '').trim();
+        (profileProvider?.currentUser?.accountId ?? '').trim();
     final token = (provider._api.getAuthToken() ?? '').trim();
     final previousSignature = provider._lastAuthSignature;
     final accountChanged = previousSignature.isNotEmpty &&
@@ -455,20 +453,8 @@ Future<void> _chatProviderSetCurrentWallet(
     }
     if (abortIfStale()) return;
     try {
-      var ok = await provider._socket
+      final ok = await provider._socket
           .connectAndSubscribe(provider._api.baseUrl, provider._currentWallet!);
-      if (!ok && AppConfig.enableDebugIssueToken) {
-        try {
-          final issued = await provider._api
-              .issueDebugTokenForWallet(provider._currentWallet!);
-          if (issued) {
-            await provider._api.loadAuthToken();
-            if (abortIfStale()) return;
-            ok = await provider._socket.connectAndSubscribe(
-                provider._api.baseUrl, provider._currentWallet!);
-          }
-        } catch (_) {}
-      }
       if (abortIfStale()) return;
       if (!ok) provider._socket.subscribeUser(provider._currentWallet!);
     } catch (e) {
@@ -476,7 +462,9 @@ Future<void> _chatProviderSetCurrentWallet(
       if (abortIfStale()) return;
       try {
         provider._socket.subscribeUser(provider._currentWallet!);
-      } catch (_) {}
+      } catch (_) {
+        // The session reset continues if the fallback socket subscription fails.
+      }
     }
     if (abortIfStale()) return;
     try {
@@ -557,5 +545,7 @@ Future<void> _chatProviderCloseConversation(
   }
   try {
     _chatProviderEvaluateConversationPolling(provider, forceRestart: true);
-  } catch (_) {}
+  } catch (_) {
+    // Polling is reevaluated on the next lifecycle or conversation change.
+  }
 }

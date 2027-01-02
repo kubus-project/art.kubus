@@ -81,7 +81,7 @@ class EditionPicture extends StatelessWidget {
               fit: fit,
               alignment: Alignment.bottomLeft,
               semanticLabel: title,
-              errorBuilder: (_, __, ___) => drawing,
+              placeholderBuilder: (_) => drawing,
             ),
     );
   }

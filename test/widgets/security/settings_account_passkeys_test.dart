@@ -53,7 +53,6 @@ class _Gate extends SecurityGateProvider {
 AccountPasskey _passkey(String id, String label, String purpose) =>
     AccountPasskey(
       id: id,
-      credentialId: 'credential-$id',
       deviceLabel: label,
       purpose: purpose,
       createdAt: DateTime.utc(2026, 12, 10),

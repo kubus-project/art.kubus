@@ -86,23 +86,19 @@ InboxSearchHit? _match(
     best = preview;
   }
 
-  final preloaded =
-      chat.getPreloadedProfileMapsForConversation(conversation.id);
+  final known = chat.knownPeopleOf(conversation.id);
   final names = <String>{
     for (final profile in conversation.memberProfiles)
       profile.displayName ?? '',
     conversation.counterpartProfile?.displayName ?? '',
-    if (preloaded['names'] case final Map<dynamic, dynamic> map)
-      ...map.values.whereType<String>(),
+    ...known.names.values.nonNulls,
   };
   final wallets = <String>{
     for (final profile in conversation.memberProfiles) profile.wallet,
     conversation.counterpartProfile?.wallet ?? '',
     ...conversation.memberWallets,
-    if (preloaded['members'] case final List<dynamic> members)
-      ...members.map((entry) => entry.toString()),
-    if (preloaded['names'] case final Map<dynamic, dynamic> map)
-      ...map.keys.whereType<String>(),
+    ...known.members,
+    ...known.names.keys,
   };
 
   // A title or name that is only an address is neither matched nor shown.

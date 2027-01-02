@@ -30,10 +30,12 @@ final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
 CommunityPost _post(int i) => CommunityPost(
       id: 'p$i',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-        'displayName': 'w$i',
-        'username': 'w$i',
-        'walletAddress': 'w$i',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+        'author': {
+          'displayName': 'w$i',
+          'username': 'w$i',
+          'walletAddress': 'w$i',
+        }
       }, fallbackLabel: 'x'),
       content: 'post number $i',
       timestamp: _now.subtract(Duration(minutes: i)),
@@ -301,20 +303,17 @@ void main() {
         posts: () async => [_post(0)],
       ),
     );
-    final dates = MaterialLocalizations.of(
-      tester.element(find.byType(Scaffold)),
-    );
     expectSpokenButton(tester, 'Light study, Mira');
     expectSpokenButton(tester, 'Wall notes');
     final exhibitionNode = spokenNodes(
       tester,
     ).singleWhere((node) => node.label.contains('River rooms'));
-    expect(exhibitionNode.label, contains(dates.formatMediumDate(starts)));
-    expect(exhibitionNode.label, contains(dates.formatMediumDate(ends)));
+    expect(exhibitionNode.label, contains('5 Oct 2026 \u2013 5 Nov 2026'));
     expect(exhibitionNode.label, contains('Cukrarna'));
     final wall = tester.getRect(find.byType(ArtworkWall));
     final exhibitionRow = tester.getRect(find.text('River rooms'));
     final postRow = tester.getRect(find.text('post number 0'));
+    expect(wall.left, postRow.left);
     expect(exhibitionRow.top, greaterThanOrEqualTo(wall.bottom));
     expect(postRow.top, greaterThanOrEqualTo(wall.bottom));
     final rowItems = provider.items

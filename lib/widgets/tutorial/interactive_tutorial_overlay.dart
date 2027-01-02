@@ -12,10 +12,10 @@ import '../common/kubus_pointer_shield.dart';
 import '../common/kubus_square_button.dart';
 import '../home/home_parts.dart';
 import '../navigation/kubus_island.dart';
+import '../../features/map/shared/map_marker_chrome_occlusion_plan.dart';
 
 class TutorialStepDefinition {
   final GlobalKey? targetKey;
-  final String? targetLabel;
   final String title;
   final String body;
 
@@ -25,12 +25,6 @@ class TutorialStepDefinition {
   /// If true, tapping the highlighted region also advances to next step.
   final bool advanceOnTargetTap;
 
-  /// If true, tapping the highlighted region on the last step completes it.
-  ///
-  /// Last-step target taps are visual-only by default so accidental map/control
-  /// taps cannot silently dismiss and persist the tutorial.
-  final bool dismissOnTargetTapWhenLast;
-
   /// If true, the tooltip card aligns its RIGHT edge to the target's right edge
   /// (useful for UI controls anchored near the window's right edge).
   final bool tooltipAlignToTargetRightEdge;
@@ -39,10 +33,8 @@ class TutorialStepDefinition {
     required this.title,
     required this.body,
     this.targetKey,
-    this.targetLabel,
     this.onTargetTap,
     this.advanceOnTargetTap = false,
-    this.dismissOnTargetTapWhenLast = false,
     this.tooltipAlignToTargetRightEdge = false,
   });
 }
@@ -427,18 +419,18 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         final isLast = widget.currentIndex == widget.steps.length - 1;
         final stepLabel = '${widget.currentIndex + 1} / ${widget.steps.length}';
 
+        // A tap on the last step's target never completes the tour, so an
+        // accidental map or control tap cannot dismiss and persist it.
         void handleTargetTap() {
           final onTargetTap = step.onTargetTap;
           final shouldAdvance = step.advanceOnTargetTap && !isLast;
-          final shouldDismiss = step.dismissOnTargetTapWhenLast && isLast;
           _debugLog(
             'targetTap index=${widget.currentIndex} step="${step.title}" '
             'isLast=$isLast advanceOnTargetTap=${step.advanceOnTargetTap} '
-            'dismissOnTargetTapWhenLast=${step.dismissOnTargetTapWhenLast} '
             'hasOnTargetTap=${onTargetTap != null} '
-            'willCallOnNext=${shouldAdvance || shouldDismiss}',
+            'willCallOnNext=$shouldAdvance',
           );
-          if (onTargetTap == null && !shouldAdvance && !shouldDismiss) return;
+          if (onTargetTap == null && !shouldAdvance) return;
 
           // Web pointer dispatch can become unstable if tutorial callbacks
           // mutate layout synchronously during the active tap sequence.
@@ -446,10 +438,10 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
             _debugLog(
               'targetTapCallback index=${widget.currentIndex} step="${step.title}" '
               'callingOnTargetTap=${onTargetTap != null} '
-              'callingOnNext=${shouldAdvance || shouldDismiss}',
+              'callingOnNext=$shouldAdvance',
             );
             onTargetTap?.call();
-            if (shouldAdvance || shouldDismiss) {
+            if (shouldAdvance) {
               widget.onNext();
             }
           });
@@ -457,9 +449,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
         }
 
         final shouldHandleTargetTap = highlightRect != null &&
-            (step.onTargetTap != null ||
-                step.advanceOnTargetTap ||
-                step.dismissOnTargetTapWhenLast);
+            (step.onTargetTap != null || step.advanceOnTargetTap);
 
         void handleSkipTap() {
           _debugLog(
@@ -528,7 +518,7 @@ class _InteractiveTutorialOverlayState extends State<InteractiveTutorialOverlay>
                       rect: highlightRect,
                       child: KubusPressable(
                         key: InteractiveTutorialOverlay.highlightTapRegionKey,
-                        label: step.targetLabel ?? step.title,
+                        label: step.title,
                         onPressed: handleTargetTap,
                         focusNode: _targetFocusNode,
                         focusGap: 0,
@@ -597,15 +587,6 @@ class _CoachMarkPainter extends CustomPainter {
     required this.accent,
   });
 
-  bool _isRectUsable(Rect rect) {
-    return rect.left.isFinite &&
-        rect.top.isFinite &&
-        rect.right.isFinite &&
-        rect.bottom.isFinite &&
-        rect.width > 0 &&
-        rect.height > 0;
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     if (!size.width.isFinite ||
@@ -619,7 +600,7 @@ class _CoachMarkPainter extends CustomPainter {
     final overlayPath = Path()..addRect(full);
     final paint = Paint()..color = color;
 
-    if (highlightRect == null || !_isRectUsable(highlightRect!)) {
+    if (highlightRect == null || !usableRect(highlightRect!)) {
       canvas.drawPath(overlayPath, paint);
       return;
     }

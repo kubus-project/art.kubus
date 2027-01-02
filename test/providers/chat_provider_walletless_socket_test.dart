@@ -168,6 +168,29 @@ void main() {
     provider.dispose();
   });
 
+  test('updated and new conversation events share their local cache', () {
+    final provider = ChatProvider();
+    socketService.debugSeedRoomsForTesting(
+      conversations: <String>['new-1', 'updated-1'],
+    );
+    socketService.debugRegisterHandlersForTesting();
+
+    socket.fire('chat:conversation-updated', <String, dynamic>{
+      'id': 'updated-1',
+      'title': 'Updated',
+    });
+    socket.fire('chat:new-conversation', <String, dynamic>{
+      'id': 'new-1',
+      'title': 'New',
+    });
+
+    expect(
+      provider.conversations.map((conversation) => conversation.id),
+      <String>['new-1', 'updated-1'],
+    );
+    provider.dispose();
+  });
+
   test(
       'a same-account reset keeps the account room, so the next switch '
       'still leaves it', () {

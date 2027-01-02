@@ -373,6 +373,11 @@ void main() {
       );
 
       expect(find.byType(ArtworkWall), findsOneWidget);
+      final l10n =
+          AppLocalizations.of(tester.element(find.byType(NFTGallery)))!;
+      expect(find.textContaining(l10n.walletGalleryStatusMinted),
+          findsAtLeastNWidgets(1));
+      expect(find.textContaining('Issued as digital edition'), findsNothing);
       expect(tester.takeException(), isNull);
     }
   });
@@ -548,7 +553,6 @@ class _PageWalletProvider extends WalletProvider {
       type: TokenType.governance,
       balance: 12.5,
       value: 0,
-      changePercentage: 0,
       contractAddress: 'native',
       decimals: 8,
       network: 'devnet',
@@ -560,7 +564,6 @@ class _PageWalletProvider extends WalletProvider {
       type: TokenType.native,
       balance: 2.5,
       value: 0,
-      changePercentage: 0,
       contractAddress: 'native',
       decimals: 9,
       network: 'devnet',
@@ -597,7 +600,6 @@ class _PageWalletProvider extends WalletProvider {
     Duration maxAge = const Duration(minutes: 2),
   }) async {}
 
-  @override
   Token? getTokenBySymbol(String symbol) {
     for (final token in _tokens) {
       if (token.symbol == symbol) return token;
@@ -608,10 +610,6 @@ class _PageWalletProvider extends WalletProvider {
   @override
   Token? getTokenByMint(String? mint) =>
       mint == null ? null : getTokenBySymbol('KUB8');
-
-  @override
-  double getTokenBalance(String symbol) =>
-      getTokenBySymbol(symbol)?.balance ?? 0;
 
   @override
   List<WalletTransaction> getTransactionsByType(TransactionType type) =>
@@ -637,7 +635,7 @@ class _PageCollectiblesProvider extends CollectiblesProvider {
   List<Collectible> get allCollectibles => owned;
 
   @override
-  Future<void> initialize({bool loadMockIfEmpty = false}) async {}
+  Future<void> initialize() async {}
 
   @override
   Future<void> refreshWalletCollectibleIndex(

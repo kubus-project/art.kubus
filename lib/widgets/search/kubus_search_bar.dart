@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../utils/design_tokens.dart';
@@ -11,7 +9,6 @@ import '../common/kubus_icon.dart';
 @immutable
 class KubusSearchBarStyle {
   const KubusSearchBarStyle({
-    required this.borderRadius,
     required this.backgroundColor,
     required this.borderColor,
     required this.focusedBorderColor,
@@ -30,7 +27,6 @@ class KubusSearchBarStyle {
   /// `TextField`).
   factory KubusSearchBarStyle.flat(KubusColorRoles roles) =>
       KubusSearchBarStyle(
-        borderRadius: BorderRadius.zero,
         backgroundColor: roles.ground,
         borderColor: roles.foreground,
         focusedBorderColor: roles.focus,
@@ -57,7 +53,6 @@ class KubusSearchBarStyle {
         ),
       );
 
-  final BorderRadius borderRadius;
   final Color backgroundColor;
   final Color borderColor;
   final Color focusedBorderColor;
@@ -76,59 +71,28 @@ class KubusSearchBar extends StatefulWidget {
     required this.hintText,
     this.controller,
     this.focusNode,
-    this.readOnly = false,
     this.autofocus = false,
-    this.enabled = true,
     this.semanticsLabel,
     this.onChanged,
     this.onSubmitted,
-    this.onTap,
-    this.debounceDuration,
-    this.leading,
-    this.trailing,
     this.trailingBuilder,
-    this.showClearButton = true,
-    this.onClear,
     this.style,
-    this.mouseCursor,
-    this.animationDuration = const Duration(milliseconds: 120),
-    this.animationCurve = Curves.easeOut,
   });
 
   final String hintText;
   final TextEditingController? controller;
   final FocusNode? focusNode;
-  final bool readOnly;
   final bool autofocus;
-  final bool enabled;
   final String? semanticsLabel;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
-  final VoidCallback? onTap;
-
-  /// If set, `onChanged` is invoked after the debounce delay.
-  /// This is UI-only; screens/services still own fetching.
-  final Duration? debounceDuration;
-
-  /// Optional leading widget (defaults to search icon).
-  final Widget? leading;
-
-  /// Optional fixed trailing widget.
-  final Widget? trailing;
 
   /// Optional trailing builder that receives `hasText`.
-  /// If provided, it wins over [trailing] and the default clear button.
+  /// If provided, it wins over the default clear button.
   final Widget Function(BuildContext context, bool hasText)? trailingBuilder;
-
-  final bool showClearButton;
-  final VoidCallback? onClear;
 
   final KubusSearchBarStyle? style;
 
-  final MouseCursor? mouseCursor;
-
-  final Duration animationDuration;
-  final Curve animationCurve;
   @override
   State<KubusSearchBar> createState() => _KubusSearchBarState();
 }
@@ -139,7 +103,6 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
   late bool _ownsController;
   late bool _ownsFocusNode;
 
-  Timer? _debounce;
   bool _isFocused = false;
 
   @override
@@ -226,7 +189,6 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _focusNode.removeListener(_handleFocusChanged);
     _controller.removeListener(_handleTextChanged);
 
@@ -239,28 +201,10 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     super.dispose();
   }
 
-  void _emitChanged(String value) {
-    final handler = widget.onChanged;
-    if (handler == null) return;
-
-    final delay = widget.debounceDuration;
-    if (delay == null) {
-      handler(value);
-      return;
-    }
-
-    _debounce?.cancel();
-    _debounce = Timer(delay, () {
-      if (!mounted) return;
-      handler(value);
-    });
-  }
-
   void _handleClear() {
-    widget.onClear?.call();
     _controller.clear();
     // Match the common pattern across the app: after clearing, notify listeners.
-    _emitChanged('');
+    widget.onChanged?.call('');
   }
 
   @override
@@ -269,24 +213,20 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     final style = widget.style ?? KubusSearchBarStyle.flat(roles);
     final hasText = _controller.text.isNotEmpty;
 
-    final leading = widget.leading ??
-        Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: KubusIcon(
-            KubusGlyph.search,
-            size: 20,
-            color:
-                _isFocused ? style.focusedBorderColor : roles.foregroundMuted,
-          ),
-        );
+    final leading = Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: KubusIcon(
+        KubusGlyph.search,
+        size: 20,
+        color: _isFocused ? style.focusedBorderColor : roles.foregroundMuted,
+      ),
+    );
 
     Widget? trailing;
     if (widget.trailingBuilder != null) {
       trailing = widget.trailingBuilder!(context, hasText);
-    } else if (widget.trailing != null) {
-      trailing = widget.trailing;
-    } else if (widget.showClearButton && hasText) {
+    } else if (hasText) {
       trailing = IconButton(
         tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
         // Square, not Material's round ink.
@@ -297,22 +237,16 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
         ),
         icon:
             KubusIcon(KubusGlyph.close, size: 20, color: roles.foregroundMuted),
-        onPressed: widget.enabled ? _handleClear : null,
+        onPressed: _handleClear,
       );
     }
-
-    final mouseCursor = widget.mouseCursor ??
-        (widget.enabled ? SystemMouseCursors.text : SystemMouseCursors.basic);
 
     final textField = TextField(
       controller: _controller,
       focusNode: _focusNode,
       textAlignVertical: TextAlignVertical.center,
-      readOnly: widget.readOnly,
       autofocus: widget.autofocus,
-      enabled: widget.enabled,
-      onTap: widget.onTap,
-      onChanged: _emitChanged,
+      onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
       style: style.textStyle,
       cursorColor: style.focusedBorderColor,
@@ -341,18 +275,16 @@ class _KubusSearchBarState extends State<KubusSearchBar> {
     // The field is one semantics node that keeps its name while it holds text,
     // so a neighbouring header label is not merged into it.
     return MouseRegion(
-      cursor: mouseCursor,
+      cursor: SystemMouseCursors.text,
       child: AnimatedContainer(
-        duration: widget.animationDuration,
-        curve: widget.animationCurve,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
         decoration: BoxDecoration(
           color: style.backgroundColor,
-          borderRadius: style.borderRadius,
         ),
         // The boundary is painted over the field rather than laid out around
         // it, so a wider focus edge never moves the text or the icons.
         foregroundDecoration: BoxDecoration(
-          borderRadius: style.borderRadius,
           border: Border.all(
             color: _isFocused ? style.focusedBorderColor : style.borderColor,
             width: _isFocused ? style.focusedBorderWidth : style.borderWidth,

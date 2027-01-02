@@ -34,11 +34,10 @@ enum UsernameRejection {
 ///
 /// ## Where the limits come from
 ///
-/// * **min 3** — already enforced identically by profile edit
-///   (`usernameMinLength`) and onboarding (`authMethodsPanelUsernameMinLength`).
+/// * **min 3** — enforced identically by profile edit and onboarding.
 /// * **max 50** — the database columns are `users.username character
 ///   varying(50)` and `profiles.username character varying(50)`; onboarding
-///   already enforced 50 via `authMethodsPanelUsernameMaxLength` and the
+///   already enforced 50, and the
 ///   localized string `profileEditUsernameMaxLengthError` ("Username must be 50
 ///   characters or fewer") already shipped in EN + SL. Profile edit was the
 ///   only path missing it.

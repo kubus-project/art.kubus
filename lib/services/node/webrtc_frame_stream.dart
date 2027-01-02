@@ -58,9 +58,8 @@ class KubusFrameSplitter {
   /// rather than merely stopping when the stream went quiet.
   Stream<KubusFrame> split(
     int requestId,
-    Stream<List<int>> source, {
-    KubusFrameType type = KubusFrameType.requestChunk,
-  }) async* {
+    Stream<List<int>> source,
+  ) async* {
     final crc = Crc32();
     var total = 0;
     // Carries at most one chunk's worth, so a source that emits tiny lists
@@ -81,7 +80,11 @@ class KubusFrameSplitter {
           );
           crc.add(chunk);
           total += chunk.length;
-          yield KubusFrame(type: type, requestId: requestId, payload: chunk);
+          yield KubusFrame(
+            type: KubusFrameType.requestChunk,
+            requestId: requestId,
+            payload: chunk,
+          );
           offset += chunkSize;
         }
         if (offset < taken.length) {
@@ -94,7 +97,7 @@ class KubusFrameSplitter {
     crc.add(remainder);
     total += remainder.length;
     yield KubusFrame(
-      type: type,
+      type: KubusFrameType.requestChunk,
       requestId: requestId,
       flags: KubusFrame.flagFinal,
       metadata: <String, dynamic>{'length': total, 'crc32': crc.value},

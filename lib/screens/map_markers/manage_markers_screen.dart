@@ -18,6 +18,7 @@ import '../../widgets/creator/flat/creator_list_row.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
 import '../../widgets/home/home_parts.dart';
 import '../../widgets/inline_loading.dart';
+import '../../widgets/map/filters/kubus_map_marker_layer_chips.dart';
 import '../../widgets/map/map_record_drawing.dart';
 import '../../services/backend_api_service.dart';
 import '../../widgets/map/marker_model.dart';
@@ -143,29 +144,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         : l10n.manageMarkersStatusPrivate;
   }
 
-  String _markerTypeLabel(AppLocalizations l10n, ArtMarkerType type) {
-    switch (type) {
-      case ArtMarkerType.artwork:
-        return l10n.mapMarkerLayerArtwork;
-      case ArtMarkerType.institution:
-        return l10n.mapMarkerLayerInstitution;
-      case ArtMarkerType.event:
-        return l10n.mapMarkerLayerEvent;
-      case ArtMarkerType.exhibition:
-        return l10n.commonExhibition;
-      case ArtMarkerType.residency:
-        return l10n.mapMarkerLayerResidency;
-      case ArtMarkerType.drop:
-        return l10n.mapMarkerLayerDropReward;
-      case ArtMarkerType.experience:
-        return l10n.mapMarkerLayerArExperience;
-      case ArtMarkerType.other:
-        return l10n.mapMarkerLayerOther;
-      case ArtMarkerType.streetArt:
-        return l10n.mapMarkerLayerStreetArt;
-    }
-  }
-
   bool _matchesQuery(ArtMarker marker, String query) {
     if (query.isEmpty) return true;
     final q = query.toLowerCase();
@@ -210,8 +188,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       marker.coverImageUrl,
       maxWidth: 256,
     );
-    if (imageUrl == null || imageUrl.isEmpty) return fallback;
-
     return KubusCachedImage(
       imageUrl: imageUrl,
       width: 55,
@@ -219,7 +195,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
       fit: BoxFit.cover,
       cacheVersion: KubusCachedImage.versionTokenFromDate(marker.updatedAt),
       placeholderBuilder: (_) => fallback,
-      errorBuilder: (_, __, ___) => fallback,
     );
   }
 
@@ -288,7 +263,7 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                   )
                 : null,
             meta: [
-              _markerTypeLabel(l10n, marker.type),
+              mapMarkerKindLabel(l10n, marker.type),
               if (subjectLabel.isNotEmpty) subjectLabel,
             ].join(' · '),
             thumb: _markerThumbnail(marker),
@@ -579,13 +554,5 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
           SliverToBoxAdapter(child: buildListColumn()),
       ],
     );
-  }
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull {
-    final iterator = this.iterator;
-    if (!iterator.moveNext()) return null;
-    return iterator.current;
   }
 }

@@ -1,14 +1,7 @@
-import 'dart:convert';
-
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
-
-enum StoredSessionStatus {
-  valid,
-  refreshRequired,
-  invalid,
-}
+import '../utils/secure_bytes.dart';
 
 class AuthGatingService {
   static const List<String> accessTokenKeys = <String>[
@@ -47,36 +40,25 @@ class AuthGatingService {
   }
 
   static DateTime? extractJwtExpiryUtc(String token) {
-    final trimmed = token.trim();
-    if (trimmed.isEmpty) return null;
+    final exp = tokenPayload(token)?['exp'];
+    if (exp is! num) return null;
     try {
-      final parts = trimmed.split('.');
-      if (parts.length < 2) return null;
-      final payload = base64Url.normalize(parts[1]);
-      final decoded = utf8.decode(base64Url.decode(payload));
-      final parsed = jsonDecode(decoded);
-      if (parsed is Map<String, dynamic>) {
-        final exp = parsed['exp'];
-        if (exp is num) {
-          return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000,
-              isUtc: true);
-        }
-      }
+      return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000,
+          isUtc: true);
     } catch (_) {
-      // Ignore decoding failures; caller decides fallback behavior.
+      // A moment no calendar holds: the caller decides what it means.
+      return null;
     }
-    return null;
   }
 
   static bool isAccessTokenValid(
     String token, {
-    Duration clockSkew = const Duration(seconds: 30),
     DateTime? nowUtc,
   }) {
     final expiry = extractJwtExpiryUtc(token);
     if (expiry == null) return true;
     final now = (nowUtc ?? DateTime.now()).toUtc();
-    return expiry.isAfter(now.add(clockSkew));
+    return expiry.isAfter(now.add(const Duration(seconds: 30)));
   }
 
   // A stored-prefs hint for routing before any provider is bound (lock screen,
@@ -107,20 +89,5 @@ class AuthGatingService {
   static Future<bool> shouldPromptReauth({SharedPreferences? prefs}) async {
     if (!AppConfig.isFeatureEnabled('rePromptLoginOnExpiry')) return false;
     return hasLocalAccount(prefs: prefs);
-  }
-
-  /// Preference records are account hints, never authentication authority.
-  /// Callers load the platform credential store through BackendApiService.
-  static StoredSessionStatus evaluateStoredSession({
-    required SharedPreferences prefs,
-    String? accessToken,
-    DateTime? nowUtc,
-  }) {
-    if (accessToken != null &&
-        accessToken.trim().isNotEmpty &&
-        isAccessTokenValid(accessToken, nowUtc: nowUtc)) {
-      return StoredSessionStatus.valid;
-    }
-    return StoredSessionStatus.invalid;
   }
 }

@@ -251,9 +251,7 @@ class _SupersededLinkService extends AccountWalletLinkService {
     required String walletAddress,
     required String expectedUserId,
     required String originalAuthToken,
-    String? originalRefreshToken,
     WalletSessionSyncProvidersPayload? providers,
-    bool deferSettlement = false,
   }) async {
     throw const AccountWalletLinkSupersededException();
   }

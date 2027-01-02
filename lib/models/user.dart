@@ -2,6 +2,7 @@ import 'achievement_progress.dart';
 import 'achievements.dart' as backend_achievements;
 import 'profile_identity_data.dart' show ProfileIdentityRoles;
 import '../utils/wallet_utils.dart';
+import '../utils/uuid.dart';
 
 class User {
   final String id;
@@ -60,11 +61,6 @@ class User {
   final List<AchievementProgress> achievementProgress;
   final List<backend_achievements.AchievementDefinition> achievementDefinitions;
 
-  static final RegExp _uuidPattern = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   /// The wallet a conversation is addressed to: the explicit [walletAddress],
   /// else a legacy wallet-keyed [id] (username routes, caches and profile
   /// packages build users that carry the wallet only in [id]). An account or
@@ -73,7 +69,7 @@ class User {
     final explicit = walletAddress?.trim();
     if (explicit != null && explicit.isNotEmpty) return explicit;
     final legacy = id.trim();
-    if (legacy.isEmpty || _uuidPattern.hasMatch(legacy)) return null;
+    if (legacy.isEmpty || looksLikeUuid(legacy)) return null;
     return WalletUtils.looksLikeWallet(legacy) ? legacy : null;
   }
 
@@ -96,7 +92,7 @@ class User {
   /// account UUID when known, else the wallet. Null when neither is known.
   String? get followTargetId {
     final account = userId?.trim();
-    if (account != null && _uuidPattern.hasMatch(account)) return account;
+    if (account != null && looksLikeUuid(account)) return account;
     return messagingWallet;
   }
 
@@ -157,8 +153,6 @@ class User {
     String? coverImageUrl,
     bool clearProfileImageUrl = false,
     bool clearCoverImageUrl = false,
-    List<String>? fieldOfWork,
-    int? yearsActive,
     int? followersCount,
     int? followingCount,
     int? postsCount,
@@ -189,8 +183,8 @@ class User {
           clearProfileImageUrl ? null : profileImageUrl ?? this.profileImageUrl,
       coverImageUrl:
           clearCoverImageUrl ? null : coverImageUrl ?? this.coverImageUrl,
-      fieldOfWork: fieldOfWork ?? this.fieldOfWork,
-      yearsActive: yearsActive ?? this.yearsActive,
+      fieldOfWork: fieldOfWork,
+      yearsActive: yearsActive,
       followersCount: followersCount ?? this.followersCount,
       followingCount: followingCount ?? this.followingCount,
       postsCount: postsCount ?? this.postsCount,

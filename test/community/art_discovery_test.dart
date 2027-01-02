@@ -30,11 +30,13 @@ CommunityPost _post(
 }) =>
     CommunityPost(
       id: id,
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': 'Name $wallet',
-          'username': wallet,
-          'walletAddress': wallet
+          'author': {
+            'displayName': 'Name $wallet',
+            'username': wallet,
+            'walletAddress': wallet
+          }
         },
         fallbackLabel: 'x',
       ),
@@ -304,8 +306,14 @@ void main() {
               wallet: 'wallet-b', artworkId: 'art-1', category: 'review'),
           CommunityPost(
             id: 'dup1',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              const {'displayName': 'c', 'username': 'c', 'walletAddress': 'c'},
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': const {
+                  'displayName': 'c',
+                  'username': 'c',
+                  'walletAddress': 'c'
+                }
+              },
               fallbackLabel: 'x',
             ),
             content: 'Same   text',
@@ -313,8 +321,14 @@ void main() {
           ),
           CommunityPost(
             id: 'dup2',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              const {'displayName': 'c', 'username': 'c', 'walletAddress': 'c'},
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': const {
+                  'displayName': 'c',
+                  'username': 'c',
+                  'walletAddress': 'c'
+                }
+              },
               fallbackLabel: 'x',
             ),
             content: 'same text',
@@ -337,14 +351,16 @@ void main() {
       }) =>
           CommunityPost(
             id: id,
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              anonymous
-                  ? const <String, dynamic>{}
-                  : {
-                      'displayName': wallet,
-                      'username': wallet,
-                      'walletAddress': wallet,
-                    },
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': anonymous
+                    ? const <String, dynamic>{}
+                    : {
+                        'displayName': wallet,
+                        'username': wallet,
+                        'walletAddress': wallet,
+                      }
+              },
               fallbackLabel: 'x',
             ),
             content: content,
@@ -464,11 +480,13 @@ void main() {
     expect(unknownItem.createdAt, isNull);
     expect(unknownItem.reason, ArtDiscoveryReason.forYou);
   });
-  test('haversine matches a known distance', () {
-    final km = ArtDiscoveryRanker.haversineKm(
-      const LatLng(46.0569, 14.5058),
-      const LatLng(45.8150, 15.9819),
-    );
-    expect(km, closeTo(117.3, 1));
+  test('the distance of a record matches a known one', () {
+    final zagreb = _rank(
+      ArtDiscoveryCandidates(
+          artworks: [_art('zg', lat: 45.8150, lng: 15.9819)]),
+      location: _ljubljana,
+      radiusKm: 200,
+    ).single;
+    expect(zagreb.distanceKm, closeTo(117.3, 1));
   });
 }

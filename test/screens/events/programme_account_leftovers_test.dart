@@ -1,6 +1,5 @@
 // What one account left behind on an open event or exhibition page: a held
 // scroll position, a scan proof and an open dialog.
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -89,7 +88,7 @@ Future<_Page> _open(
 
 void _switchTo(_Page page, String id) {
   AccountSessionFixture.start(accountId: id);
-  unawaited(AccountIdentity.notifyChanged());
+  AccountIdentity.notifyListenersChanged();
   page.profile.setCurrentUser(_user(id));
 }
 

@@ -11,6 +11,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/account_session_fixture.dart';
+import '../support/stored_editions.dart';
 
 Artwork _artwork({
   required String id,
@@ -289,6 +290,43 @@ void main() {
     expect(entry.displayValue?.source, MarketplaceValueSource.listing);
     expect(entry.displayValue?.amount, 55);
     expect(entry.displayValue?.currency, 'KUB8');
+  });
+
+  test('an offer for an edition kept on the device is kept there too, and ends',
+      () async {
+    final artworkProvider = ArtworkProvider()
+      ..addOrUpdateArtwork(_artwork(id: 'art-7', imageUrl: null));
+    Future<CollectiblesProvider> nextStart() async {
+      final provider = CollectiblesProvider()
+        ..bindArtworkProvider(artworkProvider);
+      await provider.initialize();
+      return provider;
+    }
+
+    final first = await nextStart();
+    final series = await first.createNFTSeries(
+      artworkId: 'art-7',
+      name: 'Series 7',
+      description: 'Series 7 Desc',
+      creatorAddress: 'wallet-7',
+      totalSupply: 3,
+      rarity: CollectibleRarity.rare,
+      mintPrice: 12,
+    );
+    final edition = await first.mintCollectible(
+      seriesId: series.id,
+      ownerAddress: 'wallet-7',
+      transactionHash: 'tx-7',
+    );
+    await first.listCollectibleForSale(collectibleId: edition.id, price: '30');
+
+    final second = await nextStart();
+    expect(second.allCollectibles.single.isForSale, isTrue);
+    expect(second.allCollectibles.single.currentListingPrice, '30.0');
+
+    await second.removeCollectibleFromSale(collectibleId: edition.id);
+    expect(second.allCollectibles.single.isForSale, isFalse);
+    expect((await nextStart()).allCollectibles.single.isForSale, isFalse);
   });
 
   test(

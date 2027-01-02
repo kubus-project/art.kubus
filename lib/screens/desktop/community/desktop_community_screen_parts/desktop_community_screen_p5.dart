@@ -34,6 +34,34 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
           builder: (context, setDialogState) {
             final l10n = AppLocalizations.of(context)!;
             Future<void> runSearch(String query) async {
+              bool isLate() =>
+                  !context.mounted || controller.text.trim() != query;
+              setDialogState(() {
+                isLoading = true;
+                searchFailed = false;
+              });
+              try {
+                final found =
+                    await _backendApi.searchProfiles(query, limit: 12);
+                if (isLate()) return;
+                setDialogState(() {
+                  results = found;
+                  isLoading = false;
+                });
+              } catch (e) {
+                debugPrint('Mention picker search failed: $e');
+                if (isLate()) return;
+                setDialogState(() {
+                  isLoading = false;
+                  results = <Map<String, dynamic>>[];
+                  searchFailed = true;
+                });
+              }
+            }
+
+            void onTyped(String value) {
+              debounce?.cancel();
+              final query = value.trim();
               if (query.length < 2) {
                 setDialogState(() {
                   results = <Map<String, dynamic>>[];
@@ -42,31 +70,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                 });
                 return;
               }
-              setDialogState(() {
-                isLoading = true;
-                searchFailed = false;
+              debounce = Timer(const Duration(milliseconds: 275), () {
+                unawaited(runSearch(query));
               });
-              try {
-                final response = await _backendApi.search(
-                  query: query,
-                  type: 'profiles',
-                  limit: 12,
-                );
-                if (!context.mounted) return;
-                final parsed = _parseProfileSearchResults(response);
-                setDialogState(() {
-                  results = parsed;
-                  isLoading = false;
-                });
-              } catch (e) {
-                debugPrint('Mention picker search failed: $e');
-                if (!context.mounted) return;
-                setDialogState(() {
-                  isLoading = false;
-                  results = <Map<String, dynamic>>[];
-                  searchFailed = true;
-                });
-              }
             }
 
             final type = KubusFamilyType.of(context);
@@ -102,28 +108,11 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                     const KubusIcon(KubusGlyph.close, size: 18),
                                 onPressed: () {
                                   controller.clear();
-                                  setDialogState(() {
-                                    results = <Map<String, dynamic>>[];
-                                    searchFailed = false;
-                                  });
+                                  onTyped('');
                                 },
                               ),
                       ),
-                      onChanged: (value) {
-                        debounce?.cancel();
-                        final query = value.trim();
-                        if (query.length < 2) {
-                          setDialogState(() {
-                            results = <Map<String, dynamic>>[];
-                            isLoading = false;
-                            searchFailed = false;
-                          });
-                          return;
-                        }
-                        debounce = Timer(const Duration(milliseconds: 275), () {
-                          unawaited(runSearch(query));
-                        });
-                      },
+                      onChanged: onTyped,
                     ),
                     const SizedBox(height: KubusSpace.s13),
                     SizedBox(
@@ -208,7 +197,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                                       ProfileIdentityLayout.row,
                                                   avatarRadius: KubusSpace.s21,
                                                   cornerRadiusFactor: 0,
-                                                  allowFabricatedFallback: true,
                                                   titleStyle: type.rowTitle,
                                                   subtitleStyle:
                                                       type.smallStrong.copyWith(
@@ -345,9 +333,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         submittedDraftCleared = hub.resetDraftIfRevision(draftRevision);
       }
 
-      final location = draft.location;
-      final locationName =
-          _selectedLocation ?? draft.locationLabel ?? location?.name;
+      final locationName = _selectedLocation ?? draft.locationLabel;
 
       final api = BackendApiService();
       final createdPost = await _composerMedia.publish<CommunityPost>(
@@ -378,7 +364,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationLabel: locationName,
             );
             if (groupPost == null) {
@@ -399,10 +384,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             subjects: draft.subjects,
             tags: draft.tags,
             mentions: draft.mentions,
-            location: location,
             locationName: locationName,
-            locationLat: location?.lat,
-            locationLng: location?.lng,
           );
           clearSubmittedDraft();
           return post;
@@ -501,8 +483,8 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     final normalized = <Map<String, dynamic>>[];
     final seen = <String>{};
     for (final entry in raw) {
-      final tag = _extractTrendingTag(entry);
-      if (tag == null) continue;
+      final tag = _sanitizeTagValue(entry['tag']);
+      if (tag == null || tag.startsWith('@')) continue;
       final key = tag.toLowerCase();
       if (seen.contains(key)) continue;
       // The fallback ranks searches. A search frequency isn't a post count.
@@ -515,30 +497,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       seen.add(key);
     }
     return normalized;
-  }
-
-  String? _extractTrendingTag(Map<String, dynamic> topic) {
-    final rawTerm =
-        topic['tag'] ?? topic['term'] ?? topic['query'] ?? topic['search'];
-    if (rawTerm == null) return null;
-    final type = (topic['type'] ?? topic['category'] ?? topic['kind'] ?? '')
-        .toString()
-        .toLowerCase();
-    final rawString = rawTerm.toString().trim();
-    if (rawString.isEmpty) return null;
-    if (rawString.startsWith('@')) return null;
-
-    if (type.isNotEmpty &&
-        type != 'tag' &&
-        type != 'tags' &&
-        type != 'hashtag') {
-      if (!rawString.startsWith('#') && topic['tag'] == null) {
-        return null;
-      }
-    }
-
-    final sanitized = _sanitizeTagValue(rawString);
-    return sanitized;
   }
 
   String? _sanitizeTagValue(Object? raw) {
@@ -560,7 +518,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     try {
       final communityProvider = context.read<CommunityHubProvider>();
       combinedPosts.addAll(communityProvider.artFeedPosts);
-    } catch (_) {}
+    } catch (_) {
+      // Feed-local posts still provide fallback trending counts.
+    }
     if (combinedPosts.isEmpty) return const [];
 
     final counts = <String, Map<String, dynamic>>{};
@@ -621,7 +581,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       ..addAll(_followingPosts);
     try {
       local.addAll(context.read<CommunityHubProvider>().artFeedPosts);
-    } catch (_) {}
+    } catch (_) {
+      // Feed-local posts still provide tag-filter results.
+    }
     return local.where((post) {
       return post.tags.any((t) {
         final normalized =
@@ -739,7 +701,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         identity.label, handle.isEmpty ? '' : '@$handle', openSuggestion,
         leading: isInstitutionSuggestion
             ? KubusIdentityAvatar.forInstitution(identity,
-                institutionId: institutionId, cornerRadiusFactor: 0, radius: 17)
+                institutionId: institutionId, radius: 17)
             : KubusIdentityAvatar.fromIdentity(identity,
                 wallet: resolvedWallet,
                 subjectId: navigationId,
@@ -773,7 +735,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   /// The place a post would carry, typed here or held by the shared draft.
   String? get _composerPlace {
     final draft = context.read<CommunityHubProvider>().draft;
-    return _selectedLocation ?? draft.locationLabel ?? draft.location?.name;
+    return _selectedLocation ?? draft.locationLabel;
   }
 
   /// Every way out of the composer. The words stay for the next time; pictures
@@ -806,7 +768,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       _composerMedia.clear();
       _selectedLocation = null;
     });
-    if (hub.draft.locationLabel != null || hub.draft.location != null) {
+    if (hub.draft.locationLabel != null) {
       hub.setDraftLocation(null);
     }
     return true;
@@ -849,7 +811,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             onTap: () {},
             child: CommunityComposerSurface(
               width: 560,
-              maxHeight: 800,
               header: CommunityComposerHeaderBar(
                 padding: const EdgeInsets.fromLTRB(
                   KubusSpace.s34,
@@ -899,14 +860,21 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                           glyph: KubusGlyph.camera,
                           label: AppLocalizations.of(context)!
                               .communityComposerMediaAddPhotos,
-                          onPressed: _isPosting ? null : _pickPhotos,
+                          onPressed: _isPosting
+                              ? null
+                              : () => addCommunityComposerMedia(
+                                  context, _composerMedia),
                         ),
                         CommunityComposerMediaAddAction(
                           controller: _composerMedia,
                           glyph: KubusGlyph.video,
                           label: AppLocalizations.of(context)!
                               .communityComposerMediaAddVideo,
-                          onPressed: _isPosting ? null : _pickVideo,
+                          onPressed: _isPosting
+                              ? null
+                              : () => addCommunityComposerMedia(
+                                  context, _composerMedia,
+                                  video: true),
                         ),
                         CommunityComposerAddAction(
                           glyph: KubusGlyph.link,
@@ -935,13 +903,12 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                         ),
                       ],
                     ),
-                    _buildSubjectAttachmentCard(hub, showLink: false),
+                    _buildSubjectAttachmentCard(hub),
                     _buildLocationAttachmentCard(hub),
                   ],
                 ),
                 media: CommunityComposerMediaTray(
                   controller: _composerMedia,
-                  showFailure: false,
                 ),
                 failure: _composerFailureMessage == null
                     ? null

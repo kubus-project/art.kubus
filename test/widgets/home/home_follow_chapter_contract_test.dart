@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
-import 'package:art_kubus/widgets/community/community_post_card.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/home/home_following_section.dart';
 import 'package:art_kubus/widgets/home/home_flow.dart';
@@ -1478,26 +1477,6 @@ void main() {
           if (node.label.isNotEmpty && node.label.trim().isEmpty) node
       ], isEmpty);
       handle.dispose();
-    });
-
-    test('the flat Home card refuses a more-options control', () {
-      expect(
-          () => CommunityPostCard(
-                post: _post('c1', 'x'),
-                accentColor: Colors.blue,
-                onOpenPostDetail: (_) {},
-                homePanel: true,
-                onMoreOptions: () {},
-              ),
-          throwsAssertionError);
-      expect(
-          () => CommunityPostCard(
-                post: _post('c1', 'x'),
-                accentColor: Colors.blue,
-                onOpenPostDetail: (_) {},
-                onMoreOptions: () {},
-              ),
-          returnsNormally);
     });
   });
 }

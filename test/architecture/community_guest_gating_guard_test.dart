@@ -29,6 +29,7 @@ void main() {
   const mobileFeedLike =
       'lib/screens/community/community_screen_parts/community_screen_p4.dart';
   const postDetail = 'lib/screens/community/post_detail_screen.dart';
+  const sharedLike = 'lib/utils/community_post_navigation.dart';
   const groupFeed = 'lib/screens/community/group_feed_screen.dart';
   const desktopFeedParts =
       'lib/screens/desktop/community/desktop_community_screen_parts/';
@@ -36,14 +37,13 @@ void main() {
   const desktopFeedP3 = '${desktopFeedParts}desktop_community_screen_p3.dart';
   const desktopFeedP4 = '${desktopFeedParts}desktop_community_screen_p4.dart';
   const desktopBoard = '${desktopFeedParts}desktop_feed.dart';
+  const inlineComments = 'lib/widgets/community/community_inline_comments.dart';
   const messages = 'lib/screens/community/messages_screen.dart';
 
   group('post likes carry their intent', () {
     for (final entry in <(String, String, String)>[
-      (mobileFeedLike, 'void _toggleLike(int index)', 'mobile feed'),
+      (sharedLike, 'static Future<void> like(', 'shared'),
       (postDetail, 'Future<void> _toggleLike()', 'post detail'),
-      (groupFeed, 'Future<void> _toggleLike(', 'group feed'),
-      (desktopFeedP3, 'Future<void> _togglePostLike(', 'desktop feed'),
     ]) {
       test('${entry.$3} like is gated as a post like', () {
         final body = memberBody(read(entry.$1), entry.$2);
@@ -54,11 +54,19 @@ void main() {
         expect(body, contains('targetId:'), reason: entry.$3);
       });
     }
+
+    test('every feed likes through the shared like', () {
+      for (final feed in [mobileFeedLike, desktopFeedP3, groupFeed]) {
+        expect(read(feed), contains('CommunityPostNavigation.like('),
+            reason: feed);
+        expect(read(feed), isNot(contains('.togglePostLike(')), reason: feed);
+      }
+    });
   });
 
   group('a feed like returns the visitor to the feed', () {
     for (final entry in <(String, String, String)>[
-      (mobileFeedLike, 'void _toggleLike(int index)', 'mobile feed'),
+      (mobileFeedLike, 'void _toggleLike(CommunityPost post)', 'mobile feed'),
       (desktopFeedP3, 'Future<void> _togglePostLike(', 'desktop feed'),
     ]) {
       test('${entry.$3} like gate returns to /community, not the post', () {
@@ -70,21 +78,17 @@ void main() {
   });
 
   group('inline comments meet the gate before they are sent', () {
-    test('mobile feed inline comment submit is gated', () {
-      final body = memberBody(
-        read(mobileFeed),
-        'Future<void> submitInlineComment() async {',
-        indent: 4,
-      );
-      expect(body, contains('ContextualAuthGate()'));
-      expect(body, contains('PendingActionType.comment'));
-      expect(body.indexOf('ensureAuthenticated('),
-          lessThan(body.indexOf('addComment(')));
+    test('both feeds send through the one shared thread', () {
+      for (final feed in <String>[mobileFeed, desktopFeedP3]) {
+        expect(read(feed), contains('CommunityInlineComments.forPost('),
+            reason: feed);
+        expect(read(feed), isNot(contains('.addComment(')), reason: feed);
+      }
     });
 
-    test('desktop feed inline comment submit is gated', () {
+    test('the shared inline comment submit is gated', () {
       final body = memberBody(
-        read(desktopFeedP3),
+        read(inlineComments),
         'Future<void> submitInlineComment() async {',
         indent: 4,
       );
@@ -222,8 +226,7 @@ void main() {
     test('a comment typed before sign-in is kept for the journey', () {
       for (final entry in <(String, String, int)>[
         (postDetail, 'Future<void> _submitComment() async {', 2),
-        (mobileFeed, 'Future<void> submitInlineComment() async {', 4),
-        (desktopFeedP3, 'Future<void> submitInlineComment() async {', 4),
+        (inlineComments, 'Future<void> submitInlineComment() async {', 4),
       ]) {
         final body = memberBody(read(entry.$1), entry.$2, indent: entry.$3);
         expect(body, contains('rememberCommentDraftForAuth('),
@@ -234,17 +237,13 @@ void main() {
         expect(body, contains('parent?.authorName'), reason: entry.$1);
       }
       // A sent comment clears the draft, so it cannot come back on a later
-      // visit. Mobile and desktop feeds clear it in their submit paths too.
+      // visit. The thread both feeds share clears it in its submit path too.
       expect(
         memberBody(read(postDetail), 'Future<void> _submitComment() async {'),
         contains('takeCommentDraftForAuth('),
       );
       expect(
-        read(mobileFeed),
-        contains('takeCommentDraftForAuth('),
-      );
-      expect(
-        read(desktopFeedP3),
+        read(inlineComments),
         contains('takeCommentDraftForAuth('),
       );
     });

@@ -58,7 +58,7 @@ class _PendingActionContinuationHostState
     extends State<PendingActionContinuationHost> {
   bool _presenting = false;
   int _interruptedOffers = 0;
-  String? _viewedIdentityKey;
+  PendingActionIntent? _viewedIntent;
 
   @override
   Widget build(BuildContext context) {
@@ -100,8 +100,8 @@ class _PendingActionContinuationHostState
     }
 
     // A re-offer after an interruption is the same view, not a second one.
-    if (_viewedIdentityKey != intent.identityKey) {
-      _viewedIdentityKey = intent.identityKey;
+    if (!intent.isSameCapture(_viewedIntent)) {
+      _viewedIntent = intent;
       provider.markConfirmationViewed();
     }
 
@@ -131,20 +131,29 @@ class _PendingActionContinuationHostState
       return;
     }
 
+    if (decision == _ConfirmationDecision.superseded) {
+      _presenting = false;
+      if (mounted) setState(() {});
+      return;
+    }
+
     if (decision == _ConfirmationDecision.declined) {
       // Cancelling keeps the visitor exactly where they are, with public
       // browsing untouched.
-      await provider.decline();
+      await provider.decline(expectedIntent: intent);
       _presenting = false;
+      if (mounted && provider.isAwaitingConfirmation) setState(() {});
       return;
     }
 
     final result = await provider.confirm(
+      expectedIntent: intent,
       artworkProvider: artworkProvider,
       savedItemsProvider: savedItemsProvider,
     );
     _presenting = false;
     if (!mounted) return;
+    if (provider.isAwaitingConfirmation) setState(() {});
 
     final feedback = _feedbackFor(l10n, intent, result);
     if (feedback == null) return;
@@ -181,6 +190,9 @@ enum _ConfirmationDecision {
   confirmed,
   declined,
 
+  /// Another action took its place while the question stood open.
+  superseded,
+
   /// The question's route was removed (a route replacement) rather than closed by
   /// the visitor, so no decision was made.
   interrupted,
@@ -195,7 +207,7 @@ Future<_ConfirmationDecision> _showConfirmation(
   // the screen underneath, which is what tells the two kinds of `null` result
   // apart. Post-authentication navigation replaces routes; it never pops them.
   var closedByVisitor = false;
-  final result = await showKubusDialog<bool>(
+  final result = await showKubusDialog<_ConfirmationDecision>(
     context: context,
     useRootNavigator: false,
     tapBesideCloses: true,
@@ -206,21 +218,10 @@ Future<_ConfirmationDecision> _showConfirmation(
       child: _PendingActionQuestion(intent: intent),
     ),
   );
-  if (result == true) return _ConfirmationDecision.confirmed;
-  if (result == false || closedByVisitor) return _ConfirmationDecision.declined;
-  return _ConfirmationDecision.interrupted;
-}
-
-/// Asks the visitor to confirm the action they attempted before signing up.
-///
-/// Returns true only on an explicit confirmation; a tap beside it or back reads
-/// as "not now".
-Future<bool> showPendingActionConfirmationSheet(
-  BuildContext context, {
-  required PendingActionIntent intent,
-}) async {
-  final decision = await _showConfirmation(context, intent: intent);
-  return decision == _ConfirmationDecision.confirmed;
+  if (result != null) return result;
+  return closedByVisitor
+      ? _ConfirmationDecision.declined
+      : _ConfirmationDecision.interrupted;
 }
 
 class _PendingActionQuestion extends StatelessWidget {
@@ -230,6 +231,21 @@ class _PendingActionQuestion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A question closes itself when its action is no longer the one waiting.
+    // While it closes after an answer it is not the current route any more.
+    final waiting = context.select<PendingActionProvider, bool>(
+      (provider) =>
+          provider.isAwaitingConfirmation &&
+          intent.isSameCapture(provider.pending),
+    );
+    if (!waiting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        Navigator.of(context).pop(_ConfirmationDecision.superseded);
+      });
+    }
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
     final label = (intent.targetLabel ?? '').trim();
@@ -248,11 +264,13 @@ class _PendingActionQuestion extends StatelessWidget {
           : Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () =>
+              Navigator.of(context).pop(_ConfirmationDecision.declined),
           child: Text(l10n.activationGateNotNow),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
+          onPressed: () =>
+              Navigator.of(context).pop(_ConfirmationDecision.confirmed),
           child: Text(ActivationCopy.confirmationCta(l10n, intent)),
         ),
       ],

@@ -29,7 +29,7 @@ import '../../../utils/solana_network_label.dart';
 import '../../../utils/token_amount_display.dart';
 import '../../../utils/wallet_presentation_state.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../widgets/wallet/kubus_token_identity.dart';
+import '../../../utils/token_identity_rules.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../../widgets/wallet/wallet_transaction_history_sheet.dart';
 import '../../../widgets/navigation/kubus_page.dart';
@@ -40,7 +40,6 @@ import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import '../../../widgets/common/kubus_cube.dart';
-import '../../../widgets/common/kubus_tap_area.dart';
 import '../../../widgets/common/kubus_icon.dart';
 import '../../../widgets/common/kubus_ink_numeral.dart';
 import '../../../widgets/common/kubus_square_title.dart';
@@ -49,6 +48,7 @@ import '../../../widgets/common/kubus_whole_words.dart';
 import '../../../widgets/profile/profile_opening_geometry.dart';
 import '../../../widgets/home/home_parts.dart';
 import '../../../widgets/common/kubus_ground.dart';
+import '../../../utils/kubus_date_format.dart';
 
 class WalletHome extends StatefulWidget {
   const WalletHome({super.key});
@@ -94,14 +94,6 @@ class _WalletHomeState extends State<WalletHome>
   Widget? _standaloneDesktopBack(AppLocalizations l10n) {
     if (DesktopShellScope.of(context) != null) return null;
     return HomeSquare(KubusGlyph.back, l10n.commonBack, _leaveWallet);
-  }
-
-  Future<void> _handleReadOnlyReconnect(WalletProvider walletProvider) async {
-    await WalletReconnectAction.handleReadOnlyReconnect(
-      context: context,
-      walletProvider: walletProvider,
-      refreshBackendSession: true,
-    );
   }
 
   @override
@@ -400,6 +392,18 @@ class _WalletHomeState extends State<WalletHome>
     );
   }
 
+  /// The KUB8, SOL and edition figures as the page writes them: hidden on
+  /// request, and a balance that has not been read is not zero.
+  (String, String, String?) _balanceTexts(
+    WalletProvider walletProvider,
+    List<Token> tokens,
+    String? editionCount,
+  ) {
+    if (!walletProvider.isBalanceVisible) return ('••••', '••••', '••••');
+    if (tokens.isEmpty) return ('–', '–', editionCount);
+    return (_getKub8Balance(), _getSolBalance(), editionCount);
+  }
+
   Widget _buildPhoneWalletContent({
     required String? walletAddress,
     required WalletProvider walletProvider,
@@ -430,18 +434,8 @@ class _WalletHomeState extends State<WalletHome>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              final balanceVisible = walletProvider.isBalanceVisible;
-              final kub8Balance = !balanceVisible
-                  ? '••••'
-                  : tokens.isEmpty
-                      ? '–'
-                      : _getKub8Balance();
-              final solBalance = !balanceVisible
-                  ? '••••'
-                  : tokens.isEmpty
-                      ? '–'
-                      : _getSolBalance();
-              final editionAmount = balanceVisible ? editionCount : '••••';
+              final (kub8Balance, solBalance, editionAmount) =
+                  _balanceTexts(walletProvider, tokens, editionCount);
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,93 +544,13 @@ class _WalletHomeState extends State<WalletHome>
         ],
       );
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final steps = KubusStairSteps.fit(
-          grid: KubusGrid.of(context),
-          width: constraints.maxWidth,
-          count: items.length,
-          columnWidth: 48 * math.sqrt(3),
-          step: 88,
-        );
-        final edge = KubusCube.edgeFor(steps.column);
-        final labelStyle =
-            KubusCube.labelStyle(KubusFamilyColors.of(context).ink);
-        final textScaler = MediaQuery.textScalerOf(context);
-        var height = 0.0;
-        for (final (index, item) in items.indexed) {
-          final label = TextPainter(
-            text: TextSpan(text: item.label, style: labelStyle),
-            textDirection: Directionality.of(context),
-            textScaler: textScaler,
-            maxLines: 2,
-          )..layout(maxWidth: steps.column + 2 * KubusCube.labelOverhang);
-          height = math.max(
-            height,
-            steps.rise * index + 2 * edge + KubusSpace.s13 + label.height,
-          );
-          label.dispose();
-        }
-
-        return SizedBox(
-          key: const Key('wallet_home_action_stair'),
-          width: constraints.maxWidth,
-          height: height,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              for (final (index, item) in items.indexed)
-                Positioned(
-                  // The label may be wider than its cube; the cube stands on
-                  // the step.
-                  left: steps.x(index) - KubusCube.labelOverhang,
-                  top: steps.rise * index,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      KubusCube(
-                        item: KubusCubeItem.place(
-                          id: item.id,
-                          label: item.label,
-                          semanticLabel: item.semanticLabel,
-                          glyph: item.glyph!,
-                          onPressed: item.onPressed ?? _inertRowPress,
-                          isNew: item.isNew,
-                          current: item.current,
-                          showLabel: false,
-                          drop: item.drop,
-                          onDropped: item.onDropped,
-                          labelReach: item.labelReach,
-                        ),
-                        width: steps.column,
-                        slant: KubusSlant.falling,
-                      ),
-                      // The words open the same page as their cube.
-                      ExcludeSemantics(
-                        child: KubusTapArea(
-                          onTap: item.onPressed,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: steps.column + 2 * KubusCube.labelOverhang,
-                            padding: const EdgeInsets.only(top: KubusSpace.s13),
-                            child: Text(
-                              item.label,
-                              style: labelStyle,
-                              textAlign: TextAlign.center,
-                              textScaler: textScaler,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+    return SizedBox(
+      key: const Key('wallet_home_action_stair'),
+      child: KubusCubeStair(
+        items: items,
+        columnWidth: 48 * math.sqrt(3),
+        step: 88,
+      ),
     );
   }
 
@@ -721,10 +635,10 @@ class _WalletHomeState extends State<WalletHome>
       WalletCustodyStatusPanel(
         authority: authority,
         summary: true,
-        hasOtherInkAction: true,
         // Reconnect, above, restores it as well.
-        onRestoreSigner:
-            readOnly ? null : () => _handleReadOnlyReconnect(walletProvider),
+        onRestoreSigner: readOnly
+            ? null
+            : () => WalletReconnectAction.reconnect(context, walletProvider),
         onConnectExternalWallet: () =>
             openConnectWallet(context, external: true),
         notice: readOnly
@@ -739,7 +653,8 @@ class _WalletHomeState extends State<WalletHome>
                   ),
                   HomeLink(
                     l10n.commonReconnect,
-                    () => _handleReadOnlyReconnect(walletProvider),
+                    () => WalletReconnectAction.reconnect(
+                        context, walletProvider),
                     start: true,
                   ),
                 ],
@@ -900,19 +815,8 @@ class _WalletHomeState extends State<WalletHome>
           0.0,
           geometry.pageWidth - 40 * scale - geometry.personLeft,
         );
-        // A balance that has not been read is not zero.
-        final kub8Balance = !walletProvider.isBalanceVisible
-            ? '••••'
-            : tokens.isEmpty
-                ? '–'
-                : _getKub8Balance();
-        final solBalance = !walletProvider.isBalanceVisible
-            ? '••••'
-            : tokens.isEmpty
-                ? '–'
-                : _getSolBalance();
-        final editionAmount =
-            walletProvider.isBalanceVisible ? editionCount : '••••';
+        final (kub8Balance, solBalance, editionAmount) =
+            _balanceTexts(walletProvider, tokens, editionCount);
         final items =
             _walletActionItems(l10n, walletProvider, authority, swapEnabled);
         // A long word reaches past the content's edge: the balance then
@@ -987,7 +891,6 @@ class _WalletHomeState extends State<WalletHome>
                 key: const Key('wallet_home_action_stair'),
                 child: KubusCubeStair(
                   items: items,
-                  slant: KubusSlant.falling,
                   columnWidth: 114 * scale,
                   step: 122 * scale,
                 ),
@@ -1298,7 +1201,8 @@ class _WalletHomeState extends State<WalletHome>
               ? null
               : authority.recoveryNeeded
                   ? _openBackupProtection
-                  : () => _handleReadOnlyReconnect(walletProvider),
+                  : () =>
+                      WalletReconnectAction.reconnect(context, walletProvider),
           roles: roles,
           scale: scale,
         ),
@@ -1460,12 +1364,7 @@ class _WalletHomeState extends State<WalletHome>
         ),
       _ => null,
     };
-    final age = DateTime.now().difference(transaction.timestamp).inMinutes;
-    final time = age >= 1440
-        ? l10n.walletHomeTimeAgoDays(age ~/ 1440)
-        : age >= 60
-            ? l10n.walletHomeTimeAgoHours(age ~/ 60)
-            : l10n.walletHomeTimeAgoMinutes(age < 0 ? 0 : age);
+    final time = KubusDateFormat.relative(l10n, transaction.timestamp);
     final amount = transaction.token.trim().isEmpty ||
             (transaction.type == TransactionType.swap &&
                 transaction.swapToToken != null &&
@@ -1539,7 +1438,7 @@ class _WalletHomeState extends State<WalletHome>
   String _getSolBalance() {
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final solTokens = walletProvider.tokens.where(
-      (token) => KubusTokenIdentity.isCanonicalSol(token.contractAddress),
+      (token) => TokenIdentityRules.isCanonicalSol(token.contractAddress),
     );
     return _balanceText(solTokens.isEmpty ? null : solTokens.first);
   }
@@ -1604,8 +1503,8 @@ class _WalletHomeState extends State<WalletHome>
     final mint = token.contractAddress.trim();
     // Any token can call itself KUB8. The address decides, so a token that is
     // not one of the two known ones shows its own.
-    final known = KubusTokenIdentity.isCanonicalKub8(mint) ||
-        KubusTokenIdentity.isCanonicalSol(mint);
+    final known = TokenIdentityRules.isCanonicalKub8(mint) ||
+        TokenIdentityRules.isCanonicalSol(mint);
     final balance =
         walletProvider.isBalanceVisible ? _balanceText(token) : '••••';
     final symbol = token.symbol.toUpperCase();
@@ -1707,7 +1606,7 @@ class _WalletHomeState extends State<WalletHome>
 
   void _openSendScreen(WalletProvider walletProvider, bool canTransact) {
     if (!canTransact) {
-      _handleReadOnlyReconnect(walletProvider);
+      WalletReconnectAction.reconnect(context, walletProvider);
       return;
     }
     Navigator.of(
@@ -1717,7 +1616,7 @@ class _WalletHomeState extends State<WalletHome>
 
   void _openSwapScreen(WalletProvider walletProvider, bool canTransact) {
     if (!canTransact) {
-      _handleReadOnlyReconnect(walletProvider);
+      WalletReconnectAction.reconnect(context, walletProvider);
       return;
     }
     Navigator.of(

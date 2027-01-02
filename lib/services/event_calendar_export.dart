@@ -76,14 +76,9 @@ class EventCalendarExport {
       (raw == null || !RegExp(r'[.,]\d*[1-9]').hasMatch(raw));
 
   static String _location(KubusEvent event) => [
-        event.venue?.name ?? event.locationName,
-        event.venue?.city ?? event.city,
-        event.venue?.country ?? event.country,
-      ]
-          .whereType<String>()
-          .map((part) => part.trim())
-          .where((part) => part.isNotEmpty)
-          .join(', ');
+        placeLine(event.placeName, event.placeTown),
+        (event.venue?.country ?? event.country ?? '').trim(),
+      ].where((part) => part.isNotEmpty).join(', ');
 
   static String? _httpSource(KubusEvent event) {
     final source = event.sourceAttribution?.sourceUrl;

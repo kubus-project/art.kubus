@@ -188,7 +188,6 @@ class ProfileEventShowcaseData {
   factory ProfileEventShowcaseData.fromMap(
     Map<String, dynamic> data, {
     required String fallbackTitle,
-    required String fallbackLocation,
   }) {
     return ProfileEventShowcaseData(
       id: _firstString(data, const ['id', 'event_id', 'eventId']),
@@ -215,7 +214,7 @@ class ProfileEventShowcaseData {
             data['location_name'],
             data['location'],
           ]) ??
-          fallbackLocation,
+          '',
     );
   }
 }
@@ -409,11 +408,7 @@ int _readInt(
   return 0;
 }
 
-int? _readNullableInt(
-  Map<String, dynamic> data,
-  List<String> keys, {
-  List<String> nestedMaps = const [],
-}) {
+int? _readNullableInt(Map<String, dynamic> data, List<String> keys) {
   int? parse(dynamic value) {
     if (value is int) return value;
     if (value is num) return value.toInt();
@@ -423,14 +418,6 @@ int? _readNullableInt(
   for (final key in keys) {
     final value = parse(data[key]);
     if (value != null) return value;
-  }
-  for (final mapKey in nestedMaps) {
-    final nested = data[mapKey];
-    if (nested is! Map) continue;
-    for (final key in keys) {
-      final value = parse(nested[key]);
-      if (value != null) return value;
-    }
   }
   return null;
 }

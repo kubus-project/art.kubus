@@ -298,16 +298,23 @@ void main() {
     );
 
     // Verify initial state
-    expect(provider.isArtistSaved('artist-1'), isFalse);
+    expect(provider.savedArtistItems.any((item) => item.id == 'artist-1'),
+        isFalse);
 
     // Toggle on
-    await provider.setArtistSaved('artist-1', true);
-    expect(provider.isArtistSaved('artist-1'), isTrue);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.artist,
+      id: 'artist-1',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
+    expect(
+        provider.savedArtistItems.any((item) => item.id == 'artist-1'), isTrue);
     expect(provider.savedArtistsCount, equals(1));
 
     // Toggle off
-    await provider.setArtistSaved('artist-1', false);
-    expect(provider.isArtistSaved('artist-1'), isFalse);
+    await provider.removeItem(SavedItemType.artist, 'artist-1');
+    expect(provider.savedArtistItems.any((item) => item.id == 'artist-1'),
+        isFalse);
     expect(provider.savedArtistsCount, equals(0));
   });
 
@@ -880,14 +887,21 @@ void main() {
       repository: _FakeSavedItemsRepository(),
     );
 
-    expect(provider.isGroupSaved('group-1'), isFalse);
+    expect(
+        provider.savedGroupItems.any((item) => item.id == 'group-1'), isFalse);
 
-    await provider.setGroupSaved('group-1', true);
-    expect(provider.isGroupSaved('group-1'), isTrue);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.group,
+      id: 'group-1',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
+    expect(
+        provider.savedGroupItems.any((item) => item.id == 'group-1'), isTrue);
     expect(provider.savedGroupsCount, equals(1));
 
-    await provider.setGroupSaved('group-1', false);
-    expect(provider.isGroupSaved('group-1'), isFalse);
+    await provider.removeItem(SavedItemType.group, 'group-1');
+    expect(
+        provider.savedGroupItems.any((item) => item.id == 'group-1'), isFalse);
     expect(provider.savedGroupsCount, equals(0));
   });
 
@@ -896,14 +910,21 @@ void main() {
       repository: _FakeSavedItemsRepository(),
     );
 
-    expect(provider.isMarkerSaved('marker-1'), isFalse);
+    expect(provider.savedMarkerItems.any((item) => item.id == 'marker-1'),
+        isFalse);
 
-    await provider.setMarkerSaved('marker-1', true);
-    expect(provider.isMarkerSaved('marker-1'), isTrue);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.marker,
+      id: 'marker-1',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
+    expect(
+        provider.savedMarkerItems.any((item) => item.id == 'marker-1'), isTrue);
     expect(provider.savedMarkersCount, equals(1));
 
-    await provider.setMarkerSaved('marker-1', false);
-    expect(provider.isMarkerSaved('marker-1'), isFalse);
+    await provider.removeItem(SavedItemType.marker, 'marker-1');
+    expect(provider.savedMarkerItems.any((item) => item.id == 'marker-1'),
+        isFalse);
     expect(provider.savedMarkersCount, equals(0));
   });
 
@@ -957,7 +978,8 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     await provider.initialize();
 
-    expect(provider.isArtistSaved('artist-1'), isFalse);
+    expect(provider.savedArtistItems.any((item) => item.id == 'artist-1'),
+        isFalse);
     expect(provider.isPostSaved('post-1'), isTrue);
     expect(provider.savedArtistsCount, equals(0));
     expect(provider.savedPostsCount, equals(1));
@@ -1133,7 +1155,8 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     await provider.initialize();
 
-    expect(provider.isArtistSaved('artist-pending'), isTrue);
+    expect(provider.savedArtistItems.any((item) => item.id == 'artist-pending'),
+        isTrue);
   });
 
   test('backend refresh does not resurrect pending offline unsave', () async {
@@ -1152,7 +1175,8 @@ void main() {
     final provider = SavedItemsProvider(repository: repository);
     await provider.initialize();
 
-    expect(provider.isMarkerSaved('marker-unsaved'), isFalse);
+    expect(provider.savedMarkerItems.any((item) => item.id == 'marker-unsaved'),
+        isFalse);
   });
 
   test('batch hydration updates visible saved status from backend', () async {
@@ -1169,8 +1193,10 @@ void main() {
       SavedItemType.marker: ['marker-3'],
     });
 
-    expect(provider.isArtistSaved('artist-2'), isTrue);
-    expect(provider.isMarkerSaved('marker-3'), isTrue);
+    expect(
+        provider.savedArtistItems.any((item) => item.id == 'artist-2'), isTrue);
+    expect(
+        provider.savedMarkerItems.any((item) => item.id == 'marker-3'), isTrue);
   });
 
   test(
@@ -1231,10 +1257,12 @@ void main() {
       final provider = SavedItemsProvider(repository: repository);
       final post = CommunityPost(
         id: 'post-42',
-        authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-          'id': 'author-1',
-          'walletAddress': 'wallet-1',
-          'displayName': 'Artist One',
+        authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+          'author': {
+            'id': 'author-1',
+            'walletAddress': 'wallet-1',
+            'displayName': 'Artist One',
+          }
         }, fallbackLabel: 'Unknown author'),
         content: 'A community post',
         timestamp: DateTime(2025, 1, 3),
@@ -1267,14 +1295,16 @@ void main() {
 
       final provider = SavedItemsProvider(repository: repository);
       await provider.initialize();
-      expect(provider.isGroupSaved('group-9'), isTrue);
+      expect(
+          provider.savedGroupItems.any((item) => item.id == 'group-9'), isTrue);
 
       await provider.resetForLogout();
       expect(provider.totalSavedCount, equals(0));
       expect(repository.clearCachedStateCalled, isTrue);
 
       await provider.initialize();
-      expect(provider.isGroupSaved('group-9'), isTrue);
+      expect(
+          provider.savedGroupItems.any((item) => item.id == 'group-9'), isTrue);
     },
   );
 }

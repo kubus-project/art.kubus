@@ -23,11 +23,13 @@ final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 CommunityPost _post(String id, {String wallet = 'w', double? distanceKm}) =>
     CommunityPost(
       id: id,
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': 'N$wallet',
-          'username': wallet,
-          'walletAddress': wallet
+          'author': {
+            'displayName': 'N$wallet',
+            'username': wallet,
+            'walletAddress': wallet
+          }
         },
         fallbackLabel: 'x',
       ),
@@ -179,7 +181,6 @@ class _HeldInteractionRead extends CommunityInteractionsProvider {
   @override
   Future<void> refreshPostStates(
     Iterable<CommunityPost> posts, {
-    bool force = false,
     int? since,
     bool strict = false,
     void Function()? onDispatch,

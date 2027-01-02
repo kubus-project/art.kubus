@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
+import '../../utils/kubus_text_size.dart';
 import '../../utils/programme_schedule.dart';
 import '../common/kubus_ink_numeral.dart';
 import 'record_opening.dart';
@@ -166,11 +167,15 @@ class RecordDateSquare extends StatelessWidget {
     var months = [for (final day in days) day.monthLabel];
     var number = figure(89 * scale);
     final figures = [
-      for (final day in days) _widthOf(context, day.numericDayLabel, number)
+      for (final day in days)
+        kubusLineWidth(context, day.numericDayLabel, number)
     ];
     double needed(List<String> months, double share) => [
           for (var i = 0; i < days.length; i++)
-            math.max(figures[i] * share, _widthOf(context, months[i], month))
+            math.max(
+              figures[i] * share,
+              kubusLineWidth(context, months[i], month),
+            )
         ].fold((21 + 2 * 8) * scale, (sum, part) => sum + part);
     // Shrunk together with its days, the month would fall under the smallest
     // letters of the app: the days give way first, then the month is short.
@@ -194,8 +199,8 @@ class RecordDateSquare extends StatelessWidget {
     // in the middle of the room between the two days all the same.
     final overhang = math.max(
       0.0,
-      _widthOf(context, months.first, month) -
-          _widthOf(context, start.numericDayLabel, number),
+      kubusLineWidth(context, months.first, month) -
+          kubusLineWidth(context, start.numericDayLabel, number),
     );
     final size = MediaQuery.textScalerOf(context).scale(number.fontSize!);
     final inkLead = days.fold<double>(
@@ -259,18 +264,6 @@ class RecordDateSquare extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  double _widthOf(BuildContext context, String text, TextStyle style) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
   }
 
   Widget _line(String text, TextStyle style, {Key? key}) => Text(

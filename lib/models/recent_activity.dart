@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 /// Activity categories supported by the unified recent activity feed.
 enum ActivityCategory {
   like,
@@ -127,8 +125,6 @@ class RecentActivity {
     DateTime? timestamp,
     bool? isRead,
     String? actorName,
-    String? actorAvatar,
-    String? actionUrl,
     Map<String, dynamic>? metadata,
   }) {
     return RecentActivity(
@@ -139,52 +135,9 @@ class RecentActivity {
       timestamp: timestamp ?? this.timestamp,
       isRead: isRead ?? this.isRead,
       actorName: actorName ?? this.actorName,
-      actorAvatar: actorAvatar ?? this.actorAvatar,
-      actionUrl: actionUrl ?? this.actionUrl,
+      actorAvatar: actorAvatar,
+      actionUrl: actionUrl,
       metadata: metadata ?? this.metadata,
     );
-  }
-
-  factory RecentActivity.fromJson(Map<String, dynamic> json) {
-    final meta = <String, dynamic>{};
-    if (json['metadata'] is Map<String, dynamic>) {
-      meta.addAll(json['metadata'] as Map<String, dynamic>);
-    }
-    if (json['metadata'] is String) {
-      try {
-        final decoded = jsonDecode(json['metadata'] as String) as Map<String, dynamic>;
-        meta.addAll(decoded);
-      } catch (_) {
-        meta['rawMetadata'] = json['metadata'];
-      }
-    }
-
-    return RecentActivity(
-      id: json['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      category: activityCategoryFromString(json['category']?.toString()),
-      title: json['title']?.toString() ?? 'Activity',
-      description: json['description']?.toString() ?? '',
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ?? DateTime.now(),
-      isRead: json['isRead'] as bool? ?? true,
-      actorName: json['actorName']?.toString(),
-      actorAvatar: json['actorAvatar']?.toString(),
-      actionUrl: json['actionUrl']?.toString(),
-      metadata: meta,
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'category': category.name,
-      'title': title,
-      'description': description,
-      'timestamp': timestamp.toIso8601String(),
-      'isRead': isRead,
-      if (actorName != null) 'actorName': actorName,
-      if (actorAvatar != null) 'actorAvatar': actorAvatar,
-      if (actionUrl != null) 'actionUrl': actionUrl,
-      if (metadata.isNotEmpty) 'metadata': metadata,
-    };
   }
 }

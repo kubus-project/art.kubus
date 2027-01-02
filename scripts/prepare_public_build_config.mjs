@@ -66,7 +66,6 @@ if (!['true', 'false'].includes(supportTicketsEnabled)) {
 const buildMetadata = [
   'KUBUS_APP_VERSION',
   'KUBUS_BUILD_NUMBER',
-  'KUBUS_BUILD_DATE',
 ];
 
 const missing = required.filter((name) => !(process.env[name] || '').trim());
@@ -145,7 +144,7 @@ const suppliedBuildMetadata = Object.fromEntries(
 );
 const suppliedBuildMetadataCount = Object.values(suppliedBuildMetadata).filter(Boolean).length;
 if (suppliedBuildMetadataCount > 0 && suppliedBuildMetadataCount !== buildMetadata.length) {
-  console.error('CI build metadata must provide version, build number, and build date together.');
+  console.error('CI build metadata must provide version and build number together.');
   process.exit(1);
 }
 if (suppliedBuildMetadataCount === buildMetadata.length) {
@@ -155,10 +154,6 @@ if (suppliedBuildMetadataCount === buildMetadata.length) {
   }
   if (!/^\d+$/.test(suppliedBuildMetadata.KUBUS_BUILD_NUMBER)) {
     console.error('KUBUS_BUILD_NUMBER must be an integer.');
-    process.exit(1);
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(suppliedBuildMetadata.KUBUS_BUILD_DATE)) {
-    console.error('KUBUS_BUILD_DATE must use YYYY-MM-DD.');
     process.exit(1);
   }
   Object.assign(values, suppliedBuildMetadata);

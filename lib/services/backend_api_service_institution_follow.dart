@@ -166,11 +166,11 @@ extension InstitutionFollowTransport on BackendApiService {
     String path,
     String key,
     T Function(Map<String, dynamic>) parse, {
-    required int limit,
     required String? cursor,
     required Completer<void> abort,
     HomeFollowingEventPeriod? period,
   }) async {
+    const limit = 20;
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: {
       'limit': '$limit',
       if (cursor != null) 'cursor': cursor,
@@ -203,7 +203,6 @@ extension InstitutionFollowTransport on BackendApiService {
   }
 
   Future<HomeFollowingPageDto<CommunityPost>> getHomeFollowedPosts({
-    int limit = 20,
     String? cursor,
   }) {
     const path = '/api/community/posts/following';
@@ -216,7 +215,6 @@ extension InstitutionFollowTransport on BackendApiService {
         path,
         'data',
         _communityPostFromBackendJson,
-        limit: limit,
         cursor: cursor,
         abort: abort,
       ),
@@ -225,7 +223,6 @@ extension InstitutionFollowTransport on BackendApiService {
 
   Future<HomeFollowingPageDto<FollowedInstitutionEventDto>>
       getHomeFollowedInstitutionEvents({
-    int limit = 20,
     String? cursor,
     HomeFollowingEventPeriod? period,
   }) {
@@ -239,7 +236,6 @@ extension InstitutionFollowTransport on BackendApiService {
         path,
         'events',
         FollowedInstitutionEventDto._,
-        limit: limit,
         cursor: cursor,
         abort: abort,
         period: period,

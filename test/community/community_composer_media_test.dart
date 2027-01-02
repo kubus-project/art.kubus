@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:art_kubus/community/community_composer_media.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:image_picker/image_picker.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
 CommunityComposerPickedMedia _image(String name) =>
     CommunityComposerPickedMedia(
@@ -45,10 +48,89 @@ class _HeldVideoFile extends XFile {
   }
 }
 
+class _Picker extends ImagePickerPlatform {
+  _Picker(this.files);
+  final Future<List<XFile>> files;
+
+  @override
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) =>
+      files;
+
+  @override
+  Future<XFile?> getVideo({
+    required ImageSource source,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    Duration? maxDuration,
+  }) async =>
+      _video('clip.mp4').file;
+}
+
 List<String> _names(CommunityComposerMediaController controller) =>
     controller.items.map((item) => item.name).toList();
 
 void main() {
+  group('choosing media for a post', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    Future<BuildContext> page(WidgetTester tester, _Picker picker) async {
+      final before = ImagePickerPlatform.instance;
+      ImagePickerPlatform.instance = picker;
+      addTearDown(() => ImagePickerPlatform.instance = before);
+      await tester.pumpWidget(const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: SizedBox()),
+      ));
+      return tester.element(find.byType(SizedBox).first);
+    }
+
+    testWidgets('says what did not fit, and then that the post is full',
+        (tester) async {
+      final media =
+          CommunityComposerMediaController(maxItems: 3, postersEnabled: false);
+      addTearDown(media.dispose);
+      final context = await page(
+          tester,
+          _Picker(Future.value(
+              [for (var i = 0; i < 3; i++) _image('photo-$i.jpg').file])));
+      await addCommunityComposerMedia(context, media,
+          video: true, isCurrent: () => true);
+      expect(_names(media), ['clip.mp4']);
+
+      await tester.runAsync(() =>
+          addCommunityComposerMedia(context, media, isCurrent: () => true));
+      await tester.pump();
+      expect(_names(media), ['clip.mp4', 'photo-0.jpg', 'photo-1.jpg']);
+      expect(find.text(l10n.communityComposerMediaTrimmed(2, 3, 3)),
+          findsOneWidget);
+
+      ScaffoldMessenger.of(context).clearSnackBars();
+      await tester.pumpAndSettle();
+      await addCommunityComposerMedia(context, media, isCurrent: () => true);
+      await tester.pump();
+      expect(media.length, 3);
+      expect(find.text(l10n.communityComposerMediaLimitReached(3)),
+          findsOneWidget);
+    });
+
+    testWidgets('a choice made for a post that is gone is dropped',
+        (tester) async {
+      final files = Completer<List<XFile>>();
+      final media = CommunityComposerMediaController();
+      addTearDown(media.dispose);
+      final context = await page(tester, _Picker(files.future));
+      var current = true;
+      final adding =
+          addCommunityComposerMedia(context, media, isCurrent: () => current);
+      current = false;
+      files.complete([_image('photo.jpg').file]);
+      await tester.runAsync(() => adding);
+      expect(media.isEmpty, isTrue);
+    });
+  });
+
   group('ordering and kinds', () {
     test('keeps picks in order across images and videos', () {
       final controller = CommunityComposerMediaController();

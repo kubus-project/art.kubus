@@ -13,15 +13,13 @@ import '../../services/spatial_device_class.dart';
 import '../../services/spatial_web_delivery.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../common/kubus_account_watch.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_problem_line.dart';
 import '../common/kubus_pressable.dart';
 import '../home/home_parts.dart';
 import '../inline_loading.dart';
+import 'spatial_large_confirm.dart';
 import '../kubus_button.dart';
-import '../glass_components.dart';
-import '../common/kubus_whole_words.dart';
 
 Widget buildSpatialViewer({
   required BuildContext context,
@@ -441,11 +439,13 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
         label: variant?.role == 'spatial_archive'
             ? ((variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadArchiveQualityWithSize(
-                    NodeStatePresentation.formatBytes(variant!.sizeBytes))
+                    NodeStatePresentation.formatBytes(variant!.sizeBytes,
+                        locale: l10n.localeName))
                 : l10n.spatialLoadArchiveQuality)
             : (variant?.sizeBytes ?? 0) > 0
                 ? l10n.spatialLoadFullQualityWithSize(
-                    NodeStatePresentation.formatBytes(variant!.sizeBytes))
+                    NodeStatePresentation.formatBytes(variant!.sizeBytes,
+                        locale: l10n.localeName))
                 : l10n.spatialLoadFullQuality,
       );
 
@@ -466,35 +466,8 @@ class _NativeSpatialViewerState extends State<_NativeSpatialViewer> {
     if (_confirmingQuality) return;
     _confirmingQuality = true;
     try {
-      final l10n = AppLocalizations.of(context)!;
-      final archive = variant.role == 'spatial_archive';
-      final confirmed = await showAccountDialog<bool>(
-        context: context,
-        builder: (dialogContext) => KubusAlertDialog(
-          title: KubusWholeWords(
-            child: Text(archive
-                ? l10n.spatialArchiveConfirmTitle
-                : l10n.spatialFullConfirmTitle),
-          ),
-          content: Text(
-            variant.sizeBytes > 0
-                ? l10n.spatialArchiveConfirmBody(
-                    NodeStatePresentation.formatBytes(variant.sizeBytes))
-                : l10n.spatialArchiveConfirmBodyUnknownSize,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              child: Text(l10n.commonContinue),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-            ),
-          ],
-        ),
-      );
-      if (confirmed == true && mounted) await _initialize(variant);
+      final confirmed = await showLargeSpatialConfirm(context, variant);
+      if (confirmed && mounted) await _initialize(variant);
     } finally {
       _confirmingQuality = false;
     }

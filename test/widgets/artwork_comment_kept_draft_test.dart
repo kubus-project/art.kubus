@@ -82,7 +82,6 @@ void main() {
     _SentComments provider, {
     ValueNotifier<Artwork?>? shown,
     double sideGutter = 21,
-    bool initiallyExpanded = true,
     VoidCallback? onClose,
   }) async {
     tester.view.physicalSize = const Size(800, 1200);
@@ -115,7 +114,6 @@ void main() {
                 artwork: artwork!,
                 isSignedIn: true,
                 sideGutter: sideGutter,
-                initiallyExpanded: initiallyExpanded,
                 onClose: onClose,
               ),
             ),
@@ -173,7 +171,6 @@ void main() {
     await showCard(
       tester,
       _SentComments(),
-      initiallyExpanded: false,
       onClose: () => closeTaps++,
     );
 

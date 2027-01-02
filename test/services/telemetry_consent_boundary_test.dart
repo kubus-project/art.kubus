@@ -365,7 +365,7 @@ void main() {
       final first = svc.currentSessionId;
       expect(first, isNotNull);
 
-      // ConfigProvider notifications (crash reporting, server version) re-assert
+      // ConfigProvider notifications re-assert
       // the same availability; they must not split the session.
       svc.setAnalyticsPreferenceEnabled(true);
       svc.setAnalyticsPreferenceEnabled(true);

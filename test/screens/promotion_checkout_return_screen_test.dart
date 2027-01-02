@@ -28,8 +28,9 @@ Future<AppLocalizations> _open(
       home: const SizedBox.shrink(),
     ),
   );
-  unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push<dynamic>(
-      ArtKubus.buildRouteForTesting(RouteSettings(name: address))));
+  unawaited(tester
+      .state<NavigatorState>(find.byType(Navigator))
+      .push<dynamic>(ArtKubus.buildRoute(RouteSettings(name: address))));
   await tester.pumpAndSettle();
   return AppLocalizations.delegate.load(Locale(language));
 }

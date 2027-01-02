@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/config.dart';
 import '../../features/web3/web3_entry_gate.dart';
@@ -29,6 +28,7 @@ import '../../widgets/navigation/kubus_page.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../desktop/desktop_shell_scope.dart';
 import '../../utils/kubus_date_format.dart';
+import '../../utils/external_link_opener.dart';
 
 /// The badges of the Found series and the finds each one asks for.
 const Set<String> _foundSeries = {
@@ -472,11 +472,10 @@ class _FoundScreenState extends State<FoundScreen>
     final url = artwork.canUsePublicMedia
         ? ArtworkMediaResolver.resolveCover(artwork: artwork)
         : null;
-    if (url == null || url.isEmpty) return drawing;
     return KubusCachedImage(
       imageUrl: url,
       fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => drawing,
+      placeholderBuilder: (_) => drawing,
     );
   }
 
@@ -514,8 +513,7 @@ class _FoundScreenState extends State<FoundScreen>
           TextButton(
             key: const Key('found-claim'),
             style: _linkStyle(context),
-            onPressed: () => unawaited(
-                launchUrl(claim, mode: LaunchMode.externalApplication)),
+            onPressed: () => unawaited(openExternalLink(context, claim)),
             child: Text(l10n.exhibitionDetailPoapClaimAction),
           ),
       ],

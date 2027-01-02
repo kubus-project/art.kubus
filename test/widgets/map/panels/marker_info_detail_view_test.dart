@@ -6,11 +6,9 @@ import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/marker_attribution_section.dart';
-import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:art_kubus/widgets/map/panels/marker_info_detail_view.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
-import 'package:art_kubus/widgets/common/kubus_reading_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -365,7 +363,6 @@ void main() {
     expect(find.byType(KubusOffsetBlock), findsOneWidget);
     expect(find.byType(KubusDetailPanel), findsNothing);
     expect(find.byType(BackdropFilter), findsNothing);
-    expect(find.byType(KubusReadingSurface), findsNothing);
     for (var index = 0; index < 6; index++) {
       expect(find.text('Action $index'), findsOneWidget);
     }
@@ -381,7 +378,6 @@ void main() {
     await tester.pump();
     expect(actionTaps, 1);
     expect(closeTaps, 1);
-    expect(find.byType(DetailSecondaryActionCluster), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

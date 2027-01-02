@@ -184,7 +184,7 @@ void main() {
       );
 
       // Owning a Node must never require a relay.
-      expect(config.relayAvailableAt(_now), isFalse);
+      expect(config.turn?.isUsableAt(_now) ?? false, isFalse);
       expect(config.toIceServers(_now), hasLength(1));
     });
 
@@ -282,19 +282,6 @@ void main() {
         config.toIceServers(_now.add(const Duration(minutes: 6))),
         hasLength(1),
       );
-    });
-
-    test('the credential never appears in log output', () {
-      final credentials = TurnCredentials(
-        urls: const ['turn:relay.example:3478'],
-        username: '1767225600:device-1',
-        credential: 'super-secret-derived-value',
-        expiresAt: _now.add(const Duration(minutes: 5)),
-      );
-
-      final logged = credentials.toLogSafeJson().toString();
-      expect(logged, isNot(contains('super-secret-derived-value')));
-      expect(logged, contains('relay.example'));
     });
   });
 }

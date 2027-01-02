@@ -54,7 +54,6 @@ Token _holding(String mint, double balance, {String symbol = 'ABC'}) => Token(
       type: mint == 'native' ? TokenType.native : TokenType.erc20,
       balance: balance,
       value: 0,
-      changePercentage: 0,
       contractAddress: mint,
       decimals: 9,
       network: 'devnet',
@@ -232,7 +231,6 @@ class _Wallet extends WalletProvider {
         minOutputAmountRaw: 1,
         priceImpactPct: 0,
         slippageBps: 50,
-        marketInfos: const [],
         routePlan: const [],
         rawRoute: const {},
       );
@@ -306,7 +304,6 @@ class _OwnershipWalletService extends SolanaWalletService {
   Future<List<WalletTransaction>> getTransactionHistory(
     String publicKey, {
     int limit = 25,
-    String? beforeSignature,
   }) async {
     if (publicKey == walletB && releaseHistory != null) {
       final started = historyStarted;
@@ -438,8 +435,7 @@ void main() {
           address: _old,
           name: 'old',
           network: 'devnet',
-          totalValue: 0,
-          lastUpdated: DateTime.now())
+          totalValue: 0)
       ..tokens = [_holding('native', 42, symbol: 'SOL')];
     final l = await _open(tester, const WalletHome(), wallet);
     expect(find.bySemanticsLabel(l.walletAddressSemantic(_address)),
@@ -630,7 +626,6 @@ void main() {
         minOutputAmountRaw: 1,
         priceImpactPct: 0,
         slippageBps: 50,
-        marketInfos: [],
         routePlan: [],
         rawRoute: {});
     expect(from.enteredUnits('0.0000000001'), isNull);
@@ -673,9 +668,11 @@ void main() {
         tester,
         Scaffold(
             body: SingleChildScrollView(
-                child: WalletTransactionCard(
-                    transaction: tx, initiallyExpanded: true))),
+                child: WalletTransactionCard(transaction: tx))),
         _Wallet());
+    await tester.tap(find.byKey(const Key('wallet_transaction_title')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('-0.000000001 ABC'), findsOneWidget);
     expect(find.text('0.000000001 SOL'), findsOneWidget);
   });

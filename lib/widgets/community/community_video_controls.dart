@@ -44,7 +44,7 @@ class CommunityVideoAudio extends ChangeNotifier {
   static double _sessionVolume = 1;
   static bool _sessionMuted = false;
 
-  /// Forgets the viewer's choice. For tests and sign-out.
+  /// Forgets the viewer's choice between tests.
   @visibleForTesting
   static void resetSession() {
     _sessionVolume = 1;
@@ -1172,6 +1172,57 @@ class CommunityVideoVolumeControl extends StatelessWidget {
   }
 }
 
+Widget _videoIconButton(
+  BuildContext context, {
+  required IconData icon,
+  required String tooltip,
+  required VoidCallback? onPressed,
+  required bool large,
+}) {
+  final roles = KubusColorRoles.of(context);
+  final foreground = large ? roles.active : roles.foreground;
+  final targetSize =
+      large ? KubusSizes.mediaPlayLarge : KubusSizes.mediaControlTarget;
+  final iconSize =
+      large ? KubusSizes.mediaPlayLargeIcon : KubusSizes.mediaControlIcon;
+
+  return Tooltip(
+    message: tooltip,
+    // KubusStockIcon already carries this semantic name.
+    excludeFromSemantics: true,
+    child: IconButton(
+      onPressed: onPressed,
+      icon: KubusStockIcon(icon, size: iconSize, semanticLabel: tooltip),
+      style: IconButton.styleFrom(
+        foregroundColor: foreground,
+        disabledForegroundColor: large ? null : roles.foregroundSubtle,
+        backgroundColor: large ? roles.surfaceOverlay : null,
+        hoverColor: foreground.withValues(alpha: large ? 0.12 : 0.08),
+        highlightColor: foreground.withValues(alpha: large ? 0.2 : 0.14),
+        focusColor: foreground.withValues(alpha: large ? 0.12 : 0.08),
+        fixedSize: Size.square(targetSize),
+        minimumSize: Size.square(targetSize),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: EdgeInsets.zero,
+        shape: large
+            ? RoundedRectangleBorder(side: BorderSide(color: roles.ruleStrong))
+            : const RoundedRectangleBorder(),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith((states) {
+          final focused = states.contains(WidgetState.focused);
+          if (large) {
+            return BorderSide(
+              color: focused ? roles.focus : roles.ruleStrong,
+              width: focused ? 2 : 1,
+            );
+          }
+          return focused ? BorderSide(color: roles.focus, width: 2) : null;
+        }),
+      ),
+    ),
+  );
+}
+
 /// Compact icon control on the player strip.
 class CommunityVideoControlButton extends StatelessWidget {
   const CommunityVideoControlButton({
@@ -1186,40 +1237,13 @@ class CommunityVideoControlButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Tooltip(
-      message: tooltip,
-      // The icon carries the accessible name; the tooltip would repeat it.
-      excludeFromSemantics: true,
-      child: IconButton(
+  Widget build(BuildContext context) => _videoIconButton(
+        context,
+        icon: icon,
+        tooltip: tooltip,
         onPressed: onPressed,
-        icon: KubusStockIcon(
-          icon,
-          size: KubusSizes.mediaControlIcon,
-          semanticLabel: tooltip,
-        ),
-        style: IconButton.styleFrom(
-          foregroundColor: roles.foreground,
-          disabledForegroundColor: roles.foregroundSubtle,
-          hoverColor: roles.foreground.withValues(alpha: 0.08),
-          highlightColor: roles.foreground.withValues(alpha: 0.14),
-          focusColor: roles.foreground.withValues(alpha: 0.08),
-          fixedSize: const Size.square(KubusSizes.mediaControlTarget),
-          minimumSize: const Size.square(KubusSizes.mediaControlTarget),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: EdgeInsets.zero,
-          shape: const RoundedRectangleBorder(),
-        ).copyWith(
-          side: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.focused)
-                ? BorderSide(color: roles.focus, width: 2)
-                : null,
-          ),
-        ),
-      ),
-    );
-  }
+        large: false,
+      );
 }
 
 /// The large initial play and replay control.
@@ -1236,44 +1260,13 @@ class CommunityVideoLargeButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      child: IconButton(
+  Widget build(BuildContext context) => _videoIconButton(
+        context,
+        icon: icon,
+        tooltip: tooltip,
         onPressed: onPressed,
-        icon: KubusStockIcon(
-          icon,
-          size: KubusSizes.mediaPlayLargeIcon,
-          semanticLabel: tooltip,
-        ),
-        style: IconButton.styleFrom(
-          foregroundColor: roles.active,
-          backgroundColor: roles.surfaceOverlay,
-          hoverColor: roles.active.withValues(alpha: 0.12),
-          highlightColor: roles.active.withValues(alpha: 0.2),
-          focusColor: roles.active.withValues(alpha: 0.12),
-          fixedSize: const Size.square(KubusSizes.mediaPlayLarge),
-          minimumSize: const Size.square(KubusSizes.mediaPlayLarge),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: roles.ruleStrong),
-          ),
-        ).copyWith(
-          side: WidgetStateProperty.resolveWith(
-            (states) => BorderSide(
-              color: states.contains(WidgetState.focused)
-                  ? roles.focus
-                  : roles.ruleStrong,
-              width: states.contains(WidgetState.focused) ? 2 : 1,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+        large: true,
+      );
 }
 
 /// Shown when a clip cannot be loaded or fails mid-playback.

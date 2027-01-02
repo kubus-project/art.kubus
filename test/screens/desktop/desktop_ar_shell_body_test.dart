@@ -294,7 +294,7 @@ void main() {
         run: () async {
           expect(find.byType(DesktopMapScreen), findsOneWidget);
           final mapContext = tester.element(find.byType(DesktopMapScreen));
-          final overlay = TutorialOverlayScope.of(mapContext);
+          final overlay = TutorialOverlayScope.maybeOf(mapContext)!;
           expect(overlay.driver, isNotNull);
 
           railScope(tester).openPlace!(KubusPlace.ar);

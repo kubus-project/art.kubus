@@ -53,7 +53,6 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
     Future<LocationPermission> Function()? checkPermission,
     Future<LocationPermission> Function()? requestPermission,
     Future<WalkingLocationFix> Function()? liveFixLoader,
-    Stream<WalkingLocationFix> Function()? liveFixStream,
     Future<bool> Function()? appSettingsOpener,
     Future<bool> Function()? locationSettingsOpener,
   })  : _isWeb = isWeb ?? kIsWeb,
@@ -61,7 +60,6 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
         _checkPermission = checkPermission,
         _requestPermission = requestPermission,
         _liveFixLoader = liveFixLoader,
-        _liveFixStream = liveFixStream,
         _appSettingsOpener = appSettingsOpener,
         _locationSettingsOpener = locationSettingsOpener;
 
@@ -87,7 +85,6 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
   final Future<LocationPermission> Function()? _checkPermission;
   final Future<LocationPermission> Function()? _requestPermission;
   final Future<WalkingLocationFix> Function()? _liveFixLoader;
-  final Stream<WalkingLocationFix> Function()? _liveFixStream;
   final Future<bool> Function()? _appSettingsOpener;
   final Future<bool> Function()? _locationSettingsOpener;
 
@@ -223,8 +220,7 @@ class GeolocatorWalkingLocationService implements WalkingLocationApi {
   }
 
   @override
-  Stream<WalkingLocationFix> liveFixes() =>
-      (_liveFixStream ?? _geolocatorFixStream)();
+  Stream<WalkingLocationFix> liveFixes() => _geolocatorFixStream();
 
   @override
   Future<bool> openAppSettings() =>

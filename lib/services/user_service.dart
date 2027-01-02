@@ -4,17 +4,19 @@ import '../config/config.dart';
 import '../models/achievement_progress.dart';
 import '../models/achievements.dart' as backend_achievements;
 import '../models/profile_identity_data.dart';
+import '../models/profile_package.dart' show ProfilePackageJson;
 import '../models/user.dart';
+import '../models/user_profile.dart';
 import 'backend_api_service.dart';
 import 'account_cache_store.dart';
 import 'account_identity.dart';
 import 'profile_package_mutation_tracker.dart';
 import 'stored_wallet_address.dart';
 import 'stats_api_service.dart';
-import 'achievement_service.dart' as achievement_svc;
 import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/wallet_utils.dart';
+import '../utils/record_values.dart';
 import 'user_action_logger.dart';
 
 class UserFollowMutationResult {
@@ -131,126 +133,6 @@ class UserService {
   }
 
   // Sample users data
-  static final List<User> _sampleUsers = [
-    const User(
-      id: 'maya_3d',
-      name: 'Maya Digital',
-      username: 'maya_3d',
-      bio:
-          'AR artist exploring the intersection of digital and physical reality. Creating immersive experiences that transform everyday spaces.',
-      followersCount: 1250,
-      followingCount: 189,
-      postsCount: 42,
-      isFollowing: false,
-      isVerified: true,
-      isArtist: true,
-      joinedDate: 'Joined March 2024',
-      achievementProgress: [
-        AchievementProgress(
-            achievementId: 'first_ar_view',
-            currentProgress: 1,
-            isCompleted: true),
-        AchievementProgress(
-            achievementId: 'ar_enthusiast',
-            currentProgress: 10,
-            isCompleted: false),
-        AchievementProgress(
-            achievementId: 'community_builder',
-            currentProgress: 12,
-            isCompleted: false),
-        AchievementProgress(
-            achievementId: 'early_adopter',
-            currentProgress: 1,
-            isCompleted: true),
-      ],
-    ),
-    const User(
-      id: 'alex_nft',
-      name: 'Alex Creator',
-      username: 'alex_archive',
-      bio:
-          'Digital archive creator exploring open cultural infrastructure through art and technology.',
-      followersCount: 892,
-      followingCount: 341,
-      postsCount: 67,
-      isFollowing: false,
-      isVerified: false,
-      isArtist: true,
-      joinedDate: 'Joined January 2024',
-      achievementProgress: [
-        AchievementProgress(
-            achievementId: 'first_nft_mint',
-            currentProgress: 1,
-            isCompleted: true),
-        AchievementProgress(
-            achievementId: 'nft_collector',
-            currentProgress: 3,
-            isCompleted: false),
-        AchievementProgress(
-            achievementId: 'art_supporter',
-            currentProgress: 1,
-            isCompleted: false),
-      ],
-    ),
-    const User(
-      id: 'sam_ar',
-      name: 'Sam Artist',
-      username: 'sam_ar',
-      bio:
-          'Interactive AR sculptor. Passionate about collaborative art that responds to viewer interaction. Let\'s build the future together! 🚀',
-      followersCount: 2150,
-      followingCount: 203,
-      postsCount: 28,
-      isFollowing: false,
-      isVerified: true,
-      isArtist: true,
-      joinedDate: 'Joined February 2024',
-      achievementProgress: [
-        AchievementProgress(
-            achievementId: 'first_ar_view',
-            currentProgress: 1,
-            isCompleted: true),
-        AchievementProgress(
-            achievementId: 'ar_enthusiast',
-            currentProgress: 8,
-            isCompleted: false),
-        AchievementProgress(
-            achievementId: 'first_post', currentProgress: 1, isCompleted: true),
-        AchievementProgress(
-            achievementId: 'art_supporter',
-            currentProgress: 5,
-            isCompleted: false),
-      ],
-    ),
-    const User(
-      id: 'luna_viz',
-      name: 'Luna Vision',
-      username: 'luna_viz',
-      bio:
-          'Exploring the infinite possibilities at the intersection of blockchain and creativity. Every pixel tells a story.',
-      followersCount: 743,
-      followingCount: 156,
-      postsCount: 91,
-      isFollowing: false,
-      isVerified: false,
-      isArtist: false,
-      joinedDate: 'Joined April 2024',
-      achievementProgress: [
-        AchievementProgress(
-            achievementId: 'first_comment',
-            currentProgress: 1,
-            isCompleted: true),
-        AchievementProgress(
-            achievementId: 'commentator',
-            currentProgress: 7,
-            isCompleted: false),
-        AchievementProgress(
-            achievementId: 'gallery_visitor',
-            currentProgress: 1,
-            isCompleted: true),
-      ],
-    ),
-  ];
 
   /// Whether [walletAddress] refers to the currently authenticated/active user.
   ///
@@ -361,6 +243,11 @@ class UserService {
   /// wallet or any other identifier is never mistaken for an account id.
   static String? accountIdOrNull(String? value) => _verifiedAccountId(value);
 
+  static String _joinedDate(Map<String, dynamic> profile) =>
+      DateTime.tryParse('${profile['createdAt'] ?? profile['created_at']}')
+          ?.toIso8601String() ??
+      'Joined recently';
+
   static bool? _messagingPreferenceFrom(Map<String, dynamic> profile) {
     bool? read(Map<dynamic, dynamic>? values) {
       if (values == null) return null;
@@ -416,14 +303,6 @@ class UserService {
     final hasFollowing = profile.containsKey('followingCount') ||
         profile.containsKey('following_count') ||
         profile.containsKey('following');
-    final createdAtRaw = profile['createdAt'] ?? profile['created_at'];
-    var joinedDate = 'Joined recently';
-    if (createdAtRaw != null) {
-      try {
-        final date = DateTime.parse(createdAtRaw.toString());
-        joinedDate = 'Joined ${date.month}/${date.year}';
-      } catch (_) {}
-    }
     return User(
       id: wallet,
       userId: _verifiedAccountId(profile['userId'] ?? profile['user_id']),
@@ -460,7 +339,7 @@ class UserService {
       isInstitution: profileRoles.isInstitution,
       isInstitutionSpecified: profileRoles.isInstitutionSpecified,
       showAchievements: _extractShowAchievements(profile),
-      joinedDate: joinedDate,
+      joinedDate: _joinedDate(profile),
       achievementProgress: const [],
       profileImageUrl: _profilePicture(profile),
       coverImageUrl: _extractMediaCandidate(
@@ -545,7 +424,9 @@ class UserService {
 
     try {
       _persistCache();
-    } catch (_) {}
+    } catch (_) {
+      // The in-memory profile cache remains updated if persistence fails.
+    }
   }
 
   /// Tracks when an achievement summary fetch was last *attempted* per user.
@@ -618,7 +499,9 @@ class UserService {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A failed cached-summary read falls through to the profile request.
+    }
     final mediaRevisionAtRequestStart = _profileMediaRevision;
     try {
       // Fetch a public profile by wallet, profile UUID, account UUID, or
@@ -706,7 +589,9 @@ class UserService {
           postsFromProfile = _parseInt(
               stats['posts'] ?? stats['postsCount'] ?? stats['posts_count']);
         }
-      } catch (_) {}
+      } catch (_) {
+        // Malformed optional profile statistics leave the default counts.
+      }
       UserAchievementSummaryPayload achievementSummary =
           const UserAchievementSummaryPayload();
       if (includeAchievements) {
@@ -761,7 +646,9 @@ class UserService {
           yearsActive =
               _parseInt(profile['yearsActive'] ?? profile['years_active']);
         }
-      } catch (_) {}
+      } catch (_) {
+        // Malformed optional profile metadata leaves the default values.
+      }
 
       // Convert backend profile to User model
       // NOTE: Do not fabricate @handles from wallet addresses. Keep username
@@ -812,9 +699,7 @@ class UserService {
         showAchievements: _extractShowAchievements(profile),
         fieldOfWork: fieldOfWork,
         yearsActive: yearsActive,
-        joinedDate: profile['createdAt'] != null
-            ? 'Joined ${DateTime.parse(profile['createdAt']).month}/${DateTime.parse(profile['createdAt']).year}'
-            : 'Joined recently',
+        joinedDate: _joinedDate(profile),
         achievementProgress: achievementSummary.progress,
         achievementDefinitions: achievementSummary.definitions,
         profileImageUrl: _profilePicture(profile),
@@ -850,9 +735,13 @@ class UserService {
           try {
             _legacyCacheMissingCoverKey.remove(userId);
             _legacyCacheMissingCoverKey.remove(user.id);
-          } catch (_) {}
+          } catch (_) {
+            // A failed cache setter still returns the fetched profile below.
+          }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Legacy cover markers are cleanup metadata.
+      }
       return sessionEpoch == BackendApiService().authSessionEpoch
           ? (_cachedUserFor(user.id) ?? user)
           : user;
@@ -915,9 +804,6 @@ class UserService {
       if (trimmed.isEmpty) return null;
       // Treat DiceBear/placeholder URLs as missing so UI renders local portraits instead of remote SVGs
       if (isPlaceholderAvatarUrl(trimmed)) return null;
-      if (trimmed.contains('api.dicebear.com') && trimmed.contains('/svg')) {
-        return trimmed.replaceAll('/svg', '/png');
-      }
       return trimmed;
     } catch (_) {
       return null;
@@ -971,7 +857,9 @@ class UserService {
       if (directTopLevel is bool) return directTopLevel;
       final legacyTopLevel = rawProfile['show_achievements'];
       if (legacyTopLevel is bool) return legacyTopLevel;
-    } catch (_) {}
+    } catch (_) {
+      // Unreadable visibility metadata defaults to showing achievements.
+    }
     return true;
   }
 
@@ -1090,19 +978,27 @@ class UserService {
         }
         try {
           _cacheTimestamps[u.id] = now;
-        } catch (_) {}
+        } catch (_) {
+          // The cache entry can still serve without its timestamp.
+        }
         if (allowNullMediaOverwrite) {
           try {
             _legacyCacheMissingCoverKey.remove(u.id);
-          } catch (_) {}
+          } catch (_) {
+            // Legacy cover markers are cleanup metadata.
+          }
         }
       }
       // Persist asynchronously (best-effort)
       try {
         _persistCache();
         // prefer explicit API fetches by consumers; no implicit global cache notification
-      } catch (_) {}
-    } catch (_) {}
+      } catch (_) {
+        // The in-memory cache remains usable if persistence fails.
+      }
+    } catch (_) {
+      // A partial in-memory cache update is kept after later work fails.
+    }
   }
 
   static Map<String, dynamic> _cacheUserToJson(User u, int cachedAt) {
@@ -1132,49 +1028,11 @@ class UserService {
       'profileImageUrl': u.profileImageUrl,
       'coverImageUrl': u.coverImageUrl,
       'achievementProgress':
-          u.achievementProgress.map(_achievementProgressToJson).toList(),
-      'achievementDefinitions':
-          u.achievementDefinitions.map(_achievementDefinitionToJson).toList(),
+          u.achievementProgress.map((item) => item.toSaved()).toList(),
+      'achievementDefinitions': u.achievementDefinitions
+          .map(ProfilePackageJson.definitionToJson)
+          .toList(),
       'cachedAt': cachedAt,
-    };
-  }
-
-  static Map<String, dynamic> _achievementProgressToJson(
-      AchievementProgress progress) {
-    return {
-      'achievementId': progress.achievementId,
-      'currentProgress': progress.currentProgress,
-      'isCompleted': progress.isCompleted,
-      'completedDate': progress.completedDate?.toIso8601String(),
-    };
-  }
-
-  static AchievementProgress _achievementProgressFromJson(
-      Map<String, dynamic> json) {
-    return AchievementProgress(
-      achievementId: json['achievementId']?.toString() ?? '',
-      currentProgress: _parseInt(json['currentProgress']),
-      isCompleted: json['isCompleted'] == true,
-      completedDate: _parseDate(json['completedDate']),
-    );
-  }
-
-  static Map<String, dynamic> _achievementDefinitionToJson(
-      backend_achievements.AchievementDefinition definition) {
-    return {
-      'code': definition.code,
-      'title': definition.title,
-      'description': definition.description,
-      'category': definition.category,
-      'rarity': definition.rarity,
-      'iconKey': definition.iconKey,
-      'isPoap': definition.isPoap,
-      'isActive': definition.isActive,
-      'seasonId': definition.seasonId,
-      'requiredCount': definition.requiredCount,
-      'eventType': definition.eventType,
-      'metricKey': definition.metricKey,
-      'kub8Reward': definition.kub8Reward,
     };
   }
 
@@ -1296,20 +1154,23 @@ class UserService {
                 ? v['showAchievements'] as bool
                 : true,
             joinedDate: v['joinedDate']?.toString() ?? 'Joined recently',
-            achievementProgress: _listOfMaps(v['achievementProgress'])
-                .map(_achievementProgressFromJson)
+            achievementProgress: RecordValues.maps(v['achievementProgress'])
+                .map(AchievementProgress.fromSaved)
                 .where((progress) => progress.achievementId.trim().isNotEmpty)
                 .toList(growable: false),
-            achievementDefinitions: _listOfMaps(v['achievementDefinitions'])
-                .map(backend_achievements.AchievementDefinition.fromJson)
-                .where((definition) => definition.code.trim().isNotEmpty)
-                .toList(growable: false),
+            achievementDefinitions:
+                RecordValues.maps(v['achievementDefinitions'])
+                    .map(backend_achievements.AchievementDefinition.fromJson)
+                    .where((definition) => definition.code.trim().isNotEmpty)
+                    .toList(growable: false),
             profileImageUrl: v['profileImageUrl']?.toString(),
             coverImageUrl: v['coverImageUrl']?.toString(),
           );
           entries[k] = user;
           timestamps[k] = cachedAt;
-        } catch (_) {}
+        } catch (_) {
+          // One malformed persisted profile does not abort cache loading.
+        }
       }
       // If entries exceed max, evict oldest
       if (entries.length > _maxEntries) {
@@ -1347,8 +1208,12 @@ class UserService {
         // Persist cleaned cache back to prefs (best-effort)
         try {
           await _persistCache();
-        } catch (_) {}
-      } catch (_) {}
+        } catch (_) {
+          // The loaded cache stays usable if its cleanup write fails.
+        }
+      } catch (_) {
+        // Cache loading continues after the optional migration write fails.
+      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('UserService.initialize: $e');
@@ -1379,7 +1244,9 @@ class UserService {
         final u = _cache[id];
         if (u != null) result[id] = u;
       }
-    } catch (_) {}
+    } catch (_) {
+      // Cached users collected before a lookup failure remain available.
+    }
     return result;
   }
 
@@ -1432,7 +1299,9 @@ class UserService {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A failed cache scan falls through to the username request.
+    }
 
     try {
       final profile = await BackendApiService().findProfileByUsername(lookup);
@@ -1489,7 +1358,7 @@ class UserService {
           .map(WalletUtils.canonical)
           .where((wallet) => wallet.isNotEmpty)
           .toSet()
-          .toList(growable: false);
+          .toList();
     } catch (_) {
       return null;
     }
@@ -1571,57 +1440,6 @@ class UserService {
         account: capturedScope.account, generation: capturedScope.generation);
   }
 
-  static Future<void> _updateFollowingUsersCache(
-    String walletAddress, {
-    required bool shouldFollow,
-    String? actorWalletAddress,
-  }) async {
-    if (walletAddress.isEmpty) return;
-    final targetWallet = WalletUtils.canonical(walletAddress);
-    if (targetWallet.isEmpty) return;
-    final scope = AccountCacheScope.capture();
-    final actorWallet = WalletUtils.canonical(
-      actorWalletAddress ?? await _activeWalletAddressFromPrefs(),
-    );
-    if (actorWallet.isEmpty || !scope.isCurrent) return;
-    final followingList = await _loadFollowingUsersFromPrefs(
-      walletAddress: actorWallet,
-    );
-    if (!scope.isCurrent) return;
-    if (shouldFollow) {
-      if (!followingList.contains(targetWallet)) {
-        followingList.add(targetWallet);
-      }
-    } else {
-      followingList.remove(targetWallet);
-    }
-    await _saveFollowingUsers(
-      followingList,
-      walletAddress: actorWallet,
-      scope: scope,
-    );
-  }
-
-  static Future<void> followUser(
-    String walletAddress, {
-    String? actorWalletAddress,
-  }) =>
-      _updateFollowingUsersCache(
-        walletAddress,
-        shouldFollow: true,
-        actorWalletAddress: actorWalletAddress,
-      );
-
-  static Future<void> unfollowUser(
-    String walletAddress, {
-    String? actorWalletAddress,
-  }) =>
-      _updateFollowingUsersCache(
-        walletAddress,
-        shouldFollow: false,
-        actorWalletAddress: actorWalletAddress,
-      );
-
   static Future<UserFollowMutationResult> setFollowState(
     String walletAddress, {
     required bool shouldFollow,
@@ -1695,87 +1513,33 @@ class UserService {
         mutationTargetWallet.isEmpty ? targetWallet : mutationTargetWallet;
     final resolvedIsFollowing = mutation.isFollowing;
     final wasFollowingResolved = followingList.contains(resolvedTargetWallet);
-    if (resolvedIsFollowing) {
-      if (!followingList.contains(resolvedTargetWallet)) {
-        followingList.add(resolvedTargetWallet);
-      }
-    } else {
-      followingList.remove(resolvedTargetWallet);
-    }
-
-    final resolvedActorFollowingCount = mutation.actorFollowingCount;
-
-    try {
-      await _saveFollowingUsers(
-        followingList,
-        walletAddress: actorWallet,
-        scope: actionScope,
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('UserService.setFollowState: save following failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-
     final resolvedChanged =
         mutation.changed ?? (resolvedIsFollowing != wasFollowingResolved);
-
-    try {
-      _reconcileFollowMutationCache(
-        targetWallet: resolvedTargetWallet,
-        isFollowing: resolvedIsFollowing,
-        changed: resolvedChanged,
-        mutation: mutation,
-        actorWallet: actorWallet,
-        actorFollowingCount: resolvedActorFollowingCount,
-      );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('UserService.setFollowState: cache reconcile failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-
     final resolvedFollowCreated = mutation.followCreated ??
         (resolvedIsFollowing && !wasFollowingResolved);
     final resolvedUnfollowed =
         mutation.unfollowed ?? (!resolvedIsFollowing && wasFollowingResolved);
     final resolvedRemoved = mutation.removed ?? resolvedUnfollowed;
 
-    ProfilePackageMutationTracker.followStateChanged(
+    final applied = await _applyFollow(
+      mutation,
       targetWallet: resolvedTargetWallet,
       actorWallet: actorWallet,
-      isFollowing: resolvedIsFollowing,
-      followersCount: mutation.followersCount,
-      followingCount: resolvedActorFollowingCount,
+      changed: resolvedChanged,
+      followCreated: resolvedFollowCreated,
+      scope: actionScope,
+      displayName: displayName,
+      username: username,
+      avatarUrl: avatarUrl,
     );
-
-    final shouldLogFollow =
-        resolvedIsFollowing && (resolvedFollowCreated || resolvedChanged);
-    if (shouldLogFollow) {
-      try {
-        await UserActionLogger.logFollow(
-          walletAddress: resolvedTargetWallet,
-          displayName: displayName,
-          username: username,
-          avatarUrl: avatarUrl,
-        );
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-              'UserService.setFollowState: follow action log failed: $e');
-        }
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
+    if (!applied) return staleResult();
 
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
       targetWallet: resolvedTargetWallet,
       followersCount: mutation.followersCount,
       followingCount: mutation.followingCount,
-      actorFollowingCount: resolvedActorFollowingCount,
+      actorFollowingCount: mutation.actorFollowingCount,
       changed: resolvedChanged,
       followCreated: resolvedFollowCreated,
       unfollowed: resolvedUnfollowed,
@@ -1783,6 +1547,101 @@ class UserService {
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
     );
+  }
+
+  /// What a confirmed follow or unfollow changes on this device: the stored
+  /// following list, the cached profiles, the profile pages and the recent
+  /// activity. False when the account left on the way.
+  static Future<bool> _applyFollow(
+    FollowMutationRecord mutation, {
+    required String targetWallet,
+    String? targetAccountId,
+    required String actorWallet,
+    required bool changed,
+    required bool followCreated,
+    required AccountCacheScope scope,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
+  }) async {
+    final isFollowing = mutation.isFollowing;
+    if (targetWallet.isNotEmpty) {
+      try {
+        final following = await _loadFollowingUsersFromPrefs(
+          walletAddress: actorWallet,
+        );
+        if (!scope.isCurrent) return false;
+        if (!isFollowing) {
+          following.remove(targetWallet);
+        } else if (!following.contains(targetWallet)) {
+          following.add(targetWallet);
+        }
+        await _saveFollowingUsers(
+          following,
+          walletAddress: actorWallet,
+          scope: scope,
+        );
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('UserService follow: save following failed: $e');
+        }
+      }
+    }
+    if (!scope.isCurrent) return false;
+    try {
+      _reconcileFollowMutationCache(
+        targetWallet: targetWallet,
+        isFollowing: isFollowing,
+        changed: changed,
+        mutation: mutation,
+        actorWallet: actorWallet,
+        actorFollowingCount: mutation.actorFollowingCount,
+      );
+      if (targetAccountId != null) {
+        // Every other cached copy of this account (keyed by profile id or
+        // handle).
+        for (final key in _cache.keys.toList(growable: false)) {
+          final cached = _cache[key];
+          if (cached == null || key == targetWallet) continue;
+          if (_verifiedAccountId(cached.userId) != targetAccountId) continue;
+          final current = cached.followersCount;
+          _cache[key] = cached.copyWith(
+            isFollowing: isFollowing,
+            followersCount: mutation.followersCount ??
+                (!changed
+                    ? current
+                    : (isFollowing
+                        ? current + 1
+                        : (current > 0 ? current - 1 : 0))),
+          );
+        }
+        _persistCache();
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('UserService follow: cache reconcile failed: $e');
+      }
+    }
+    if (!scope.isCurrent) return false;
+
+    ProfilePackageMutationTracker.followStateChanged(
+      targetWallet: targetWallet,
+      targetAccountId: targetAccountId,
+      actorWallet: actorWallet,
+      isFollowing: isFollowing,
+      followersCount: mutation.followersCount,
+      followingCount: mutation.actorFollowingCount,
+    );
+    if (isFollowing && (followCreated || changed)) {
+      await UserActionLogger.logFollow(
+        walletAddress:
+            targetWallet.isNotEmpty ? targetWallet : targetAccountId ?? '',
+        displayName: displayName,
+        username: username,
+        avatarUrl: avatarUrl,
+      );
+    }
+    return scope.isCurrent;
   }
 
   /// The wallet of a cached account known by its account UUID, if any.
@@ -1799,6 +1658,9 @@ class UserService {
   static Future<UserFollowMutationResult> setFollowStateByUserId(
     String userId, {
     required bool shouldFollow,
+    String? displayName,
+    String? username,
+    String? avatarUrl,
     AccountCacheScope? scope,
   }) async {
     final actionScope = scope ?? AccountCacheScope.capture();
@@ -1844,74 +1706,20 @@ class UserService {
         mutation.targetWallet ?? _knownWalletForAccount(accountId) ?? '');
     final actorWallet = await _activeWalletAddressFromPrefs();
     if (!actionScope.isCurrent) return staleResult();
-    // Unknown change: keep counts unless the server reported them.
-    final changed = mutation.changed ?? false;
-    if (targetWallet.isNotEmpty) {
-      try {
-        final followingList = await _loadFollowingUsersFromPrefs(
-          walletAddress: actorWallet,
-        );
-        if (!actionScope.isCurrent) return staleResult();
-        if (resolvedIsFollowing && !followingList.contains(targetWallet)) {
-          followingList.add(targetWallet);
-        } else if (!resolvedIsFollowing) {
-          followingList.remove(targetWallet);
-        }
-        await _saveFollowingUsers(
-          followingList,
-          walletAddress: actorWallet,
-          scope: actionScope,
-        );
-        if (!actionScope.isCurrent) return staleResult();
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-              'UserService.setFollowStateByUserId: save following failed: $e');
-        }
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-    try {
-      _reconcileFollowMutationCache(
-        targetWallet: targetWallet,
-        isFollowing: resolvedIsFollowing,
-        changed: changed,
-        mutation: mutation,
-        actorWallet: actorWallet,
-        actorFollowingCount: mutation.actorFollowingCount,
-      );
-      // Every other cached copy of this account (keyed by profile id or handle).
-      for (final key in _cache.keys.toList(growable: false)) {
-        final cached = _cache[key];
-        if (cached == null || key == targetWallet) continue;
-        if (_verifiedAccountId(cached.userId) != accountId) continue;
-        final current = cached.followersCount;
-        _cache[key] = cached.copyWith(
-          isFollowing: resolvedIsFollowing,
-          followersCount: mutation.followersCount ??
-              (!changed
-                  ? current
-                  : (resolvedIsFollowing
-                      ? current + 1
-                      : (current > 0 ? current - 1 : 0))),
-        );
-      }
-      _persistCache();
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-            'UserService.setFollowStateByUserId: cache reconcile failed: $e');
-      }
-    }
-    if (!actionScope.isCurrent) return staleResult();
-    ProfilePackageMutationTracker.followStateChanged(
+    final applied = await _applyFollow(
+      mutation,
       targetWallet: targetWallet,
       targetAccountId: accountId,
       actorWallet: actorWallet,
-      isFollowing: resolvedIsFollowing,
-      followersCount: mutation.followersCount,
-      followingCount: mutation.actorFollowingCount,
+      // Unknown change: keep counts unless the server reported them.
+      changed: mutation.changed ?? false,
+      followCreated: mutation.followCreated ?? false,
+      scope: actionScope,
+      displayName: displayName,
+      username: username,
+      avatarUrl: avatarUrl,
     );
+    if (!applied) return staleResult();
     return UserFollowMutationResult(
       isFollowing: resolvedIsFollowing,
       targetWallet: targetWallet,
@@ -1925,28 +1733,6 @@ class UserService {
       hasCanonicalPayload: mutation.hasCanonicalPayload,
       requestedIsFollowing: shouldFollow,
     );
-  }
-
-  static Future<List<User>> getFollowingUsersList() async {
-    final followingList = await getFollowingUsers();
-    final followingUsers = <User>[];
-
-    for (String userId in followingList) {
-      final user = await getUserById(userId);
-      if (user != null) {
-        followingUsers.add(user);
-      }
-    }
-
-    return followingUsers;
-  }
-
-  static Future<List<User>> getAllUsers() async {
-    final followingList = await getFollowingUsers();
-
-    return _sampleUsers.map((user) {
-      return user.copyWith(isFollowing: followingList.contains(user.id));
-    }).toList();
   }
 
   /// Returns a deterministic placeholder identifier for wallets without avatars.
@@ -1968,25 +1754,12 @@ class UserService {
   static String safeAvatarUrl(dynamic seedOrWallet) {
     final s = (seedOrWallet ?? '').toString();
     if (s.isEmpty) return defaultAvatarUrl('');
-    // UUID-like or contains dashes/spaces -> treat as non-wallet
-    final uuidLike = RegExp(
-        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}');
-    if (uuidLike.hasMatch(s) ||
-        s.contains('-') ||
-        s.contains(' ') ||
-        s.contains('@')) {
+    // A dash (every UUID has them), a space or an '@' means no wallet.
+    if (s.contains('-') || s.contains(' ') || s.contains('@')) {
       return defaultAvatarUrl('');
     }
     // Otherwise assume it's a wallet/seed and return identicon
     return defaultAvatarUrl(s);
-  }
-
-  /// Current media revision for [userId] (wallet or account id). Bumps whenever
-  /// the cached avatar or cover changes, including explicit saves.
-  static int profileMediaRevisionFor(String userId) {
-    final canonical = WalletUtils.canonical(userId);
-    if (canonical.isEmpty) return 0;
-    return _profileMediaRevisionByUser[canonical] ?? 0;
   }
 
   /// Records an explicit local avatar/cover save for each id in [userIds]
@@ -2140,96 +1913,6 @@ class UserService {
     return false;
   }
 
-  /// Fetch detailed achievement progress for a given wallet from backend
-  static Future<List<AchievementProgress>> loadAchievementProgress(
-      String walletAddress) async {
-    if (walletAddress.isEmpty) return const [];
-    try {
-      final resp = await BackendApiService().getUserAchievements(walletAddress);
-      final definitionsById = <String, achievement_svc.AchievementDefinition>{
-        for (final def
-            in achievement_svc.AchievementService.achievementDefinitions.values)
-          def.id: def,
-      };
-      final progressEntries = <String, AchievementProgress>{};
-
-      void addOrUpdate(Map<String, dynamic>? item,
-          {bool forceCompleted = false}) {
-        if (item == null) return;
-        final idRaw = item['type'] ??
-            item['code'] ??
-            item['achievementType'] ??
-            item['achievement_type'] ??
-            item['achievementId'] ??
-            item['achievement_id'] ??
-            item['id'];
-        if (idRaw == null) return;
-        final id = idRaw.toString();
-        if (id.isEmpty) return;
-
-        final def = definitionsById[id];
-        final requiredProgress = (def?.requiredCount ?? 1).clamp(1, 1 << 30);
-        final progressValue = _parseInt(
-          item['currentProgress'] ??
-              item['current_progress'] ??
-              item['progress'],
-        ).clamp(0, requiredProgress);
-        final completedFlag = forceCompleted ||
-            item['isCompleted'] == true ||
-            item['is_completed'] == true ||
-            (item['status']?.toString().toLowerCase() == 'completed');
-        final currentProgress = completedFlag
-            ? requiredProgress
-            : (progressValue == 0 ? 0 : progressValue);
-
-        DateTime? completedAt;
-        final completedRaw = item['completedAt'] ??
-            item['completed_at'] ??
-            item['unlockedAt'] ??
-            item['unlocked_at'];
-        if (completedRaw != null) {
-          try {
-            completedAt = DateTime.parse(completedRaw.toString());
-          } catch (_) {}
-        }
-
-        progressEntries[id] = AchievementProgress(
-          achievementId: id,
-          currentProgress: completedFlag && currentProgress < requiredProgress
-              ? requiredProgress
-              : currentProgress,
-          isCompleted: completedFlag,
-          completedDate: completedAt,
-        );
-      }
-
-      final progressList = resp['progress'] as List<dynamic>?;
-      if (progressList != null) {
-        for (final entry in progressList) {
-          if (entry is Map<String, dynamic>) {
-            addOrUpdate(entry);
-          }
-        }
-      }
-
-      final unlockedList = resp['unlocked'] as List<dynamic>?;
-      if (unlockedList != null) {
-        for (final entry in unlockedList) {
-          if (entry is Map<String, dynamic>) {
-            addOrUpdate(entry, forceCompleted: true);
-          } else if (entry is String) {
-            addOrUpdate({'achievementId': entry}, forceCompleted: true);
-          }
-        }
-      }
-
-      return progressEntries.values.toList();
-    } catch (e) {
-      AppConfig.debugPrint('UserService.loadAchievementProgress: $e');
-      return const [];
-    }
-  }
-
   static Future<UserAchievementSummaryPayload> loadPublicAchievementSummary(
       String walletAddress) async {
     final result = await loadPublicAchievementSummaryResult(walletAddress);
@@ -2250,7 +1933,7 @@ class UserService {
           ? await BackendApiService().getUserAchievements(walletAddress)
           : await BackendApiService().getPublicUserAchievements(walletAddress);
       final unavailable = resp['success'] == false;
-      final definitions = _listOfMaps(resp['definitions'])
+      final definitions = RecordValues.maps(resp['definitions'])
           .map(backend_achievements.AchievementDefinition.fromJson)
           .where((definition) => definition.code.trim().isNotEmpty)
           .toList(growable: false);
@@ -2260,7 +1943,7 @@ class UserService {
       };
       final progressEntries = <String, AchievementProgress>{};
 
-      for (final item in _listOfMaps(resp['progress'])) {
+      for (final item in RecordValues.maps(resp['progress'])) {
         final code = (item['achievementCode'] ??
                 item['achievement_code'] ??
                 item['code'] ??
@@ -2270,31 +1953,24 @@ class UserService {
             .trim();
         if (code == null || code.isEmpty) continue;
         final definition = definitionsByCode[code];
-        final requiredCount = _parseInt(
+        final requiredCount = AchievementProgress.countOf(
           item['requiredCount'] ??
               item['required_count'] ??
               definition?.requiredCount,
         ).clamp(1, 1 << 30);
-        final currentProgress = _parseInt(
-          item['currentProgress'] ??
-              item['current_progress'] ??
-              item['progress'],
-        ).clamp(0, requiredCount);
         // Given by the server only: a full count alone is not a badge given.
-        final completed =
-            item['isCompleted'] == true || item['is_completed'] == true;
+        final read = AchievementProgress.fromResponse(item);
         progressEntries[code] = AchievementProgress(
           achievementId: code,
-          currentProgress: completed && currentProgress < requiredCount
+          currentProgress: read.isCompleted
               ? requiredCount
-              : currentProgress,
-          isCompleted: completed,
-          completedDate:
-              _parseDate(item['completedAt'] ?? item['completed_at']),
+              : read.currentProgress.clamp(0, requiredCount),
+          isCompleted: read.isCompleted,
+          completedDate: read.completedDate,
         );
       }
 
-      for (final item in _listOfMaps(resp['unlocked'])) {
+      for (final item in RecordValues.maps(resp['unlocked'])) {
         final code = (item['code'] ??
                 item['achievementCode'] ??
                 item['achievement_code'])
@@ -2312,7 +1988,9 @@ class UserService {
           achievementId: code,
           currentProgress: requiredCount,
           isCompleted: true,
-          completedDate: _parseDate(item['unlockedAt'] ?? item['unlocked_at']),
+          completedDate: RecordValues.date(
+              item['unlockedAt'] ?? item['unlocked_at'],
+              trim: false),
         );
       }
 
@@ -2326,20 +2004,6 @@ class UserService {
       AppConfig.debugPrint('UserService.loadPublicAchievementSummary: $e');
       return const UserAchievementSummaryResult(unavailable: true);
     }
-  }
-
-  static List<Map<String, dynamic>> _listOfMaps(dynamic raw) {
-    if (raw is! List) return const <Map<String, dynamic>>[];
-    return raw
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList(growable: false);
-  }
-
-  static DateTime? _parseDate(dynamic raw) {
-    if (raw == null) return null;
-    if (raw is DateTime) return raw;
-    return DateTime.tryParse(raw.toString());
   }
 
   static int _parseInt(dynamic value) {
@@ -2397,20 +2061,11 @@ class UserService {
               postsCount: posts,
               isFollowing: isFollowing,
             )
-          : User(
-              isVerified: false,
-              id: normalizedWallet,
-              name: 'Unknown artist',
-              username: '',
-              bio: '',
-              followersCount: followers,
-              followingCount: following,
-              postsCount: posts,
-              isFollowing: isFollowing,
-              joinedDate: 'Joined recently',
-              achievementProgress: [],
-              profileImageUrl: null,
-            );
+          : _unknownPerson(normalizedWallet,
+              followers: followers,
+              following: following,
+              posts: posts,
+              isFollowing: isFollowing);
 
       setUsersInCache([updated], sessionEpoch: sessionEpoch);
     } catch (e) {
@@ -2419,6 +2074,56 @@ class UserService {
       }
     }
   }
+
+  /// A signed-in account's own [profile] as other pages know a person. The
+  /// profile carries no count of posts, so the one already known is kept.
+  static User personOf(UserProfile profile, {String? id}) => User(
+        id: id ?? profile.walletAddress,
+        name: profile.displayName,
+        username: profile.username,
+        bio: profile.bio,
+        profileImageUrl: profile.avatar,
+        coverImageUrl: MediaUrlResolver.resolve(profile.coverImage),
+        fieldOfWork: profile.artistInfo?.specialty ?? const <String>[],
+        yearsActive: profile.artistInfo?.yearsActive ?? 0,
+        followersCount: profile.stats?.followersCount ?? 0,
+        followingCount: profile.stats?.followingCount ?? 0,
+        postsCount: getCachedUser(profile.walletAddress)?.postsCount ?? 0,
+        isFollowing: false,
+        // The owner's own profile states all three roles, so a revocation must
+        // reach the shared cache.
+        isVerified: profile.artistInfo?.verified ?? false,
+        isVerifiedSpecified: true,
+        joinedDate: profile.createdAt.toIso8601String(),
+        achievementProgress: const [],
+        isArtist: profile.isArtist,
+        isArtistSpecified: true,
+        isInstitution: profile.isInstitution,
+        isInstitutionSpecified: true,
+      );
+
+  /// Somebody of whom only the address is known.
+  static User _unknownPerson(
+    String wallet, {
+    int followers = 0,
+    int following = 0,
+    int posts = 0,
+    bool isFollowing = false,
+  }) =>
+      User(
+        isVerified: false,
+        id: wallet,
+        name: 'Unknown artist',
+        username: '',
+        bio: '',
+        followersCount: followers,
+        followingCount: following,
+        postsCount: posts,
+        isFollowing: isFollowing,
+        joinedDate: 'Joined recently',
+        achievementProgress: [],
+        profileImageUrl: null,
+      );
 
   /// Fetches multiple users by wallet addresses. Returns a list of User objects (skips missing profiles).
   ///
@@ -2435,47 +2140,48 @@ class UserService {
     if (clean.isEmpty) return results;
     final followingSet =
         (await getFollowingUsers()).map(WalletUtils.canonical).toSet();
+    Future<Map<String, User>> ask(List<String> some) async {
+      final resp = await BackendApiService().getProfilesBatch(some);
+      final found = <String, User>{};
+      if (resp['success'] == true && resp['data'] != null) {
+        final list = resp['data'] as List<dynamic>;
+        for (final p in list) {
+          try {
+            final profile = p as Map<String, dynamic>;
+            final parsed = _parseBatchProfile(
+              profile,
+              followingWallets: followingSet,
+            );
+            if (parsed == null) continue;
+            final wallet = WalletUtils.canonical(parsed.walletAddress);
+            final user = _keepMediaChangedAfterRequest(
+              parsed,
+              mediaRevisionAtRequestStart,
+            );
+            found[wallet] = user;
+            _legacyCacheMissingCoverKey.remove(wallet);
+          } catch (e, st) {
+            if (kDebugMode) {
+              debugPrint(
+                  'UserService.getUsersByWallets: failed to parse profile entry: $e');
+              debugPrint('UserService.getUsersByWallets: stack trace: $st');
+            }
+          }
+        }
+      }
+
+      if (found.isNotEmpty) {
+        setUsersInCacheAuthoritative(found.values.toList(),
+            sessionEpoch: sessionEpoch);
+      }
+      return found;
+    }
+
     // If caller asked for fresh data (forceRefresh) or there are many wallets,
     // attempt the backend batch endpoint first to get the freshest data.
     if (forceRefresh || wallets.length >= batchFirstThreshold) {
       try {
-        final resp = await BackendApiService().getProfilesBatch(wallets);
-        final found = <String, User>{};
-        if (resp['success'] == true && resp['data'] != null) {
-          final list = resp['data'] as List<dynamic>;
-          for (final p in list) {
-            try {
-              final profile = p as Map<String, dynamic>;
-              final parsed = _parseBatchProfile(
-                profile,
-                followingWallets: followingSet,
-              );
-              if (parsed == null) continue;
-              final wallet = WalletUtils.canonical(parsed.walletAddress);
-              final user = _keepMediaChangedAfterRequest(
-                parsed,
-                mediaRevisionAtRequestStart,
-              );
-              found[wallet] = user;
-              _legacyCacheMissingCoverKey.remove(wallet);
-            } catch (e, st) {
-              if (kDebugMode) {
-                try {
-                  debugPrint(
-                      'UserService.getUsersByWallets (batch): failed to parse profile entry: $e');
-                } catch (_) {}
-                debugPrint(
-                    'UserService.getUsersByWallets (batch): stack trace: $st');
-              }
-            }
-          }
-        }
-
-        // Populate internal cache with found users
-        if (found.isNotEmpty) {
-          setUsersInCacheAuthoritative(found.values.toList(),
-              sessionEpoch: sessionEpoch);
-        }
+        final found = await ask(wallets);
 
         // Build ordered results using found when present, otherwise cached or fallback
         for (final w in wallets) {
@@ -2487,20 +2193,8 @@ class UserService {
               isFollowing: followingSet.contains(WalletUtils.canonical(w)),
             ));
           } else {
-            results.add(User(
-              isVerified: false,
-              id: w,
-              name: 'Unknown artist',
-              username: '',
-              bio: '',
-              followersCount: 0,
-              followingCount: 0,
-              postsCount: 0,
-              isFollowing: followingSet.contains(WalletUtils.canonical(w)),
-              joinedDate: 'Joined recently',
-              achievementProgress: [],
-              profileImageUrl: null,
-            ));
+            results.add(_unknownPerson(w,
+                isFollowing: followingSet.contains(WalletUtils.canonical(w))));
           }
         }
         return results;
@@ -2531,7 +2225,9 @@ class UserService {
             _cacheTimestamps.remove(w);
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Expired cache entries still fall through to the profile request.
+      }
       missing.add(w);
     }
 
@@ -2548,43 +2244,7 @@ class UserService {
 
     // For missing wallets, call batch endpoint and merge with cached entries
     try {
-      final resp = await BackendApiService().getProfilesBatch(missing);
-      final found = <String, User>{};
-      if (resp['success'] == true && resp['data'] != null) {
-        final list = resp['data'] as List<dynamic>;
-        for (final p in list) {
-          try {
-            final profile = p as Map<String, dynamic>;
-            final parsed = _parseBatchProfile(
-              profile,
-              followingWallets: followingSet,
-            );
-            if (parsed == null) continue;
-            final wallet = WalletUtils.canonical(parsed.walletAddress);
-            final user = _keepMediaChangedAfterRequest(
-              parsed,
-              mediaRevisionAtRequestStart,
-            );
-            found[wallet] = user;
-            _legacyCacheMissingCoverKey.remove(wallet);
-          } catch (e, st) {
-            if (kDebugMode) {
-              try {
-                debugPrint(
-                    'UserService.getUsersByWallets (batch fallback): failed to parse profile entry: $e');
-              } catch (_) {}
-              debugPrint(
-                  'UserService.getUsersByWallets (batch fallback): stack trace: $st');
-            }
-          }
-        }
-      }
-
-      // Populate internal cache with found users
-      if (found.isNotEmpty) {
-        setUsersInCacheAuthoritative(found.values.toList(),
-            sessionEpoch: sessionEpoch);
-      }
+      final found = await ask(missing);
 
       // Build ordered results using cached values when present, found when present, otherwise minimal fallback
       for (final w in wallets) {
@@ -2597,20 +2257,8 @@ class UserService {
         } else if (found.containsKey(w)) {
           results.add(_cachedUserFor(w) ?? found[w]!);
         } else {
-          results.add(User(
-            isVerified: false,
-            id: w,
-            name: 'Unknown artist',
-            username: '',
-            bio: '',
-            followersCount: 0,
-            followingCount: 0,
-            postsCount: 0,
-            isFollowing: followingSet.contains(WalletUtils.canonical(w)),
-            joinedDate: 'Joined recently',
-            achievementProgress: [],
-            profileImageUrl: null,
-          ));
+          results.add(_unknownPerson(w,
+              isFollowing: followingSet.contains(WalletUtils.canonical(w))));
         }
       }
       return results;
@@ -2628,36 +2276,10 @@ class UserService {
         if (u != null) {
           results.add(u);
         } else {
-          results.add(User(
-            isVerified: false,
-            id: w,
-            name: 'Unknown artist',
-            username: '',
-            bio: '',
-            followersCount: 0,
-            followingCount: 0,
-            postsCount: 0,
-            isFollowing: false,
-            joinedDate: 'Joined recently',
-            achievementProgress: [],
-            profileImageUrl: null,
-          ));
+          results.add(_unknownPerson(w));
         }
       } catch (_) {
-        results.add(User(
-          isVerified: false,
-          id: w,
-          name: 'Unknown artist',
-          username: '',
-          bio: '',
-          followersCount: 0,
-          followingCount: 0,
-          postsCount: 0,
-          isFollowing: false,
-          joinedDate: 'Joined recently',
-          achievementProgress: [],
-          profileImageUrl: null,
-        ));
+        results.add(_unknownPerson(w));
       }
     }
     return results;

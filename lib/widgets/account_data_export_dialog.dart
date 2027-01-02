@@ -21,7 +21,6 @@ Future<void> showAccountDataExportDialog(
 }) async {
   final choice = await showKubusDialog<_ExportChoice>(
     context: context,
-    useBackdropFilterOverride: false,
     builder: (_) => _AccountDataExportDialog(
         service: service ?? AccountDataExportService()),
   );
@@ -133,15 +132,12 @@ class _AccountDataExportDialogState extends State<_AccountDataExportDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final status = _statusText(l10n);
     final saved = _outcome == AccountDataExportOutcome.saved;
     // Too large to prepare: the same download cannot work a second time.
     final tooLarge = _outcome == AccountDataExportOutcome.tooLarge;
 
     return KubusAlertDialog(
-      shape: const RoundedRectangleBorder(),
-      backgroundColor: scheme.surface,
       size: KubusDialogSize.compact,
       title: Text(l10n.settingsExportDataDialogTitle),
       content: Column(

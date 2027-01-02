@@ -131,9 +131,7 @@ class _AppInitializerState extends State<AppInitializer> {
     _didNavigate = true;
     navigator.pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => OnboardingFlowScreen(
-          forceDesktop: DesktopBreakpoints.isDesktop(navigator.context),
-        ),
+        builder: (_) => OnboardingFlowScreen(),
         settings: RouteSettings(name: _onboardingRouteName),
       ),
     );
@@ -158,16 +156,6 @@ class _AppInitializerState extends State<AppInitializer> {
         settings: RouteSettings(name: mapEntryUri.toString()),
       ),
     );
-  }
-
-  Future<void> _refreshServerVersion(ConfigProvider configProvider) async {
-    final fetched = await BackendApiService().fetchServerVersion(
-      timeout: const Duration(seconds: 3),
-    );
-    final normalized = (fetched ?? '').trim();
-    final nextVersion = normalized.isEmpty ? null : normalized;
-
-    await configProvider.setServerVersion(nextVersion);
   }
 
   ShareDeepLinkTarget? get _pendingShareTarget {
@@ -304,7 +292,6 @@ class _AppInitializerState extends State<AppInitializer> {
         navigator.pushReplacement(
           MaterialPageRoute(
             builder: (_) => OnboardingFlowScreen(
-              forceDesktop: DesktopBreakpoints.isDesktop(navigator.context),
               initialStepId: decision.onboardingInitialStepId,
               requirements: ProtectedActionRequirements.fromStorage(
                     OnboardingStateService.capabilityScopeSync(prefs),
@@ -484,8 +471,6 @@ class _AppInitializerState extends State<AppInitializer> {
       StartupTrace.mark('app_mode init kicked off (deferred)');
       if (!mounted) return;
 
-      unawaited(_refreshServerVersion(configProvider));
-
       // Ensure cache provider is hydrated before any screen depends on it.
       final cacheProvider = Provider.of<CacheProvider>(context, listen: false);
       await _safeStep<void>(
@@ -510,7 +495,6 @@ class _AppInitializerState extends State<AppInitializer> {
       await _safeStep<void>(
         'wallet.restoreAccountShell',
         () => walletProvider.restoreAccountShellFromBackend(
-          allowRefresh: false,
           // Account identity is enough for routing. The wallet provider
           // has already restored its local state during initialize();
           // don't issue a second blockchain balance/history load here.
@@ -629,23 +613,9 @@ class _AppInitializerState extends State<AppInitializer> {
       }
       profileProvider.readLateAccount();
       final inMemoryToken = BackendApiService().getAuthToken();
-      final sessionStatus = (inMemoryToken != null &&
-              inMemoryToken.trim().isNotEmpty &&
-              AuthGatingService.isAccessTokenValid(inMemoryToken))
-          ? StoredSessionStatus.valid
-          : AuthGatingService.evaluateStoredSession(prefs: prefs);
-      bool hasValidSession = sessionStatus == StoredSessionStatus.valid;
-      if (sessionStatus == StoredSessionStatus.refreshRequired) {
-        try {
-          hasValidSession = await BackendApiService().restoreExistingSession(
-            allowRefresh: false,
-          );
-        } catch (e) {
-          AppConfig.debugPrint(
-            'AppInitializer: restoreExistingSession failed: $e',
-          );
-        }
-      }
+      final hasValidSession = inMemoryToken != null &&
+          inMemoryToken.trim().isNotEmpty &&
+          AuthGatingService.isAccessTokenValid(inMemoryToken);
       if (hasValidSession &&
           walletProvider.hasWalletIdentity &&
           walletProvider.isReadOnlySession) {
@@ -710,6 +680,7 @@ class _AppInitializerState extends State<AppInitializer> {
             await savedItemsInitialization;
             if (!mounted) return;
             await pendingActionProvider.confirm(
+              expectedIntent: keptAction,
               artworkProvider: artworkProvider,
               savedItemsProvider: savedItemsProvider,
             );
@@ -794,6 +765,23 @@ class _AppInitializerState extends State<AppInitializer> {
                 );
       final pendingAuthOnboardingStepId =
           pendingAuthOnboardingResume.nextStepId;
+      void resumeIntroduction(NavigatorState navigator, String? initialStepId) {
+        _didNavigate = true;
+        navigator.pushReplacement(
+          MaterialPageRoute(
+            builder: (context) => OnboardingFlowScreen(
+              initialStepId: initialStepId,
+              requirements: resumeScope,
+              isNewAccountJourney: resumeFullIntroduction,
+              hasKeptAction: hasKeptAction,
+              completionRoute: keptAction?.returnRoute,
+              completionArguments: keptAction?.returnArguments,
+            ),
+            settings: RouteSettings(name: _onboardingRouteName),
+          ),
+        );
+      }
+
       Future<void> offerInterruptedIntroduction({
         required String initialStepId,
         required String completionRoute,
@@ -849,7 +837,7 @@ class _AppInitializerState extends State<AppInitializer> {
       if (kDebugMode) {
         debugPrint('AppInitializer: flags');
         debugPrint('  hasLocalAccount: $hasLocalAccount');
-        debugPrint('  sessionStatus: $sessionStatus');
+        debugPrint('  hasValidSession: $hasValidSession');
         debugPrint('  hasPendingAuthOnboarding: $hasPendingAuthOnboarding');
         debugPrint(
           '  pendingAuthOnboardingStepId: ${pendingAuthOnboardingStepId ?? 'none'}',
@@ -977,7 +965,9 @@ class _AppInitializerState extends State<AppInitializer> {
               ),
               requirements: resumeScope,
             );
-          } catch (_) {}
+          } catch (_) {
+            // A failed onboarding handoff leaves the action unavailable to resume.
+          }
         }
 
         final decision = const DeepLinkStartupRouting().decide(
@@ -1120,7 +1110,6 @@ class _AppInitializerState extends State<AppInitializer> {
             navigator.pushReplacement(
               MaterialPageRoute(
                 builder: (context) => OnboardingFlowScreen(
-                  forceDesktop: isDesktop,
                   initialStepId: AuthOnboardingService.walletStepId,
                   requiresWalletSetup: true,
                   requirements: ProtectedActionRequirements.wallet,
@@ -1165,23 +1154,11 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (pending auth, no session, initialStep=${startupDecision.onboardingInitialStepId})',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
-                initialStepId: resumeFullIntroduction
-                    ? (pendingAuthOnboardingStepId ?? 'welcome')
-                    : startupDecision.onboardingInitialStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(
+              navigator,
+              resumeFullIntroduction
+                  ? (pendingAuthOnboardingStepId ?? 'welcome')
+                  : startupDecision.onboardingInitialStepId);
           return;
         }
 
@@ -1216,21 +1193,7 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (pending auth onboarding resume)',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
-                initialStepId: pendingAuthOnboardingStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(navigator, pendingAuthOnboardingStepId);
           return;
         }
       }
@@ -1255,7 +1218,6 @@ class _AppInitializerState extends State<AppInitializer> {
           navigator.pushReplacement(
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
                 initialStepId: initialStepId,
                 requiresWalletSetup: AppConfig.web3Enabled &&
                     hasActiveAccountLinkGuard &&
@@ -1280,21 +1242,7 @@ class _AppInitializerState extends State<AppInitializer> {
               'AppInitializer: route -> OnboardingFlowScreen (Google onboarding guard resume)',
             );
           }
-          _didNavigate = true;
-          navigator.pushReplacement(
-            MaterialPageRoute(
-              builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
-                initialStepId: pendingAuthOnboardingStepId,
-                requirements: resumeScope,
-                isNewAccountJourney: resumeFullIntroduction,
-                hasKeptAction: hasKeptAction,
-                completionRoute: keptAction?.returnRoute,
-                completionArguments: keptAction?.returnArguments,
-              ),
-              settings: RouteSettings(name: _onboardingRouteName),
-            ),
-          );
+          resumeIntroduction(navigator, pendingAuthOnboardingStepId);
           return;
         }
       }

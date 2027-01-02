@@ -6,6 +6,8 @@ import 'package:art_kubus/widgets/common/kubus_date_picker.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/spatial_upload_draft.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
+import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
+import 'package:art_kubus/widgets/navigation/kubus_place.dart';
 import 'package:art_kubus/screens/spatial/artwork_spatial_review_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/auth_credential_store.dart';
@@ -362,7 +364,9 @@ void main() {
   // open this review pass theirs; a test opens it for the signed-in account
   // unless it says otherwise.
   Future<void> mount(WidgetTester tester, SpatialUploadDraft draft,
-      {String? accountKey, String? reconstructionId}) async {
+      {String? accountKey,
+      String? reconstructionId,
+      Widget Function(Widget page)? around}) async {
     // Tall enough that the preview, the form and the submit are all on screen,
     // so no test has to scroll back up to a control it already used.
     tester.view.physicalSize = const Size(800, 2400);
@@ -375,7 +379,8 @@ void main() {
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: ChangeNotifierProvider<KubusNodeProvider?>.value(
+          home: (around ??
+              (page) => page)(ChangeNotifierProvider<KubusNodeProvider?>.value(
             value: KubusNodeProvider(),
             child: ArtworkSpatialReviewScreen(
               draft: draft,
@@ -388,7 +393,7 @@ void main() {
                       onResult: onResult,
                       acknowledge: acknowledge),
             ),
-          ),
+          )),
         ),
       ));
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -541,6 +546,30 @@ void main() {
   Future<void> unmount(WidgetTester tester) =>
       tester.pumpWidget(const SizedBox.shrink());
 
+  testWidgets('without a marker the way to the map is the shell\'s own',
+      (tester) async {
+    reviewMarkers = <Map<String, dynamic>>[];
+    priorMarkerId = null;
+    final opened = <KubusPlace>[];
+    await mount(tester, candidate(),
+        around: (page) => DesktopShellScope(
+              pushScreen: (_) {},
+              popScreen: () {},
+              navigateToRoute: (_) {},
+              openPlace: opened.add,
+              openNotifications: () {},
+              openFunctionsPanel: (_, {content}) {},
+              setFunctionsPanelContent: (_) {},
+              closeFunctionsPanel: () {},
+              canPop: false,
+              child: page,
+            ));
+    await tester.tap(find.text('Open the map'));
+    await tester.pump();
+    expect(opened, [KubusPlace.map]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a first review read failure shows only load message and Retry',
       (tester) async {
     SpatialDeviceClass.debugSignals =
@@ -619,6 +648,24 @@ void main() {
       expect(claim['scopes']['third_party_processing'], isTrue);
     }
     expect(body['candidateDigest'], candidateDigest);
+    await unmount(tester);
+  });
+
+  testWidgets('the review is a family page with its squares on the edge',
+      (tester) async {
+    SpatialDeviceClass.debugSignals =
+        const SpatialDeviceSignals(viewportWidth: 390, deviceMemoryGb: 8);
+    await mount(tester, candidate());
+    tester.view.physicalSize = const Size(390, 2400);
+    await tester.pump();
+    expectFamilyPage();
+    await tapText(tester, 'Open private preview');
+    final squares = find.byType(KubusCheckSquare);
+    expect(squares, findsWidgets);
+    for (var i = 0; i < squares.evaluate().length; i++) {
+      expect(tester.getTopLeft(squares.at(i)).dx,
+          moreOrLessEquals(21, epsilon: .5));
+    }
     await unmount(tester);
   });
 

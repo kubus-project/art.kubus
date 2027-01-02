@@ -1,4 +1,3 @@
-import '../config/config.dart';
 import '../utils/avatar_media.dart';
 import 'promotion.dart';
 
@@ -80,7 +79,6 @@ class UserProfile {
     ProfilePreferences? preferences,
     UserStats? stats,
     PromotionMetadata? promotion,
-    DateTime? createdAt,
     DateTime? updatedAt,
   }) {
     return UserProfile(
@@ -100,7 +98,7 @@ class UserProfile {
       preferences: preferences ?? this.preferences,
       stats: stats ?? this.stats,
       promotion: promotion ?? this.promotion,
-      createdAt: createdAt ?? this.createdAt,
+      createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -279,7 +277,6 @@ class ProfilePreferences {
     String? privacy,
     bool? notifications,
     NotificationPreferenceSettings? notificationPreferences,
-    String? theme,
     bool? showActivityStatus,
     bool? showAchievements,
     bool? shareLastVisitedLocation,
@@ -292,7 +289,7 @@ class ProfilePreferences {
       notifications: notifications ?? this.notifications,
       notificationPreferences:
           notificationPreferences ?? this.notificationPreferences,
-      theme: theme ?? this.theme,
+      theme: theme,
       showActivityStatus: showActivityStatus ?? this.showActivityStatus,
       showAchievements: showAchievements ?? this.showAchievements,
       shareLastVisitedLocation:
@@ -484,67 +481,4 @@ class UserStats {
       followingCount: json['followingCount'] ?? json['following_count'] ?? 0,
     );
   }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'artworksDiscovered': artworksDiscovered,
-      'artworksCreated': artworksCreated,
-      'nftsOwned': nftsOwned,
-      'kub8Balance': kub8Balance,
-      'achievementsUnlocked': achievementsUnlocked,
-      'followersCount': followersCount,
-      'followingCount': followingCount,
-    };
-  }
-}
-
-// Extension on UserProfile for sample data
-extension UserProfileSamples on UserProfile {
-  static List<UserProfile> getSampleUsers() {
-    final now = DateTime.now();
-    return [
-      UserProfile(
-        id: 'sample1',
-        walletAddress: '0xSample1',
-        username: 'crypto_artist',
-        displayName: 'Crypto Artist',
-        bio: 'Digital artist exploring blockchain',
-        avatar:
-            '${_backendAvatarBase()}/crypto_artist?style=avataaars&format=png',
-        isArtist: true,
-        stats: UserStats(followersCount: 1234, followingCount: 567),
-        createdAt: now,
-        updatedAt: now,
-      ),
-      UserProfile(
-        id: 'sample2',
-        walletAddress: '0xSample2',
-        username: 'archive_collector',
-        displayName: 'Archive Collector',
-        bio: 'Collecting and contextualizing digital art records',
-        avatar:
-            '${_backendAvatarBase()}/nft_collector?style=avataaars&format=png',
-        stats: UserStats(followersCount: 890, followingCount: 432),
-        createdAt: now,
-        updatedAt: now,
-      ),
-      UserProfile(
-        id: 'sample3',
-        walletAddress: '0xSample3',
-        username: 'ar_enthusiast',
-        displayName: 'AR Enthusiast',
-        bio: 'Love augmented reality art',
-        avatar:
-            '${_backendAvatarBase()}/ar_enthusiast?style=avataaars&format=png',
-        stats: UserStats(followersCount: 456, followingCount: 789),
-        createdAt: now,
-        updatedAt: now,
-      ),
-    ];
-  }
-}
-
-// Helper to compute backend avatar base URL without importing transport services.
-String _backendAvatarBase() {
-  return '${AppConfig.baseApiUrl.replaceAll(RegExp(r'/$'), '')}/api/avatar';
 }

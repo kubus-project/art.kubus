@@ -123,8 +123,10 @@ void main() {
     expect(AnalyticsMetricRegistry.byId('achievementTokensTotal') != null,
         AppConfig.web3Enabled);
     expect(
-        AnalyticsMetricRegistry.forEntity(AnalyticsEntityType.user)
-            .any((m) => m.format == AnalyticsMetricFormat.kub8),
+        AnalyticsMetricRegistry.metrics.any((m) =>
+            m.supportsEntity(AnalyticsEntityType.user) &&
+            m.format == AnalyticsMetricFormat.kub8 &&
+            AnalyticsMetricRegistry.byId(m.id) != null),
         AppConfig.web3Enabled);
   });
 

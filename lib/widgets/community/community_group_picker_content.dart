@@ -16,13 +16,11 @@ class CommunityGroupPickerContent extends StatefulWidget {
     required this.groups,
     required this.onSelect,
     required this.subtitleBuilder,
-    this.footer,
   });
 
   final List<CommunityGroupSummary> groups;
   final ValueChanged<CommunityGroupSummary> onSelect;
   final String Function(CommunityGroupSummary group) subtitleBuilder;
-  final Widget? footer;
 
   @override
   State<CommunityGroupPickerContent> createState() =>
@@ -145,10 +143,6 @@ class _CommunityGroupPickerContentState
                   },
                 ),
         ),
-        if (widget.footer != null) ...[
-          const SizedBox(height: KubusSpace.s13),
-          widget.footer!,
-        ],
       ],
     );
   }

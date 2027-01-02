@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../utils/wallet_transfer.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -27,7 +26,6 @@ import '../../../services/solana_wallet_service.dart';
 import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
-import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'qr_scanner_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -47,11 +45,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
   /// Set while the page says that the earlier equal payment had arrived.
   Future<void> Function()? _acknowledgeArrived;
   (String, BigInt, String)? _arrivedPayment;
-  (String?, String, String) _payer(WalletProvider wallet) => (
-        wallet.currentWalletAddress,
-        wallet.currentSolanaNetwork,
-        AccountIdentity.accountKey,
-      );
 
   int _maxRequest = 0;
   void _invalidateMax() => _maxRequest++;
@@ -153,7 +146,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
               SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s34)),
               SliverToBoxAdapter(child: _buildTransactionSummary()),
               SliverToBoxAdapter(child: SizedBox(height: KubusSpace.s21)),
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -187,7 +180,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           sliver: SliverMainAxisGroup(
             slivers: <Widget>[
               // The signer can go while the answer is on its way.
-              if (_unknownFor == _payer(walletProvider))
+              if (_unknownFor == walletProvider.payer)
                 SliverToBoxAdapter(
                   child: KubusProblemLine(_acknowledgeArrived != null
                       ? l10n.walletEarlierPaymentArrived
@@ -199,7 +192,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                   children: <Widget>[
                     WalletCustodyStatusPanel(
                       authority: walletProvider.authority,
-                      hasOtherInkAction: true,
                       onRestoreSigner:
                           walletProvider.authority.canRestoreFromEncryptedBackup
                               ? () => WalletActionGuard.ensureSignerAccess(
@@ -211,7 +203,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                               : null,
                       onConnectExternalWallet: walletProvider.canTransact
                           ? null
-                          : () => _connectExternal(walletProvider),
+                          : () => WalletActionGuard.connectExternal(
+                                context: context,
+                                walletProvider: walletProvider,
+                              ),
                     ),
                     const SizedBox(height: KubusSpace.s21),
                     KubusButton(
@@ -260,7 +255,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           const SizedBox(height: KubusSpace.s34),
           WalletCustodyStatusPanel(
             authority: walletProvider.authority,
-            hasOtherInkAction: true,
             compact: true,
             onRestoreSigner:
                 walletProvider.authority.canRestoreFromEncryptedBackup
@@ -272,24 +266,14 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                     : null,
             onConnectExternalWallet: walletProvider.canTransact
                 ? null
-                : () => _connectExternal(walletProvider),
+                : () => WalletActionGuard.connectExternal(
+                      context: context,
+                      walletProvider: walletProvider,
+                    ),
           ),
         ],
       ],
     );
-  }
-
-  /// "Connect external wallet" opens the external wallets. Without a wallet
-  /// the account needs one first.
-  void _connectExternal(WalletProvider walletProvider) {
-    if (walletProvider.hasWalletIdentity) {
-      return openConnectWallet(context, external: true);
-    }
-    unawaited(WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: context.read<ProfileProvider>(),
-      walletProvider: walletProvider,
-    ));
   }
 
   void _showRecentRecipients(WalletProvider walletProvider) {
@@ -592,7 +576,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     setState(() {
       if (trimmed.isEmpty) {
         _addressError = l10n.sendTokenAddressRequiredError;
-      } else if (!_isValidSolanaAddress(trimmed)) {
+      } else if (!QRScanResult.isSolanaAddress(trimmed)) {
         _addressError = l10n.sendTokenAddressInvalidError;
       } else {
         _addressError = '';
@@ -643,7 +627,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     var maxSendable = '';
     _invalidateMax();
     final request = _maxRequest;
-    final payer = _payer(context.read<WalletProvider>());
+    final payer = context.read<WalletProvider>().payer;
     try {
       final fee = token.isSol
           ? await context.read<WalletProvider>().solTransferNetworkFee()
@@ -656,7 +640,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
         _isLoading ||
         token != _holding ||
         request != _maxRequest ||
-        payer != _payer(context.read<WalletProvider>())) {
+        payer != context.read<WalletProvider>().payer) {
       return;
     }
     if (token.enteredUnits(maxSendable) == null) {
@@ -675,15 +659,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
 
   double get _projectFeePercent =>
       (ApiKeys.kubusTeamFeePct + ApiKeys.kubusTreasuryFeePct) * 100;
-
-  bool _isValidSolanaAddress(String value) {
-    try {
-      Ed25519HDPublicKey.fromBase58(value);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
 
   String _mapSendError(AppLocalizations l10n, Object error) {
     if (error is MissingWalletToken) return l10n.walletTokenMissing;
@@ -870,15 +845,15 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     final l10n = AppLocalizations.of(context)!;
     final walletProvider = context.read<WalletProvider>();
     _invalidateMax();
-    final payer = _payer(walletProvider);
-    bool current() => payer == _payer(walletProvider);
+    final payer = walletProvider.payer;
+    bool current() => payer == walletProvider.payer;
     final token = _holding;
     final units = token?.enteredUnits(_amountController.text);
     final toAddress = _addressController.text.trim();
     if (token == null ||
         units == null ||
         _amountError.isNotEmpty ||
-        !_isValidSolanaAddress(toAddress)) {
+        !QRScanResult.isSolanaAddress(toAddress)) {
       return;
     }
     final amountText = token.displayUnits(units);

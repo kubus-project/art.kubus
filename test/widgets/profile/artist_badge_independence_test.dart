@@ -1,58 +1,43 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/user_profile.dart';
-import 'package:art_kubus/providers/themeprovider.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 
-// The artist badge marks an artist capability; the verified glyph marks separately evidenced
+import '../../support/profile_fixtures.dart';
+import '../../support/profile_screen_harness.dart';
+
+// The artist role marks an artist capability; the verified seal marks separately evidenced
 // identity. A walletless approved artist must show the first without the second, and neither may
 // depend on a wallet being linked.
 void main() {
-  group('artist badge is independent of identity verification and of a wallet',
-      () {
-    testWidgets(
-        'an unverified artist shows the artist badge and no verified glyph',
-        (tester) async {
-      await _pump(
-        tester,
-        const ProfileIdentityBlock(
-          displayName: 'Damjan Stevović',
-          handle: 'damjan_stevovic',
-          isArtist: true,
-          isVerified: false,
-        ),
-      );
-      expect(find.byType(ArtistBadge), findsOneWidget);
-      expect(find.byIcon(Icons.verified), findsNothing);
-    });
-
-    testWidgets(
-        'a verified non-artist shows the verified glyph and no artist badge',
-        (tester) async {
-      await _pump(
-        tester,
-        const ProfileIdentityBlock(
-          displayName: 'Ana Kovač',
-          handle: 'ana',
-          isArtist: false,
-          isVerified: true,
-        ),
-      );
-      expect(find.byType(ArtistBadge), findsNothing);
-      expect(find.byIcon(Icons.verified), findsOneWidget);
-    });
-
-    testWidgets('a generic profile shows neither', (tester) async {
-      await _pump(
-        tester,
-        const ProfileIdentityBlock(displayName: 'Ana', handle: 'ana'),
-      );
-      expect(find.byType(ArtistBadge), findsNothing);
-      expect(find.byIcon(Icons.verified), findsNothing);
-    });
+  group('the artist role is independent of identity verification', () {
+    for (final (label, isArtist, isVerified) in const <(String, bool, bool)>[
+      ('an unverified artist shows the role and no verified seal', true, false),
+      ('a verified non-artist shows the seal and no artist role', false, true),
+      ('a generic profile shows neither', false, false),
+    ]) {
+      testWidgets(label, (tester) async {
+        await pumpProfileSurface(
+          tester,
+          surface: ProfileSurface.mobilePublic,
+          user: ProfileFixtures.user(
+            isArtist: isArtist,
+            isVerified: isVerified,
+          ),
+        );
+        final meta = find.byKey(const ValueKey<String>('profile-opening-meta'));
+        final l10n = AppLocalizations.of(tester.element(meta))!;
+        expect(
+          find.descendant(
+              of: meta, matching: find.textContaining(l10n.peopleRoleArtist)),
+          isArtist ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('profile_verified_seal')),
+          isVerified ? findsOneWidget : findsNothing,
+        );
+      });
+    }
   });
 
   group('public profile payload of a walletless artist', () {
@@ -93,20 +78,4 @@ void main() {
       expect(generic.isArtist, isFalse);
     });
   });
-}
-
-Future<void> _pump(WidgetTester tester, Widget child) async {
-  await tester.pumpWidget(
-    ChangeNotifierProvider<ThemeProvider>(
-      create: (_) => ThemeProvider(),
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: Center(child: SizedBox(width: 360, child: child)),
-        ),
-      ),
-    ),
-  );
-  await tester.pump();
 }

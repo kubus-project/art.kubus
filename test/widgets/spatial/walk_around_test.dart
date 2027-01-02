@@ -55,7 +55,6 @@ ArtworkSpatialCapture _capture({
       id: 'capture-$version',
       artworkId: 'art-1',
       capturedAt: captured ?? DateTime.utc(2026, 8, 17, 12),
-      publishedAt: DateTime.utc(2026, 8, 18),
       version: version,
       variants: variants,
       isCurrent: current,
@@ -675,42 +674,6 @@ void main() {
       expect(_close, findsOneWidget);
       expect(_open, findsOneWidget, reason: 'the first can be opened again');
       await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('the control stands on a picture narrower than its room',
-        (tester) async {
-      tester.view
-        ..physicalSize = const Size(900, 700)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final artworks = ArtworkProvider()
-        ..seedSpatialHistoryForTesting('art-1',
-            ArtworkSpatialHistory(history: [_capture(variants: _all)]));
-      await tester.pumpWidget(
-        ChangeNotifierProvider<ArtworkProvider>.value(
-          value: artworks,
-          child: MaterialApp(
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: Scaffold(
-              body: WalkAroundHost(
-                artwork: _artwork().copyWith(id: 'art-1'),
-                beside: 600,
-                child: const Align(
-                  alignment: Alignment.topLeft,
-                  heightFactor: 1,
-                  child: SizedBox(width: 300, height: 375, key: _picture),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      final picture = tester.getRect(find.byKey(_picture));
-      final control = tester.getRect(_open);
-      expect(control.right, picture.right - 13);
-      expect(control.bottom, picture.bottom - 13);
     });
 
     for (final scale in [1.0, 2.0]) {

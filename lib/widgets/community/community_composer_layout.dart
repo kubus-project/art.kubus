@@ -31,55 +31,22 @@ Future<bool> confirmCommunityComposerLeave(BuildContext context) async {
   return discard == true;
 }
 
-class CommunityComposerHandle extends StatelessWidget {
-  const CommunityComposerHandle({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 5,
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.zero,
-      ),
-    );
-  }
-}
-
 class CommunityComposerHeaderBar extends StatelessWidget {
   const CommunityComposerHeaderBar({
     super.key,
     required this.title,
-    this.leading,
     this.trailing,
     this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 12),
-    this.borderColor,
-    this.titleStyle,
   });
 
   final Widget title;
-  final Widget? leading;
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
-  final Color? borderColor;
-  final TextStyle? titleStyle;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dividerColor = borderColor ?? scheme.outline.withValues(alpha: 0.1);
-
-    return Container(
+    return Padding(
       padding: padding,
-      decoration: borderColor == null
-          ? null
-          : BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: dividerColor),
-              ),
-            ),
       // A long title or large text puts the action on its own line.
       child: SizedBox(
         width: double.infinity,
@@ -91,13 +58,11 @@ class CommunityComposerHeaderBar extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (leading != null) leading!,
-                if (leading != null) const SizedBox(width: 8),
                 Flexible(
                   child: DefaultTextStyle(
                     // The family's letters; a bare TextStyle would fall
                     // back to the platform's.
-                    style: titleStyle ?? KubusFamilyType.of(context).heading,
+                    style: KubusFamilyType.of(context).heading,
                     child: title,
                   ),
                 ),
@@ -117,52 +82,37 @@ class CommunityComposerSurface extends StatelessWidget {
     required this.header,
     required this.body,
     this.footer,
-    this.showHandle = false,
     this.width,
-    this.maxHeight,
     this.bodyPadding = const EdgeInsets.fromLTRB(24, 0, 24, 0),
     this.footerPadding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
-    this.bodyScrolls = true,
   });
 
   final Widget header;
   final Widget body;
   final Widget? footer;
-  final bool showHandle;
   final double? width;
-  final double? maxHeight;
   final EdgeInsetsGeometry bodyPadding;
   final EdgeInsetsGeometry footerPadding;
-  final bool bodyScrolls;
 
   @override
   Widget build(BuildContext context) {
-    final bodyContent = bodyScrolls
-        ? Flexible(
-            child: KubusScrollEdges(
-              child: SingleChildScrollView(
-                padding: bodyPadding,
-                child: body,
-              ),
-            ),
-          )
-        : Padding(
-            padding: bodyPadding,
-            child: body,
-          );
-
-    // As tall as what it holds; past [maxHeight] the body scrolls.
+    // As tall as what it holds, up to a limit past which the body scrolls.
     return Container(
       width: width,
-      constraints:
-          maxHeight == null ? null : BoxConstraints(maxHeight: maxHeight!),
+      constraints: const BoxConstraints(maxHeight: 800),
       child: KubusOffsetBlock(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showHandle) const CommunityComposerHandle(),
             header,
-            bodyContent,
+            Flexible(
+              child: KubusScrollEdges(
+                child: SingleChildScrollView(
+                  padding: bodyPadding,
+                  child: body,
+                ),
+              ),
+            ),
             if (footer != null)
               Padding(
                 padding: footerPadding,
@@ -241,9 +191,7 @@ class CommunityComposerFormBody extends StatelessWidget {
     this.metadata,
     this.attachments,
     this.media,
-    this.afterText,
     this.failure,
-    this.sectionSpacing = KubusSpace.s21,
   });
 
   final Widget textField;
@@ -255,9 +203,7 @@ class CommunityComposerFormBody extends StatelessWidget {
   final Widget? metadata;
   final Widget? attachments;
   final Widget? media;
-  final Widget? afterText;
   final Widget? failure;
-  final double sectionSpacing;
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +222,6 @@ class CommunityComposerFormBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [if (attachments != null) attachments!, media],
           ));
-    add(afterText);
     add(category);
     add(metadata);
     add(failure);
@@ -286,7 +231,7 @@ class CommunityComposerFormBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var index = 0; index < sections.length; index++) ...[
-          if (index > 0) SizedBox(height: sectionSpacing),
+          if (index > 0) const SizedBox(height: KubusSpace.s21),
           sections[index],
         ],
       ],

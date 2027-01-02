@@ -1,8 +1,7 @@
 part of 'artwork_detail_page.dart';
 
 extension _Management on _ArtworkDetailState {
-  bool _owns(Artwork a) =>
-      context.read<ProfileProvider>().isCurrentAccount(a.walletAddress);
+  bool _owns(Artwork a) => context.read<ProfileProvider>().ownsArtwork(a);
   bool _editionAllowed(Artwork a) =>
       _owns(a) &&
       AppConfig.isFeatureEnabled('web3') &&
@@ -122,48 +121,19 @@ extension _Management on _ArtworkDetailState {
         return;
       }
       final l10n = AppLocalizations.of(context)!;
-      final profileProvider = context.read<ProfileProvider>();
       final messenger = ScaffoldMessenger.of(context);
       final verb = artwork.isPublic ? l10n.commonUnpublish : l10n.commonPublish;
-      final confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialog) {
-          _ownedSurfaces.trackRoute(ModalRoute.of(dialog));
-          return KubusAlertDialog(
-            title: KubusFamilyBrandText(
-              artwork.title.trim().isEmpty
-                  ? l10n.commonUntitled
-                  : artwork.title,
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: Text(l10n.commonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(verb),
-              ),
-            ],
-          );
-        },
+      final confirmed = await showKubusConfirm(
+        context,
+        title:
+            artwork.title.trim().isEmpty ? l10n.commonUntitled : artwork.title,
+        action: verb,
+        destructive: false,
+        onShown: _ownedSurfaces.trackRoute,
       );
       if (!mounted ||
           !_pageSessionStillHolds(session) ||
-          confirmed != true ||
-          !_owns(artwork)) {
-        return;
-      }
-
-      final walletProvider = context.read<WalletProvider>();
-      final canProceed = await WalletActionGuard.ensureSignerAccess(
-        context: context,
-        profileProvider: profileProvider,
-        walletProvider: walletProvider,
-      );
-      if (!mounted ||
-          !_pageSessionStillHolds(session) ||
-          !canProceed ||
+          !confirmed ||
           !_owns(artwork)) {
         return;
       }
@@ -218,74 +188,25 @@ extension _Management on _ArtworkDetailState {
         return;
       }
       final l10n = AppLocalizations.of(context)!;
-      final scheme = Theme.of(context).colorScheme;
-      final confirmed = await showKubusDialog<bool>(
-        context: context,
-        builder: (dialogContext) {
-          _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
-          return KubusAlertDialog(
-            size: KubusDialogSize.compact,
-            backgroundColor: scheme.surfaceContainerHighest,
-            title: Text(l10n.artistGalleryDeleteArtworkTitle),
-            content: KubusFamilyBrandText(
-              l10n.artistGalleryDeleteConfirmBody(artwork.title),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: KubusColorRoles.of(context).destructive),
-                child: Text(l10n.commonDelete),
-              ),
-            ],
-          );
-        },
+      final confirmed = await confirmArtworkDeletion(
+        context,
+        artwork.title,
+        onShown: _ownedSurfaces.trackRoute,
       );
       if (!mounted ||
           !_pageSessionStillHolds(session) ||
-          confirmed != true ||
+          !confirmed ||
           !_owns(artwork)) {
         return;
       }
 
-      final profileProvider = context.read<ProfileProvider>();
-      final walletProvider = context.read<WalletProvider>();
-      final canProceed = await WalletActionGuard.ensureSignerAccess(
-        context: context,
-        profileProvider: profileProvider,
-        walletProvider: walletProvider,
-      );
-      if (!mounted ||
-          !_pageSessionStillHolds(session) ||
-          !canProceed ||
-          !_owns(artwork)) {
-        return;
-      }
-
-      final deleted = await BackendApiService().deleteArtwork(artwork.id);
+      await provider.deleteArtwork(artwork);
       if (!mounted || !_pageSessionStillHolds(session)) return;
-      if (!deleted) {
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(content: Text(l10n.commonActionFailedToast)),
-        );
-        return;
-      }
-      ProfilePackageMutationTracker.artworkChanged(
-        artwork,
-        kind: ProfilePackageMutationKind.artworkDeleted,
-      );
-      context.read<ArtworkProvider>().removeArtwork(artwork.id);
       _exitAfterDelete();
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: KubusFamilyBrandText(
-            l10n.artistGalleryDeletedToast(artwork.title),
-          ),
-        ),
+      showArtworkDeletedNotice(
+        ScaffoldMessenger.of(context),
+        l10n,
+        artwork.title,
       );
     } catch (_) {
       if (!mounted || !_pageSessionStillHolds(session)) return;
@@ -304,35 +225,12 @@ extension _Management on _ArtworkDetailState {
     }
   }
 
-  Future<void> _openStreetArtClaimsForMarkerId(String markerId) async {
-    if (!AppConfig.isFeatureEnabled('streetArtClaims')) return;
-
+  Future<void> _openStreetArtClaims(String markerId) {
     final session = _capturePageSession();
-    final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    final marker = await MapDataController().getArtMarkerById(markerId);
-    if (!mounted || !_pageSessionStillHolds(session)) return;
-
-    if (marker == null ||
-        !KubusMarkerOverlayHelpers.canOpenStreetArtClaims(marker)) {
-      messenger.showKubusSnackBar(
-        SnackBar(content: Text(l10n.commonNotAvailable)),
-        tone: KubusSnackBarTone.warning,
-      );
-      return;
-    }
-
-    final isMarkerOwner = KubusMarkerOverlayHelpers.markerOwnedByCurrentUser(
-      marker: marker,
-      profile: context.read<ProfileProvider>(),
-    );
-
-    await StreetArtClaimsDialog.show(
+    return StreetArtClaimsDialog.showForId(
       context: context,
-      marker: marker,
-      isMarkerOwner: isMarkerOwner,
-      canUseDaoReviewActions: false,
+      markerId: markerId,
+      stillWanted: () => mounted && _pageSessionStillHolds(session),
       onRouteOpened: _ownedSurfaces.trackRoute,
     );
   }
@@ -495,7 +393,6 @@ extension _Management on _ArtworkDetailState {
                     Navigator.pop(context);
                     submitted = provider.releaseArtworkReservationWhenSettled(
                       artwork.id,
-                      ArtworkReservationKind.edition,
                       reservation,
                       _mintNFT(
                         session: session,
@@ -588,7 +485,6 @@ extension _Management on _ArtworkDetailState {
       builder: (context) {
         _ownedSurfaces.trackRoute(ModalRoute.of(context));
         return KubusAlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -641,7 +537,6 @@ extension _Management on _ArtworkDetailState {
         ownerAddress: walletAddress,
         seriesName: name,
         seriesDescription: description,
-        rarity: CollectibleRarity.rare,
         requiresARInteraction: artwork.arEnabled,
         type: type,
         totalSupply: totalSupply,

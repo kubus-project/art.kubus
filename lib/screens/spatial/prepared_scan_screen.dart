@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/prepared_scan/prepared_scan_controller.dart';
 import '../../l10n/app_localizations.dart';
@@ -29,6 +28,8 @@ import '../../widgets/spatial/walk/walk_stage.dart';
 import '../../widgets/spatial/walk/walk_viewport.dart';
 import '../desktop/desktop_shell.dart';
 import '../../widgets/navigation/kubus_island.dart';
+import '../../utils/external_link_opener.dart';
+import '../../utils/node_state_presentation.dart';
 
 const double _stageWidth = 560;
 const int _noteLength = 500;
@@ -283,7 +284,7 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
           id: digest ?? scan.artworkId,
           artworkId: scan.artworkId,
           capturedAt: taken,
-          publishedAt: taken,
+
           version: 1,
           variants: <SpatialVariant>[for (final f in scan.files) f.variant],
           isCurrent: true,
@@ -344,7 +345,10 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
       if (scan.files.isNotEmpty)
         _Fact(
           l.scanAnswerFiles(scan.files.length),
-          scan.files.map((f) => _size(f.sizeBytes)).join(' · '),
+          scan.files
+              .map((f) =>
+                  '${NodeStatePresentation.wholeMegabytes(f.sizeBytes)} MB')
+              .join(' · '),
         ),
       const SizedBox(height: 34),
       if (scan.offered) ...<Widget>[
@@ -361,9 +365,9 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
         _TextAction(
           key: const Key('scan-answer-terms'),
           text: l.scanAnswerTerms,
-          onPressed: () => launchUrl(
+          onPressed: () => openExternalLink(
+            context,
             LegalLinks.of(LegalDocument.termsOfUse, l.localeName),
-            mode: LaunchMode.externalApplication,
           ),
         ),
         const SizedBox(height: 21),
@@ -503,9 +507,6 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
         ),
     ];
   }
-
-  static String _size(int bytes) =>
-      '${math.max(1, (bytes / (1024 * 1024)).round())} MB';
 }
 
 /// The server counts a note as JavaScript does, in UTF-16 units, which is what

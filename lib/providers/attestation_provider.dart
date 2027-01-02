@@ -8,12 +8,11 @@ import 'profile_provider.dart';
 import '../services/backend_api_service.dart';
 
 class AttestationProvider extends ChangeNotifier {
-  AttestationProvider({BackendApiService? api})
-      : _api = api ?? BackendApiService() {
+  AttestationProvider() {
     AccountIdentity.addListener(_clear);
   }
 
-  final BackendApiService _api;
+  final BackendApiService _api = BackendApiService();
   int _requestEpoch = 0;
 
   void _clear() {
@@ -39,7 +38,6 @@ class AttestationProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get lastError => _lastError;
-  DateTime? get lastLoadedAt => _lastLoadedAt;
   List<UnifiedAttestation> get attestations => _attestations;
 
   int get totalCount => _attestations.length;
@@ -103,7 +101,6 @@ class AttestationProvider extends ChangeNotifier {
 
     try {
       final items = await _api.attestations.listMyAttestations(
-        limit: 100,
         walletAddress: wallet,
       );
       if (requestEpoch != _requestEpoch) return;

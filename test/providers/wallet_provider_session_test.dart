@@ -4,9 +4,10 @@ import 'dart:convert';
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/providers/web3provider.dart';
+import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/browser_solana_wallet_service.dart';
 import 'package:art_kubus/services/encrypted_wallet_backup_service.dart';
 import 'package:art_kubus/services/external_wallet_signer_service.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
@@ -68,7 +69,6 @@ Future<
       DerivedKeyPairResult derived,
       SolanaWalletService solanaWalletService,
       WalletProvider walletProvider,
-      Web3Provider web3Provider,
     })> _createBoundWalletProviders({
   bool withSigner = true,
   bool persistWalletIdentity = true,
@@ -97,16 +97,12 @@ Future<
       );
   walletProvider.setCurrentWalletAddressForTesting(derived.address);
 
-  final web3Provider = Web3Provider(solanaWalletService: solanaWalletService)
-    ..bindWalletProvider(walletProvider);
-
   return (
     walletAddress: derived.address,
     mnemonic: mnemonic,
     derived: derived,
     solanaWalletService: solanaWalletService,
     walletProvider: walletProvider,
-    web3Provider: web3Provider,
   );
 }
 
@@ -128,6 +124,44 @@ class _PendingEncryptedBackupProvider extends WalletProvider {
   }) {
     verificationStarted.complete();
     return mnemonicAnswer.future;
+  }
+}
+
+class _ManagedReconnectTestProvider extends WalletProvider {
+  _ManagedReconnectTestProvider() : super(deferInit: true);
+
+  final List<Completer<bool>> eligibilityAnswers = <Completer<bool>>[];
+  final Completer<void> firstMnemonicRead = Completer<void>();
+  final Completer<String?> heldMnemonic = Completer<String?>();
+  int mnemonicReads = 0;
+
+  @override
+  Future<bool> isManagedReconnectEligible() {
+    final answer = Completer<bool>();
+    eligibilityAnswers.add(answer);
+    return answer.future;
+  }
+
+  @override
+  Future<void> setReadOnlyWalletIdentity(
+    String address, {
+    bool persist = true,
+    bool loadData = true,
+    bool syncBackend = false,
+    int? expectedAuthEpoch,
+    AccountCacheScope? accountScope,
+    bool Function()? sessionStillValid,
+    String? expectedAccountKey,
+  }) async {}
+
+  @override
+  Future<String?> readCachedMnemonic() {
+    mnemonicReads++;
+    if (mnemonicReads == 1) {
+      firstMnemonicRead.complete();
+      return heldMnemonic.future;
+    }
+    return Future<String?>.value(null);
   }
 }
 
@@ -247,7 +281,7 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     expect(walletProvider.authority.state, WalletAuthorityState.noWallet);
-    expect(walletProvider.authority.canReadWallet, isFalse);
+    expect(walletProvider.authority.hasWalletIdentity, isFalse);
     expect(walletProvider.authority.canTransact, isFalse);
   });
 
@@ -275,7 +309,6 @@ void main() {
     }));
     final restored =
         await providers.walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
 
@@ -518,7 +551,7 @@ void main() {
     );
 
     expect(walletProvider.authority.state, WalletAuthorityState.walletReadOnly);
-    expect(walletProvider.authority.canReadWallet, isTrue);
+    expect(walletProvider.authority.hasWalletIdentity, isTrue);
     expect(walletProvider.authority.hasLocalSigner, isFalse);
     expect(walletProvider.authority.hasExternalSigner, isFalse);
     expect(walletProvider.authority.canTransact, isFalse);
@@ -544,7 +577,9 @@ void main() {
       address: 'external-wallet-123',
       walletName: 'Phantom',
     );
-    addTearDown(signer.resetBrowserWalletService);
+    addTearDown(() {
+      signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    });
     final walletProvider = WalletProvider(deferInit: true);
 
     await walletProvider.bindExternalSigner(
@@ -594,7 +629,9 @@ void main() {
       address: 'other-wallet',
       walletName: 'Phantom',
     );
-    addTearDown(signer.resetBrowserWalletService);
+    addTearDown(() {
+      signer.replaceBrowserWalletService(createBrowserSolanaWalletService());
+    });
     final walletProvider = WalletProvider(deferInit: true);
     await walletProvider.setReadOnlyWalletIdentity(
       'account-wallet',
@@ -659,7 +696,6 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     final restored = await walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
 
@@ -734,7 +770,6 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     await walletProvider.restoreAccountShellFromBackend(
-      allowRefresh: false,
       loadWalletData: false,
     );
     expect(walletProvider.currentWalletAddress, 'claimed-wallet');
@@ -746,26 +781,21 @@ void main() {
     expect(walletProvider.authority.state, WalletAuthorityState.noWallet);
   });
 
-  test('web3 facade mirrors wallet read-only state and network updates',
-      () async {
+  test('a read-only wallet says so and keeps the required network', () async {
     final providers = await _createBoundWalletProviders(withSigner: false);
     final walletProvider = providers.walletProvider;
-    final web3Provider = providers.web3Provider;
 
-    expect(web3Provider.hasWalletIdentity, isTrue);
-    expect(web3Provider.walletAddress, providers.walletAddress);
-    expect(web3Provider.isReadOnlySession, isTrue);
-    expect(web3Provider.isConnected, isFalse);
+    expect(walletProvider.hasWalletIdentity, isTrue);
+    expect(walletProvider.currentWalletAddress, providers.walletAddress);
+    expect(walletProvider.canTransact, isFalse);
 
     providers.solanaWalletService.setActiveKeyPair(providers.derived.hdKeyPair);
     walletProvider.setCurrentWalletAddressForTesting(providers.walletAddress);
 
-    expect(web3Provider.isConnected, isTrue);
-    expect(web3Provider.canTransact, isTrue);
+    expect(walletProvider.canTransact, isTrue);
 
     providers.solanaWalletService.switchNetwork('mainnet');
     expect(walletProvider.currentSolanaNetwork.toLowerCase(), 'devnet');
-    expect(web3Provider.currentNetwork.toLowerCase(), 'devnet');
   });
 
   test('web3 signing actions require canonical transaction capability',
@@ -776,18 +806,18 @@ void main() {
       loadData: false,
       syncBackend: false,
     );
-    final web3Provider = Web3Provider()..bindWalletProvider(walletProvider);
 
     expect(walletProvider.authority.canTransact, isFalse);
+    expect(walletProvider.canTransact, isFalse);
     await expectLater(
-      web3Provider.swapSolToKub8(0.1),
-      throwsA(isA<Exception>()),
-    );
-    await expectLater(
-      web3Provider.mintArtworkNFT(const <String, dynamic>{
-        'name': 'Read-only mint',
-      }),
-      throwsA(isA<Exception>()),
+      walletProvider.swapTokens(
+        fromToken: 'native',
+        toToken: 'kub8',
+        fromAmount: 0.1,
+        toAmount: 1,
+      ),
+      throwsA(predicate<Object>((error) =>
+          error.toString().contains('Connect wallet before swapping'))),
     );
   });
 
@@ -842,7 +872,11 @@ void main() {
 
     expect(walletProvider.canTransact, isTrue);
 
-    await walletProvider.connectWalletWithAddress('readonly-wallet-123');
+    await walletProvider.setReadOnlyWalletIdentity(
+      'readonly-wallet-123',
+      loadData: true,
+      syncBackend: true,
+    );
 
     expect(walletProvider.currentWalletAddress, 'readonly-wallet-123');
     expect(walletProvider.hasSigner, isFalse);
@@ -851,6 +885,99 @@ void main() {
   });
 
   _registerReview9Tests();
+  _registerR24ReconnectTests();
+}
+
+void _registerR24ReconnectTests() {
+  test('managed reconnect shares only the same owner wallet and refresh',
+      () async {
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(() => AccountIdentity.resetForTesting(startupDone: true));
+    final scope = AccountCacheScope.capture();
+    final provider = _ManagedReconnectTestProvider()
+      ..setCurrentWalletAddressForTesting('wallet-a');
+    addTearDown(provider.dispose);
+
+    final first = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(1));
+
+    final same = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    final otherWallet = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-b',
+      refreshBackendSession: false,
+      accountScope: scope,
+    );
+    final otherRefresh = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: true,
+      accountScope: scope,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(provider.eligibilityAnswers, hasLength(3));
+    for (final answer in provider.eligibilityAnswers) {
+      answer.complete(false);
+    }
+    expect(await first, ManagedWalletReconnectOutcome.manualConnectRequired);
+    expect(await same, ManagedWalletReconnectOutcome.manualConnectRequired);
+    expect(
+      await otherWallet,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+    expect(
+      await otherRefresh,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+  });
+
+  test('a late reconnect cannot publish into the next account', () async {
+    AccountIdentity.setAccountKey('account-a');
+    addTearDown(() => AccountIdentity.resetForTesting(startupDone: true));
+    final provider = _ManagedReconnectTestProvider()
+      ..setCurrentWalletAddressForTesting('wallet-a');
+    addTearDown(provider.dispose);
+
+    final oldAttempt = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: AccountCacheScope.capture(),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(1));
+    provider.eligibilityAnswers.first.complete(true);
+    await provider.firstMnemonicRead.future;
+
+    AccountIdentity.setAccountKey('account-b');
+    final newAttempt = provider.recoverManagedWalletSession(
+      walletAddress: 'wallet-a',
+      refreshBackendSession: false,
+      accountScope: AccountCacheScope.capture(),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.eligibilityAnswers, hasLength(2));
+    provider.eligibilityAnswers[1].complete(true);
+    expect(
+      await newAttempt,
+      ManagedWalletReconnectOutcome.manualConnectRequired,
+    );
+
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+    provider.heldMnemonic.completeError(StateError('old attempt failed'));
+    expect(await oldAttempt, ManagedWalletReconnectOutcome.failed);
+    expect(provider.lastError, isNull);
+    expect(provider.sessionPhase, WalletSessionPhase.ready);
+    expect(notifications, 0);
+  });
 }
 
 void _registerReview9Tests() {
@@ -883,7 +1010,6 @@ void _registerReview9Tests() {
           name: 'Original wallet',
           network: 'devnet',
           totalValue: 23.5,
-          lastUpdated: DateTime.utc(2026, 12, 24),
         ),
       );
     addTearDown(provider.dispose);

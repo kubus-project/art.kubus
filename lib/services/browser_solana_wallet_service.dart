@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'browser_solana_wallet_service_stub.dart'
     if (dart.library.js_interop) 'browser_solana_wallet_service_web.dart'
     as impl;
@@ -122,10 +120,6 @@ ExternalWalletConnectPlan buildExternalWalletConnectPlan({
     ),
     reownAvailable: reownAvailable,
   );
-}
-
-String encodeBase64FromJson(Map<String, Object?> payload) {
-  return base64Encode(utf8.encode(jsonEncode(payload)));
 }
 
 BrowserSolanaWalletService createBrowserSolanaWalletService() =>

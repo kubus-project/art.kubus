@@ -18,12 +18,10 @@ class VenueNotice extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
-    this.action,
   });
 
   final String title;
   final String message;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +32,6 @@ class VenueNotice extends StatelessWidget {
         Text(title, style: type.smallStrong),
         const SizedBox(height: KubusSpace.s8),
         Text(message, style: type.small),
-        if (action != null) ...[
-          const SizedBox(height: KubusSpace.s13),
-          action!,
-        ],
       ],
     );
   }
@@ -69,7 +63,6 @@ class VenueAccountBand extends StatelessWidget {
   const VenueAccountBand({
     super.key,
     required this.name,
-    required this.handle,
     required this.onProfile,
     required this.onFollow,
     required this.onMessage,
@@ -80,7 +73,6 @@ class VenueAccountBand extends StatelessWidget {
   });
 
   final String name;
-  final String? handle;
   final VoidCallback onProfile;
   final VoidCallback? onFollow;
   final VoidCallback? onMessage;
@@ -112,13 +104,11 @@ class VenueAccountBand extends StatelessWidget {
             onPressed: followBusy ? null : onMessage,
             label: l10n.userProfileMessageButtonLabel,
           );
-    final at = handle ?? '';
     return VenueRuled(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(name, style: type.subheading),
-          if (at.isNotEmpty) Text(at, style: type.small),
           if (showProfileLink)
             TextButton.icon(
               key: const ValueKey<String>('institution-linked-account-profile'),

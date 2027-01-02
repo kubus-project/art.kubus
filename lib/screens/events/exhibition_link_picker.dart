@@ -54,12 +54,10 @@ Future<List<KubusEvent>> pickExhibitionEvents(BuildContext context,
 /// Reads all managed exhibitions and offers the unlinked ones.
 Future<List<Exhibition>> pickEventExhibitions(BuildContext context,
     {required Set<String> excluded,
-    bool opaque = false,
     void Function(Route<dynamic>?)? onRouteOpened}) {
   final l10n = AppLocalizations.of(context)!;
   return _pickMany(context,
       onRouteOpened: onRouteOpened,
-      opaque: opaque,
       read: () => _readManagedExhibitions(context, excluded),
       title: l10n.selectExhibitionsDialogTitle,
       emptyMessage: l10n.eventCreatorNoExhibitionsToLink,
@@ -199,7 +197,6 @@ Future<List<T>> _pickMany<T>(BuildContext context,
     required String Function(T) id,
     required String Function(T) label,
     String Function(T)? subtitle,
-    bool opaque = false,
     void Function(Route<dynamic>?)? onRouteOpened}) async {
   final l10n = AppLocalizations.of(context)!;
   final selected = <String>{};
@@ -243,7 +240,6 @@ Future<List<T>> _pickMany<T>(BuildContext context,
 
   final result = await showKubusDialog<List<T>>(
       context: context,
-      useBackdropFilterOverride: !opaque,
       builder: (dialogContext) {
         onRouteOpened?.call(ModalRoute.of(dialogContext));
         return StatefulBuilder(builder: (context, update) {
@@ -256,7 +252,6 @@ Future<List<T>> _pickMany<T>(BuildContext context,
             });
           }
           return KubusAlertDialog(
-              opaque: opaque,
               title: Text(title),
               content: SizedBox(
                 width: 520,

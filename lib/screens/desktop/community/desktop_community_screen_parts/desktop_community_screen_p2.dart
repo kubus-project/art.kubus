@@ -24,65 +24,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
     );
   }
 
-  List<Map<String, dynamic>> _parseProfileSearchResults(
-    Map<String, dynamic> payload,
-  ) {
-    final results = <Map<String, dynamic>>[];
-
-    void addEntries(List<dynamic>? entries) {
-      if (entries == null) return;
-      for (final item in entries) {
-        if (item is Map<String, dynamic>) {
-          results.add(item);
-        } else if (item is Map) {
-          results.add(_toStringKeyedMap(item));
-        }
-      }
-    }
-
-    final dynamic resultsNode = payload['results'];
-    if (resultsNode is Map<String, dynamic>) {
-      addEntries(
-        (resultsNode['profiles'] as List?) ?? (resultsNode['results'] as List?),
-      );
-    } else if (resultsNode is List) {
-      addEntries(resultsNode);
-    }
-
-    final dynamic dataNode = payload['data'];
-    if (dataNode is Map<String, dynamic>) {
-      addEntries(
-        (dataNode['profiles'] as List?) ?? (dataNode['results'] as List?),
-      );
-    } else if (dataNode is List) {
-      addEntries(dataNode);
-    }
-
-    if (results.isEmpty) {
-      final dynamic profilesRoot = payload['profiles'];
-      if (profilesRoot is List) {
-        addEntries(profilesRoot);
-      }
-      if (payload['data'] is Map<String, dynamic>) {
-        final dynamic nestedProfiles =
-            (payload['data'] as Map<String, dynamic>)['profiles'];
-        if (nestedProfiles is List) {
-          addEntries(nestedProfiles);
-        }
-      }
-    }
-
-    return results;
-  }
-
-  Map<String, dynamic> _toStringKeyedMap(Map<dynamic, dynamic> source) {
-    final mapped = <String, dynamic>{};
-    source.forEach((key, value) {
-      mapped[key.toString()] = value;
-    });
-    return mapped;
-  }
-
   void _handleSearchSubmit(String value) {
     final results = _communitySearchController.state.results;
     if (value.trim().isEmpty || results.isEmpty) return;
@@ -253,7 +194,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   void _primeSubjectPreviews(List<CommunityPost> posts) {
     try {
       context.read<CommunitySubjectProvider>().primeFromPosts(posts);
-    } catch (_) {}
+    } catch (_) {
+      // Subject previews can be resolved on a later feed read.
+    }
   }
 
   Widget _timelinePosts(
@@ -472,26 +415,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
       onUseMyLocation: () => _loadArtFeed(force: true, promptForLocation: true),
-      matches:
-          query.isEmpty ? null : (item) => _artDiscoveryMatches(item, query),
+      matches: query.isEmpty
+          ? null
+          : (item) => artDiscoveryMatches(
+                item,
+                query,
+                (post) => _filterPostsForQuery([post]).isNotEmpty,
+              ),
     );
-  }
-
-  /// The tab's search field applies to every kind of discovery entry.
-  bool _artDiscoveryMatches(ArtDiscoveryItem item, String query) {
-    switch (item.kind) {
-      case ArtDiscoveryKind.post:
-        return _filterPostsForQuery([item.post!]).isNotEmpty;
-      case ArtDiscoveryKind.artwork:
-        final art = item.artwork!;
-        return art.title.toLowerCase().contains(query) ||
-            art.artist.toLowerCase().contains(query) ||
-            art.tags.any((tag) => tag.toLowerCase().contains(query));
-      case ArtDiscoveryKind.exhibition:
-        final show = item.exhibition!;
-        return show.title.toLowerCase().contains(query) ||
-            (show.locationName ?? '').toLowerCase().contains(query);
-    }
   }
 
   /// Guests meet the contextual account surface before any composer opens,
@@ -650,7 +581,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
               }
               if (!requested) return const SizedBox.shrink();
               Widget sections() => CommunityGroupSections(
-                    flat: true,
                     joinedGroups: joinedGroups,
                     discoverableGroups: discoverableGroups,
                     cardBuilder: _buildGroupCard,
@@ -731,61 +661,29 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
-  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    // The group page's question: a guest is asked for an account first.
-    if (!group.isMember && !group.isOwner) {
-      final authenticated =
-          await const ContextualAuthGate().ensureAuthenticated(
+  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) =>
+      toggleCommunityGroupMembership(
         context,
-        requirements: ProtectedActionRequirements.accountOnly,
-        actionLabel: AppLocalizations.of(context)!.commonJoin,
-        returnRoute: '/community',
+        group,
         sourceScreen: 'desktop_community_groups',
+        busy: _groupActionsInFlight,
+        onBusyChanged: () => _applyState(() {}),
+        onFailed: () => ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!
+                .communityGroupMembershipUpdateFailedToast),
+          ),
+        ),
       );
-      if (!mounted || !authenticated) return;
-    }
-    final hub = context.read<CommunityHubProvider>();
-    final fence = CommunitySessionFence(hub);
-    final actionKey = '${fence.session}:${group.id}';
-    if (_groupActionsInFlight.contains(actionKey)) return;
-    _applyState(() {
-      _groupActionsInFlight.add(actionKey);
-    });
-    try {
-      if (group.isMember) {
-        await hub.leaveGroup(group.id);
-      } else {
-        await hub.joinGroup(group.id);
-      }
-    } catch (e) {
-      if (!fence.isCurrent) return;
-      if (kDebugMode) {
-        debugPrint(
-          'DesktopCommunityScreen: failed to update group membership: $e',
-        );
-      }
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
-      );
-    } finally {
-      if (mounted) {
-        _applyState(() {
-          _groupActionsInFlight.remove(actionKey);
-        });
-      }
-    }
-  }
 
   Widget _buildGroupCard(CommunityGroupSummary group) {
-    final actionKey =
-        '${context.read<CommunityHubProvider>().session}:${group.id}';
     void open() => _openDirectoryGroup(group);
     return CommunityGroupCard(
       group: group,
       onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(
+        communityMembershipKey(context.read<CommunityHubProvider>(), group),
+      ),
       onOpenGroupFeed: open,
     );
   }
@@ -799,11 +697,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           : l10n.commonGroup,
       page: GroupFeedScreen.inShell(context, group),
       phonePage: GroupFeedScreen(group: group),
-      phonePageOwnsIsland: true,
     ));
   }
-
-  String _formatTimeAgo(DateTime? dateTime) => dateTime == null
-      ? ''
-      : KubusDateFormat.relative(AppLocalizations.of(context)!, dateTime);
 }

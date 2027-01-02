@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/collab_invite.dart';
 import 'package:art_kubus/models/collab_member.dart';
 import 'package:art_kubus/models/event.dart';
 import 'package:art_kubus/models/user_profile.dart';
+import 'package:art_kubus/providers/artwork_drafts_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
+import 'package:art_kubus/widgets/draft_collaboration_invite_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -455,4 +458,89 @@ void main() {
     expect(find.text(l10n.collabPanelInviteSent), findsOneWidget);
     expect(collab.invited, <String>['someone@example.org', 'someone']);
   });
+
+  for (final (panel, child) in const <(String, Widget)>[
+    (
+      'the members panel',
+      CollaborationPanel(
+          entityType: 'events', entityId: 'event-a', myRole: 'owner')
+    ),
+    (
+      'a new artwork',
+      DraftCollaborationInvitePanel(draftId: 'draft', invites: [])
+    ),
+  ]) {
+    testWidgets(
+        'people to invite come from the full search too, never late: $panel',
+        (tester) async {
+      final late = Completer<http.Response>();
+      addTearDown(() => api.setHttpClient(http.Client()));
+      http.Response found(String name) => http.Response(
+          jsonEncode({
+            'success': true,
+            'results': {
+              'profiles': [
+                {'username': name, 'displayName': '$name Example'}
+              ]
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'});
+      api.setHttpClient(MockClient((request) async {
+        if (request.url.path == '/api/search/suggestions') {
+          return http.Response('{"suggestions":[]}', 200);
+        }
+        if (request.url.path != '/api/search') return http.Response('[]', 200);
+        return request.url.queryParameters['q'] == 'ana'
+            ? found('ana')
+            : late.future;
+      }));
+      final collab = _InvitingCollab();
+      final profile = _MutableProfile(_profile('account-a'));
+      final drafts = ArtworkDraftsProvider();
+      addTearDown(() {
+        drafts.dispose();
+        profile.dispose();
+        collab.dispose();
+      });
+      await tester.pumpWidget(MultiProvider(
+        providers: <SingleChildWidget>[
+          ChangeNotifierProvider<CollabProvider>.value(value: collab),
+          ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+          ChangeNotifierProvider<ArtworkDraftsProvider>.value(value: drafts),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SingleChildScrollView(child: child)),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> type(String words) async {
+        await tester.enterText(find.byType(TextField).first, words);
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await type('@ana');
+      expect(find.text('ana Example'), findsOneWidget);
+
+      await type('luka');
+      await type('');
+      expect(find.text('ana Example'), findsNothing);
+      late.complete(found('luka'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('luka Example'), findsNothing);
+
+      api.setHttpClient(MockClient((_) async => http.Response('{}', 500)));
+      await type('nina');
+      expect(find.text(l10n.commonDidNotLoad), findsOneWidget);
+      await type('');
+      expect(find.text(l10n.commonDidNotLoad), findsNothing);
+    });
+  }
 }

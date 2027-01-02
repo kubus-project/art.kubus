@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -6,14 +5,7 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 import 'passkey_error_mapper.dart';
-
-Uint8List _decodeBase64Url(String value) {
-  return Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
-}
-
-String _encodeBase64Url(List<int> bytes) {
-  return base64UrlEncode(bytes).replaceAll('=', '');
-}
+import '../utils/secure_bytes.dart';
 
 Uint8List _bufferToBytes(JSArrayBuffer buffer) {
   return JSUint8Array(buffer).toDart;
@@ -44,7 +36,7 @@ web.AuthenticationExtensionsClientInputs? _extensionsFromJson(
       return web.AuthenticationExtensionsClientInputs(
         prf: web.AuthenticationExtensionsPRFInputs(
           eval: web.AuthenticationExtensionsPRFValues(
-            first: _decodeBase64Url(first).toJS,
+            first: decodeBase64Url(first).toJS,
           ),
         ),
       );
@@ -61,7 +53,7 @@ web.AuthenticationExtensionsClientInputs? _extensionsFromJson(
       jsEvalByCredential.setProperty(
         key.toString().toJS,
         web.AuthenticationExtensionsPRFValues(
-          first: _decodeBase64Url(first).toJS,
+          first: decodeBase64Url(first).toJS,
         ),
       );
     });
@@ -81,13 +73,13 @@ web.PublicKeyCredentialDescriptor _descriptorFromJson(
   if (transports.isEmpty) {
     return web.PublicKeyCredentialDescriptor(
       type: (json['type'] ?? 'public-key').toString(),
-      id: _decodeBase64Url((json['id'] ?? '').toString()).toJS,
+      id: decodeBase64Url((json['id'] ?? '').toString()).toJS,
     );
   }
 
   return web.PublicKeyCredentialDescriptor(
     type: (json['type'] ?? 'public-key').toString(),
-    id: _decodeBase64Url((json['id'] ?? '').toString()).toJS,
+    id: decodeBase64Url((json['id'] ?? '').toString()).toJS,
     transports: _transportsToJs(transports),
   );
 }
@@ -147,10 +139,10 @@ web.PublicKeyCredentialCreationOptions _creationOptionsFromJson(
       rp: rpEntity,
       user: web.PublicKeyCredentialUserEntity(
         name: (user['name'] ?? '').toString(),
-        id: _decodeBase64Url((user['id'] ?? '').toString()).toJS,
+        id: decodeBase64Url((user['id'] ?? '').toString()).toJS,
         displayName: (user['displayName'] ?? '').toString(),
       ),
-      challenge: _decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
+      challenge: decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
       pubKeyCredParams: pubKeyCredParams.toJS,
       timeout: (json['timeout'] as num?)?.toInt() ?? 60000,
       authenticatorSelection: authenticatorSelection,
@@ -165,10 +157,10 @@ web.PublicKeyCredentialCreationOptions _creationOptionsFromJson(
     rp: rpEntity,
     user: web.PublicKeyCredentialUserEntity(
       name: (user['name'] ?? '').toString(),
-      id: _decodeBase64Url((user['id'] ?? '').toString()).toJS,
+      id: decodeBase64Url((user['id'] ?? '').toString()).toJS,
       displayName: (user['displayName'] ?? '').toString(),
     ),
-    challenge: _decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
+    challenge: decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
     pubKeyCredParams: pubKeyCredParams.toJS,
     timeout: (json['timeout'] as num?)?.toInt() ?? 60000,
     excludeCredentials: excludeCredentials.toJS,
@@ -192,7 +184,7 @@ web.PublicKeyCredentialRequestOptions _requestOptionsFromJson(
 
   if (allowCredentials.isEmpty) {
     final options = web.PublicKeyCredentialRequestOptions(
-      challenge: _decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
+      challenge: decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
       timeout: (json['timeout'] as num?)?.toInt() ?? 60000,
       rpId: (json['rpId'] ?? json['rpID'] ?? '').toString(),
       userVerification: (json['userVerification'] ?? 'required').toString(),
@@ -203,7 +195,7 @@ web.PublicKeyCredentialRequestOptions _requestOptionsFromJson(
   }
 
   final options = web.PublicKeyCredentialRequestOptions(
-    challenge: _decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
+    challenge: decodeBase64Url((json['challenge'] ?? '').toString()).toJS,
     timeout: (json['timeout'] as num?)?.toInt() ?? 60000,
     rpId: (json['rpId'] ?? json['rpID'] ?? '').toString(),
     allowCredentials: allowCredentials.toJS,
@@ -233,7 +225,7 @@ Map<String, dynamic> _extensionResultsToJson(
   if (prfResults != null && prfResults.isA<JSObject>()) {
     final first = (prfResults as JSObject).getProperty<JSAny?>('first'.toJS);
     if (first != null && first.isA<JSArrayBuffer>()) {
-      firstBase64 = _encodeBase64Url(_bufferToBytes(first as JSArrayBuffer));
+      firstBase64 = encodeBase64Url(_bufferToBytes(first as JSArrayBuffer));
     }
   }
 
@@ -255,21 +247,21 @@ Map<String, dynamic> _registrationResponseToJson(
 
   return <String, dynamic>{
     'id': credential.id,
-    'rawId': _encodeBase64Url(_bufferToBytes(credential.rawId)),
+    'rawId': encodeBase64Url(_bufferToBytes(credential.rawId)),
     'response': <String, dynamic>{
-      'clientDataJSON': _encodeBase64Url(
+      'clientDataJSON': encodeBase64Url(
         _bufferToBytes(response.clientDataJSON),
       ),
-      'attestationObject': _encodeBase64Url(
+      'attestationObject': encodeBase64Url(
         _bufferToBytes(response.attestationObject),
       ),
-      'authenticatorData': _encodeBase64Url(
+      'authenticatorData': encodeBase64Url(
         _bufferToBytes(response.getAuthenticatorData()),
       ),
       'transports': transports,
       'publicKeyAlgorithm': response.getPublicKeyAlgorithm(),
       if (publicKey != null)
-        'publicKey': _encodeBase64Url(_bufferToBytes(publicKey)),
+        'publicKey': encodeBase64Url(_bufferToBytes(publicKey)),
     },
     'type': credential.type,
     'clientExtensionResults': _extensionResultsToJson(credential),
@@ -287,19 +279,19 @@ Map<String, dynamic> _authenticationResponseToJson(
 
   return <String, dynamic>{
     'id': credential.id,
-    'rawId': _encodeBase64Url(_bufferToBytes(credential.rawId)),
+    'rawId': encodeBase64Url(_bufferToBytes(credential.rawId)),
     'response': <String, dynamic>{
-      'clientDataJSON': _encodeBase64Url(
+      'clientDataJSON': encodeBase64Url(
         _bufferToBytes(response.clientDataJSON),
       ),
-      'authenticatorData': _encodeBase64Url(
+      'authenticatorData': encodeBase64Url(
         _bufferToBytes(response.authenticatorData),
       ),
-      'signature': _encodeBase64Url(
+      'signature': encodeBase64Url(
         _bufferToBytes(response.signature),
       ),
       if (userHandle != null)
-        'userHandle': _encodeBase64Url(_bufferToBytes(userHandle)),
+        'userHandle': encodeBase64Url(_bufferToBytes(userHandle)),
     },
     'type': credential.type,
     'clientExtensionResults': _extensionResultsToJson(credential),
@@ -389,6 +381,8 @@ PasskeyAppException _mapWebAuthnError(Object error) {
     if (value != null && value.isA<JSString>()) {
       name = (value as JSString).toDart;
     }
-  } catch (_) {}
+  } catch (_) {
+    // An unreadable browser error name uses the generic mapper below.
+  }
   return mapWebAuthnException(error, name: name);
 }

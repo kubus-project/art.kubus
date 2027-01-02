@@ -66,13 +66,6 @@ class SpatialCaptureSession {
     _provider.pause(reason);
   }
 
-  /// Resumes a paused capture and restarts sampling.
-  void resume() {
-    if (_disposed) return;
-    _provider.resume();
-    start();
-  }
-
   /// One sampling opportunity.
   ///
   /// Exposed so tests can drive the engine deterministically instead of

@@ -9,6 +9,31 @@ import '../config/config.dart';
 /// always read, in its own order: a wider list would find a wallet where the
 /// screen never looked for one.
 class StoredWalletAddress {
+  /// Every key the device wallet's address is written under.
+  static const List<String> aliases = <String>[
+    PreferenceKeys.walletAddress,
+    'walletAddress',
+    'wallet',
+  ];
+
+  /// Everything that says this device has a wallet.
+  static const List<String> identityKeys = <String>[...aliases, 'has_wallet'];
+
+  /// Writes the device wallet. Nothing more is written once the session that
+  /// asked has ended.
+  static Future<void> write(
+    SharedPreferences prefs,
+    String address, {
+    required bool Function() stillCurrent,
+  }) async {
+    for (final key in aliases) {
+      if (!stillCurrent()) return;
+      await prefs.setString(key, address);
+    }
+    if (!stillCurrent()) return;
+    await prefs.setBool('has_wallet', true);
+  }
+
   /// The wallet of the signed-in profile; the device alias only without one.
   static Future<String?> forProfileStartup(
     String? profileWalletAddress, {

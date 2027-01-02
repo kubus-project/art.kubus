@@ -21,11 +21,12 @@
 library;
 
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
+import '../../utils/constant_time_equals.dart';
+import '../../utils/secure_bytes.dart';
 
 /// The protocol both sides build the signed message from.
 ///
@@ -87,16 +88,9 @@ class NodeIdentityChallenge {
 
   /// Fresh 32 random bytes. A repeated nonce would let a recorded proof be
   /// replayed, so this is generated from a cryptographic source every time.
-  factory NodeIdentityChallenge.generate({
-    required String sessionId,
-    Random? random,
-  }) {
-    final source = random ?? Random.secure();
-    final nonce = Uint8List(_nonceLength);
-    for (var i = 0; i < _nonceLength; i++) {
-      nonce[i] = source.nextInt(256);
-    }
-    return NodeIdentityChallenge(nonce: nonce, sessionId: sessionId);
+  factory NodeIdentityChallenge.generate({required String sessionId}) {
+    return NodeIdentityChallenge(
+        nonce: secureRandomBytes(_nonceLength), sessionId: sessionId);
   }
 
   final Uint8List nonce;
@@ -175,21 +169,6 @@ Uint8List buildIdentityProofMessage({
 String nodeFingerprintFromPublicKey(Uint8List publicKey) =>
     crypto.sha256.convert(publicKey).toString();
 
-/// Groups the first 16 hex characters for on-screen comparison.
-///
-/// Short enough that a person will actually read it, long enough that forging
-/// a collision in the seconds a pairing screen is open is not practical.
-String formatNodeFingerprint(String fingerprint) {
-  final head =
-      fingerprint.length <= 16 ? fingerprint : fingerprint.substring(0, 16);
-  final upper = head.toUpperCase();
-  final groups = <String>[];
-  for (var i = 0; i < upper.length; i += 4) {
-    groups.add(upper.substring(i, min(i + 4, upper.length)));
-  }
-  return groups.join(' ');
-}
-
 /// Checks a Node's answer to [challenge] against the paired public key.
 ///
 /// Returns normally only when the peer holds the private key for
@@ -205,7 +184,7 @@ Future<void> verifyNodeIdentityProof({
     throw const NodeIdentityException(NodeIdentityFailure.notPaired);
   }
 
-  final presentedKey = _decodeBase64Url(response['publicKey']);
+  final presentedKey = _bytesOrNull(response['publicKey']);
   final signature = _decodeBase64(response['signature']);
   final protocolVersion = response['protocolVersion'];
   final sessionId = response['sessionId'];
@@ -222,7 +201,7 @@ Future<void> verifyNodeIdentityProof({
   // Compare against the key recorded at pairing, never against the key the
   // peer just supplied. Verifying a signature against its own presented key
   // proves only that the peer can sign — which every peer can.
-  if (!_constantTimeEquals(presentedKey, pairedPublicKey)) {
+  if (!constantTimeEquals(presentedKey, pairedPublicKey)) {
     throw const NodeIdentityException(NodeIdentityFailure.wrongIdentity);
   }
 
@@ -259,10 +238,10 @@ Future<void> verifyNodeIdentityProof({
   }
 }
 
-Uint8List? _decodeBase64Url(Object? value) {
+Uint8List? _bytesOrNull(Object? value) {
   if (value is! String || value.isEmpty) return null;
   try {
-    return Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
+    return decodeBase64Url(value);
   } on FormatException {
     return null;
   }
@@ -275,18 +254,4 @@ Uint8List? _decodeBase64(Object? value) {
   } on FormatException {
     return null;
   }
-}
-
-/// Compares without an early exit on the first differing byte.
-///
-/// The keys here are public, so timing leaks nothing secret; it is written
-/// this way so the habit holds if this helper is ever reused for something
-/// that is secret.
-bool _constantTimeEquals(Uint8List a, Uint8List b) {
-  if (a.length != b.length) return false;
-  var difference = 0;
-  for (var i = 0; i < a.length; i++) {
-    difference |= a[i] ^ b[i];
-  }
-  return difference == 0;
 }

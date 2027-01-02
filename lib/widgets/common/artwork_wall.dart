@@ -11,9 +11,8 @@ import '../inline_loading.dart';
 import 'kubus_family_brand.dart';
 import 'kubus_cached_image.dart';
 import 'kubus_pressable.dart';
-import 'kubus_stock_icon.dart';
 
-enum ArtworkWallState { ready, pending, failed }
+enum ArtworkWallState { ready, pending }
 
 /// One work on the wall. Give only public or permitted data: a denied work is
 /// left out of the list, never passed as a state.
@@ -26,7 +25,6 @@ class ArtworkWallItem {
     this.aspectRatio,
     this.state = ArtworkWallState.ready,
     this.onOpen,
-    this.onRetry,
     this.below,
     this.contentBuilder,
   });
@@ -44,11 +42,8 @@ class ArtworkWallItem {
   final double? aspectRatio;
   final ArtworkWallState state;
 
-  /// Opens the work. In selection mode it toggles the choice.
+  /// Opens the work.
   final VoidCallback? onOpen;
-
-  /// For [ArtworkWallState.failed].
-  final VoidCallback? onRetry;
 
   /// Extra controls or facts under the caption (a menu, likes).
   final Widget? below;
@@ -101,7 +96,6 @@ class ArtworkWall extends StatefulWidget {
   const ArtworkWall({
     super.key,
     required this.items,
-    this.selected,
     this.pageSize = 12,
     this.onShowMore,
     this.riseToRight = false,
@@ -130,8 +124,6 @@ class ArtworkWall extends StatefulWidget {
 
   final List<ArtworkWallItem> items;
 
-  /// Non-null turns the wall into a selection control.
-  final Set<String>? selected;
   final int pageSize;
 
   /// Starts the left column lowest and raises each next column by 34 px.
@@ -249,8 +241,6 @@ class _ArtworkWallState extends State<ArtworkWall>
                                 item: widget.items[i],
                                 width: width,
                                 ratio: widget.tileRatio,
-                                selected: widget.selected
-                                    ?.contains(widget.items[i].id),
                               ),
                             ),
                           ),
@@ -332,7 +322,6 @@ class _ArtworkWallState extends State<ArtworkWall>
                   item: widget.items[index],
                   width: tileWidth,
                   ratio: 4 / 5,
-                  selected: widget.selected?.contains(widget.items[index].id),
                 ),
               ),
             ),
@@ -574,16 +563,11 @@ class _ArriveState extends State<_Arrive> {
 }
 
 class _WallTile extends StatefulWidget {
-  const _WallTile(
-      {required this.item,
-      required this.width,
-      required this.selected,
-      this.ratio});
+  const _WallTile({required this.item, required this.width, this.ratio});
 
   final double? ratio;
   final ArtworkWallItem item;
   final double width;
-  final bool? selected;
 
   @override
   State<_WallTile> createState() => _WallTileState();
@@ -646,10 +630,8 @@ class _WallTileState extends State<_WallTile> {
     );
   }
 
-  Widget _state(BuildContext context) {
+  Widget _pending(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final type = KubusFamilyType.of(context);
-    final failed = widget.item.state == ArtworkWallState.failed;
     return Container(
       width: widget.width,
       constraints: BoxConstraints(minHeight: _height),
@@ -660,21 +642,15 @@ class _WallTileState extends State<_WallTile> {
         mainAxisSize: MainAxisSize.min,
         children: [
           // Loading is only the small bar; the word is spoken.
-          if (!failed)
-            Semantics(
-              label: l10n.commonLoading,
-              child: InlineLoading(
-                width: 34,
-                height: 4,
-                color: KubusFamilyColors.of(context).secondary,
-                highlight: KubusFamilyColors.of(context).secondary,
-              ),
-            )
-          else
-            Text(l10n.commonFailedToLoadLabel,
-                style: type.small, textAlign: TextAlign.center),
-          if (failed && widget.item.onRetry != null)
-            _WallLink(label: l10n.commonRetry, onPressed: widget.item.onRetry!),
+          Semantics(
+            label: l10n.commonLoading,
+            child: InlineLoading(
+              width: 34,
+              height: 4,
+              color: KubusFamilyColors.of(context).secondary,
+              highlight: KubusFamilyColors.of(context).secondary,
+            ),
+          ),
         ],
       ),
     );
@@ -685,12 +661,10 @@ class _WallTileState extends State<_WallTile> {
     final item = widget.item;
     final contentBuilder = item.contentBuilder;
     if (contentBuilder != null) return contentBuilder(context, widget.width);
-    if (item.state != ArtworkWallState.ready) return _state(context);
+    if (item.state == ArtworkWallState.pending) return _pending(context);
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     final title = item.title.trim();
     final credit = item.credit?.trim() ?? '';
-    final selected = widget.selected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -699,7 +673,6 @@ class _WallTileState extends State<_WallTile> {
             title.isEmpty ? AppLocalizations.of(context)!.commonArtwork : title,
             if (credit.isNotEmpty) credit,
           ].join(', '),
-          selected: selected,
           onPressed: item.onOpen,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -707,31 +680,7 @@ class _WallTileState extends State<_WallTile> {
               SizedBox(
                 width: widget.width,
                 height: _height,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _picture(context),
-                    if (selected != null)
-                      Positioned.directional(
-                        textDirection: Directionality.of(context),
-                        top: KubusSpace.s8,
-                        end: KubusSpace.s8,
-                        width: KubusSpace.s21,
-                        height: KubusSpace.s21,
-                        child: DecoratedBox(
-                          key: ValueKey('wall-choice:${item.id}:$selected'),
-                          decoration: BoxDecoration(
-                            color: selected ? colors.ink : colors.ground,
-                            border: Border.all(color: colors.ink, width: 2),
-                          ),
-                          child: selected
-                              ? KubusStockIcon(Icons.check,
-                                  size: 15, color: colors.ground)
-                              : null,
-                        ),
-                      ),
-                  ],
-                ),
+                child: _picture(context),
               ),
               if (title.isNotEmpty) ...[
                 const SizedBox(height: KubusSpace.s8),
