@@ -102,7 +102,6 @@ abstract final class MapSpatialFraming {
     required Size viewport,
     required double bearing,
     required double pitch,
-    double maxZoom = artworkMinZoom + 1,
   }) {
     // Less room than this shows nothing; what covers the map may take the rest.
     final room = Size(math.max(free.width, 89), math.max(free.height, 89));
@@ -153,7 +152,7 @@ abstract final class MapSpatialFraming {
       return (Offset(x, y), fits);
     }
 
-    var low = flatMinZoom, high = maxZoom;
+    var low = flatMinZoom, high = artworkMinZoom + 1;
     if (at(high).$2) low = high;
     for (var i = 0; i < 16 && high - low > .01; i++) {
       final middle = (low + high) / 2;

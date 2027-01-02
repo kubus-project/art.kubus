@@ -29,7 +29,6 @@ class KubusDetailPanel extends StatefulWidget {
     required this.header,
     required this.sections,
     this.margin = EdgeInsets.zero,
-    this.expandContent = true,
   });
 
   final DetailPanelKind kind;
@@ -37,7 +36,6 @@ class KubusDetailPanel extends StatefulWidget {
   final List<Widget> sections;
 
   final EdgeInsetsGeometry margin;
-  final bool expandContent;
 
   /// Below this height the picture scrolls with the text instead of standing
   /// over it.
@@ -59,8 +57,7 @@ class _KubusDetailPanelState extends State<KubusDetailPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final KubusDetailPanel(:margin, :expandContent, :header, :sections) =
-        widget;
+    final KubusDetailPanel(:margin, :header, :sections) = widget;
     final colors = KubusFamilyColors.of(context);
     final body = Column(
       mainAxisSize: MainAxisSize.min,
@@ -72,56 +69,48 @@ class _KubusDetailPanelState extends State<KubusDetailPanel> {
       child: KubusOffsetBlock(
         child: Material(
           color: colors.ground,
-          child: !expandContent
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [header, body])
-              : LayoutBuilder(builder: (context, box) {
-                  final content =
-                      sections.whereType<MapDetailContent>().firstOrNull;
-                  final atFoot = content != null &&
-                      box.maxHeight < KubusDetailPanel._pinnedPrimaryBelow;
-                  final rest = _PrimaryAtFoot(
-                      key: _restKey, atFoot: atFoot, child: body);
-                  final scrolled = box.maxHeight <
-                          KubusDetailPanel._pinnedHeaderFrom
-                      ? SingleChildScrollView(
-                          primary: false,
-                          child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // The picture gives way to the words.
-                                ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                        maxHeight:
-                                            math.max(96, box.maxHeight * 0.4)),
-                                    child: header),
-                                rest,
-                              ]))
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                              header,
-                              Expanded(
-                                  child: SingleChildScrollView(
-                                      primary: false, child: rest)),
-                            ]);
-                  return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: scrolled),
-                        if (atFoot)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(KubusSpace.s21,
-                                KubusSpace.s8, KubusSpace.s21, KubusSpace.s13),
-                            child: _PanelPrimary(
-                                label: content.primaryLabel,
-                                onPressed: content.onPrimary),
-                          ),
+          child: LayoutBuilder(builder: (context, box) {
+            final content = sections.whereType<MapDetailContent>().firstOrNull;
+            final atFoot = content != null &&
+                box.maxHeight < KubusDetailPanel._pinnedPrimaryBelow;
+            final rest =
+                _PrimaryAtFoot(key: _restKey, atFoot: atFoot, child: body);
+            final scrolled = box.maxHeight < KubusDetailPanel._pinnedHeaderFrom
+                ? SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // The picture gives way to the words.
+                          ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxHeight: math.max(96, box.maxHeight * 0.4)),
+                              child: header),
+                          rest,
+                        ]))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                        header,
+                        Expanded(
+                            child: SingleChildScrollView(
+                                primary: false, child: rest)),
                       ]);
-                }),
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: scrolled),
+                  if (atFoot)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(KubusSpace.s21,
+                          KubusSpace.s8, KubusSpace.s21, KubusSpace.s13),
+                      child: _PanelPrimary(
+                          label: content.primaryLabel,
+                          onPressed: content.onPrimary),
+                    ),
+                ]);
+          }),
         ),
       ),
     );

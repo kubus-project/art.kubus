@@ -248,8 +248,9 @@ void main() {
     });
 
     test('create marker becomes dominant only after prerequisites', () {
-      final signerGuard =
-          source.indexOf('signerReady = await ensureMarkerSignerReady(');
+      expect(source,
+          contains('final signerReady = await ensureMarkerSignerReady('));
+      final signerGuard = source.indexOf('await readyMarkerEntry(');
       final begin = source.indexOf('mapUiStateCoordinator.beginCreateMarker()');
       final dialog = source.indexOf('result = await MapMarkerDialog.show(');
       final close = source.indexOf(

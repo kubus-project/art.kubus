@@ -469,10 +469,6 @@ class PublicEntityTakeoverProvider extends ChangeNotifier {
         left?.browserRoute == right.browserRoute;
   }
 
-  static String localizedCanonicalPath(
-          ShareEntityType type, String entityId, String languageCode) =>
-      type.publicPath(entityId, languageCode);
-
   /// The name the public page uses for an entity's type.
   static String wireTypeFor(ShareEntityType type) => switch (type) {
         ShareEntityType.artwork => 'artwork',

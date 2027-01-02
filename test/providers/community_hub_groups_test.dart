@@ -759,9 +759,39 @@ void main() {
     );
     expect(leaveCalls, 1);
     expect(leaveRequest.method, 'POST');
-    expect(hub.groups.first.id, 'g-open');
-    expect(hub.groups.first.isMember, isFalse);
+    expect(hub.groups.map((g) => g.id), ['g-other']);
   });
+
+  for (final joining in [true, false]) {
+    test(
+        'a directory read sent before '
+        '${joining ? 'joining' : 'leaving'} does not undo it', () async {
+      final stale = Completer<http.Response>();
+      var reads = 0;
+      final api = _GroupsApi((request) async {
+        if (request.method == 'POST') {
+          return _json({'data': _groupJson('g-open', isMember: joining)});
+        }
+        reads++;
+        if (reads == 2) return stale.future;
+        return _groupList([
+          _groupJson('g-open', isMember: reads == 1 ? !joining : joining),
+        ]);
+      });
+      final hub = _hubFor(api);
+      addTearDown(hub.dispose);
+      await hub.loadGroups(loadMore: false);
+      final early = hub.loadGroups(refresh: true, loadMore: false);
+
+      await hub.changeMembership(hub.groups.single);
+      stale.complete(_groupList([_groupJson('g-open', isMember: !joining)]));
+      await early;
+      await pumpEventQueue();
+
+      expect(reads, 3);
+      expect(hub.groups.single.isMember, joining);
+    });
+  }
 
   group('account switch', () {
     test('signing in as another account shows none of the previous groups',

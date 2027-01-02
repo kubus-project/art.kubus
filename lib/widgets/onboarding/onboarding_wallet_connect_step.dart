@@ -272,7 +272,6 @@ class _OnboardingWalletConnectStepState
       final service = widget.linkService ?? AccountWalletLinkService();
       Future<AccountWalletLinkResult> link() =>
           service.linkWalletToCurrentAccount(
-            deferSettlement: true,
             walletAddress: address,
             expectedUserId: snapshot.userId,
             originalAuthToken: BackendApiService().getAuthToken() ?? '',

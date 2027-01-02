@@ -153,8 +153,10 @@ class _IdleGroupHub extends CommunityHubProvider {
   }
 
   @override
-  Future<void> changeMembership(CommunityGroupSummary group) async {
+  Future<CommunityGroupSummary> changeMembership(
+      CommunityGroupSummary group) async {
     joinCalled = true;
+    return group;
   }
 
   @override
@@ -248,6 +250,41 @@ class _HeldGroupInteractionRead extends CommunityInteractionsProvider {
 class _SignedInProfile extends ProfileProvider {
   @override
   bool get isSignedIn => true;
+}
+
+class _RepostWriteApi implements BackendApiService {
+  var reposts = 0;
+  final events = <String>[];
+
+  @override
+  Future<CommunityPost> createRepost({
+    required String originalPostId,
+    String? content,
+  }) async {
+    reposts += 1;
+    return CommunityPost(
+      id: 'new-repost',
+      authorId: 'group-undo-owner',
+      authorName: 'Owner',
+      content: '',
+      timestamp: DateTime.utc(2026, 12, 2),
+    );
+  }
+
+  @override
+  Future<void> trackAnalyticsEvent({
+    required String eventType,
+    String? postId,
+    String? targetType,
+    String? targetId,
+    String? eventCategory,
+    Map<String, dynamic>? metadata,
+  }) async {
+    events.add(eventType);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// The author of the repost: only they are offered Unrepost.
@@ -377,6 +414,51 @@ void main() {
         <String>[control.id]);
     expect(hub.visibleGroupPosts('group-refresh').map((post) => post.id),
         <String>[control.id]);
+  });
+
+  testWidgets('a quick repost is written and counted once', (tester) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    BackendApiService().setAuthTokenForTesting('signed-in');
+    addTearDown(() => BackendApiService().setAuthTokenForTesting(null));
+    final post = CommunityPost(
+      id: 'group-repost-source',
+      authorId: 'another-owner',
+      authorName: 'Another owner',
+      groupId: 'public-group',
+      content: 'A post worth sharing.',
+      timestamp: DateTime.utc(2026, 11, 30),
+    );
+    final api = _RepostWriteApi();
+    final interactions = CommunityInteractionsProvider(api: api);
+    addTearDown(interactions.dispose);
+    await tester.pumpWidget(_surface(
+      hub: _IdleGroupHub()..feedRows.add(post),
+      interactions: interactions,
+      profile: _SignedInProfile(),
+      child: GroupFeedScreen(
+        group: _group(isPublic: true).copyWith(isMember: true),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 500));
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(GroupFeedScreen)))!;
+
+    await tester.ensureVisible(find.text(post.content));
+    await tester.pump();
+    await tester.tap(find.byTooltip(l10n.communityRepostButtonLabel));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text(l10n.communityQuickRepostAction));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(api.reposts, 1);
+    expect(post.shareCount, 1);
+    expect(api.events, <String>['repost_created']);
+    expect(find.text(l10n.postDetailRepostSuccessToast), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('group undo updates shared feeds after its page is disposed',
@@ -819,7 +901,7 @@ void main() {
 
   testWidgets('group place naming opens from the shared draft label',
       (tester) async {
-    final hub = _IdleGroupHub()..setDraftLocation(null, label: 'River lane');
+    final hub = _IdleGroupHub()..setDraftLocation('River lane');
     await tester.pumpWidget(_surface(
       hub: hub,
       profile: _SignedInProfile(),

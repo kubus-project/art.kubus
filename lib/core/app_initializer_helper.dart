@@ -1,6 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/auth_onboarding_service.dart';
 import '../services/onboarding_state_service.dart';
 
 enum StartupRouteType { onboarding, none }
@@ -83,9 +82,9 @@ class ColdStartEntry {
 }
 
 /// Decides only the *explicit account continuations* a cold start must not
-/// strand: an email verification left pending, a pending structured journey, or
-/// an active Google-registration / account-link guard. None of these is a fresh
-/// anonymous visitor; each one is a journey the visitor genuinely began.
+/// strand: an email verification left pending or a pending structured journey.
+/// Neither is a fresh anonymous visitor; each is a journey the visitor
+/// genuinely began.
 ///
 /// This helper does NOT make decisions about:
 /// - Deep links / auth callbacks (handled separately in AppInitializer)
@@ -98,29 +97,7 @@ StartupDecision decideStartupRoute({
   required bool hasValidSession,
   required bool hasPendingVerificationEmailFlag,
   required String? pendingVerificationEmail,
-  bool hasActiveGoogleOnboardingGuard = false,
-  bool hasActiveAccountLinkGuard = false,
 }) {
-  // While either onboarding guard is active the account already exists (or a
-  // Google registration is mid-flight): never route to /sign-in. Only the
-  // account-link guard represents an explicit wallet-link operation; a Google
-  // registration remains wallet-optional until an action asks for it.
-  if (hasActiveGoogleOnboardingGuard || hasActiveAccountLinkGuard) {
-    if (!hasValidSession) {
-      return const StartupDecision(
-        route: StartupRouteType.onboarding,
-        onboardingInitialStepId: 'account',
-      );
-    }
-    if (hasActiveAccountLinkGuard) {
-      return StartupDecision(
-        route: StartupRouteType.onboarding,
-        onboardingInitialStepId: AuthOnboardingService.walletStepId,
-      );
-    }
-    return const StartupDecision(route: StartupRouteType.onboarding);
-  }
-
   // Pending auth onboarding WITH a valid session: defer to AppInitializer's
   // structured resume logic (resolver). Return none so AppInitializer continues.
   if (hasPendingAuthOnboarding && hasValidSession) {
@@ -152,6 +129,16 @@ StartupDecision decideStartupRoute({
 /// (`OnboardingStateService.hasAnyPendingAuthOnboardingSync`). No journey, or
 /// only stale markers, means public discovery.
 StartupDecision decideDegradedStartup(SharedPreferences prefs) {
+  // The account behind either guard exists, or is being made: never sign-in.
+  if (OnboardingStateService.hasActiveGoogleOnboardingRegistrationGuardSync(
+        prefs,
+      ) ||
+      OnboardingStateService.hasActiveAccountLinkGuardSync(prefs)) {
+    return const StartupDecision(
+      route: StartupRouteType.onboarding,
+      onboardingInitialStepId: 'account',
+    );
+  }
   return decideStartupRoute(
     hasPendingAuthOnboarding:
         OnboardingStateService.hasAnyPendingAuthOnboardingSync(prefs),
@@ -161,12 +148,6 @@ StartupDecision decideDegradedStartup(SharedPreferences prefs) {
     pendingVerificationEmail: prefs.getString(
       'onboarding_verification_email_v3',
     ),
-    hasActiveGoogleOnboardingGuard:
-        OnboardingStateService.hasActiveGoogleOnboardingRegistrationGuardSync(
-      prefs,
-    ),
-    hasActiveAccountLinkGuard:
-        OnboardingStateService.hasActiveAccountLinkGuardSync(prefs),
   );
 }
 

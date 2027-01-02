@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
 import '../../community/community_reply_draft.dart';
+import '../../core/record_page_memory.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_comments_provider.dart';
 import '../../providers/community_hub_provider.dart';
@@ -23,6 +24,28 @@ import '../common/kubus_icon.dart';
 import '../kubus_snackbar.dart';
 import '../inline_loading.dart';
 import '../profile_identity_summary.dart';
+
+/// Says on a record's page that its comment did not go out. [failed] are the
+/// page's words for an ordinary failure.
+void presentUnsaidCommentFailure(
+  BuildContext context,
+  RecordPageMemory memory, {
+  required bool Function() current,
+  required String Function(AppLocalizations l10n) failed,
+}) =>
+    memory.presentUnsaidFailure(current, (failure) {
+      final l10n = AppLocalizations.of(context);
+      if (l10n == null) return;
+      ScaffoldMessenger.of(context).showKubusSnackBar(
+        SnackBar(
+          content: Text(
+            failure == RecordPageUnsaidFailure.unconfirmed
+                ? l10n.postDetailCommentSendUnconfirmed
+                : failed(l10n),
+          ),
+        ),
+      );
+    });
 
 /// The comments opened inside a post of a Feed, on the phone and on the wide
 /// window. The page owns the words being written, the reply target and the
@@ -70,6 +93,8 @@ class CommunityInlineComments extends StatelessWidget {
           ? null
           : commentsProvider.commentById(post.id, parentId);
       final hub = context.read<CommunityHubProvider>();
+      bool current() =>
+          context.mounted && commentsProvider.session == session && isCurrent();
       final authenticated =
           await const ContextualAuthGate().ensureAuthenticated(
         context,
@@ -82,18 +107,17 @@ class CommunityInlineComments extends StatelessWidget {
         replyToCommentId: parentId,
         replyToAuthorName: parent?.authorName,
         sourceScreen: sourceScreen,
-        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
-          post.id,
-          controller.text,
-          replyToCommentId: parentId,
-          replyToAuthorName: parent?.authorName,
-        ),
+        onAuthJourneyStarted: () {
+          if (!current()) return;
+          hub.rememberCommentDraftForAuth(
+            post.id,
+            text,
+            replyToCommentId: parentId,
+            replyToAuthorName: parent?.authorName,
+          );
+        },
       );
-      if (!authenticated ||
-          !context.mounted ||
-          commentsProvider.session != session) {
-        return;
-      }
+      if (!authenticated || !context.mounted || !current()) return;
       final messenger = ScaffoldMessenger.of(context);
       try {
         await commentsProvider.addComment(
@@ -102,11 +126,7 @@ class CommunityInlineComments extends StatelessWidget {
           parentCommentId:
               parentId != null && parentId.isNotEmpty ? parentId : null,
         );
-        if (!context.mounted ||
-            commentsProvider.session != session ||
-            !isCurrent()) {
-          return;
-        }
+        if (!context.mounted || !current()) return;
         post.commentCount = commentsProvider.displayCountForPost(
           post.id,
           knownCount: post.commentCount,
@@ -126,7 +146,7 @@ class CommunityInlineComments extends StatelessWidget {
               : 'CommunityScreen';
           debugPrint('$screen: inline comment failed: $e');
         }
-        if (!context.mounted || commentsProvider.session != session) return;
+        if (!current()) return;
         messenger.showKubusSnackBar(
           SnackBar(
             content: Text(

@@ -6,7 +6,6 @@ class _RepostInnerCard extends StatelessWidget {
     required this.onOpenPostDetail,
     this.onOpenPostMedia,
     this.onOpenProfileIdentity,
-    this.flat = false,
   });
 
   final CommunityPost post;
@@ -14,90 +13,13 @@ class _RepostInnerCard extends StatelessWidget {
   final ValueChanged<CommunityPostMediaSelection>? onOpenPostMedia;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
 
-  /// The phone Feed's quote: the same parts on the ground, set apart by its
-  /// indent instead of a rule (contract 3.5), square, at the Feed's sizes.
-  final bool flat;
-
+  /// The same parts as a post on the ground, set apart by its indent instead of
+  /// a rule (contract 3.5), square, at the Feed's sizes.
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final roles = KubusColorRoles.of(context);
     final openAuthorProfile = onOpenProfileIdentity == null
         ? () => openProfileIdentity(context, post.authorIdentityData)
         : () => onOpenProfileIdentity!(post.authorIdentityData);
-
-    if (flat) return _buildFlat(context, openAuthorProfile);
-
-    return KubusTapArea(
-      onTap: () => onOpenPostDetail(post),
-      child: Container(
-        // A quoted reference inside the post, not a second card.
-        margin: const EdgeInsets.only(top: KubusSpacing.sm),
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        decoration: BoxDecoration(
-          color: roles.ground,
-          border: Border(
-            left: BorderSide(color: roles.ruleStrong, width: 2),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: ProfileIdentitySummary(
-                    identity: post.authorIdentityData,
-                    layout: ProfileIdentityLayout.row,
-                    avatarRadius: 16,
-                    fetchMissingAvatar: false,
-                    onTap: openAuthorProfile,
-                    titleStyle: KubusTextStyles.navMetaLabel.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                    subtitleStyle: KubusTextStyles.navMetaLabel.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                ),
-                Text(
-                  _timeAgo(
-                      context, post.timestamp, AppLocalizations.of(context)),
-                  style: KubusTextStyles.compactBadge.copyWith(
-                    color: scheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: KubusSpacing.sm),
-            CommunityPostCaption(
-              text: post.content,
-              hasMedia: communityPostMediaUrls(post).isNotEmpty,
-              style: KubusTextStyles.navMetaLabel.copyWith(
-                color: scheme.onSurface,
-              ),
-            ),
-            if (communityPostMediaUrls(post).isNotEmpty) ...[
-              const SizedBox(height: KubusSpacing.sm + KubusSpacing.xxs),
-              CommunityPostMediaCarousel(
-                key: ValueKey<String>('quoted-media-${post.id}'),
-                mediaUrls: communityPostMediaUrls(post),
-                compact: true,
-                onOpenMedia: onOpenPostMedia,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFlat(
-    BuildContext context,
-    VoidCallback openAuthorProfile,
-  ) {
     final mediaUrls = communityPostMediaUrls(post);
     return Padding(
       key: ValueKey<String>('flat_quote_${post.id}'),

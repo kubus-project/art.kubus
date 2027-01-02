@@ -11,16 +11,13 @@ import '../services/node/node_identity_proof.dart';
 class KubusNodeProvider extends ChangeNotifier {
   KubusNodeProvider({
     KubusNodeService? service,
-    TurnCredentialService? turnCredentialService,
-  })  : service = service ?? KubusNodeService(),
-        _turnCredentialService =
-            turnCredentialService ?? TurnCredentialService() {
+  }) : service = service ?? KubusNodeService() {
     _owner = this.service.currentOwner;
     AccountIdentity.addListener(_onAccountChanged);
     AccountIdentity.addSessionStartListener(_onAccountChanged);
   }
   final KubusNodeService service;
-  final TurnCredentialService _turnCredentialService;
+  final _turnCredentialService = TurnCredentialService();
   KubusNodeConnectionState _state = KubusNodeConnectionState.unpaired;
   KubusNodeSnapshot? _snapshot;
   List<KubusNodeJob> _jobs = const [];

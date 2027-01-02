@@ -503,7 +503,7 @@ class KubusMapMarkerSyncEngine {
         },
       );
       if (!isCurrentSource()) return;
-      final crowdPrefix = '${mapController.tapConfig.clusterIdPrefix}crowd:';
+      final crowdPrefix = '${KubusMapTapConfig.clusterIdPrefix}crowd:';
       final crowdMemberIdsByFeatureId = <String, List<String>>{};
       for (final feature in features) {
         final properties = feature['properties'];
@@ -1149,7 +1149,7 @@ class KubusMapMarkerSyncEngine {
       // Fade a colocated cover over the canonical badge without restarting
       // entry, replacing its identity or changing its size/anchor/hitbox.
       properties['coverIcon'] = cover.base;
-      properties['coverIconSelected'] = cover.selected ?? cover.base;
+      properties['coverIconSelected'] = cover.base;
       final started = _coverRevealStarted.putIfAbsent(cover.base, _nowMs);
       properties['coverReveal'] = reduceMotion
           ? 1.0
@@ -1659,10 +1659,7 @@ class _GangPlan {
 /// Icon ids of a marker whose artwork cover is registered with the map.
 @immutable
 class KubusMarkerCoverIcons {
-  const KubusMarkerCoverIcons({required this.base, this.selected});
+  const KubusMarkerCoverIcons({required this.base});
 
   final String base;
-
-  /// Present only for the selected marker (the glow variant).
-  final String? selected;
 }

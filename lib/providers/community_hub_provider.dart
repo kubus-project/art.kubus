@@ -402,35 +402,37 @@ class CommunityHubProvider extends CommunitySession {
     return summary;
   }
 
-  Future<void> changeMembership(CommunityGroupSummary group) async {
+  /// The group as it stands after joining or leaving it.
+  Future<CommunityGroupSummary> changeMembership(
+      CommunityGroupSummary group) async {
     if (isDisposed) throw const CommunitySessionChanged();
-    final groupId = group.id;
     final joining = !group.isMember;
     final epoch = _accountEpoch;
     final summary = joining
-        ? await _apiService.joinCommunityGroup(groupId)
-        : await _apiService.leaveCommunityGroup(groupId);
+        ? await _apiService.joinCommunityGroup(group.id)
+        : await _apiService.leaveCommunityGroup(group.id);
     if (epoch != _accountEpoch) throw const CommunitySessionChanged();
-    if (joining && summary != null) {
-      _replaceGroupSummary(summary.copyWith(isMember: true));
-      return;
+    final row = _groups.where((g) => g.id == group.id).firstOrNull;
+    final held = row ?? group;
+    final updated = (joining ? summary?.copyWith(isMember: true) : summary) ??
+        held.copyWith(
+          isMember: joining,
+          memberCount: held.memberCount + (joining && !held.isMember ? 1 : 0),
+        );
+    // A search holds what it matched, so a group is not added to one.
+    if (row != null ||
+        (summary != null &&
+            requestedGroupSearchQuery.isEmpty &&
+            currentGroupSearchQuery.isEmpty)) {
+      _replaceGroupSummary(updated);
     }
-    final idx = _groups.indexWhere((g) => g.id == groupId);
-    if (summary != null) {
-      _replaceGroupSummary(summary);
-      return;
+    // A first page sent before the change would overwrite it: read it again.
+    // Later pages keep the rows already held.
+    if (_directory.request != null && _directory.page == 1) {
+      _directory.request = null;
+      unawaited(loadGroups(loadMore: false, refresh: true));
     }
-    if (idx == -1) return;
-    if (joining) {
-      if (_groups[idx].isMember) return;
-      _groups[idx] = _groups[idx].copyWith(
-        isMember: true,
-        memberCount: _groups[idx].memberCount + 1,
-      );
-    } else {
-      _groups[idx] = _groups[idx].copyWith(isMember: false);
-    }
-    notifyListeners();
+    return updated;
   }
 
   @override
@@ -872,11 +874,11 @@ class CommunityHubProvider extends CommunitySession {
     notifyListeners();
   }
 
-  void setDraftLocation(CommunityLocation? location, {String? label}) {
+  /// The typed name of the place. A position is only held by the phone
+  /// composer's own draft.
+  void setDraftLocation(String? label) {
     if (isDisposed) return;
     _replaceDraft(_draft.copyWith(
-      location: location,
-      clearLocation: location == null,
       locationLabel: label,
       clearLocationLabel: label == null,
     ));
@@ -966,8 +968,7 @@ class CommunityHubProvider extends CommunitySession {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     _pendingCommentDraftPostId = postId;
-    _pendingCommentDraft =
-        trimmed.length > 2000 ? trimmed.substring(0, 2000) : trimmed;
+    _pendingCommentDraft = trimmed;
     _pendingCommentDraftAt = DateTime.now();
     _pendingCommentDraftAccountKey = AccountIdentity.accountKey;
     _pendingCommentReplyToCommentId = replyToCommentId?.trim();

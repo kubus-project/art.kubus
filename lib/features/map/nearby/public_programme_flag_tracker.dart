@@ -28,7 +28,6 @@ class ProgrammeFlagsTracker {
     DateTime Function()? now,
     bool Function()? includeEvents,
     bool Function()? includeExhibitions,
-    this.maxInterval = const Duration(minutes: 5),
   })  : _onChanged = onChanged,
         _onExpired = onExpired,
         _now = now ?? DateTime.now,
@@ -36,7 +35,7 @@ class ProgrammeFlagsTracker {
         _includeExhibitions = includeExhibitions ?? (() => true);
 
   /// The longest the flags are left without being recomputed.
-  final Duration maxInterval;
+  static const Duration maxInterval = Duration(minutes: 5);
 
   final void Function(Map<String, ProgrammeFlags> flags) _onChanged;
   final void Function()? _onExpired;

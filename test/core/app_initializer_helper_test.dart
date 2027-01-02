@@ -213,64 +213,6 @@ void main() {
     });
   });
 
-  test('Google onboarding guard without session routes to account', () {
-    final decision = decideStartupRoute(
-      hasPendingAuthOnboarding: false,
-      hasValidSession: false,
-      hasPendingVerificationEmailFlag: false,
-      pendingVerificationEmail: null,
-      hasActiveGoogleOnboardingGuard: true,
-    );
-
-    expect(decision.route, StartupRouteType.onboarding);
-    expect(decision.onboardingInitialStepId, 'account');
-  });
-
-  test(
-    'Google onboarding guard keeps wallet optional during account setup',
-    () {
-      final decision = decideStartupRoute(
-        hasPendingAuthOnboarding: true,
-        hasValidSession: true,
-        hasPendingVerificationEmailFlag: false,
-        pendingVerificationEmail: null,
-        hasActiveGoogleOnboardingGuard: true,
-      );
-
-      expect(decision.route, StartupRouteType.onboarding);
-      expect(decision.onboardingInitialStepId, isNull);
-    },
-  );
-
-  test('account-link guard without session never routes to sign-in', () {
-    final decision = decideStartupRoute(
-      hasPendingAuthOnboarding: false,
-      hasValidSession: false,
-      hasPendingVerificationEmailFlag: false,
-      pendingVerificationEmail: null,
-      hasActiveAccountLinkGuard: true,
-    );
-
-    expect(decision.route, StartupRouteType.onboarding);
-    expect(decision.onboardingInitialStepId, 'account');
-  });
-
-  test(
-    'account-link guard with session routes to walletConnect',
-    () {
-      final decision = decideStartupRoute(
-        hasPendingAuthOnboarding: false,
-        hasValidSession: true,
-        hasPendingVerificationEmailFlag: false,
-        pendingVerificationEmail: null,
-        hasActiveAccountLinkGuard: true,
-      );
-
-      expect(decision.route, StartupRouteType.onboarding);
-      expect(decision.onboardingInitialStepId, 'walletConnect');
-    },
-  );
-
   group('canSkipRedundantCriticalProfileLoad', () {
     test('skips when hydrated profile matches the routing wallet', () {
       expect(

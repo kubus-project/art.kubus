@@ -2381,7 +2381,7 @@ void main() {
       expect(composer, findsNothing);
 
       // A place only the shared draft holds is asked about as well.
-      hubOf(tester).setDraftLocation(null, label: 'Old quay');
+      hubOf(tester).setDraftLocation('Old quay');
       await openComposer(tester, l);
       await tapAndSettle(tester, find.byTooltip(l.commonClose).last);
       expect(find.text(leaveBody), findsOneWidget);
@@ -2407,7 +2407,7 @@ void main() {
           isMember: true,
           isOwner: false));
       hub.setDraftSubject(type: 'artwork', id: 'art-a');
-      hub.setDraftLocation(null, label: 'Old quay');
+      hub.setDraftLocation('Old quay');
       hub.requestComposerOpen();
       await _settle(tester);
       final inline = find.byKey(const Key('desktop-inline-attachments'));
@@ -3292,7 +3292,7 @@ void main() {
       (tester) async {
     try {
       final l = await openInline(tester);
-      hubOf(tester).setDraftLocation(null, label: 'River lane');
+      hubOf(tester).setDraftLocation('River lane');
       await tapAndSettle(tester,
           find.byTooltip(l.desktopCommunityComposerAddLocationTooltip).first);
       var field = find.byType(EditableText).last;

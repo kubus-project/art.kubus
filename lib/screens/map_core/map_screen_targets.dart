@@ -5,6 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import '../../utils/map_marker_subject_loader.dart';
+import '../../models/map_marker_subject.dart';
+import '../../providers/artwork_provider.dart';
+import '../../providers/marker_management_provider.dart';
+import '../../providers/wallet_provider.dart';
+import '../../providers/tile_providers.dart';
+import '../../features/map/controller/kubus_map_marker_creation_coordinator.dart';
+import '../../widgets/map_marker_dialog.dart';
 import '../../config/config.dart';
 import '../../core/public_entry_navigation.dart';
 import '../../features/map/controller/map_target_coordinator.dart';
@@ -28,6 +36,7 @@ import '../../services/backend_api_service.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/map_data_controller.dart';
 import '../../services/share/share_types.dart';
+import '../../utils/app_language.dart';
 import '../../utils/institution_navigation.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/presence_marker_visit.dart';
@@ -38,6 +47,33 @@ import '../../widgets/map/marker_model.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../widgets/search/kubus_search_result.dart';
 import 'map_screen_base.dart';
+
+/// What a new marker may stand for here, and the type the form opens with.
+({Set<MarkerSubjectType> allowed, MarkerSubjectType initial})
+    mapMarkerCreationSubjects(MarkerSubjectData data) {
+  final allowed = <MarkerSubjectType>{
+    MarkerSubjectType.misc,
+    if (AppConfig.isFeatureEnabled('streetArtMarkers'))
+      MarkerSubjectType.streetArt,
+    if (data.artworks.isNotEmpty) MarkerSubjectType.artwork,
+    if (data.exhibitions.isNotEmpty) MarkerSubjectType.exhibition,
+    if (data.institutions.isNotEmpty) MarkerSubjectType.institution,
+    if (data.events.isNotEmpty) MarkerSubjectType.event,
+    if (data.delegates.isNotEmpty) MarkerSubjectType.group,
+  };
+  const preferred = [
+    MarkerSubjectType.artwork,
+    MarkerSubjectType.streetArt,
+    MarkerSubjectType.exhibition,
+    MarkerSubjectType.event,
+    MarkerSubjectType.institution,
+  ];
+  return (
+    allowed: allowed,
+    initial: preferred.firstWhere(allowed.contains,
+        orElse: () => MarkerSubjectType.misc),
+  );
+}
 
 /// Selecting and opening a marker, on either map.
 mixin MapScreenTargets<T extends MapScreenWidget>
@@ -274,6 +310,218 @@ mixin MapScreenTargets<T extends MapScreenWidget>
     );
   }
 
+  void markMapTargetTakeover(
+    MapTargetIntent intent,
+    MapTargetResult result,
+  ) {
+    final markerId = intent.exactMarkerId?.trim() ?? '';
+    if (markerId.isEmpty) return;
+    switch (mapTargetEntryEffectFor(result)) {
+      case MapTargetEntryEffect.unresolved:
+        // The requested marker never resolved, so it can never claim the
+        // address: stop it pinning a phantom marker URL over the plain map.
+        PublicEntryNavigation.instance.entryUnresolved(
+          ShareEntityType.marker,
+          markerId,
+        );
+        // The unresolved marker has a definitive answer: the overlay gives way to the app's map (contract 7.5).
+        signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.notFound);
+      case MapTargetEntryEffect.markFailed:
+        // The lookup failed without an answer: the marker may exist, so the
+        // entity keeps its address (no entryUnresolved, no URL rewrite).
+        signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.failed);
+      case MapTargetEntryEffect.markReady:
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          try {
+            unawaited(
+              context.read<PublicEntityTakeoverProvider>().markEntityReady(
+                    ShareEntityType.marker,
+                    markerId,
+                  ),
+            );
+          } catch (_) {
+            // A missing takeover owner leaves the entity pending.
+          }
+        });
+        // An idle app schedules no frame, and a post-frame callback does not ask
+        // for one: without this the readiness (and with it the public takeover)
+        // would wait for the next unrelated frame.
+        WidgetsBinding.instance.ensureVisualUpdate();
+      case MapTargetEntryEffect.none:
+        break;
+    }
+  }
+
+  /// Asks the wallet for a signed-in map entry. False when the entry goes no
+  /// further; a resumed one is then kept or discarded.
+  Future<bool> readyMarkerEntry(
+    PendingActionIntent? resumedIntent,
+    Future<bool> Function()? takeResumedIntent,
+    bool Function() accountStillCurrent,
+  ) async {
+    void discard() {
+      if (resumedIntent == null) return;
+      unawaited(pendingActionProvider?.discardOpenEntry(resumedIntent) ??
+          Future<void>.value());
+    }
+
+    // Another page came over the map meanwhile: the wallet is not asked over
+    // it. The entry waits and is taken up when the map is seen again.
+    if (resumedIntent != null && screenLeft) return false;
+    final signerReady = await ensureMarkerSignerReady(
+      context,
+      isAccountCurrent: accountStillCurrent,
+      onRetry: resumedIntent == null
+          ? null
+          : () => unawaited(resumeOpenMapEntry(retry: true)),
+    );
+    if (!signerReady) {
+      if (resumedIntent != null) {
+        if (!mounted || !accountStillCurrent() || screenLeft) {
+          discard();
+        } else {
+          rememberRefusedMapEntry(resumedIntent);
+        }
+      }
+      return false;
+    }
+    if (!mounted || !accountStillCurrent()) {
+      discard();
+      return false;
+    }
+    if (resumedIntent != null &&
+        (takeResumedIntent == null || !await takeResumedIntent())) {
+      return false;
+    }
+    return mounted;
+  }
+
+  /// Writes a new marker and puts it on the map. False when the write failed
+  /// (said on [notices]), null when the account or the screen is gone.
+  Future<bool?> saveNewMarker(
+    LatLng position,
+    MapMarkerFormResult form, {
+    required bool Function() isAccountCurrent,
+    required ScaffoldMessengerState? Function() notices,
+    required VoidCallback onExhibitionLinkFailed,
+    required VoidCallback onAdded,
+  }) async {
+    final l10n = AppLocalizations.of(context)!;
+    final exhibitionsProvider = context.read<ExhibitionsProvider>();
+    final artworkProvider = context.read<ArtworkProvider>();
+    final markerManagementProvider = context.read<MarkerManagementProvider>();
+    final walletAddress = context.read<WalletProvider>().currentWalletAddress;
+    final tileProviders = Provider.of<TileProviders?>(context, listen: false);
+    final outcome = await markerCreationCoordinator.createMarker(
+      position: position,
+      currentZoom: cameraZoom,
+      form: form,
+      walletAddress: walletAddress,
+      messages: KubusMapMarkerCreationMessages.fromLocalizations(l10n),
+      ingestMarker: markerManagementProvider.ingestMarker,
+      upsertArtwork: artworkProvider.addOrUpdateArtwork,
+      linkExhibitionMarkers: exhibitionsProvider.linkExhibitionMarkers,
+      linkExhibitionArtworks: exhibitionsProvider.linkExhibitionArtworks,
+      snapToVisibleGrid: tileProviders?.snapToVisibleGrid,
+      isAccountCurrent: isAccountCurrent,
+    );
+    if (!isAccountCurrent()) return null;
+    final marker = outcome.marker;
+    if (marker == null) {
+      final error = outcome.error;
+      notices()?.showKubusSnackBar(
+        SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
+        tone: KubusSnackBarTone.error,
+        overMap: true,
+      );
+      AppConfig.debugPrint(
+        'Map: marker creation failed${error == null ? '' : ': $error'}',
+      );
+      return false;
+    }
+
+    if (!mounted || !isAccountCurrent()) return null;
+    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
+    setState(() => artMarkers.add(marker));
+    onAdded();
+    return true;
+  }
+
+  /// Opens a searched institution, marker, event or exhibition on the map.
+  /// [superseded] says that something else has taken the screen since.
+  Future<void> openSearchedPlace(
+    KubusSearchResult result, {
+    required bool Function() superseded,
+  }) async {
+    if (result.kind == KubusSearchResultKind.institution) {
+      final marker = findLoadedMarkerForSearchResult(result);
+      if (marker != null) {
+        handleMarkerTap(marker);
+        return;
+      }
+
+      final markerId = result.markerId?.trim() ?? '';
+      if (markerId.isNotEmpty) {
+        final opened = await openMarkerById(markerId);
+        if (opened || superseded()) return;
+      }
+
+      final openedBySelection = await openMarkerBySelection(
+        exactMarkerId: result.markerId,
+        artworkId: result.artworkId,
+        subjectId: result.subjectId,
+        subjectType: result.subjectType,
+        preferredLabel: result.label,
+        preferredPosition: result.position,
+      );
+      if (openedBySelection || superseded()) return;
+
+      final institutionId = result.id?.trim() ?? '';
+      final profileTargetId = InstitutionNavigation.resolveProfileTargetId(
+        institutionId: institutionId,
+        data: result.data,
+      );
+      if (institutionId.isNotEmpty || profileTargetId != null) {
+        if (!mounted) return;
+        await InstitutionNavigation.open(
+          context,
+          institutionId: institutionId,
+          profileTargetId: profileTargetId,
+          data: result.data,
+          title: result.label,
+        );
+      }
+      return;
+    }
+
+    final isMarkerSelection = result.kind == KubusSearchResultKind.marker ||
+        result.kind == KubusSearchResultKind.event ||
+        result.kind == KubusSearchResultKind.exhibition;
+    if (!isMarkerSelection) return;
+
+    final marker = findLoadedMarkerForSearchResult(result);
+    if (marker != null) {
+      handleMarkerTap(marker);
+      return;
+    }
+
+    final markerId = result.markerId?.trim() ?? '';
+    if (markerId.isNotEmpty) {
+      final opened = await openMarkerById(markerId);
+      if (opened || superseded()) return;
+    }
+
+    await openMarkerBySelection(
+      exactMarkerId: result.markerId,
+      artworkId: result.artworkId,
+      subjectId: result.subjectId,
+      subjectType: result.subjectType,
+      preferredLabel: result.label,
+      preferredPosition: result.position,
+    );
+  }
+
   void signalMarkerTakeoverOutcome(
       String markerId, PublicEntityOutcome outcome) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -300,9 +548,7 @@ mixin MapScreenTargets<T extends MapScreenWidget>
   void syncPublicMarkerUrlClaim(String? selectedMarkerId) {
     final navigation = PublicEntryNavigation.instance;
     final nextId = selectedMarkerId?.trim();
-    final locale = Localizations.maybeLocaleOf(context)?.languageCode == 'sl'
-        ? 'sl'
-        : 'en';
+    final locale = AppLanguage.of(context);
     if (!kIsWeb || nextId == null || nextId.isEmpty) {
       final previousId = publicMarkerUrlClaimId;
       final hadClaim = publicMarkerUrlClaim != null;
@@ -330,11 +576,7 @@ mixin MapScreenTargets<T extends MapScreenWidget>
       type: ShareEntityType.marker,
       entityId: nextId,
       localizedPath: (languageCode) =>
-          PublicEntityTakeoverProvider.localizedCanonicalPath(
-        ShareEntityType.marker,
-        nextId,
-        languageCode,
-      ),
+          ShareEntityType.marker.publicPath(nextId, languageCode),
       isShowing: () =>
           mounted &&
           mapTabShown &&
@@ -417,39 +659,11 @@ mixin MapScreenTargets<T extends MapScreenWidget>
       }
       return;
     }
-    // Another page came over the map meanwhile: the wallet is not asked over
-    // it. The entry waits and is taken up when the map is seen again.
-    if (resumedIntent != null && screenLeft) return;
-    final signerReady = await ensureMarkerSignerReady(
-      context,
-      isAccountCurrent: accountStillCurrent,
-      onRetry: resumedIntent == null
-          ? null
-          : () => unawaited(resumeOpenMapEntry(retry: true)),
-    );
-    if (!signerReady) {
-      if (resumedIntent != null) {
-        if (!mounted || !accountStillCurrent() || screenLeft) {
-          unawaited(pendingActionProvider?.discardOpenEntry(resumedIntent) ??
-              Future<void>.value());
-        } else {
-          rememberRefusedMapEntry(resumedIntent);
-        }
-      }
+    if (!await readyMarkerEntry(
+            resumedIntent, takeResumedIntent, accountStillCurrent) ||
+        !mounted) {
       return;
     }
-    if (!mounted || !accountStillCurrent()) {
-      if (resumedIntent != null) {
-        unawaited(pendingActionProvider?.discardOpenEntry(resumedIntent) ??
-            Future<void>.value());
-      }
-      return;
-    }
-    if (resumedIntent != null &&
-        (takeResumedIntent == null || !await takeResumedIntent())) {
-      return;
-    }
-    if (!mounted) return;
 
     await StreetArtClaimsDialog.show(
       context: context,

@@ -141,21 +141,6 @@ void main() {
       final geometry = feature['geometry'] as Map<String, dynamic>;
       expect(geometry['coordinates'], <double>[14.5, 46.05]);
     });
-
-    test('a far marker honours a spiderfy position override', () {
-      final feature = kubusFarMarkerFeature(
-        marker: near1,
-        colorHex: '#000000',
-        blankIconId: 'blank',
-        positionOverride: const LatLng(1, 2),
-        spiderfied: true,
-      );
-      expect(
-        (feature['geometry'] as Map)['coordinates'],
-        <double>[2.0, 1.0],
-      );
-      expect((feature['properties'] as Map)['isSpiderfied'], isTrue);
-    });
   });
 
   group('viewport refresh keeps what the visitor is looking at', () {

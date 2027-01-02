@@ -61,7 +61,7 @@ void main() {
   test('its id carries the cluster prefix so taps and hover treat it as one',
       () {
     final f = feature();
-    final prefix = const KubusMapTapConfig().clusterIdPrefix;
+    final prefix = KubusMapTapConfig.clusterIdPrefix;
     expect(f['id'], startsWith(prefix));
     expect((f['properties'] as Map)['id'], f['id']);
     expect(f['id'], 'cluster:ov8:130:75');
@@ -73,7 +73,7 @@ void main() {
     final plan = resolveKubusClusterActivationPlan(
       markers: const [],
       clusterFeatureId: feature()['id'] as String,
-      clusterIdPrefix: const KubusMapTapConfig().clusterIdPrefix,
+      clusterIdPrefix: KubusMapTapConfig.clusterIdPrefix,
       currentZoom: 4,
       maxZoom: 18,
       gridLevelForZoom: (zoom) => zoom.floor(),

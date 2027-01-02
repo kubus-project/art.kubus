@@ -66,8 +66,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
   final TextEditingController _evidenceController = TextEditingController();
   final TextEditingController _profileNameController = TextEditingController();
 
-  bool _didRequestInitialLoad = false;
-
   @override
   void initState() {
     super.initState();
@@ -81,7 +79,7 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _loadClaims(force: true);
+      _loadClaims();
     });
   }
 
@@ -93,12 +91,9 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
     super.dispose();
   }
 
-  Future<void> _loadClaims({bool force = false}) async {
-    if (_didRequestInitialLoad && !force) return;
-    _didRequestInitialLoad = true;
-
+  Future<void> _loadClaims() async {
     final provider = context.read<StreetArtClaimsProvider>();
-    await provider.loadClaims(widget.marker.id, force: force);
+    await provider.loadClaims(widget.marker.id, force: true);
   }
 
   Future<void> _submitClaim() async {

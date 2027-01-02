@@ -5775,12 +5775,8 @@ class WalletProvider extends ChangeNotifier {
     _lastError = null;
     _sessionPhase = WalletSessionPhase.restoring;
     final mnemonic = solanaWalletService.generateMnemonic();
-    final keyPair = await solanaWalletService.generateKeyPairFromMnemonic(
-      mnemonic,
-      accountIndex: 0,
-      changeIndex: 0,
-      pathType: DerivationPathType.standard,
-    );
+    final keyPair =
+        await solanaWalletService.generateKeyPairFromMnemonic(mnemonic);
     try {
       final hdKeyPair = await Ed25519HDKeyPair.fromMnemonic(
         mnemonic,
@@ -6211,12 +6207,8 @@ class WalletProvider extends ChangeNotifier {
       }
       owner.check();
       final mnemonic = _solanaWalletService!.generateMnemonic();
-      final keyPair = await _solanaWalletService.generateKeyPairFromMnemonic(
-        mnemonic,
-        accountIndex: 0,
-        changeIndex: 0,
-        pathType: DerivationPathType.standard,
-      );
+      final keyPair =
+          await _solanaWalletService.generateKeyPairFromMnemonic(mnemonic);
       final address = keyPair.publicKey.trim();
       if (address.isEmpty) {
         throw StateError('Created wallet did not return an address.');

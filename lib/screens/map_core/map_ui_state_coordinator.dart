@@ -177,7 +177,7 @@ class MapUiStateCoordinator {
     _publish(next);
   }
 
-  void dismissMarkerSelection({int? nextSelectionToken}) {
+  void dismissMarkerSelection() {
     final currentSelection = value.markerSelection;
     final nextSurface = value.contextSurface.requiresMarkerSelection
         ? MapContextSurface.none
@@ -188,7 +188,6 @@ class MapUiStateCoordinator {
             : value.suspendedSurface;
     final next = value.copyWith(
       markerSelection: currentSelection.copyWith(
-        selectionToken: nextSelectionToken ?? currentSelection.selectionToken,
         selectedMarkerId: null,
         selectedMarker: null,
         stackedMarkers: const <ArtMarker>[],
@@ -344,9 +343,9 @@ class MapUiStateCoordinator {
   }
 
   /// Implements Close from details by clearing all map context and selection.
-  void closeMarkerDetails({int? nextSelectionToken}) {
+  void closeMarkerDetails() {
     if (value.contextSurface != MapContextSurface.markerDetails) return;
-    dismissToMap(nextSelectionToken: nextSelectionToken);
+    dismissToMap();
   }
 
   /// Clears active and suspended surfaces plus marker selection.

@@ -52,15 +52,10 @@ class MapViewPreferencesController extends ChangeNotifier {
   MapViewPreferences _value = MapViewPreferences(
     isometricViewEnabled: MapViewModePrefs.enabled,
   );
-  bool _hasLoaded = false;
 
   MapViewPreferences get value => _value;
-  bool get hasLoaded => _hasLoaded;
 
-  Future<MapViewPreferences> load() async {
-    _hasLoaded = true;
-    return _value;
-  }
+  Future<MapViewPreferences> load() async => _value;
 
   Future<MapViewPreferences> restore() async {
     final preferences = await load();

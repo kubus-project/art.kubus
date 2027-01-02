@@ -13,7 +13,6 @@ import 'package:art_kubus/widgets/common/kubus_check_square.dart';
 import 'package:art_kubus/widgets/creator/flat/unsaved_guard.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
-import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/map_marker_dialog.dart';
@@ -130,7 +129,7 @@ Future<void> _open(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: KubusCreateMarkerPanel(
+          body: KubusMarkerFormContent(
             subjectData: const MarkerSubjectData(
               artworks: [],
               exhibitions: [],
@@ -433,7 +432,7 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: KubusCreateMarkerPanel(
+        body: KubusMarkerFormContent(
           subjectData: const MarkerSubjectData(
               artworks: [],
               exhibitions: [],

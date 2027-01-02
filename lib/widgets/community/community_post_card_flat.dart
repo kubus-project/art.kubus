@@ -123,7 +123,6 @@ class _FlatPostCard extends StatelessWidget {
                     ),
                   )
                 : _OpenPostSurface(
-                    flat: true,
                     onTap: () => card.onOpenPostDetail(post),
                     child: Container(
                       padding: desktop ? const EdgeInsets.only(top: 8) : null,
@@ -223,7 +222,6 @@ class _FlatPostCard extends StatelessWidget {
             onOpenPostMedia:
                 card.quotedMediaOpeningFor(context, post.originalPost!),
             onOpenProfileIdentity: card.onOpenProfileIdentity,
-            flat: true,
           ),
         actions,
       ] else ...[
@@ -232,8 +230,6 @@ class _FlatPostCard extends StatelessWidget {
       if (!isRepost)
         _PostMetadataSection(
           post: post,
-          accentColor: card.accentColor,
-          flat: true,
           excludeSubjectKey: event?.ref.key,
           resolvedPreviews: previews,
           onTagTap: card.onTagTap ??
@@ -397,7 +393,6 @@ class _ProfilePostRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: KubusSpace.s8),
                   child: _OpenPostSurface(
-                    flat: true,
                     onTap: () => card.onOpenPostDetail(post),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44),
@@ -436,13 +431,10 @@ class _ProfilePostRow extends StatelessWidget {
                   onOpenPostMedia:
                       card.quotedMediaOpeningFor(context, post.originalPost!),
                   onOpenProfileIdentity: card.onOpenProfileIdentity,
-                  flat: true,
                 ),
               if (!isRepost)
                 _PostMetadataSection(
                   post: post,
-                  accentColor: card.accentColor,
-                  flat: true,
                   excludeSubjectKey: event?.ref.key,
                   resolvedPreviews: previews,
                   onTagTap: card.onTagTap ??
@@ -466,7 +458,6 @@ class _ProfilePostRow extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: KubusSpace.s8),
                   child: _PostStatsLine(
-                    homePanel: true,
                     post: post,
                     onShowLikes: card.onShowLikes,
                     onShowReposts: card.onShowReposts,
@@ -509,7 +500,6 @@ class _ProfileActionRow extends StatelessWidget {
       String? focusReturnKey,
     }) =>
         _InteractionButton(
-          square: true,
           glyph: glyph,
           icon: icon,
           iconStart: place * 7,
@@ -941,7 +931,6 @@ class _FlatActionRow extends StatelessWidget {
             children: [
               counted(
                 button: _InteractionButton(
-                  square: true,
                   glyph: familyGlyphs ? KubusGlyph.heart(post.isLiked) : null,
                   iconStart:
                       detail ? CommunityPostCard.detailActionReach : reach,
@@ -969,7 +958,6 @@ class _FlatActionRow extends StatelessWidget {
               ),
               counted(
                 button: _InteractionButton(
-                  square: true,
                   glyph: familyGlyphs ? KubusGlyph.comment : null,
                   iconStart: detail
                       ? CommunityPostCard.detailActionReach
@@ -1000,7 +988,6 @@ class _FlatActionRow extends StatelessWidget {
               ),
               counted(
                 button: _InteractionButton(
-                  square: true,
                   glyph: familyGlyphs ? KubusGlyph.repost : null,
                   iconStart: detail
                       ? CommunityPostCard.detailActionReach
@@ -1023,7 +1010,6 @@ class _FlatActionRow extends StatelessWidget {
               // Share has no count. Its icon stands where the others' do, so
               // it lines up under the first one when a narrow row wraps it.
               _InteractionButton(
-                square: true,
                 glyph: familyGlyphs ? KubusGlyph.share : null,
                 iconStart: detail
                     ? CommunityPostCard.detailActionReach
@@ -1040,7 +1026,6 @@ class _FlatActionRow extends StatelessWidget {
         // The icon ends on the column's edge, level with the media.
         if (!card.desktopPostOpening)
           _InteractionButton(
-            square: true,
             glyph: familyGlyphs ? KubusGlyph.bookmark(post.isBookmarked) : null,
             iconStart: 28,
             icon: post.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -1211,13 +1196,11 @@ class _FlatPostMetadata extends StatelessWidget {
                 children: [
                   for (final tag in post.tags)
                     CommunityPostTokenChip(
-                      flat: true,
                       label: '#$tag',
                       onTap: onTagTap == null ? null : () => onTagTap!(tag),
                     ),
                   for (final mention in post.mentions)
                     CommunityPostTokenChip(
-                      flat: true,
                       label: '@$mention',
                       onTap: onMentionTap == null
                           ? null

@@ -5,6 +5,7 @@ import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/providers/chat_provider.dart';
 import 'package:art_kubus/providers/collab_provider.dart';
+import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell_scope.dart';
@@ -100,6 +101,47 @@ class _Backend {
   }
 }
 
+class _RepostWriteApi implements BackendApiService {
+  var reposts = 0;
+
+  @override
+  Future<CommunityPost> createRepost({
+    required String originalPostId,
+    String? content,
+  }) async {
+    reposts += 1;
+    return CommunityPost(
+      id: 'new-repost',
+      authorId: 'viewer',
+      authorName: 'Viewer',
+      content: '',
+      timestamp: DateTime.utc(2026, 12, 2),
+    );
+  }
+
+  @override
+  Future<void> trackAnalyticsEvent({
+    required String eventType,
+    String? postId,
+    String? targetType,
+    String? targetId,
+    String? eventCategory,
+    Map<String, dynamic>? metadata,
+  }) async {}
+
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const <String>[],
+    Iterable<String> commentIds = const <String>[],
+    Iterable<String> artworkIds = const <String>[],
+  }) async =>
+      const CommunityInteractionStateBatch();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _SilentChat extends ChatProvider {
   @override
   Future<void> initialize({String? initialWallet}) async {}
@@ -121,6 +163,52 @@ void main() {
   tearDown(() {
     BackendApiService().setAuthTokenForTesting(null);
     BackendApiService().setHttpClient(http.Client());
+  });
+
+  testWidgets('a quick repost goes through the shared interactions',
+      (tester) async {
+    BackendApiService().setHttpClient(
+      MockClient(_Backend(likedForViewer: false).handle),
+    );
+    final api = _RepostWriteApi();
+    final interactions = CommunityInteractionsProvider(api: api);
+    addTearDown(interactions.dispose);
+    final collab = CollabProvider();
+    final chat = _SilentChat();
+    final previousOnError = FlutterError.onError;
+    await pumpProductSurface(
+      tester,
+      child: PostDetailScreen(postId: 'post-1'),
+      size: const Size(390, 844),
+      signedInProfile: qaOwner(),
+      extraProviders: <SingleChildWidget>[
+        ChangeNotifierProvider<CollabProvider>.value(value: collab),
+        ChangeNotifierProvider<ChatProvider>.value(value: chat),
+        ChangeNotifierProvider<CommunityInteractionsProvider>.value(
+          value: interactions,
+        ),
+      ],
+      settle: Duration.zero,
+    );
+    FlutterError.onError = previousOnError;
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final l10n =
+        AppLocalizations.of(tester.element(find.byType(PostDetailScreen)))!;
+
+    final repost = find.byTooltip(l10n.communityRepostButtonLabel);
+    await tester.ensureVisible(repost);
+    await tester.pump();
+    await tester.tap(repost);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text(l10n.communityQuickRepostAction));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(api.reposts, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('a reopened post shows the viewer’s own like as filled',

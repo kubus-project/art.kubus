@@ -291,9 +291,7 @@ void main() {
     expect(find.byType(Divider), findsNothing);
   });
 
-  testWidgets('discovery has a square 48 px toggle and no glass chips',
-      (tester) async {
-    var changed = false;
+  testWidgets('discovery has a square 48 px toggle', (tester) async {
     await tester.pumpWidget(_host(SizedBox(
       width: 324,
       child: KubusDiscoveryCard(
@@ -303,14 +301,6 @@ void main() {
         onToggleExpanded: () {},
         titleStyle: const TextStyle(fontSize: 17),
         percentStyle: const TextStyle(fontSize: 15),
-        toggleConfigs: [
-          KubusDiscoveryToggleConfig(
-            label: 'Travel',
-            icon: Icons.travel_explore,
-            value: false,
-            onChanged: (value) => changed = value,
-          ),
-        ],
       ),
     )));
     await tester.pump(const Duration(seconds: 1));
@@ -318,8 +308,6 @@ void main() {
     final toggle = find.byType(KubusMapChromeIconButton);
     expect(tester.getSize(toggle), const Size(48, 48));
     expect(tester.widget<KubusMapChromeIconButton>(toggle).borderRadius, 0);
-    await tester.tap(find.text('Travel'));
-    expect(changed, isTrue);
   });
 
   testWidgets('the desktop credit is a 48 px target', (tester) async {

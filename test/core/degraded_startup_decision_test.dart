@@ -76,6 +76,31 @@ void main() {
     expect(decision.onboardingInitialStepId, 'verifyEmail');
   });
 
+  for (final (name, active, startedAt) in <(String, String, String)>[
+    (
+      'Google registration',
+      OnboardingStateService.onboardingGoogleRegistrationInProgressKey,
+      OnboardingStateService.onboardingGoogleRegistrationStartedAtKey,
+    ),
+    (
+      'account link',
+      OnboardingStateService.onboardingAccountLinkInProgressKey,
+      OnboardingStateService.onboardingAccountLinkStartedAtKey,
+    ),
+  ]) {
+    test('an active $name guard resumes at the account step', () async {
+      final prefs = await prefsWith(<String, Object>{
+        active: true,
+        startedAt: DateTime.now().millisecondsSinceEpoch,
+      });
+
+      final decision = decideDegradedStartup(prefs);
+
+      expect(decision.route, StartupRouteType.onboarding);
+      expect(decision.onboardingInitialStepId, 'account');
+    });
+  }
+
   group('stale markers are ignored', () {
     test('a scoped key that was cleared to false', () async {
       final prefs = await prefsWith(<String, Object>{

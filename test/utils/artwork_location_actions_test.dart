@@ -335,16 +335,9 @@ void main() {
     final mobileSource = File('lib/screens/map_screen.dart').readAsStringSync();
     final desktopSource =
         File('lib/screens/desktop/desktop_map_screen.dart').readAsStringSync();
-    expect(
-      mobileSource,
-      contains('widget.walkingNavigationIntent == null &&'),
-    );
-    expect(mobileSource, contains('initialTarget.hasIdentity'));
-    expect(
-      desktopSource,
-      contains('widget.walkingNavigationIntent == null &&'),
-    );
-    expect(desktopSource, contains('initialTarget.hasIdentity'));
+    const guard = 'if (walking == null && target.hasIdentity) {';
+    expect(mobileSource, contains(guard));
+    expect(desktopSource, contains(guard));
   });
 
   test('walking external fallback preserves destination and travel mode', () {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show reachabilityBarrier;
 
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/models/community_subject.dart';
@@ -475,6 +476,43 @@ void main() {
     expect(provider.cachedPostState(post.id)?.isLiked, isTrue);
   });
 
+  test('a second press on a like waits for the first answer', () async {
+    final api = _GatedLikeMutationApi();
+    final provider = CommunityInteractionsProvider(api: api);
+    addTearDown(provider.dispose);
+    final post = _post(isLiked: false);
+    final copy = _post(isLiked: false);
+    await provider.refreshPostStates([post, copy]);
+
+    final first = provider.togglePostLike(post);
+    await api.started.future;
+    expect(await provider.togglePostLike(post), isFalse);
+    expect(await provider.togglePostLike(copy), isFalse);
+    api.result.complete(8);
+    await first;
+
+    expect((post.isLiked, post.likeCount), (true, 8));
+    expect((copy.isLiked, copy.likeCount), (true, 8));
+  });
+
+  test('only the copies some page still holds are kept up to date', () async {
+    final provider =
+        CommunityInteractionsProvider(api: _FakeBackendApiService());
+    addTearDown(provider.dispose);
+    final feed = _post();
+    final detail = _post();
+    await provider.refreshPostStates([feed]);
+    await provider.refreshPostStates([detail]);
+    for (var i = 0; i < 20; i++) {
+      await provider.refreshPostStates([_post()]);
+    }
+    await _collectGarbage();
+
+    expect(provider.heldPostCopies(feed.id), 2);
+    provider.recordPostBookmark(feed.id, true);
+    expect((feed.isBookmarked, detail.isBookmarked), (true, true));
+  });
+
   test('r18 6 leaving retires the pending like count before the refusal',
       () async {
     AccountIdentity.setAccountKey('account-A');
@@ -780,4 +818,14 @@ void main() {
       provider.dispose();
     }
   });
+}
+
+Future<void> _collectGarbage() async {
+  final barrier = reachabilityBarrier;
+  final filler = <List<int>>[];
+  while (reachabilityBarrier < barrier + 2) {
+    filler.add(List<int>.filled(100000, 0));
+    if (filler.length > 100) filler.removeAt(0);
+    await Future<void>.delayed(Duration.zero);
+  }
 }

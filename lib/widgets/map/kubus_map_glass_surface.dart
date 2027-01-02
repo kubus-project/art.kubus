@@ -213,22 +213,36 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
   final heuristicTriggered = provider?.heuristicTriggered ?? false;
   final autoReduceEffectsApplied = provider?.autoReduceEffectsApplied ?? false;
   final compactWeb = web && width > 0 && width < 700;
+  KubusMapBlurDecision decide(
+    bool enabled,
+    String reason,
+    KubusMapBackdropStrategy strategy, {
+    bool requireRealBlur = false,
+    bool realBlurUnavailable = false,
+  }) =>
+      KubusMapBlurDecision(
+        enabled: enabled,
+        reason: reason,
+        strategy: strategy,
+        requireRealBlur: requireRealBlur,
+        realBlurUnavailable: realBlurUnavailable,
+        providerAllowsBlur: allowBlur,
+        width: width,
+        policy: policy,
+        web: web,
+        overMapPlatformView: overMapPlatformView,
+        platformBackdropHostAvailable: platformBackdropHostAvailable,
+        webGlHealthy: webGlHealthy,
+        reduceEffects: reduceEffects,
+        reduceEffectsUserTouched: reduceEffectsUserTouched,
+        heuristicTriggered: heuristicTriggered,
+        autoReduceEffectsApplied: autoReduceEffectsApplied,
+      );
   if (policy == KubusMapBlurPolicy.disabled) {
-    return KubusMapBlurDecision(
-      enabled: false,
-      reason: 'policy-disabled',
-      strategy: KubusMapBackdropStrategy.platformViewSafeTintFallback,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+    return decide(
+      false,
+      'policy-disabled',
+      KubusMapBackdropStrategy.platformViewSafeTintFallback,
     );
   }
   // Resolve the web DOM/CSS backdrop host up-front. It is browser-native and
@@ -256,79 +270,35 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
       platformBackdropHostAvailable &&
       platformHostAllowed &&
       !reduceEffectsUser) {
-    return KubusMapBlurDecision(
-      enabled: true,
-      reason: 'platform-view-backdrop-host',
-      strategy: KubusMapBackdropStrategy.platformViewBackdropHost,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+    return decide(
+      true,
+      'platform-view-backdrop-host',
+      KubusMapBackdropStrategy.platformViewBackdropHost,
     );
   }
 
   if (!allowBlur) {
-    return KubusMapBlurDecision(
-      enabled: false,
-      reason: 'glass-provider-fallback',
-      strategy: KubusMapBackdropStrategy.platformViewSafeTintFallback,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+    return decide(
+      false,
+      'glass-provider-fallback',
+      KubusMapBackdropStrategy.platformViewSafeTintFallback,
     );
   }
   if (web && !webGlHealthy) {
-    return KubusMapBlurDecision(
-      enabled: false,
-      reason: 'webgl-unhealthy',
-      strategy: KubusMapBackdropStrategy.platformViewSafeTintFallback,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+    return decide(
+      false,
+      'webgl-unhealthy',
+      KubusMapBackdropStrategy.platformViewSafeTintFallback,
     );
   }
 
   if (web && overMapPlatformView) {
-    return KubusMapBlurDecision(
-      enabled: false,
-      reason: compactWeb
+    return decide(
+      false,
+      compactWeb
           ? 'compact-web-platform-view-safe-tint-fallback'
           : 'platform-view-safe-tint-fallback',
-      strategy: KubusMapBackdropStrategy.platformViewSafeTintFallback,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+      KubusMapBackdropStrategy.platformViewSafeTintFallback,
     );
   }
 
@@ -347,41 +317,19 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
     final requireRealBlur = policy == KubusMapBlurPolicy.forceRealBlur;
 
     if (mobileBackdropSampleable) {
-      return KubusMapBlurDecision(
-        enabled: true,
-        reason: 'android-virtual-display-backdrop-filter',
-        strategy: KubusMapBackdropStrategy.flutterBackdropFilter,
-        providerAllowsBlur: allowBlur,
-        width: width,
-        policy: policy,
-        web: web,
-        overMapPlatformView: overMapPlatformView,
-        platformBackdropHostAvailable: platformBackdropHostAvailable,
-        webGlHealthy: webGlHealthy,
-        reduceEffects: reduceEffects,
-        reduceEffectsUserTouched: reduceEffectsUserTouched,
-        heuristicTriggered: heuristicTriggered,
-        autoReduceEffectsApplied: autoReduceEffectsApplied,
+      return decide(
+        true,
+        'android-virtual-display-backdrop-filter',
+        KubusMapBackdropStrategy.flutterBackdropFilter,
         requireRealBlur: requireRealBlur,
       );
     }
 
     if (nativeBlurHost) {
-      return KubusMapBlurDecision(
-        enabled: true,
-        reason: 'mobile-native-backdrop-host',
-        strategy: KubusMapBackdropStrategy.nativeBackdropHost,
-        providerAllowsBlur: allowBlur,
-        width: width,
-        policy: policy,
-        web: web,
-        overMapPlatformView: overMapPlatformView,
-        platformBackdropHostAvailable: platformBackdropHostAvailable,
-        webGlHealthy: webGlHealthy,
-        reduceEffects: reduceEffects,
-        reduceEffectsUserTouched: reduceEffectsUserTouched,
-        heuristicTriggered: heuristicTriggered,
-        autoReduceEffectsApplied: autoReduceEffectsApplied,
+      return decide(
+        true,
+        'mobile-native-backdrop-host',
+        KubusMapBackdropStrategy.nativeBackdropHost,
         requireRealBlur: requireRealBlur,
       );
     }
@@ -389,43 +337,21 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
     // No real-blur strategy available on this mobile platform (e.g. iOS before
     // the native host is verified). Fall back to the enriched tint, but flag it
     // when the caller required real blur so it is logged loudly.
-    return KubusMapBlurDecision(
-      enabled: false,
-      reason: requireRealBlur
+    return decide(
+      false,
+      requireRealBlur
           ? 'mobile-real-blur-unavailable-fallback'
           : 'mobile-platform-view-safe-tint-fallback',
-      strategy: KubusMapBackdropStrategy.platformViewSafeTintFallback,
-      providerAllowsBlur: allowBlur,
-      width: width,
-      policy: policy,
-      web: web,
-      overMapPlatformView: overMapPlatformView,
-      platformBackdropHostAvailable: platformBackdropHostAvailable,
-      webGlHealthy: webGlHealthy,
-      reduceEffects: reduceEffects,
-      reduceEffectsUserTouched: reduceEffectsUserTouched,
-      heuristicTriggered: heuristicTriggered,
-      autoReduceEffectsApplied: autoReduceEffectsApplied,
+      KubusMapBackdropStrategy.platformViewSafeTintFallback,
       requireRealBlur: requireRealBlur,
       realBlurUnavailable: requireRealBlur,
     );
   }
 
-  return KubusMapBlurDecision(
-    enabled: true,
-    reason: 'flutter-backdrop-filter',
-    strategy: KubusMapBackdropStrategy.flutterBackdropFilter,
-    providerAllowsBlur: allowBlur,
-    width: width,
-    policy: policy,
-    web: web,
-    overMapPlatformView: overMapPlatformView,
-    platformBackdropHostAvailable: platformBackdropHostAvailable,
-    webGlHealthy: webGlHealthy,
-    reduceEffects: reduceEffects,
-    reduceEffectsUserTouched: reduceEffectsUserTouched,
-    heuristicTriggered: heuristicTriggered,
-    autoReduceEffectsApplied: autoReduceEffectsApplied,
+  return decide(
+    true,
+    'flutter-backdrop-filter',
+    KubusMapBackdropStrategy.flutterBackdropFilter,
   );
 }
 
@@ -772,16 +698,10 @@ class KubusMapGlassMaterialSheen extends StatelessWidget {
     super.key,
     required this.borderRadius,
     required this.isDark,
-    this.showRim = true,
   });
 
   final BorderRadius borderRadius;
   final bool isDark;
-
-  /// Whether the sheen paints its own hairline rim. A surface that already
-  /// draws its own boundary (a text field) turns this off so it keeps exactly
-  /// one visible edge.
-  final bool showRim;
 
   @override
   Widget build(BuildContext context) {
@@ -798,8 +718,7 @@ class KubusMapGlassMaterialSheen extends StatelessWidget {
           colors: <Color>[highlight, Colors.transparent, falloff],
           stops: const <double>[0.0, 0.55, 1.0],
         ),
-        border:
-            showRim ? Border.all(color: rim, width: KubusSizes.hairline) : null,
+        border: Border.all(color: rim, width: KubusSizes.hairline),
       ),
     );
   }
@@ -824,7 +743,6 @@ Widget wrapWithKubusMapGlassSheen({
   required BorderRadius borderRadius,
   required bool isDark,
   required bool show,
-  bool showRim = true,
 }) {
   if (!show) return child;
   // Passthrough keeps tight parent constraints on [child] so glass chrome fills
@@ -838,7 +756,6 @@ Widget wrapWithKubusMapGlassSheen({
           child: KubusMapGlassMaterialSheen(
             borderRadius: borderRadius,
             isDark: isDark,
-            showRim: showRim,
           ),
         ),
       ),

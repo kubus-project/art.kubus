@@ -255,7 +255,6 @@ class MarkerInfoDetailPanel extends StatelessWidget {
     required this.onClose,
     this.actions = const <MarkerInfoDetailAction>[],
     this.artwork,
-    this.margin = const EdgeInsets.only(left: 24),
   });
 
   final MarkerInfoDetail detail;
@@ -264,7 +263,6 @@ class MarkerInfoDetailPanel extends StatelessWidget {
   final VoidCallback onClose;
   final List<MarkerInfoDetailAction> actions;
   final Artwork? artwork;
-  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +270,7 @@ class MarkerInfoDetailPanel extends StatelessWidget {
     final colors = KubusFamilyColors.of(context);
     final imageUrl = MediaUrlResolver.resolveDisplayUrl(detail.coverUrl);
     return Padding(
-      padding: margin,
+      padding: const EdgeInsets.only(left: 24),
       child: KubusOffsetBlock(
         child: Container(
           key: const ValueKey<String>('marker_info_detail_panel'),

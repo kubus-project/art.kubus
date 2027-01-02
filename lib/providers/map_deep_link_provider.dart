@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../features/map/controller/map_target_coordinator.dart';
 import '../features/map/navigation/walking_navigation_models.dart';
@@ -51,30 +50,9 @@ class MapDeepLinkProvider extends ChangeNotifier {
   MapDeepLinkIntent? get pending =>
       _pendingQueue.isEmpty ? null : _pendingQueue.first;
 
-  /// Keeps the established exact-marker entry point for callers that already
-  /// know the authoritative marker identity.
+  /// Queues the marker that carries exactly this id.
   void openMarker({required String markerId}) {
-    openTarget(exactMarkerId: markerId);
-  }
-
-  void openTarget({
-    String? exactMarkerId,
-    String? artworkId,
-    String? subjectId,
-    String? subjectType,
-    LatLng? preferredPosition,
-    String? preferredLabel,
-    double? minZoom,
-  }) {
-    final next = MapDeepLinkIntent(
-      exactMarkerId: exactMarkerId,
-      artworkId: artworkId,
-      subjectId: subjectId,
-      subjectType: subjectType,
-      preferredPosition: preferredPosition,
-      preferredLabel: preferredLabel,
-      minZoom: minZoom ?? 16,
-    );
+    final next = MapDeepLinkIntent(exactMarkerId: markerId, minZoom: 16);
     if (!next.hasIdentity) return;
 
     final tailIsClaimed = _activeClaim != null && _pendingQueue.length == 1;

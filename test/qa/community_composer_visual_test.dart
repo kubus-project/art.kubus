@@ -472,7 +472,7 @@ void main() {
             id: 'qa-artwork-1',
             title: 'Field of Light',
           ));
-          hub.setDraftLocation(null, label: 'Ljubljana, Slovenia');
+          hub.setDraftLocation('Ljubljana, Slovenia');
           hub.addTag('riverlight');
           await tester.pump();
           await _shot(
@@ -586,7 +586,7 @@ void main() {
           id: 'qa-artwork-1',
           title: 'Field of Light',
         ));
-        hub.setDraftLocation(null, label: 'Ljubljana, Slovenia');
+        hub.setDraftLocation('Ljubljana, Slovenia');
         hub.addTag('riverlight');
         await tester.pump();
         await _shot(
@@ -703,7 +703,7 @@ void main() {
           id: 'qa-artwork-1',
           title: 'Field of Light',
         ));
-        hub.setDraftLocation(null, label: 'Ljubljana, Slovenia');
+        hub.setDraftLocation('Ljubljana, Slovenia');
         hub.addTag('riverlight');
         await tester.pump();
         await _shot(

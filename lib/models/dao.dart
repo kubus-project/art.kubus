@@ -37,7 +37,6 @@ class DAOSignedEnvelope {
   final Map<String, dynamic> references;
   final String signature;
   final String? referenceId;
-  final String? referenceCid;
 
   const DAOSignedEnvelope({
     required this.version,
@@ -51,7 +50,6 @@ class DAOSignedEnvelope {
     required this.references,
     required this.signature,
     this.referenceId,
-    this.referenceCid,
   });
 
   factory DAOSignedEnvelope.unsigned({
@@ -64,7 +62,6 @@ class DAOSignedEnvelope {
     required Map<String, dynamic> payload,
     required Map<String, dynamic> references,
     String? referenceId,
-    String? referenceCid,
   }) {
     return DAOSignedEnvelope(
       version: currentVersion,
@@ -78,7 +75,6 @@ class DAOSignedEnvelope {
       references: references,
       signature: '',
       referenceId: referenceId,
-      referenceCid: referenceCid,
     );
   }
 
@@ -95,7 +91,6 @@ class DAOSignedEnvelope {
       references: references,
       signature: signedValue,
       referenceId: referenceId,
-      referenceCid: referenceCid,
     );
   }
 
@@ -118,8 +113,6 @@ class DAOSignedEnvelope {
       ...toSigningPayloadJson(),
       if (referenceId != null && referenceId!.isNotEmpty)
         'referenceId': referenceId,
-      if (referenceCid != null && referenceCid!.isNotEmpty)
-        'referenceCid': referenceCid,
       'signature': signature,
     };
   }

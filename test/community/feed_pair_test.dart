@@ -339,6 +339,124 @@ void main() {
     expect(post.commentCount, 3);
   });
 
+  testWidgets('a failed inline comment says nothing once its post has left',
+      (tester) async {
+    final post = _post();
+    final backend = BackendApiService()..setAuthTokenForTesting('test-session');
+    addTearDown(() => backend.setAuthTokenForTesting(null));
+    final api = _InlineCommentsApi();
+    final comments = CommunityCommentsProvider(api: api);
+    final hub = CommunityHubProvider();
+    final controller = TextEditingController(text: 'words');
+    addTearDown(comments.dispose);
+    addTearDown(hub.dispose);
+    addTearDown(controller.dispose);
+    await comments.loadComments(post.id);
+    late CommunityInlineComments inline;
+    var shown = true;
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<CommunityCommentsProvider>.value(
+            value: comments),
+        ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(builder: (context) {
+          inline = CommunityInlineComments.forPost(
+            context,
+            post,
+            sourceScreen: 'community_feed',
+            controller: controller,
+            replyId: () => null,
+            setReplyId: (_) {},
+            onToggle: () {},
+            isCurrent: () => shown,
+          );
+          return Scaffold(body: inline);
+        }),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    // The first write is refused and said; the second is held and then fails.
+    inline.onSubmit();
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(TextField)))
+        .removeCurrentSnackBar();
+    controller.text = 'second';
+    inline.onSubmit();
+    await tester.pump();
+    shown = false;
+    api.createResponse.completeError(StateError('refused'));
+    await tester.pumpAndSettle();
+
+    expect(api.createCalls, 2);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the account question keeps only the sent words of a live post',
+      (tester) async {
+    final post = _post();
+    final comments = CommunityCommentsProvider(api: _InlineCommentsApi());
+    final hub = CommunityHubProvider();
+    final controller = TextEditingController();
+    addTearDown(comments.dispose);
+    addTearDown(hub.dispose);
+    addTearDown(controller.dispose);
+    late CommunityInlineComments inline;
+    var shown = true;
+
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<CommunityCommentsProvider>.value(
+            value: comments),
+        ChangeNotifierProvider<CommunityHubProvider>.value(value: hub),
+      ],
+      child: MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        onGenerateRoute: (_) =>
+            MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+        home: Builder(builder: (context) {
+          inline = CommunityInlineComments.forPost(
+            context,
+            post,
+            sourceScreen: 'community_feed',
+            controller: controller,
+            replyId: () => null,
+            setReplyId: (_) {},
+            onToggle: () {},
+            isCurrent: () => shown,
+          );
+          return Scaffold(body: inline);
+        }),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(tester.element(find.byType(TextField)))!;
+
+    Future<String?> joinWhile(void Function() change) async {
+      controller.text = 'sent words';
+      inline.onSubmit();
+      await tester.pumpAndSettle();
+      change();
+      await tester.tap(find.text(l10n.activationGateHaveAccount));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byType(SizedBox).last)).pop();
+      await tester.pumpAndSettle();
+      return hub.takeCommentDraftForAuth(post.id);
+    }
+
+    expect(
+        await joinWhile(() => controller.text = 'typed later'), 'sent words');
+    expect(await joinWhile(() => shown = false), isNull);
+  });
+
   testWidgets('the shared post column inset is painted and pending is optional',
       (tester) async {
     PendingActionProvider? pending;

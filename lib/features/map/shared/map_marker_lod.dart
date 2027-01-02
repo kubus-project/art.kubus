@@ -260,31 +260,18 @@ abstract final class KubusMarkerLod {
   /// marker is fully opaque at every zoom: it can never vanish with its level.
   static Object markerOpacityExpression({
     required Object entryOpacity,
-    String? selectedId,
   }) {
     final Object revealed = entryOpacity;
     // Both individual records and clusters have a real far representation:
     // tiny family diamonds and quiet count squares respectively. Returning
     // zero for individuals made isolated records disappear at overview zoom.
     final stack = entryOpacity;
-    final Object hidden = selectedId == null || selectedId.isEmpty
-        ? stack
-        : <Object>[
-            'case',
-            <Object>[
-              '==',
-              <Object>['id'],
-              selectedId,
-            ],
-            entryOpacity,
-            stack,
-          ];
     return <Object>[
       'interpolate',
       <Object>['linear'],
       <Object>['zoom'],
       blendStartZoom,
-      hidden,
+      stack,
       blendEndZoom,
       revealed,
     ];

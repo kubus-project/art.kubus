@@ -22,16 +22,14 @@ enum KubusMarkerRegroup {
 ///
 /// Grouping follows a hysteretic [topologyZoom], not the camera zoom itself:
 /// it tracks the camera immediately when zooming in, but on the way out it
-/// keeps up to [topologyPlay] of slack before it follows. Entering a finer
+/// keeps up to [defaultTopologyPlay] of slack before it follows. Entering a finer
 /// grouping (or individual markers at the cluster threshold A) therefore
 /// happens exactly where it always did, while returning to the coarser one
-/// waits until the camera is below `A - topologyPlay`. A camera settling or a
+/// waits until the camera is below `A - defaultTopologyPlay`. A camera settling or a
 /// trackpad jittering around a boundary no longer swaps the whole marker
 /// population back and forth. Level of detail (artwork, cover stage) keeps
 /// following the real zoom: it only changes artwork, never the grouping.
 class KubusMarkerRegroupGate {
-  KubusMarkerRegroupGate({this.topologyPlay = defaultTopologyPlay});
-
   /// Zoom slack before the grouping follows a zoom-out.
   ///
   /// Derived from the measured behaviour at the street threshold (z12): one
@@ -43,8 +41,6 @@ class KubusMarkerRegroupGate {
   /// slack means clusters at most 2^0.25 ≈ 1.19× tighter than their nominal
   /// spacing while it applies.
   static const double defaultTopologyPlay = 0.25;
-
-  final double topologyPlay;
 
   double? _topologyZoom;
   bool? _clustering;
@@ -60,7 +56,7 @@ class KubusMarkerRegroupGate {
     final latched = _topologyZoom;
     if (latched == null || !zoom.isFinite || !latched.isFinite) return zoom;
     if (latched < zoom) return zoom;
-    final ceiling = zoom + topologyPlay;
+    final ceiling = zoom + defaultTopologyPlay;
     if (latched > ceiling) return ceiling;
     return latched;
   }

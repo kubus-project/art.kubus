@@ -22,11 +22,8 @@ void main() {
       expect(source, contains('stopOwned(walkingNavigationLease)'));
       expect(source, contains('lease: walkingNavigationLease'));
       expect(source, contains('WalkingLocationApi? walkingLocationApi'));
-      expect(
-        source,
-        contains('widget.walkingNavigationIntent == null &&'),
-      );
-      expect(source, contains('initialTarget.hasIdentity'));
+      // A walk never submits its destination as a second map target.
+      expect(source, contains('if (walking == null && target.hasIdentity) {'));
     }
   });
 

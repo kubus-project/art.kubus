@@ -734,15 +734,12 @@ class KubusMapDiscoveryCardHelpers {
     required VoidCallback onToggleExpanded,
     required Widget Function(TaskProgress progress) buildTaskRow,
     required TextStyle? titleStyle,
-    TextStyle? percentStyle,
     required EdgeInsets glassPadding,
     BoxConstraints? constraints,
     bool enableMouseRegion = false,
     MouseCursor mouseCursor = SystemMouseCursors.basic,
-    double expandButtonSize = 48,
     double badgeGap = KubusSpacing.sm,
     double tasksTopGap = KubusSpacing.sm,
-    double surfaceRadius = 0,
     KubusDiscoveryExpansionDirection expansionDirection =
         KubusDiscoveryExpansionDirection.downward,
     bool compactWhenCollapsed = false,
@@ -780,15 +777,12 @@ class KubusMapDiscoveryCardHelpers {
       compactWhenCollapsed: compactWhenCollapsed,
       compactProgressLabel: compactProgressLabel,
       titleStyle: titleStyle,
-      percentStyle: percentStyle,
       glassPadding: glassPadding,
       constraints: constraints,
       enableMouseRegion: enableMouseRegion,
       mouseCursor: mouseCursor,
-      expandButtonSize: expandButtonSize,
       badgeGap: badgeGap,
       tasksTopGap: tasksTopGap,
-      surfaceRadius: surfaceRadius,
     );
   }
 }

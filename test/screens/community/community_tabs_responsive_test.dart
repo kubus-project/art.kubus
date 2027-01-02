@@ -815,6 +815,97 @@ void main() {
     });
   }
 
+  for (final width in <double>[390, 1440]) {
+    testWidgets('a first new comment raises a large count, width=$width',
+        (tester) async {
+      final comments = CommunityCommentsProvider(api: _FeedWriteApi());
+      addTearDown(comments.dispose);
+      await _pumpCommunity(
+        tester,
+        size: Size(width, 900),
+        backend: _FakeBackend([
+          {..._photoPost(), 'commentCount': 300},
+        ]),
+        comments: comments,
+        signedIn: _owner(),
+      );
+      await _letFeedLoad(tester);
+      expect(inCard(find.text('300')), findsOneWidget);
+
+      unawaited(comments.addComment(postId: 'post-1', content: 'One more.'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(inCard(find.text('301')), findsOneWidget);
+      await _closeFeed(tester);
+    });
+
+    testWidgets('a second like press says nothing, width=$width',
+        (tester) async {
+      final api = _FeedWriteApi();
+      final interactions = CommunityInteractionsProvider(api: api);
+      addTearDown(interactions.dispose);
+      await _pumpCommunity(
+        tester,
+        size: Size(width, 900),
+        backend: _FakeBackend([_photoPost()]),
+        interactions: interactions,
+        signedIn: _owner(),
+      );
+      await _letFeedLoad(tester);
+      final heart = inCard(find.byWidgetPredicate((widget) =>
+          widget is KubusIcon && widget.glyph.name.startsWith('like')));
+      await tester.ensureVisible(heart);
+      await tester.pump();
+
+      // The liked heart is another glyph, in the same place.
+      final at = tester.getCenter(heart);
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SnackBar), findsNothing);
+
+      api.likeAnswer.completeError(StateError('refused'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(api.likes, 1);
+      expect(api.unlikes, 0);
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await _closeFeed(tester);
+    });
+  }
+
+  testWidgets('the phone likes sheet draws a picture for an unnamed person',
+      (tester) async {
+    final interactions = CommunityInteractionsProvider(api: _FeedWriteApi());
+    addTearDown(interactions.dispose);
+    await _pumpCommunity(
+      tester,
+      size: const Size(390, 844),
+      backend: _FakeBackend([_photoPost()]),
+      interactions: interactions,
+      signedIn: _owner(),
+    );
+    await _letFeedLoad(tester);
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(CommunityScreen)),
+    )!;
+
+    final count = inCard(find.text('3'));
+    await tester.ensureVisible(count);
+    await tester.pump();
+    await tester.tap(count);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text(l10n.communityPostLikesTitle), findsOneWidget);
+    // The sheet's row is the last avatar built.
+    final avatar = tester.widget<AvatarWidget>(find.byType(AvatarWidget).last);
+    expect(avatar.allowFabricatedFallback, isTrue);
+    await _closeFeed(tester);
+  });
+
   for (final signedIn in [false, true]) {
     testWidgets(
         'empty desktop side sections leave no empty blocks, signed=$signedIn',
@@ -3297,6 +3388,60 @@ void main() {
         await _settleTabs(tester);
         expect(hub.joinCalls, 0);
         expect(backend.writes, isEmpty);
+        await _closeFeed(tester);
+      });
+    }
+
+    for (final width in <double>[390, 1440]) {
+      testWidgets('a group card shows that a change is under way at $width px',
+          (tester) async {
+        final hub = _JoinCountingHub()..answer = Completer<void>();
+        addTearDown(hub.dispose);
+        await _pumpCommunity(
+          tester,
+          size: Size(width, 1500),
+          backend: _FakeBackend(const [])
+            ..groups = <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'slow-leave',
+                'name': 'River walkers',
+                'isPublic': true,
+                'memberCount': 4,
+                'isMember': true,
+                'isOwner': false,
+              },
+            ],
+          hub: hub,
+        );
+        await _letFeedLoad(tester);
+        final desktop = width >= 1200;
+        final l10n = AppLocalizations.of(tester.element(
+            find.byType(desktop ? DesktopCommunityScreen : CommunityScreen)))!;
+        await tester.tap(find
+            .text(
+              desktop
+                  ? l10n.desktopCommunityTabGroups
+                  : l10n.communityGroupsTab,
+            )
+            .first);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _letFeedLoadUntil(tester,
+            () => find.byType(CommunityGroupCard).evaluate().isNotEmpty);
+        await _settleTabs(tester);
+
+        final card = find.byType(CommunityGroupCard).first;
+        final busy =
+            find.descendant(of: card, matching: find.byType(InlineLoading));
+        expect(busy, findsNothing);
+        await tester.tap(
+            find.descendant(of: card, matching: find.byType(HomeLink)).first);
+        await tester.pump();
+        expect(hub.joinCalls, 1);
+        expect(busy, findsOneWidget);
+
+        hub.answer!.complete();
+        await _settleTabs(tester);
+        expect(busy, findsNothing);
         await _closeFeed(tester);
       });
     }
@@ -5839,35 +5984,30 @@ void main() {
       await _closeFeed(tester);
     });
 
-    for (final (width, group, expected) in [
-      (390.0, true, 4 / 3),
-      (390.0, false, 4 / 3),
-      (1024.0, false, 4 / 3),
-    ]) {
-      testWidgets('review non-Feed crop at $width, group $group',
-          (tester) async {
-        final errors = await _pumpCommunity(tester,
-            size: Size(width, 1900),
-            backend: _FakeBackend([]),
-            wrap: (_) => Material(
-                child: SingleChildScrollView(
-                    child: CommunityPostCard(
-                        post: CommunityPost(
-                            id: 'portrait',
-                            content: 'Portrait',
-                            authorName: 'Ana',
-                            timestamp: DateTime(2026),
-                            imageUrl: 'https://example.test/uploads/mural.jpg'),
-                        accentColor: Colors.blue,
-                        onOpenPostDetail: (_) {},
-                        groupFeed: group))));
-        await _letFeedLoad(tester);
-        final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
-        expect(stage.aspectRatio, closeTo(expected, .001));
-        expect(errors, isEmpty);
-        await _closeFeed(tester);
-      });
-    }
+    testWidgets('review phone group post keeps the wide picture stage',
+        (tester) async {
+      final errors = await _pumpCommunity(tester,
+          size: const Size(390, 1900),
+          backend: _FakeBackend([]),
+          wrap: (_) => Material(
+              child: SingleChildScrollView(
+                  child: CommunityPostCard(
+                      post: CommunityPost(
+                          id: 'portrait',
+                          content: 'Portrait',
+                          authorName: 'Ana',
+                          timestamp: DateTime(2026),
+                          imageUrl: 'https://example.test/uploads/mural.jpg'),
+                      accentColor: Colors.blue,
+                      onOpenPostDetail: (_) {},
+                      flatFeed: true,
+                      groupFeed: true))));
+      await _letFeedLoad(tester);
+      final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
+      expect(stage.aspectRatio, closeTo(4 / 3, .001));
+      expect(errors, isEmpty);
+      await _closeFeed(tester);
+    });
 
     // N204: whichever heading comes first in the right column stands on the
     // line of the writing field beside it.
@@ -7553,10 +7693,14 @@ void main() {
 
 class _JoinCountingHub extends CommunityHubProvider {
   int joinCalls = 0;
+  Completer<void>? answer;
 
   @override
-  Future<void> changeMembership(CommunityGroupSummary group) async {
+  Future<CommunityGroupSummary> changeMembership(
+      CommunityGroupSummary group) async {
     joinCalls++;
+    await answer?.future;
+    return group;
   }
 }
 
@@ -7942,6 +8086,72 @@ UserProfile _owner({String suffix = '1'}) => UserProfile(
       createdAt: DateTime(2026),
       updatedAt: DateTime(2026),
     );
+
+/// Comment writes answer at once, reads after them never do; a like waits for
+/// [likeAnswer].
+class _FeedWriteApi implements BackendApiService {
+  final likeAnswer = Completer<int?>();
+  var likes = 0;
+  var unlikes = 0;
+
+  @override
+  Future<Comment> createComment({
+    required String postId,
+    required String content,
+    String? parentCommentId,
+  }) async =>
+      Comment(
+        id: 'new-comment',
+        authorId: 'user-owner-1',
+        authorName: 'Ana Kovac',
+        content: content,
+        timestamp: DateTime.utc(2026, 12, 1),
+      );
+
+  @override
+  Future<List<Comment>> getComments({
+    required String postId,
+    int page = 1,
+    int limit = 50,
+    bool allowSnapshot = true,
+    void Function()? onSnapshot,
+  }) =>
+      Completer<List<Comment>>().future;
+
+  @override
+  Future<int?> likePost(String postId) {
+    likes += 1;
+    return likeAnswer.future;
+  }
+
+  @override
+  Future<int?> unlikePost(String postId) async {
+    unlikes += 1;
+    return 3;
+  }
+
+  @override
+  Future<CommunityInteractionStateBatch> getCommunityInteractionStates({
+    void Function()? onDispatch,
+    Iterable<String> postIds = const <String>[],
+    Iterable<String> commentIds = const <String>[],
+    Iterable<String> artworkIds = const <String>[],
+  }) async =>
+      const CommunityInteractionStateBatch();
+
+  @override
+  Future<List<CommunityLikeUser>> getPostLikes(
+    String postId, {
+    int limit = 50,
+    int offset = 0,
+  }) async =>
+      const <CommunityLikeUser>[
+        CommunityLikeUser(userId: 'someone', displayName: ''),
+      ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Chat is not under test: a signed-in feed would open a live socket.
 class _RailChat extends _SilentChat {

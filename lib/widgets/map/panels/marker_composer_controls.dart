@@ -6,7 +6,6 @@ class MarkerField extends StatelessWidget {
       required this.controller,
       required this.label,
       this.validator,
-      this.lines = 1,
       this.numeric = false,
       this.onChanged,
       this.hint,
@@ -16,7 +15,6 @@ class MarkerField extends StatelessWidget {
   final String label;
   final String? hint, helper;
   final FormFieldValidator<String>? validator;
-  final int lines;
   final bool numeric, readOnly;
   final ValueChanged<String>? onChanged;
   @override
@@ -36,7 +34,7 @@ class MarkerField extends StatelessWidget {
                   signed: true,
                 )
               : null,
-          maxLines: lines,
+          maxLines: 1,
           hint: hint,
           helper: helper,
         ));
@@ -281,11 +279,9 @@ class MarkerCover extends StatelessWidget {
       {super.key,
       required this.bytes,
       required this.pick,
-      required this.remove,
-      this.existing});
+      required this.remove});
   final Uint8List? bytes;
   final VoidCallback pick, remove;
-  final Widget? existing;
 
   static String mime(String fileName) {
     final lower = fileName.trim().toLowerCase();
@@ -340,7 +336,7 @@ class MarkerCover extends StatelessWidget {
                     child: ColoredBox(
                         color: c.photo,
                         child: bytes == null
-                            ? existing
+                            ? null
                             : Image.memory(bytes!,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) =>
@@ -350,9 +346,7 @@ class MarkerCover extends StatelessWidget {
             flex: 3,
             child: Column(children: [
               action(
-                  bytes == null && existing == null
-                      ? l.mapMarkerDialogUploadCover
-                      : l.commonChange,
+                  bytes == null ? l.mapMarkerDialogUploadCover : l.commonChange,
                   KubusGlyph.camera,
                   pick),
               if (bytes != null) ...[

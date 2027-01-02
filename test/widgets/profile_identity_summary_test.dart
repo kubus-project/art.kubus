@@ -1,3 +1,4 @@
+import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/community/community_interactions.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
@@ -199,6 +200,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(id: 'post1', displayName: 'Mina Creator'),
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -207,6 +209,7 @@ void main() {
     );
 
     expect(find.text('Mina Creator'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('ProfileIdentitySummary with explicit onTap is tappable',
@@ -250,6 +253,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'tap-post',
             displayName: 'Mina Creator',
@@ -267,6 +271,7 @@ void main() {
 
     expect(tappedIdentity?.label, 'Mina Creator');
     expect(tappedIdentity?.username, 'mina');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets(
@@ -275,6 +280,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'postpayload',
             displayName: 'Mina Creator',
@@ -288,10 +294,13 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
-    expect(find.byIcon(Icons.bookmark), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_border), findsNothing);
-    expect(find.byIcon(Icons.bookmark_border), findsNothing);
+    Finder glyph(KubusGlyph value) => find.byWidgetPredicate(
+        (widget) => widget is KubusIcon && widget.glyph == value);
+    expect(glyph(KubusGlyph.heart(true)), findsOneWidget);
+    expect(glyph(KubusGlyph.bookmark(true)), findsOneWidget);
+    expect(glyph(KubusGlyph.heart(false)), findsNothing);
+    expect(glyph(KubusGlyph.bookmark(false)), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('feed byline does not prefetch profile package before paint',
@@ -305,6 +314,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: post(
             id: 'post2',
             displayName: 'Mina Creator',
@@ -322,6 +332,7 @@ void main() {
       ),
       isNull,
     );
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('repost inner card renders original author display name',
@@ -342,6 +353,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: repost,
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -351,6 +363,7 @@ void main() {
 
     expect(find.text('Reposting Curator'), findsOneWidget);
     expect(find.text('Original Artist'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('repost original author tap invokes profile identity callback',
@@ -373,6 +386,7 @@ void main() {
     await tester.pumpWidget(
       communityHarness(
         CommunityPostCard(
+          flatFeed: true,
           post: repost,
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
@@ -386,6 +400,7 @@ void main() {
 
     expect(tappedIdentity?.label, 'Original Artist');
     expect(tappedIdentity?.username, 'original');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('comment author renders unified identity display name',

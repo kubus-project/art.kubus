@@ -146,33 +146,15 @@ class _EmailVerificationSuccessScreenState
     super.dispose();
   }
 
-  Future<bool> _hasValidSession(
-    SharedPreferences prefs, {
+  Future<bool> _hasValidSession({
     required bool Function() isSessionCurrent,
   }) async {
     await BackendApiService().loadAuthToken();
     if (!isSessionCurrent()) return false;
     final inMemoryToken = BackendApiService().getAuthToken();
-    if (inMemoryToken != null &&
+    return inMemoryToken != null &&
         inMemoryToken.trim().isNotEmpty &&
-        AuthGatingService.isAccessTokenValid(inMemoryToken)) {
-      return true;
-    }
-    final status = AuthGatingService.evaluateStoredSession(prefs: prefs);
-    if (status == StoredSessionStatus.valid) return true;
-    if (status == StoredSessionStatus.refreshRequired) {
-      try {
-        final restored = await BackendApiService().restoreExistingSession(
-          allowRefresh: false,
-        );
-        if (!isSessionCurrent()) return false;
-        return restored;
-      } catch (_) {
-        if (!isSessionCurrent()) return false;
-        return false;
-      }
-    }
-    return false;
+        AuthGatingService.isAccessTokenValid(inMemoryToken);
   }
 
   Future<void> _continue({bool acceptVerificationResponse = false}) async {
@@ -259,7 +241,7 @@ class _EmailVerificationSuccessScreenState
       // When the verification response already persisted a backend session,
       // continuation is authenticated and must never fall back to /sign-in.
       final hasSession = widget.sessionEstablished ||
-          await _hasValidSession(prefs,
+          await _hasValidSession(
               isSessionCurrent:
                   beforeStoredSession ? () => true : isSessionCurrent);
       if (!mounted || !isOwnRouteCurrent()) return;

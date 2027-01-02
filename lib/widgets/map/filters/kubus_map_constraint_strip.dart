@@ -55,54 +55,15 @@ class KubusMapConstraintStrip extends StatelessWidget {
     required this.constraints,
     required this.onClear,
     required this.onResetAll,
-    this.world = false,
   });
 
   final List<KubusMapConstraint> constraints;
   final ValueChanged<KubusMapConstraint> onClear;
   final VoidCallback onResetAll;
-  final bool world;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (world && constraints.isNotEmpty) {
-      final t = KubusFamilyType.of(context);
-      return Row(children: [
-        Expanded(
-            child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (final constraint in constraints) ...[
-                    if (constraint != constraints.first)
-                      Text(' · ', style: t.small),
-                    Builder(builder: (context) {
-                      final label = kubusMapConstraintLabel(l10n, constraint);
-                      final item = ConstrainedBox(
-                          constraints:
-                              const BoxConstraints(minHeight: 44, minWidth: 44),
-                          child: Center(child: Text(label, style: t.small)));
-                      if (!constraint.clearable) {
-                        return item;
-                      }
-                      return KubusPressable(
-                          label: l10n.mapConstraintClear(label),
-                          tooltip: l10n.mapConstraintClear(label),
-                          onPressed: () => onClear(constraint),
-                          onHold: onResetAll,
-                          child: item);
-                    })
-                  ]
-                ]))),
-        if (constraints.any((c) => c.clearable))
-          KubusPressable(
-              label: l10n.mapConstraintResetAll,
-              onPressed: onResetAll,
-              child: const SizedBox.square(
-                  dimension: 44,
-                  child: Center(child: KubusIcon(KubusGlyph.close, size: 20))))
-      ]);
-    }
     final motion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
       mediaQuery: MediaQuery.of(context),
@@ -197,14 +158,12 @@ class KubusMapConstraintStripBinding extends StatelessWidget {
     required this.filters,
     required this.hasLocation,
     required this.onFiltersChanged,
-    this.world = false,
   });
 
   final KubusSearchController searchController;
   final KubusMapFilterState filters;
   final bool hasLocation;
   final ValueChanged<KubusMapFilterState> onFiltersChanged;
-  final bool world;
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +177,6 @@ class KubusMapConstraintStripBinding extends StatelessWidget {
           return const SizedBox.shrink();
         }
         return KubusMapConstraintStrip(
-          world: world,
           constraints: resolveMapConstraints(
             filters: filters,
             query: searchController.state.query,

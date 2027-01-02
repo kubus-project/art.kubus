@@ -398,8 +398,6 @@ void main() {
           scope: KubusMapScope.nearMe,
           nearMeRadiusKm: 5,
         ),
-        minNearMeRadiusKm: 2,
-        maxNearMeRadiusKm: 20,
         onStateChanged: (value) => latest = value,
       ),
     );
@@ -408,8 +406,8 @@ void main() {
     final slider = tester.widget<Slider>(
       find.byKey(const ValueKey<String>('map_filter_radius_slider')),
     );
-    expect(slider.min, 2);
-    expect(slider.max, 20);
+    expect(slider.min, KubusMapFilterState.minNearMeRadiusKm);
+    expect(slider.max, KubusMapFilterState.maxNearMeRadiusKm);
     slider.onChanged!(12.5);
     await tester.pump();
 
@@ -422,23 +420,6 @@ void main() {
       find.byKey(const ValueKey<String>('map_filter_radius_slider')),
       findsNothing,
     );
-  });
-
-  testWidgets('disabled radius preserves context but cannot update', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _FilterHarness(
-        initialState: KubusMapFilterState(scope: KubusMapScope.nearMe),
-        nearMeRadiusEnabled: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final slider = tester.widget<Slider>(
-      find.byKey(const ValueKey<String>('map_filter_radius_slider')),
-    );
-    expect(slider.onChanged, isNull);
   });
 
   testWidgets('content layers report count and preserve one visible layer', (
@@ -569,17 +550,11 @@ class _FilterHarness extends StatefulWidget {
   const _FilterHarness({
     required this.initialState,
     this.onStateChanged,
-    this.nearMeRadiusEnabled = true,
-    this.minNearMeRadiusKm = KubusMapFilterState.minNearMeRadiusKm,
-    this.maxNearMeRadiusKm = KubusMapFilterState.maxNearMeRadiusKm,
     this.width,
   });
 
   final KubusMapFilterState? initialState;
   final ValueChanged<KubusMapFilterState>? onStateChanged;
-  final bool nearMeRadiusEnabled;
-  final double minNearMeRadiusKm;
-  final double maxNearMeRadiusKm;
   final double? width;
 
   @override
@@ -609,9 +584,6 @@ class _FilterHarnessState extends State<_FilterHarness> {
               padding: const EdgeInsets.all(16),
               child: KubusMapFilterContent(
                 state: state,
-                nearMeRadiusEnabled: widget.nearMeRadiusEnabled,
-                minNearMeRadiusKm: widget.minNearMeRadiusKm,
-                maxNearMeRadiusKm: widget.maxNearMeRadiusKm,
                 onChanged: (value) {
                   setState(() => state = value);
                   widget.onStateChanged?.call(value);

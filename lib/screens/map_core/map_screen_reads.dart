@@ -8,6 +8,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import '../../features/map/shared/map_screen_constants.dart';
+import 'map_data_coordinator.dart';
+import '../../features/map/nearby/nearby_art_controller.dart';
+import '../../features/map/controller/map_target_coordinator.dart';
+import '../../features/map/controller/map_marker_linked_subject_coordinator.dart';
+import '../../providers/events_provider.dart';
+import '../../providers/exhibitions_provider.dart';
 import '../../config/config.dart';
 import '../../features/map/controller/map_overview_controller.dart';
 import '../../features/map/filters/map_filter_state.dart';
@@ -33,6 +40,9 @@ import '../../widgets/map/nearby/kubus_nearby_art_panel_states.dart';
 import '../../widgets/map_marker_style_config.dart';
 import 'map_ui_state_coordinator.dart';
 import 'map_screen_base.dart';
+
+/// Whether a marker from the socket belongs to what the map has read.
+enum MarkerSocketScope { inScope, outOfScope, unknown }
 
 /// Reading and showing markers, on either map.
 mixin MapScreenReads<T extends MapScreenWidget> on State<T>, MapScreenBase<T> {
@@ -110,6 +120,132 @@ mixin MapScreenReads<T extends MapScreenWidget> on State<T>, MapScreenBase<T> {
       WidgetsBinding.instance.addPostFrameCallback((_) => publish());
     } else {
       publish();
+    }
+  }
+
+  /// The coordinators that read, order and fill in what a map shows.
+  void buildDataCoordinators({
+    required bool Function() mapReady,
+    required Distance distance,
+  }) {
+    mapDataCoordinator = MapDataCoordinator(
+      pollingEnabled: () => pollingEnabled,
+      mapReady: mapReady,
+      scope: () => filterState.scope,
+      cameraCenter: () => cameraCenter,
+      cameraZoom: () => cameraZoom,
+      hasMarkers: () => artMarkers.isNotEmpty,
+      lastFetchCenter: () => lastMarkerFetchCenter,
+      lastFetchTime: () => lastMarkerFetchTime,
+      loadedViewportBounds: () => loadedViewportBounds,
+      loadedViewportZoomBucket: () => loadedViewportZoomBucket,
+      distance: distance,
+      nearReadInFlight: () => isLoadingMarkers && readingNear,
+      nearReadFailedAt: () => nearReadFailedAt,
+      refreshInterval: MapScreenConstants.markerRefreshInterval,
+      refreshDistanceMeters: MapScreenConstants.markerRefreshDistanceMeters,
+      getVisibleBounds: () => kubusMapController.visibleBounds(
+        override: debugVisibleBoundsForTest,
+      ),
+      overviewNeedsRefresh: (visible) => overviewController.needsRefresh(
+        visible: visible,
+        zoom: cameraZoom,
+        allowed: overviewAllowedByFilters,
+      ),
+      refreshNearMe: ({required center}) =>
+          loadMarkers(center: center, force: false),
+      refreshViewport: (
+              {required center, required bounds, required zoomBucket}) =>
+          loadMarkers(
+        center: center,
+        bounds: bounds,
+        force: false,
+        zoomBucket: zoomBucket,
+      ),
+      queuePendingRefresh: queuePendingMarkerRefresh,
+    );
+
+    nearbyArtController = NearbyArtController(
+      map: KubusNearbyArtMapDelegate(kubusMapController),
+      distance: distance,
+      onMissingProgrammeMarker: (venue, item) async {
+        await mapTargetCoordinator.submit(MapTargetIntent(
+          exactMarkerId: venue.markerId,
+          subjectId: item.id,
+          subjectType: item.type,
+          preferredPosition: LatLng(venue.latitude, venue.longitude),
+          preferredLabel: item.title,
+        ));
+      },
+    );
+
+    linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
+      cachedEvent: (id) => context.read<EventsProvider>().eventById(id),
+      cachedExhibition: (id) =>
+          context.read<ExhibitionsProvider>().exhibitionById(id),
+      isEventDetailHydrated: (id) =>
+          context.read<EventsProvider>().isEventDetailHydrated(id),
+      isExhibitionDetailHydrated: (id) =>
+          context.read<ExhibitionsProvider>().isExhibitionDetailHydrated(id),
+      fetchEvent: (id) => context.read<EventsProvider>().fetchEvent(id),
+      fetchExhibition: (id) =>
+          context.read<ExhibitionsProvider>().fetchExhibition(id),
+      selectedMarkerId: () => kubusMapController.selectedMarkerId,
+      onSubjectHydrated: () {
+        if (!mounted) return;
+        setState(() {});
+      },
+    );
+  }
+
+  /// Takes a marker that arrived over the socket into the shown list.
+  void applySocketMarker(
+    ArtMarker marker,
+    MarkerSocketScope Function(ArtMarker marker) scopeOf,
+  ) {
+    try {
+      if (PublicFallbackService().isIpfsFallbackMode) return;
+      if (!marker.hasValidPosition) return;
+      final existingIndex = artMarkers.indexWhere((m) => m.id == marker.id);
+      final scope = scopeOf(marker);
+      if (scope == MarkerSocketScope.outOfScope && existingIndex < 0) {
+        if (kubusMapController.hasPaintedMarker(marker.id)) syncPaintMargin();
+        return;
+      }
+      if (existingIndex >= 0 &&
+          scope != MarkerSocketScope.outOfScope &&
+          markersHaveEquivalentVisibleState(
+            artMarkers[existingIndex],
+            marker,
+          )) {
+        return;
+      }
+
+      var changed = false;
+      setState(() {
+        final working = List<ArtMarker>.from(artMarkers, growable: true);
+        if (scope == MarkerSocketScope.outOfScope) {
+          if (existingIndex >= 0) {
+            working.removeAt(existingIndex);
+            changed = true;
+          }
+        } else if (existingIndex >= 0) {
+          working[existingIndex] = marker;
+          changed = true;
+        } else if (scope == MarkerSocketScope.inScope) {
+          working.add(marker);
+          changed = true;
+        }
+        if (changed) {
+          artMarkers = working;
+        }
+      });
+      if (!changed) return;
+      applyVisibleMarkers();
+      unawaited(syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
+      AppConfig.debugPrint('Map: added marker from socket ${marker.id}');
+    } catch (e) {
+      AppConfig.debugPrint('Map: failed to handle socket marker: $e');
     }
   }
 

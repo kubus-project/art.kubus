@@ -682,10 +682,7 @@ void main() {
           roles: KubusColorRoles.of(host.hostContext),
           isDark: false,
           zoom: 16,
-          cover: covered
-              ? const KubusMarkerCoverIcons(
-                  base: 'cover', selected: 'cover-selected')
-              : null,
+          cover: covered ? const KubusMarkerCoverIcons(base: 'cover') : null,
         );
     final canonical = await feature(covered: false);
     for (final elapsed in <int>[0, 110, 220, 440]) {
@@ -700,7 +697,7 @@ void main() {
       expect(properties['entryOpacity'], 1);
       expect(properties['entryScale'], 1);
       expect(properties['coverReveal'], (elapsed / 220).clamp(0, 1));
-      expect(properties['coverIconSelected'], 'cover-selected');
+      expect(properties['coverIconSelected'], 'cover');
     }
     final fallback = await feature(covered: false);
     expect((fallback['properties'] as Map)['icon'],

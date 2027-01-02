@@ -616,7 +616,7 @@ class PublicActionOutboxService extends ChangeNotifier {
       final response = await _client
           .post(
             Uri.parse(
-              '${_normalizeBaseUrl(AppConfig.baseApiUrl)}/api/public-sync/actions',
+              '$_apiBaseUrl/api/public-sync/actions',
             ),
             headers: const <String, String>{
               'Content-Type': 'application/json',
@@ -756,8 +756,8 @@ class PublicActionOutboxService extends ChangeNotifier {
     return jsonEncode(_normalizeJsonValue(value));
   }
 
-  String _normalizeBaseUrl(String baseUrl) {
-    final trimmed = baseUrl.trim();
+  String get _apiBaseUrl {
+    final trimmed = AppConfig.baseApiUrl.trim();
     return trimmed.endsWith('/')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;

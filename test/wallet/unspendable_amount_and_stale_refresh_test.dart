@@ -69,10 +69,7 @@ class _Service extends SolanaWalletService {
   String generateMnemonic() => 'fake-creation-words';
 
   @override
-  Future<SolanaKeyPair> generateKeyPairFromMnemonic(String mnemonic,
-          {int accountIndex = 0,
-          int changeIndex = 0,
-          DerivationPathType pathType = DerivationPathType.standard}) async =>
+  Future<SolanaKeyPair> generateKeyPairFromMnemonic(String mnemonic) async =>
       SolanaKeyPair(
         publicKey: _address,
       );
@@ -85,7 +82,7 @@ class _Service extends SolanaWalletService {
 
   @override
   Future<List<WalletTransaction>> getTransactionHistory(String publicKey,
-      {int limit = 25, String? beforeSignature}) async {
+      {int limit = 25}) async {
     final id = '$reads';
     if (block && reads == 1) await first.future;
     return [

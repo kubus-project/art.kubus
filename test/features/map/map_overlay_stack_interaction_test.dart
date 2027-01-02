@@ -417,7 +417,7 @@ void main() {
               nearbyKey: const ValueKey<String>('nearby_toggle_control'),
               showIsometricViewToggle: true,
               onToggleIsometricView: () => isometricToggleCount += 1,
-              isometricViewTooltip: 'Isometric',
+              isometricViewTooltipWhenInactive: 'Isometric',
             ),
           ),
         ),
@@ -479,7 +479,8 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('mobile tools control mounts beside its measured controls rail',
+  testWidgets(
+      'mobile centring control mounts beside its measured controls rail',
       (tester) async {
     final controller = _buildMapController();
     final controlsKey = GlobalKey();
@@ -503,13 +504,10 @@ void main() {
             child: KubusMapPrimaryControls(
               controller: controller,
               layout: KubusMapPrimaryControlsLayout.mobileRightRail,
-              onCenterOnMe: () {},
+              onCenterOnMe: () => toolsTapCount += 1,
               onCreateMarker: () {},
               centerOnMeActive: false,
-              showSecondaryTools: true,
-              onOpenSecondaryTools: () => toolsTapCount += 1,
-              secondaryToolsKey: toolsKey,
-              secondaryToolsTooltip: 'Map tools',
+              centerOnMeKey: toolsKey,
             ),
           ),
         ),

@@ -44,7 +44,6 @@ class GangTipOverlay extends StatefulWidget {
     required this.showGang,
     this.liveBuildingHeight,
     this.dismissalStore,
-    this.blockedRects = const <Rect>[],
     this.topClearance = 112,
     this.bottomClearance = 104,
     this.leftClearance = 16,
@@ -65,7 +64,6 @@ class GangTipOverlay extends StatefulWidget {
   final ValueListenable<GangTipOverlayCardLayout?> cardLayout;
   final ValueListenable<bool> showGang;
   final GangTipDismissalStore? dismissalStore;
-  final List<Rect> blockedRects;
   final double topClearance;
   final double bottomClearance;
   final double leftClearance;
@@ -225,8 +223,7 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
         tipRect.top < safeTop ||
         tipRect.bottom > safeBottom ||
         tipRect.overlaps(cardLayout.rect) ||
-        cardLayout.blockedRects.any(tipRect.overlaps) ||
-        widget.blockedRects.any(tipRect.overlaps)) {
+        cardLayout.blockedRects.any(tipRect.overlaps)) {
       return const SizedBox.shrink();
     }
 

@@ -73,13 +73,12 @@ class MapOverlaySizing {
 
   static double resolveFixedCardHeight({
     required double maxCardHeight,
-    double preferredHeight = fixedCardHeight,
   }) {
     if (maxCardHeight < minCardHeight) {
       return math.max(1.0, maxCardHeight).toDouble();
     }
     final clampedPreferred =
-        preferredHeight.clamp(minCardHeight, maxCardHeight).toDouble();
+        fixedCardHeight.clamp(minCardHeight, maxCardHeight).toDouble();
     return clampedPreferred;
   }
 

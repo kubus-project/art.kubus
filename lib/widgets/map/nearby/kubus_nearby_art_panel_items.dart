@@ -3,8 +3,6 @@ import '../map_result_rows.dart';
 import '../../common/kubus_icon.dart';
 import '../../../utils/kubus_family_tokens.dart';
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import '../../../features/map/detail/work_category_label.dart';
 import '../../../l10n/app_localizations.dart';
@@ -72,28 +70,20 @@ class _SpatialArchiveBadge extends StatelessWidget {
       );
 }
 
-class KubusNearbyArtArtworkListItem extends StatefulWidget {
-  const KubusNearbyArtArtworkListItem({
-    super.key,
-    required this.artwork,
-    required this.distanceText,
-    required this.accentColor,
-    required this.onTap,
-  });
+/// Owns a row's keyboard focus and keeps the row built while its card is open.
+class _KeptWhileOpen extends StatefulWidget {
+  const _KeptWhileOpen({required this.onTap, required this.builder});
 
-  final Artwork artwork;
-  final String distanceText;
-  final Color accentColor;
   final VoidCallback onTap;
+  final Widget Function(
+      BuildContext context, FocusNode focusNode, VoidCallback onTap) builder;
 
   @override
-  State<KubusNearbyArtArtworkListItem> createState() =>
-      _KubusNearbyArtArtworkListItemState();
+  State<_KeptWhileOpen> createState() => _KeptWhileOpenState();
 }
 
-class _KubusNearbyArtArtworkListItemState
-    extends State<KubusNearbyArtArtworkListItem>
-    with AutomaticKeepAliveClientMixin<KubusNearbyArtArtworkListItem> {
+class _KeptWhileOpenState extends State<_KeptWhileOpen>
+    with AutomaticKeepAliveClientMixin<_KeptWhileOpen> {
   // Owned by the row, not by its InkWell: the glass surface around the row can
   // be rebuilt while a card is open, which replaces the InkWell's focus node.
   // This node stays valid across that, so closing the card can return focus.
@@ -119,25 +109,45 @@ class _KubusNearbyArtArtworkListItemState
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final row = widget;
-    return _nearbyListRow(
-      context,
-      artwork: row.artwork,
-      distanceText: row.distanceText,
-      accentColor: row.accentColor,
-      onTap: () {
-        _activation.markActivated(
-          keepAlive: (value) {
-            _keepAlive = value;
-            updateKeepAlive();
-          },
-          mounted: () => mounted,
-        );
-        row.onTap();
-      },
-      focusNode: _focusNode,
-    );
+    return widget.builder(context, _focusNode, () {
+      _activation.markActivated(
+        keepAlive: (value) {
+          _keepAlive = value;
+          updateKeepAlive();
+        },
+        mounted: () => mounted,
+      );
+      widget.onTap();
+    });
   }
+}
+
+class KubusNearbyArtArtworkListItem extends StatelessWidget {
+  const KubusNearbyArtArtworkListItem({
+    super.key,
+    required this.artwork,
+    required this.distanceText,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  final Artwork artwork;
+  final String distanceText;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _KeptWhileOpen(
+        onTap: onTap,
+        builder: (context, focusNode, onTap) => _nearbyListRow(
+          context,
+          artwork: artwork,
+          distanceText: distanceText,
+          accentColor: accentColor,
+          onTap: onTap,
+          focusNode: focusNode,
+        ),
+      );
 }
 
 /// One nearby row body; [focusNode] is the row's keyboard target.
@@ -185,7 +195,7 @@ Widget _nearbyListRow(
           : null);
 }
 
-class KubusNearbyArtArtworkGridItem extends StatefulWidget {
+class KubusNearbyArtArtworkGridItem extends StatelessWidget {
   const KubusNearbyArtArtworkGridItem({
     super.key,
     required this.artwork,
@@ -200,57 +210,17 @@ class KubusNearbyArtArtworkGridItem extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<KubusNearbyArtArtworkGridItem> createState() =>
-      _KubusNearbyArtArtworkGridItemState();
-}
-
-class _KubusNearbyArtArtworkGridItemState
-    extends State<KubusNearbyArtArtworkGridItem>
-    with AutomaticKeepAliveClientMixin<KubusNearbyArtArtworkGridItem> {
-  // Owned by the row, not by its InkWell: the glass surface around the row can
-  // be rebuilt while a card is open, which replaces the InkWell's focus node.
-  // This node stays valid across that, so closing the card can return focus.
-  final FocusNode _focusNode = FocusNode(debugLabel: 'nearby-art-row');
-
-  // A row that opened a card is kept built while the card is open (bounded), so
-  // closing the card can return focus to it. A lazy list would otherwise release
-  // it once the sheet or the list re-sorts and the row scrolls out of view.
-  bool _keepAlive = false;
-  late final NearbyItemActivation _activation =
-      NearbyItemActivation(node: _focusNode);
-
-  @override
-  bool get wantKeepAlive => _keepAlive;
-
-  @override
-  void dispose() {
-    _activation.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final row = widget;
-    return _nearbyGridRow(
-      context,
-      artwork: row.artwork,
-      distanceText: row.distanceText,
-      accentColor: row.accentColor,
-      onTap: () {
-        _activation.markActivated(
-          keepAlive: (value) {
-            _keepAlive = value;
-            updateKeepAlive();
-          },
-          mounted: () => mounted,
-        );
-        row.onTap();
-      },
-      focusNode: _focusNode,
-    );
-  }
+  Widget build(BuildContext context) => _KeptWhileOpen(
+        onTap: onTap,
+        builder: (context, focusNode, onTap) => _nearbyGridRow(
+          context,
+          artwork: artwork,
+          distanceText: distanceText,
+          accentColor: accentColor,
+          onTap: onTap,
+          focusNode: focusNode,
+        ),
+      );
 }
 
 /// One nearby row body; [focusNode] is the row's keyboard target.
@@ -284,9 +254,6 @@ Widget _nearbyGridRow(
                 artwork.mediaVersionDate,
               ),
               width: double.infinity,
-              height: 120,
-              borderRadius: 0,
-              iconSize: 28,
             ),
             if (artwork.spatialCaptureCount > 0)
               Positioned(
@@ -342,18 +309,13 @@ class _ArtworkThumbnail extends StatelessWidget {
     required this.url,
     this.cacheVersion,
     required this.width,
-    required this.height,
-    required this.borderRadius,
-    required this.iconSize,
   });
 
   final String recordId;
   final String? url;
   final String? cacheVersion;
   final double width;
-  final double height;
-  final double borderRadius;
-  final double iconSize;
+  static const double height = 120;
 
   @override
   Widget build(BuildContext context) {
@@ -362,9 +324,7 @@ class _ArtworkThumbnail extends StatelessWidget {
     final cacheWidth = width.isFinite && width > 0
         ? (width * dpr).clamp(64.0, 1024.0).round()
         : null;
-    final cacheHeight = height.isFinite && height > 0
-        ? (height * dpr).clamp(64.0, 1024.0).round()
-        : null;
+    final cacheHeight = (height * dpr).clamp(64.0, 1024.0).round();
     final resolved =
         MediaUrlResolver.resolveDisplayUrl(url, maxWidth: cacheWidth);
 
@@ -389,8 +349,8 @@ class _ArtworkThumbnail extends StatelessWidget {
           color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
           child: Center(
             child: SizedBox(
-              width: math.max(16.0, iconSize - 8),
-              height: math.max(16.0, iconSize - 8),
+              width: 20,
+              height: 20,
               child: const InlineLoading(tileSize: 4),
             ),
           ),
@@ -400,7 +360,6 @@ class _ArtworkThumbnail extends StatelessWidget {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
       child: SizedBox(width: width, height: height, child: child),
     );
   }

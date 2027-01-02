@@ -143,24 +143,27 @@ void main() {
   });
 
   group('serialisation', () {
-    test('round-trips comment draft and reply target, clipped to limits', () {
+    test('round-trips the whole comment draft and its reply target', () {
       final intent = PendingActionIntent.create(
         actionType: PendingActionType.comment,
         targetType: PendingActionTargetType.post,
         targetId: 'post-1',
         returnRoute: '/p/post-1',
         sourceScreen: 'community_feed',
-        draftText: '  ${'x' * 2100}  ',
+        draftText: '  ${'x' * 1999}\u{1F600}${'y' * 100}  ',
         replyToCommentId: '  parent-1  ',
         replyToAuthorName: '  Ana  ',
       )!;
 
       final decoded = PendingActionIntent.decode(intent.encode())!;
 
-      expect(decoded.draftText, 'x' * 2000);
+      final whole = '${'x' * 1999}\u{1F600}${'y' * 100}';
+      expect(decoded.draftText, whole);
       expect(decoded.replyToCommentId, 'parent-1');
       expect(decoded.replyToAuthorName, 'Ana');
-      expect(decoded.toJson()['draft_text'], 'x' * 2000);
+      expect(decoded.toJson()['draft_text'], whole);
+      expect(decoded.copyWith(status: PendingActionStatus.failed).draftText,
+          whole);
     });
 
     test('drops comment draft data for non-comment and done records', () {

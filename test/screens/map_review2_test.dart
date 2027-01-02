@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/map/panels/kubus_detail_panel.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
@@ -70,14 +71,12 @@ import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_pressable.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map_overlay_blocker.dart';
 import 'package:art_kubus/widgets/map/map_desktop_chrome.dart';
-import 'package:art_kubus/widgets/common/kubus_map_controls.dart';
+import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
-import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map_marker_dialog.dart';
 import 'package:art_kubus/widgets/map/dialogs/street_art_claims_dialog.dart';
 import 'package:art_kubus/core/app_route_observer.dart';
@@ -647,7 +646,7 @@ void main() {
           await mount(tester, phone: false, viewPadding: padding) as dynamic;
       expect(state, isNotNull);
       final found = [
-        tester.getTopLeft(find.byType(KubusMapControls)).dy,
+        tester.getTopLeft(find.byType(KubusMapPrimaryControls)).dy,
         tester
             .getTopLeft(find
                 .descendant(
@@ -832,7 +831,7 @@ void main() {
       walletProvider: wallet,
       viewPadding: const EdgeInsets.only(top: 24),
     );
-    final form = find.byType(KubusCreateMarkerPanel);
+    final form = find.byType(KubusMarkerFormContent);
     await _pumpUntilMapForm(tester, form);
     // The form stands under the clock row of an installed app (N214).
     expect(tester.getTopLeft(form).dy, 24);
@@ -890,7 +889,7 @@ void main() {
         walletProvider: wallet,
       );
       final form = find.byType(
-        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+        phone ? MapMarkerDialog : KubusMarkerFormContent,
       );
       await _pumpUntilMapForm(tester, form);
       expect(form, findsOneWidget);
@@ -900,7 +899,7 @@ void main() {
       if (phone) {
         Navigator.of(tester.element(form)).pop();
       } else {
-        tester.widget<KubusCreateMarkerPanel>(form).onCancel();
+        tester.widget<KubusMarkerFormContent>(form).onCancel();
       }
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpWidget(_wrapWithProviders(
@@ -944,7 +943,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       await _completedAddMarkerEntry(profile, pendingActions: pending);
       final form = find.byType(
-        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+        phone ? MapMarkerDialog : KubusMarkerFormContent,
       );
       await tester.pump(const Duration(milliseconds: 250));
       expect(form, findsNothing);
@@ -989,7 +988,7 @@ void main() {
         walletProvider: empty,
       );
       final form = find.byType(
-        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+        phone ? MapMarkerDialog : KubusMarkerFormContent,
       );
       final walletStep = find.text('Place wallet setup');
       await _pumpUntilMapForm(tester, walletStep);
@@ -1069,7 +1068,7 @@ void main() {
         walletProvider: wallet,
       );
       final form = find.byType(
-        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+        phone ? MapMarkerDialog : KubusMarkerFormContent,
       );
       final map = find.byType(phone ? MapScreen : DesktopMapScreen);
       final l10n = AppLocalizations.of(tester.element(map))!;
@@ -1095,7 +1094,7 @@ void main() {
       expect(pending.pending, isNull);
       final position = phone
           ? tester.widget<MapMarkerDialog>(form).initialPosition
-          : tester.widget<KubusCreateMarkerPanel>(form).initialPosition;
+          : tester.widget<KubusMarkerFormContent>(form).initialPosition;
       expect(position.latitude, closeTo(46.0569, 0.000001));
       expect(position.longitude, closeTo(14.5058, 0.000001));
       await tester.pump(const Duration(milliseconds: 400));
@@ -1204,7 +1203,7 @@ void main() {
       Navigator.of(tester.element(find.text('Away from map'))).pop();
       await tester.pump(const Duration(milliseconds: 250));
       expect(
-        find.byType(phone ? MapMarkerDialog : KubusCreateMarkerPanel),
+        find.byType(phone ? MapMarkerDialog : KubusMarkerFormContent),
         findsNothing,
       );
       expect(tester.takeException(), isNull);
@@ -1284,7 +1283,7 @@ void main() {
         final map = find.byType(phone ? MapScreen : DesktopMapScreen);
         final form = claim
             ? find.byType(StreetArtClaimsDialog)
-            : find.byType(phone ? MapMarkerDialog : KubusCreateMarkerPanel);
+            : find.byType(phone ? MapMarkerDialog : KubusMarkerFormContent);
         await tester.pump(const Duration(milliseconds: 250));
         expect(wallet.ensureCalls, 0, reason: 'the records are still read');
 
@@ -1343,7 +1342,7 @@ void main() {
         walletProvider: otherWallet,
       );
       final form = find.byType(
-        phone ? MapMarkerDialog : KubusCreateMarkerPanel,
+        phone ? MapMarkerDialog : KubusMarkerFormContent,
       );
       await _pumpUntilMapForm(tester, form);
       expect(form, findsNothing);

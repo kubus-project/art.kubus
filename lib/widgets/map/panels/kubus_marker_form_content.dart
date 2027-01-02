@@ -22,8 +22,7 @@ import 'marker_composer.dart';
 
 /// Reusable stateful form body for creating a map marker.
 ///
-/// Used by both [MapMarkerDialog] (mobile dialog/sheet) and
-/// [KubusCreateMarkerPanel] (desktop sidebar).
+/// Used by [MapMarkerDialog] (phone) and the desktop map's side panel.
 /// Lets whoever holds the form ask it before taking it away: false when the
 /// person stays with what they wrote.
 class MarkerFormLeave {
@@ -50,10 +49,6 @@ class KubusMarkerFormContent extends StatefulWidget {
   final Future<void> Function(MapMarkerFormResult) onSubmit;
   final VoidCallback onCancel;
 
-  /// When true, the header row (title, refresh, close) is rendered by this
-  /// widget. Set to false when the parent already provides its own header.
-  final bool showHeader;
-
   /// For a holder with a Back of its own, such as the desktop map.
   final MarkerFormLeave? leave;
 
@@ -75,7 +70,6 @@ class KubusMarkerFormContent extends StatefulWidget {
     this.onOpenNearbyRecord,
     required this.onSubmit,
     required this.onCancel,
-    this.showHeader = true,
     this.leave,
     this.ownsRoute = false,
   });
@@ -120,7 +114,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   final _formKey = GlobalKey<FormState>();
   bool _authoredBySelf = false;
 
-  bool _refreshScheduled = false;
   bool _refreshing = false;
 
   @override
@@ -152,7 +145,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             widget.initialPosition.longitude.toStringAsFixed(6));
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scheduleRefresh(force: true);
+      _scheduleRefresh();
     });
   }
 
@@ -334,9 +327,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         resolvedMarker == ArtMarkerType.streetArt;
   }
 
-  Future<void> _scheduleRefresh({bool force = false}) async {
-    if (_refreshScheduled && !force) return;
-    _refreshScheduled = true;
+  Future<void> _scheduleRefresh() async {
     setState(() => _refreshing = true);
     try {
       final fresh = await widget.onRefreshSubjects(force: true);
@@ -375,7 +366,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       if (mounted) {
         setState(() {
           _refreshing = false;
-          _refreshScheduled = false;
         });
       }
     }
@@ -457,7 +447,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         _latController, _lngController, widget.initialPosition);
     final composer = MarkerComposer(
         formKey: _formKey,
-        showHeader: widget.showHeader,
         close: widget.ownsRoute ? widget.onCancel : _cancel,
         pinnedHere: widget.mapCenter == null &&
             markerCoordinateText(position) ==
@@ -479,8 +468,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
             trailing: subjectsFailed || arFailed
                 ? null
                 : MarkerRefresh(
-                    refreshing: _refreshing,
-                    refresh: () => _scheduleRefresh(force: true)),
+                    refreshing: _refreshing, refresh: () => _scheduleRefresh()),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -490,7 +478,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                   if (requiredSubject) ...[
                     if (subjectsFailed) ...[
                       HomeMessage(l.commonDidNotLoad,
-                          retry: () => _scheduleRefresh(force: true)),
+                          retry: () => _scheduleRefresh()),
                       if (choices.isNotEmpty)
                         const SizedBox(height: KubusSpace.s13),
                     ],
@@ -531,7 +519,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                     const SizedBox(height: KubusSpace.s13),
                     if (arFailed) ...[
                       HomeMessage(l.commonDidNotLoad,
-                          retry: () => _scheduleRefresh(force: true)),
+                          retry: () => _scheduleRefresh()),
                       if (_arEnabledArtworks.isNotEmpty)
                         const SizedBox(height: KubusSpace.s13),
                     ],

@@ -113,7 +113,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     if (result != null && result.isNotEmpty && fence.isCurrent) {
       _applyState(() => _selectedLocation = result);
       Provider.of<CommunityHubProvider>(context, listen: false)
-          .setDraftLocation(null, label: result);
+          .setDraftLocation(result);
     }
   }
 
@@ -377,9 +377,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
   }
 
   Widget _buildLocationAttachmentCard(CommunityHubProvider hub) {
-    final location = hub.draft.location;
-    final label =
-        _selectedLocation ?? hub.draft.locationLabel ?? location?.name;
+    final label = _selectedLocation ?? hub.draft.locationLabel;
     return CommunityComposerLocationControl(
       locationName: label,
       removeLabel: AppLocalizations.of(context)!.commonRemove,
@@ -572,9 +570,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
       final draft = hub.draft;
       final draftRevision = hub.draftRevision;
       var submittedDraftCleared = false;
-      final location = draft.location;
-      final locationName =
-          _selectedLocation ?? draft.locationLabel ?? location?.name;
+      final locationName = _selectedLocation ?? draft.locationLabel;
 
       await _composerMedia.publish<void>(
         upload: (item, isCurrentSession) => uploadCommunityComposerMediaItem(
@@ -604,7 +600,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationLabel: locationName,
             );
           } else {
@@ -620,10 +615,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationName: locationName,
-              locationLat: location?.lat,
-              locationLng: location?.lng,
             );
           }
           // As in the inline composer: the words are sent, whether the page is

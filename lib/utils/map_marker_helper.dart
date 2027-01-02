@@ -73,7 +73,6 @@ class MapMarkerHelper {
     int? zoomBucket,
     String? filtersKey,
     void Function()? onFailure,
-    int maxArtworkHydration = 70,
   }) async {
     final markers = await mapMarkerService.loadMarkers(
       center: center,
@@ -89,7 +88,7 @@ class MapMarkerHelper {
       markers,
       artworkProvider,
       center,
-      maxPrefetch: maxArtworkHydration,
+      maxPrefetch: 70,
     );
   }
 
@@ -105,7 +104,6 @@ class MapMarkerHelper {
     int? zoomBucket,
     String? filtersKey,
     void Function()? onFailure,
-    int maxArtworkHydration = 90,
   }) async {
     final markers = await mapMarkerService.loadMarkersInBounds(
       center: center,
@@ -121,7 +119,7 @@ class MapMarkerHelper {
       markers,
       artworkProvider,
       center,
-      maxPrefetch: maxArtworkHydration,
+      maxPrefetch: 90,
     );
   }
 
@@ -155,7 +153,6 @@ class MapMarkerHelper {
     double refreshDistanceMeters = defaultRefreshDistanceMeters,
     bool hasMarkers = false,
     bool force = false,
-    Duration emptyFallbackInterval = defaultEmptyFallbackInterval,
   }) {
     if (force) return true;
 
@@ -167,7 +164,7 @@ class MapMarkerHelper {
             refreshDistanceMeters;
     final noMarkersYet = !hasMarkers &&
         (lastFetchTime == null ||
-            now.difference(lastFetchTime) >= emptyFallbackInterval);
+            now.difference(lastFetchTime) >= defaultEmptyFallbackInterval);
 
     return (movedEnough && timeElapsed) || noMarkersYet;
   }

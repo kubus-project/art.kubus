@@ -344,9 +344,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         submittedDraftCleared = hub.resetDraftIfRevision(draftRevision);
       }
 
-      final location = draft.location;
-      final locationName =
-          _selectedLocation ?? draft.locationLabel ?? location?.name;
+      final locationName = _selectedLocation ?? draft.locationLabel;
 
       final api = BackendApiService();
       final createdPost = await _composerMedia.publish<CommunityPost>(
@@ -377,7 +375,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
               subjects: draft.subjects,
               tags: draft.tags,
               mentions: draft.mentions,
-              location: location,
               locationLabel: locationName,
             );
             if (groupPost == null) {
@@ -398,10 +395,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             subjects: draft.subjects,
             tags: draft.tags,
             mentions: draft.mentions,
-            location: location,
             locationName: locationName,
-            locationLat: location?.lat,
-            locationLng: location?.lng,
           );
           clearSubmittedDraft();
           return post;
@@ -776,7 +770,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
   /// The place a post would carry, typed here or held by the shared draft.
   String? get _composerPlace {
     final draft = context.read<CommunityHubProvider>().draft;
-    return _selectedLocation ?? draft.locationLabel ?? draft.location?.name;
+    return _selectedLocation ?? draft.locationLabel;
   }
 
   /// Every way out of the composer. The words stay for the next time; pictures
@@ -809,7 +803,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       _composerMedia.clear();
       _selectedLocation = null;
     });
-    if (hub.draft.locationLabel != null || hub.draft.location != null) {
+    if (hub.draft.locationLabel != null) {
       hub.setDraftLocation(null);
     }
     return true;

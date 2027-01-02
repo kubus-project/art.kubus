@@ -27,10 +27,6 @@ import '../../features/map/controller/kubus_map_controller.dart';
 class MapMarkerRenderCoordinator {
   MapMarkerRenderCoordinator({
     required this.screenName,
-    required this.markerLayerId,
-    required this.pulseLayerId,
-    required this.cubeLayerId,
-    required this.cubeIconLayerId,
     required bool Function() isMounted,
     required bool Function() isStyleInitialized,
     required bool Function() isStyleInitInProgress,
@@ -59,10 +55,6 @@ class MapMarkerRenderCoordinator {
         _isPollingEnabled = isPollingEnabled;
 
   final String screenName;
-  final String markerLayerId;
-  final String pulseLayerId;
-  final String cubeLayerId;
-  final String cubeIconLayerId;
 
   final bool Function() _isMounted;
   final bool Function() _isStyleInitialized;
@@ -166,9 +158,9 @@ class MapMarkerRenderCoordinator {
       styleEpoch: kubus.styleEpoch,
       getCurrentStyleEpoch: () => _getKubusMapController().styleEpoch,
       managedLayerIds: _getManagedLayerIds(),
-      markerLayerId: markerLayerId,
-      cubeIconLayerId: cubeIconLayerId,
-      pulseLayerId: pulseLayerId,
+      markerLayerId: MapScreenConstants.markerLayerId,
+      cubeIconLayerId: MapScreenConstants.cubeIconLayerId,
+      pulseLayerId: MapScreenConstants.markerPulseLayerId,
       locationAccuracyLayerId: kubus.ids.layers.locationAccuracyLayerId,
       locationHeadingLayerId: kubus.ids.layers.locationHeadingLayerId,
       locationPulseLayerId: kubus.ids.layers.locationPulseLayerId,
@@ -206,9 +198,9 @@ class MapMarkerRenderCoordinator {
       final managed = _getManagedLayerIds();
       AppConfig.debugPrint(
         '$screenName: marker render mode -> cubes=$shouldShowCubes '
-        'layers(marker=${managed.contains(markerLayerId)} '
-        'cubeIcon=${managed.contains(cubeIconLayerId)} '
-        'cube=${managed.contains(cubeLayerId)})',
+        'layers(marker=${managed.contains(MapScreenConstants.markerLayerId)} '
+        'cubeIcon=${managed.contains(MapScreenConstants.cubeIconLayerId)} '
+        'cube=${managed.contains(MapScreenConstants.cubeLayerId)})',
       );
     }
 

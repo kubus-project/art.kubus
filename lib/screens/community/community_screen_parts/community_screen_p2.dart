@@ -72,7 +72,9 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       onOpenGroupFeed: () => _openGroupFeed(group),
       onToggleMembership:
           group.isOwner ? null : () => _handleGroupMembershipToggle(group),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(group.id),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(
+        communityMembershipKey(context.read<CommunityHubProvider>(), group),
+      ),
     );
   }
 
@@ -304,7 +306,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                 children: [
                   for (final tag in post.tags)
                     CommunityPostTokenChip(
-                      flat: true,
                       label: '#$tag',
                       onTap: () => _filterByTag(tag),
                     ),
@@ -402,7 +403,11 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       onShare: () => _sharePost(index),
       onToggleBookmark: () => _toggleBookmark(index),
       onMoreOptions: () => _showPostOptionsForPost(post),
-      onShowLikes: () => _showPostLikes(post.id),
+      onShowLikes: () => CommunityPostNavigation.showLikes(
+        context,
+        post.id,
+        allowFabricatedFallback: true,
+      ),
       onShowReposts: () => CommunityPostNavigation.reposts(context, post),
       onTagTap: _filterByTag,
       onMentionTap: _searchMention,

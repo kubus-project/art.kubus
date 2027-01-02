@@ -43,6 +43,32 @@ class MapTutorialTargetRectResult {
 /// The map tour, on either map.
 mixin MapScreenTutorial<T extends MapScreenWidget>
     on State<T>, MapScreenBase<T> {
+  /// The tour starts the same way on both maps: the map, then its markers.
+  List<MapTutorialStepBinding> mapTutorialOpeningSteps(AppLocalizations l10n) {
+    return <MapTutorialStepBinding>[
+      MapTutorialStepBinding(
+        id: 'map',
+        isAnchorAvailable: () => tutorialMapKey.currentContext != null,
+        step: TutorialStepDefinition(
+          targetKey: tutorialMapKey,
+          title: l10n.mapTutorialStepMapTitle,
+          body: l10n.mapTutorialStepMapBody,
+          advanceOnTargetTap: false,
+        ),
+      ),
+      MapTutorialStepBinding(
+        id: 'markers',
+        isAnchorAvailable: () => tutorialMapKey.currentContext != null,
+        step: TutorialStepDefinition(
+          targetKey: tutorialMapKey,
+          title: l10n.mapTutorialStepMarkersTitle,
+          body: l10n.mapTutorialStepMarkersBody,
+          advanceOnTargetTap: false,
+        ),
+      ),
+    ];
+  }
+
   late final MapTutorialCoordinator mapTutorialCoordinator;
   TutorialOverlayController? tutorialOverlayController;
   bool _mapTutorialConfigureScheduled = false;
@@ -129,7 +155,6 @@ mixin MapScreenTutorial<T extends MapScreenWidget>
   void scheduleMapTutorialStartIfEligible({required String reason}) {
     // A direct target must remain the only foreground task until its exact
     // marker card is visible. The tutorial remains manually launchable.
-    if (hasInitialDirectTarget) return;
     if (askedForPlace) return;
     if (somethingIsOpen) return;
     if (_mapTutorialStartScheduled) return;
@@ -196,21 +221,19 @@ mixin MapScreenTutorial<T extends MapScreenWidget>
   Future<void> _offerFirstTour(int generation) async {
     if (!_isMapTutorialOwnerActive(generation) ||
         askedForPlace ||
-        somethingIsOpen ||
-        hasInitialDirectTarget) {
+        somethingIsOpen) {
       return;
     }
     await mapTutorialCoordinator.maybeStart(
         mayShow: () =>
             !somethingIsOpen &&
             !askedForPlace &&
-            !hasInitialDirectTarget &&
             _isMapTutorialOwnerActive(generation));
   }
 
   @override
   void resumeMapTutorialWhenFree({required String reason}) {
-    if (somethingIsOpen || askedForPlace || hasInitialDirectTarget) return;
+    if (somethingIsOpen || askedForPlace) return;
     if (mapTutorialCoordinator.startPending) {
       mapTutorialCoordinator.retryPendingStart();
       return;

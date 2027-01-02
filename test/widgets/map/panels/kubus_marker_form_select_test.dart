@@ -4,8 +4,8 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/institution.dart';
 import 'package:art_kubus/models/map_marker_subject.dart';
 import 'package:art_kubus/utils/map_marker_subject_loader.dart';
+import 'package:art_kubus/widgets/map/panels/kubus_marker_form_content.dart';
 import 'package:art_kubus/widgets/common/kubus_dropdown.dart';
-import 'package:art_kubus/widgets/map/panels/kubus_create_marker_panel.dart';
 import 'package:art_kubus/widgets/map/panels/marker_composer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,7 +104,7 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: KubusCreateMarkerPanel(
+        body: KubusMarkerFormContent(
           subjectData: MarkerSubjectData(
             artworks: const [],
             exhibitions: const [],
@@ -155,7 +155,7 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: KubusCreateMarkerPanel(
+        body: KubusMarkerFormContent(
           subjectData: MarkerSubjectData(
             artworks: const [],
             exhibitions: const [],

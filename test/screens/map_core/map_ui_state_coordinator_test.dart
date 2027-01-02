@@ -576,12 +576,13 @@ void main() {
       _selectMarker(coordinator);
 
       expect(coordinator.openMarkerDetails(), isTrue);
-      coordinator.closeMarkerDetails(nextSelectionToken: 4);
+      final token = coordinator.value.markerSelection.selectionToken;
+      coordinator.closeMarkerDetails();
 
       expect(coordinator.value.contextSurface, MapContextSurface.none);
       expect(coordinator.value.suspendedSurface, isNull);
       expect(coordinator.value.markerSelection.hasSelection, isFalse);
-      expect(coordinator.value.markerSelection.selectionToken, 4);
+      expect(coordinator.value.markerSelection.selectionToken, token);
     });
   });
 

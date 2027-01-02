@@ -176,11 +176,12 @@ class RecordPageMemory extends ChangeNotifier {
     bool Function() current,
     ValueChanged<RecordPageUnsaidFailure> show,
   ) {
-    if (!current()) return;
-    final failure = takeUnsaidFailure();
-    if (failure == null) return;
+    if (_unsaidFailure == null || !current()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (current()) show(failure);
+      // Taken only by a page that still shows this record, so it is not lost.
+      if (!current()) return;
+      final failure = takeUnsaidFailure();
+      if (failure != null) show(failure);
     });
   }
 

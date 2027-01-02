@@ -12,15 +12,13 @@ class DAOSignedEnvelopeService {
     required Future<String> Function(String message) signMessage,
     required Map<String, dynamic> payload,
     Map<String, dynamic>? references,
-    String? actionId,
     String? referenceId,
-    String? referenceCid,
   }) async {
     final normalizedPayload = _normalizePayload(payload);
     final normalizedReferences = _normalizePayload(references ?? const {});
     final resolvedTimestamp = DateTime.now().toUtc();
     final envelope = DAOSignedEnvelope.unsigned(
-      actionId: actionId ?? TelemetryUuid.v4(),
+      actionId: TelemetryUuid.v4(),
       actionType: actionType,
       walletAddress: walletAddress.trim(),
       publicKey: walletAddress.trim(),
@@ -29,7 +27,6 @@ class DAOSignedEnvelopeService {
       payload: normalizedPayload,
       references: normalizedReferences,
       referenceId: referenceId,
-      referenceCid: referenceCid,
     );
     final signature =
         await signMessage(_stableJsonEncode(envelope.toSigningPayloadJson()));

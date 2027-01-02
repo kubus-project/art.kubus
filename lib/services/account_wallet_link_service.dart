@@ -162,7 +162,6 @@ class AccountWalletLinkService {
     required String expectedUserId,
     required String originalAuthToken,
     WalletSessionSyncProvidersPayload? providers,
-    bool deferSettlement = false,
   }) async {
     if (!AppConfig.web3Enabled) {
       throw const AccountWalletLinkStateException(
@@ -179,7 +178,6 @@ class AccountWalletLinkService {
         providers: providers,
         linkGeneration: generation,
       );
-      if (!deferSettlement) settle(result);
       if (generation != null) {
         walletProvider?.completeAccountWalletLink(generation);
       }

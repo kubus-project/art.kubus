@@ -37,12 +37,12 @@ KubusClusterActivationPlan? resolveKubusClusterActivationPlan({
   required double currentZoom,
   required double maxZoom,
   required int Function(double zoom) gridLevelForZoom,
-  double searchStep = 0.25,
-  double maxZoomTravel = 3.0,
-  double settlePastSplit = 0.25,
 }) {
+  const searchStep = 0.25;
+  const maxZoomTravel = 3.0;
+  const settlePastSplit = 0.25;
   if (!clusterFeatureId.startsWith(clusterIdPrefix)) return null;
-  if (!currentZoom.isFinite || !maxZoom.isFinite || searchStep <= 0) {
+  if (!currentZoom.isFinite || !maxZoom.isFinite) {
     return null;
   }
 

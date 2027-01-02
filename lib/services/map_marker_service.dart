@@ -930,7 +930,6 @@ class MapMarkerService {
   Future<List<ArtMarker>> fetchMarkers({
     double? latitude,
     double? longitude,
-    double? radiusKm,
   }) async {
     try {
       if (latitude == null || longitude == null) return const <ArtMarker>[];
@@ -938,7 +937,7 @@ class MapMarkerService {
       final markers = await _backendApi.getNearbyArtMarkers(
         latitude: latitude,
         longitude: longitude,
-        radiusKm: radiusKm ?? 5,
+        radiusKm: 25,
       );
       return scope.isCurrent ? markers : const <ArtMarker>[];
     } catch (e) {
@@ -1236,7 +1235,6 @@ class MapMarkerService {
         final nearby = await fetchMarkers(
           latitude: location.latitude,
           longitude: location.longitude,
-          radiusKm: 25,
         );
         final remoteHasMarker = nearby.any(
           (marker) => (marker.artworkId ?? '').trim() == normalizedArtworkId,

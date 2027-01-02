@@ -5,6 +5,8 @@ part of '../desktop_community_screen.dart';
 // the State's _applyState shim.
 extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   Widget _buildPostCard(CommunityPost post, ThemeProvider themeProvider) {
+    post.commentCount = Provider.of<CommunityCommentsProvider>(context)
+        .displayCountForPost(post.id, knownCount: post.commentCount);
     final commentsExpanded = _expandedCommentPostIds.contains(post.id);
     return CommunityPostCard(
       post: post,
@@ -102,13 +104,16 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
   }
 
   Future<void> _togglePostLike(CommunityPost post) async {
-    // A confirmed like on this post is still in flight: a tap now would take it
-    // back while the server is recording it.
-    if (_likeSettlements.isInFlight(post.id)) return;
+    final interactions = context.read<CommunityInteractionsProvider>();
+    // A like of this post is still on its way: a tap now would take it back
+    // while the server is recording it.
+    if (_likeSettlements.isInFlight(post.id) ||
+        interactions.isPostLikeUnderWay(post.id)) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
-    final interactions = context.read<CommunityInteractionsProvider>();
     final fence = CommunitySessionFence(interactions);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
@@ -123,7 +128,12 @@ extension _DesktopCommunityScreenStatePart3 on _DesktopCommunityScreenState {
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
     );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
+    if (!authenticated ||
+        !mounted ||
+        !fence.isCurrent ||
+        interactions.isPostLikeUnderWay(post.id)) {
+      return;
+    }
     final wasLiked = post.isLiked;
     try {
       final confirmedLike = await interactions.togglePostLike(post);

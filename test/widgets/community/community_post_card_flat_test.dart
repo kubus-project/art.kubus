@@ -1824,6 +1824,7 @@ void main() {
                       final scaffold = Scaffold(
                         body: SingleChildScrollView(
                           child: CommunityPostCard(
+                            flatFeed: true,
                             post: post,
                             accentColor: KubusColorRoles.light.active,
                             onOpenPostDetail: (_) {},

@@ -185,7 +185,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
                     (_composerController.text.trim().isNotEmpty ||
                         _composerMedia.isNotEmpty ||
                         hub.draft.subjects.isNotEmpty ||
-                        hub.draft.location != null ||
                         hub.draft.locationLabel != null ||
                         hub.draft.tags.isNotEmpty ||
                         hub.draft.mentions.isNotEmpty),
@@ -685,7 +684,7 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             ),
             _buildComposerSubjectSelector(draft, hub),
             CommunityComposerLocationControl(
-              locationName: draft.locationLabel ?? draft.location?.name,
+              locationName: draft.locationLabel,
               removeLabel: l10n.commonRemove,
               onRemove: _posting ? null : () => hub.setDraftLocation(null),
             ),
@@ -855,7 +854,6 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
             category: draft.category,
             tags: draft.tags,
             mentions: draft.mentions,
-            location: draft.location,
             locationLabel: draft.locationLabel,
           );
           if (created == null) {
@@ -920,10 +918,10 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
     final joining = !group.isMember;
     setState(() => _membershipInFlight = true);
     try {
-      await hub.changeMembership(group);
+      final updated = await hub.changeMembership(group);
       if (!mounted || hub.session != session) return;
       setState(() {
-        _group = _resolveGroup(hub);
+        _group = updated;
         if (joining) {
           _membershipRequiredToPost = false;
           _composerFailureMessage = null;
@@ -1047,12 +1045,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       context,
       title: l10n.communityNameThisPlaceTitle,
       hintText: l10n.desktopCommunityLocationSearchHint,
-      initialValue: hub.draft.locationLabel ?? hub.draft.location?.name ?? '',
+      initialValue: hub.draft.locationLabel ?? '',
     );
     if (!mounted || !fence.isCurrent || result == null || result.isEmpty) {
       return;
     }
-    hub.setDraftLocation(null, label: result);
+    hub.setDraftLocation(result);
   }
 
   Widget _buildComposerMetadata(
@@ -1231,6 +1229,8 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
   }
 
   Future<void> _toggleLike(CommunityPost post) async {
+    final interactions = context.read<CommunityInteractionsProvider>();
+    if (interactions.isPostLikeUnderWay(post.id)) return;
     final wasLiked = post.isLiked;
     final l10n = AppLocalizations.of(context)!;
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
@@ -1242,9 +1242,12 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
       targetId: post.id,
       sourceScreen: 'group_feed',
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated ||
+        !mounted ||
+        interactions.isPostLikeUnderWay(post.id)) {
+      return;
+    }
     try {
-      final interactions = context.read<CommunityInteractionsProvider>();
       final requestSession = interactions.session;
       final confirmedLike = await interactions.togglePostLike(post);
 
@@ -1331,24 +1334,14 @@ class _GroupFeedScreenState extends State<GroupFeedScreen> {
 
   Future<void> _quickRepost(CommunityPost post) async {
     if (!mounted) return;
-    final fence =
-        CommunitySessionFence(context.read<CommunityInteractionsProvider>());
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     try {
-      await BackendApiService().createRepost(
-        originalPostId: post.id,
-        content: null,
-      );
-      BackendApiService().trackAnalyticsEvent(
-        eventType: 'repost_created',
-        postId: post.id,
-        metadata: const {'has_comment': false},
-      );
+      await interactions.createRepost(originalPost: post);
       if (!mounted || !fence.isCurrent) return;
-      setState(() {
-        post.shareCount = (post.shareCount + 1).clamp(0, 1 << 30);
-      });
+      setState(() {});
       messenger.showKubusSnackBar(
         SnackBar(content: Text(l10n.postDetailRepostSuccessToast)),
       );

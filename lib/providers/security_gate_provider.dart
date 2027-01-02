@@ -881,21 +881,6 @@ class SecurityGateProvider extends ChangeNotifier
           message: 'Session still valid; not an expiry');
     }
 
-    if (prefs != null) {
-      final sessionStatus =
-          AuthGatingService.evaluateStoredSession(prefs: prefs);
-      if (sessionStatus == StoredSessionStatus.refreshRequired) {
-        final restored = await BackendApiService().restoreExistingSession(
-          allowRefresh: false,
-        );
-        if (!_isCurrent(epoch)) return _staleReauth;
-        if (restored) {
-          _cooldownUntil = DateTime.now().add(_promptCooldown);
-          return const AuthReauthResult(AuthReauthOutcome.success);
-        }
-      }
-    }
-
     // Only prompt for re-auth if:
     // 1. Feature is enabled AND
     // 2. User has a local account/session

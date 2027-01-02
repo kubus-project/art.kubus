@@ -54,7 +54,7 @@ class ProgrammeReadControl {
 /// A request already on the wire cannot be cancelled; its result is ignored.
 ///
 /// A failed read is retried without waiting for the camera to move: after
-/// [retryDelays] in turn (15 s, then 60 s), through the same debounced path
+/// [defaultRetryDelays] in turn (15 s, then 60 s), through the same debounced path
 /// and with the viewport as it is then, and then it waits for the next idle. A
 /// new idle or load starts the count again; a read that succeeds ends it.
 ///
@@ -72,15 +72,11 @@ class PublicProgrammeViewportLoader {
     required void Function(List<PublicVenueProjection> venues) onLoaded,
     void Function()? onLoading,
     void Function(Object error)? onFailure,
-    this.retryDelays = defaultRetryDelays,
     this.truncatedMemory = defaultTruncatedMemory,
   })  : _fetch = fetch,
         _onLoaded = onLoaded,
         _onLoading = onLoading,
         _onFailure = onFailure;
-
-  /// The waits before each retry of a failed read; none after the last.
-  final List<Duration> retryDelays;
 
   /// How long a truncated read is remembered for the area it asked about.
   final Duration truncatedMemory;
@@ -340,14 +336,14 @@ class PublicProgrammeViewportLoader {
     }
   }
 
-  /// A failed read tries again after the next of [retryDelays], with the
+  /// A failed read tries again after the next of [defaultRetryDelays], with the
   /// viewport as it is by then; any idle or load in between replaces it. None
   /// is set when an idle is already waiting: that one reads the newer view
   /// sooner than a retry would.
   void _scheduleRetry(Future<GeoBounds?> Function() resolveViewport) {
     if (_disposed || _suspended || _scheduledPending) return;
-    if (_retryAttempt >= retryDelays.length) return;
-    _schedule(resolveViewport, retryDelays[_retryAttempt]);
+    if (_retryAttempt >= defaultRetryDelays.length) return;
+    _schedule(resolveViewport, defaultRetryDelays[_retryAttempt]);
     _retryAttempt += 1;
   }
 }

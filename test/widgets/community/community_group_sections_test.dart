@@ -110,8 +110,7 @@ Widget _host(CommunityHubProvider hub) {
                   group: group,
                   onOpenGroupFeed: () {},
                   onToggleMembership: () {
-                    unawaited(
-                        hub.changeMembership(group).catchError((Object _) {}));
+                    hub.changeMembership(group).ignore();
                   },
                 ),
               ),
@@ -474,6 +473,65 @@ void main() {
     expect(find.text(_l10n.commonJoined), findsNWidgets(2));
     expect(find.text(_facts(4)), findsOneWidget);
     expect(find.text(_facts(5)), findsOneWidget);
+  });
+
+  testWidgets(
+      'one membership change at a time, and a failure is said only to the '
+      'account that asked', (tester) async {
+    var joins = 0;
+    var answer = Completer<http.Response>();
+    final hub = await loadedHub(MockClient((request) async {
+      if (request.method != 'POST') {
+        return _json({
+          'data': [_groupJson('g-open')]
+        });
+      }
+      joins++;
+      return answer.future;
+    }));
+    addTearDown(hub.dispose);
+    late BuildContext context;
+    await tester.pumpWidget(ChangeNotifierProvider<CommunityHubProvider>.value(
+      value: hub,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(builder: (c) {
+          context = c;
+          return const SizedBox();
+        }),
+      ),
+    ));
+    final busy = <String>{};
+    var failures = 0;
+    Future<void> toggle() => toggleCommunityGroupMembership(
+          context,
+          hub.groups.single,
+          sourceScreen: 'community_groups',
+          busy: busy,
+          onBusyChanged: () {},
+          onFailed: () => failures++,
+        );
+    http.Response refusal() => _json({'success': false}, status: 403);
+
+    final first = toggle();
+    final second = toggle();
+    await tester.pump();
+    expect(joins, 1);
+    answer.complete(refusal());
+    await tester.runAsync(() => Future.wait([first, second]));
+    expect(failures, 1);
+    expect(busy, isEmpty);
+
+    answer = Completer<http.Response>();
+    final third = toggle();
+    await tester.pump();
+    AccountIdentity.setAccountKey('');
+    AccountIdentity.notifyListenersChanged();
+    answer.complete(refusal());
+    await tester.runAsync(() => third);
+    expect(failures, 1);
+    expect(busy, isEmpty);
   });
 
   testWidgets(

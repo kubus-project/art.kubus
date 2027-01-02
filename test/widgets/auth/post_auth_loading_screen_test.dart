@@ -295,7 +295,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );
@@ -334,7 +333,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );
@@ -372,7 +370,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );
@@ -508,7 +505,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => AccountIdentity.accountKey == 'account-a',
       ),
     );
@@ -596,7 +592,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => AccountIdentity.accountKey == 'account-b',
       ),
     );
@@ -707,7 +702,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );
@@ -742,7 +736,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );
@@ -775,7 +768,6 @@ void main() {
       PostAuthResult(
         completed: true,
         routeName: '/main',
-        replaceStack: true,
         isSessionCurrent: () => true,
       ),
     );

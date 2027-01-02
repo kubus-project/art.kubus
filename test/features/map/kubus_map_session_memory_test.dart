@@ -93,7 +93,6 @@ void main() {
       expect(
         remembered().canRestore(
           hasExplicitCenterOrZoom: false,
-          hasDirectTarget: false,
           hasWalkingIntent: false,
         ),
         isTrue,
@@ -104,18 +103,6 @@ void main() {
       expect(
         remembered().canRestore(
           hasExplicitCenterOrZoom: true,
-          hasDirectTarget: false,
-          hasWalkingIntent: false,
-        ),
-        isFalse,
-      );
-    });
-
-    test('a deep or internal marker target wins', () {
-      expect(
-        remembered().canRestore(
-          hasExplicitCenterOrZoom: false,
-          hasDirectTarget: true,
           hasWalkingIntent: false,
         ),
         isFalse,
@@ -126,7 +113,6 @@ void main() {
       expect(
         remembered().canRestore(
           hasExplicitCenterOrZoom: false,
-          hasDirectTarget: false,
           hasWalkingIntent: true,
         ),
         isFalse,
@@ -137,7 +123,6 @@ void main() {
       expect(
         KubusMapSessionMemory().canRestore(
           hasExplicitCenterOrZoom: false,
-          hasDirectTarget: false,
           hasWalkingIntent: false,
         ),
         isFalse,

@@ -614,23 +614,9 @@ class _AppInitializerState extends State<AppInitializer> {
       }
       profileProvider.readLateAccount();
       final inMemoryToken = BackendApiService().getAuthToken();
-      final sessionStatus = (inMemoryToken != null &&
-              inMemoryToken.trim().isNotEmpty &&
-              AuthGatingService.isAccessTokenValid(inMemoryToken))
-          ? StoredSessionStatus.valid
-          : AuthGatingService.evaluateStoredSession(prefs: prefs);
-      bool hasValidSession = sessionStatus == StoredSessionStatus.valid;
-      if (sessionStatus == StoredSessionStatus.refreshRequired) {
-        try {
-          hasValidSession = await BackendApiService().restoreExistingSession(
-            allowRefresh: false,
-          );
-        } catch (e) {
-          AppConfig.debugPrint(
-            'AppInitializer: restoreExistingSession failed: $e',
-          );
-        }
-      }
+      final hasValidSession = inMemoryToken != null &&
+          inMemoryToken.trim().isNotEmpty &&
+          AuthGatingService.isAccessTokenValid(inMemoryToken);
       if (hasValidSession &&
           walletProvider.hasWalletIdentity &&
           walletProvider.isReadOnlySession) {
@@ -834,7 +820,7 @@ class _AppInitializerState extends State<AppInitializer> {
       if (kDebugMode) {
         debugPrint('AppInitializer: flags');
         debugPrint('  hasLocalAccount: $hasLocalAccount');
-        debugPrint('  sessionStatus: $sessionStatus');
+        debugPrint('  hasValidSession: $hasValidSession');
         debugPrint('  hasPendingAuthOnboarding: $hasPendingAuthOnboarding');
         debugPrint(
           '  pendingAuthOnboardingStepId: ${pendingAuthOnboardingStepId ?? 'none'}',

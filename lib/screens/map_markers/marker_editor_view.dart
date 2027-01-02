@@ -183,7 +183,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     _bootstrapSubjects(widget.marker);
     _savedSnapshot = _currentSnapshot();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_refreshSubjects(force: true));
+      if (mounted) unawaited(_refreshSubjects());
     });
   }
 
@@ -497,12 +497,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         : null;
   }
 
-  Future<void> _refreshSubjects({bool force = false}) async {
-    if (_refreshingSubjects && !force) return;
+  Future<void> _refreshSubjects() async {
     setState(() => _refreshingSubjects = true);
     try {
       final loader = MarkerSubjectLoader(context);
-      final fresh = await loader.refresh(force: force);
+      final fresh = await loader.refresh(force: true);
       if (!mounted) return;
       final next = fresh ?? loader.snapshot();
       final untouched = !_dirty;
@@ -1346,7 +1345,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
               HomeSquare(
                 KubusGlyph.refresh,
                 l10n.mapMarkerDialogRefreshSubjectsTooltip,
-                () => unawaited(_refreshSubjects(force: true)),
+                () => unawaited(_refreshSubjects()),
               ),
           ],
         ),
@@ -1359,7 +1358,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             if (readFailed)
               HomeMessage(
                 l10n.commonDidNotLoad,
-                retry: () => unawaited(_refreshSubjects(force: true)),
+                retry: () => unawaited(_refreshSubjects()),
               )
             else if (storedTitle.isEmpty)
               Text(_refreshingSubjects
@@ -1370,7 +1369,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             if (readFailed) ...[
               HomeMessage(
                 l10n.commonDidNotLoad,
-                retry: () => unawaited(_refreshSubjects(force: true)),
+                retry: () => unawaited(_refreshSubjects()),
               ),
               const SizedBox(height: KubusSpace.s13),
             ],
@@ -1416,7 +1415,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             if (arReadFailed)
               HomeMessage(
                 l10n.commonDidNotLoad,
-                retry: () => unawaited(_refreshSubjects(force: true)),
+                retry: () => unawaited(_refreshSubjects()),
               )
             else if (storedArTitle.isEmpty &&
                 !_refreshingSubjects &&
@@ -1426,7 +1425,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
             if (arReadFailed) ...[
               HomeMessage(
                 l10n.commonDidNotLoad,
-                retry: () => unawaited(_refreshSubjects(force: true)),
+                retry: () => unawaited(_refreshSubjects()),
               ),
               const SizedBox(height: KubusSpace.s13),
             ],

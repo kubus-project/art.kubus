@@ -4,12 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
 
-enum StoredSessionStatus {
-  valid,
-  refreshRequired,
-  invalid,
-}
-
 class AuthGatingService {
   static const List<String> accessTokenKeys = <String>[
     'jwt_token',
@@ -106,19 +100,5 @@ class AuthGatingService {
   static Future<bool> shouldPromptReauth({SharedPreferences? prefs}) async {
     if (!AppConfig.isFeatureEnabled('rePromptLoginOnExpiry')) return false;
     return hasLocalAccount(prefs: prefs);
-  }
-
-  /// Preference records are account hints, never authentication authority.
-  /// Callers load the platform credential store through BackendApiService.
-  static StoredSessionStatus evaluateStoredSession({
-    required SharedPreferences prefs,
-    String? accessToken,
-  }) {
-    if (accessToken != null &&
-        accessToken.trim().isNotEmpty &&
-        isAccessTokenValid(accessToken)) {
-      return StoredSessionStatus.valid;
-    }
-    return StoredSessionStatus.invalid;
   }
 }

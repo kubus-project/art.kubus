@@ -108,6 +108,9 @@ class NearbyArtController {
   )? onMissingProgrammeMarker;
   final Distance _distance;
 
+  /// A tapped row never shows its place from further away than this.
+  static const double _minTapZoom = 15.0;
+
   /// Finds the most relevant marker for [artwork] from the current in-memory
   /// marker list.
   ///
@@ -148,13 +151,12 @@ class NearbyArtController {
     required Artwork artwork,
     required List<ArtMarker> markers,
     required LatLng fallbackPosition,
-    double minZoom = 15.0,
     double? compositionYOffsetPx,
   }) async {
     final marker = findMarkerForArtwork(artwork, markers);
 
     final target = marker?.position ?? fallbackPosition;
-    final desiredZoom = math.max(_map.camera.zoom, minZoom);
+    final desiredZoom = math.max(_map.camera.zoom, _minTapZoom);
 
     // Selecting first ensures overlays open immediately. A row whose marker is
     // not loaded yet waits for it: the camera moves first, then the card opens
@@ -179,13 +181,12 @@ class NearbyArtController {
   /// Opens a place listed with no work or programme of its own.
   Future<void> handlePlaceTap(
     ArtMarker marker, {
-    double minZoom = 15.0,
     double? compositionYOffsetPx,
   }) async {
     _map.selectMarker(marker);
     await _map.animateTo(
       marker.position,
-      zoom: math.max(_map.camera.zoom, minZoom),
+      zoom: math.max(_map.camera.zoom, _minTapZoom),
       rotation: _map.camera.bearing,
       tilt: _map.camera.pitch,
       compositionYOffsetPx: compositionYOffsetPx,
@@ -199,7 +200,6 @@ class NearbyArtController {
     required PublicVenueProjection venue,
     required List<ArtMarker> markers,
     required PublicVenueItemProjection item,
-    double minZoom = 15.0,
     double? compositionYOffsetPx,
   }) async {
     if (venue.itemForTarget(item.id, item.type) == null) return;
@@ -227,7 +227,7 @@ class NearbyArtController {
     }
     await _map.animateTo(
       LatLng(venue.latitude, venue.longitude),
-      zoom: math.max(_map.camera.zoom, minZoom),
+      zoom: math.max(_map.camera.zoom, _minTapZoom),
       rotation: _map.camera.bearing,
       tilt: _map.camera.pitch,
       compositionYOffsetPx: compositionYOffsetPx,

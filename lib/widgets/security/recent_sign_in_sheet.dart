@@ -25,7 +25,6 @@ import 'close_on_account_change.dart';
 Future<T> runWithRecentSignIn<T>(
   BuildContext context,
   Future<T> Function() action, {
-  bool offerWallet = true,
   AuthAttempt? attempt,
 }) async {
   final owner = attempt ?? AuthAttempt(accountHeld: kubusAccountHeld(context));
@@ -35,8 +34,7 @@ Future<T> runWithRecentSignIn<T>(
     if (!isRecentSignInRequired(error) || !context.mounted || !owner.current) {
       rethrow;
     }
-    if (!await showRecentSignInSheet(context,
-        offerWallet: offerWallet, attempt: owner)) {
+    if (!await showRecentSignInSheet(context, attempt: owner)) {
       rethrow;
     }
     if (!context.mounted) {

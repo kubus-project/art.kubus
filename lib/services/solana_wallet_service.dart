@@ -115,17 +115,16 @@ class SolanaWalletService {
   }
 
   Future<Map<String, dynamic>> _getJupiterJson({
-    required String path,
     required Map<String, String> queryParameters,
   }) async {
     final attempts = <({String source, Uri uri})>[
       (
         source: 'direct',
-        uri: _jupiterDirectUri(path, queryParameters: queryParameters)
+        uri: _jupiterDirectUri('quote', queryParameters: queryParameters)
       ),
       (
         source: 'backend',
-        uri: _jupiterBackendUri(path, queryParameters: queryParameters)
+        uri: _jupiterBackendUri('quote', queryParameters: queryParameters)
       ),
     ];
 
@@ -145,16 +144,15 @@ class SolanaWalletService {
       }
     }
 
-    throw Exception('Jupiter $path failed. ${failures.join(' | ')}');
+    throw Exception('Jupiter quote failed. ${failures.join(' | ')}');
   }
 
   Future<Map<String, dynamic>> _postJupiterJson({
-    required String path,
     required Map<String, dynamic> body,
   }) async {
     final attempts = <({String source, Uri uri})>[
-      (source: 'direct', uri: _jupiterDirectUri(path)),
-      (source: 'backend', uri: _jupiterBackendUri(path)),
+      (source: 'direct', uri: _jupiterDirectUri('swap-instructions')),
+      (source: 'backend', uri: _jupiterBackendUri('swap-instructions')),
     ];
 
     final failures = <String>[];
@@ -177,7 +175,8 @@ class SolanaWalletService {
       }
     }
 
-    throw Exception('Jupiter $path failed. ${failures.join(' | ')}');
+    throw Exception(
+        'Jupiter swap-instructions failed. ${failures.join(' | ')}');
   }
 
   Map<String, dynamic> _extractProxyPayload(Map<String, dynamic> decoded) {
@@ -363,11 +362,8 @@ class SolanaWalletService {
   }
 
   Future<SolanaKeyPair> generateKeyPairFromMnemonic(
-    String mnemonic, {
-    int accountIndex = 0,
-    int changeIndex = 0,
-    DerivationPathType pathType = DerivationPathType.standard,
-  }) async {
+    String mnemonic,
+  ) async {
     if (!validateMnemonic(mnemonic)) {
       throw Exception('Invalid mnemonic phrase');
     }
@@ -375,9 +371,9 @@ class SolanaWalletService {
     try {
       final hdKeyPair = await _createHdKeyPair(
         mnemonic,
-        accountIndex: accountIndex,
-        changeIndex: changeIndex,
-        pathType: pathType,
+        accountIndex: 0,
+        changeIndex: 0,
+        pathType: DerivationPathType.standard,
       );
 
       final publicKey = await hdKeyPair.extractPublicKey();
@@ -728,16 +724,11 @@ class SolanaWalletService {
   Future<List<WalletTransaction>> getTransactionHistory(
     String publicKey, {
     int limit = 25,
-    String? beforeSignature,
   }) async {
     try {
       final response = await _makeRpcCall('getSignaturesForAddress', [
         publicKey,
-        {
-          'limit': limit,
-          if (beforeSignature != null && beforeSignature.trim().isNotEmpty)
-            'before': beforeSignature.trim(),
-        },
+        {'limit': limit},
       ]);
 
       final signatures = response['result'] as List? ?? const [];
@@ -970,7 +961,6 @@ class SolanaWalletService {
     int platformFeeBps = 0,
   }) async {
     final decoded = await _getJupiterJson(
-      path: 'quote',
       queryParameters: {
         'inputMint': inputMint,
         'outputMint': outputMint,
@@ -1961,7 +1951,6 @@ class SolanaWalletService {
 
     final swapInstructionJson = _extractProxyPayload(
       await _postJupiterJson(
-        path: 'swap-instructions',
         body: {
           'quoteResponse': route,
           'userPublicKey': userPublicKey,
@@ -2162,7 +2151,6 @@ class SolanaWalletService {
 
     final quoteJson = _extractProxyPayload(
       await _getJupiterJson(
-        path: 'quote',
         queryParameters: {
           'inputMint': inputMint,
           'outputMint': outputMint,

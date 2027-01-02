@@ -8,6 +8,8 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:provider/provider.dart';
+import '../../config/config.dart';
+import '../../widgets/map_marker_style_config.dart';
 import '../../core/app_route_observer.dart';
 import '../../core/public_entry_navigation.dart';
 import '../../features/map/controller/kubus_map_controller.dart';
@@ -79,11 +81,6 @@ abstract class MapScreenWidget extends StatefulWidget {
   final LatLng? initialCenter;
   final double? initialZoom;
   final bool autoFollow;
-  final String? initialMarkerId;
-  final String? initialArtworkId;
-  final String? initialSubjectId;
-  final String? initialSubjectType;
-  final String? initialTargetLabel;
   final WalkingNavigationIntent? walkingNavigationIntent;
   final WalkingLocationApi? walkingLocationApi;
 
@@ -92,11 +89,6 @@ abstract class MapScreenWidget extends StatefulWidget {
     this.initialCenter,
     this.initialZoom,
     this.autoFollow = true,
-    this.initialMarkerId,
-    this.initialArtworkId,
-    this.initialSubjectId,
-    this.initialSubjectType,
-    this.initialTargetLabel,
     this.walkingNavigationIntent,
     this.walkingLocationApi,
   });
@@ -351,6 +343,111 @@ mixin MapScreenBase<T extends MapScreenWidget>
   int markerRequestId = 0;
   bool lastObservedIpfsFallbackMode = false;
 
+  /// What both maps let go of first when they close.
+  void disposeMapBase() {
+    markerRead.dispose();
+    programmeViewportLoader.dispose();
+    programmeFlagsTracker.dispose();
+    PublicEntryNavigation.instance.release(publicMarkerUrlClaim);
+    PublicEntryNavigation.instance.releaseBackStep(panelStep);
+    publicMarkerUrlClaim = null;
+    publicMarkerUrlClaimId = null;
+    recenter.dispose();
+    userLocationAnimator.dispose();
+    headingExpiryTimer?.cancel();
+    if (walkingIntent != null) {
+      walkingNavigationProvider?.stopOwned(walkingNavigationLease);
+    }
+    markerSyncEngine.dispose();
+  }
+
+  void releaseWalking() {
+    final navigation = walkingNavigationProvider;
+    if (navigation != null && navigation.stopOwned(walkingNavigationLease)) {
+      // Removing the binding also removes its scheduled idle update. Clear
+      // the line now while this controller still owns the map.
+      walkingNavigationMapCoordinator?.resumeFollow();
+      unawaited(walkingNavigationMapCoordinator?.sync(navigation));
+    }
+    walkingNavigationLease = null;
+    walkingNavigationProvider = null;
+    walkingIntent = null;
+    isometricViewEnabled =
+        mapViewPreferencesController.value.isometricViewEnabled;
+  }
+
+  /// Reads the programme of the venues in view and keeps their flags current.
+  void buildProgrammeReads({required bool Function() nearbyOpen}) {
+    programmeFlagsTracker = ProgrammeFlagsTracker(
+      includeEvents: () => AppConfig.isFeatureEnabled('events'),
+      includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
+      onChanged: applyProgrammeFlags,
+      // The failed reads have run out and the flags are gone: read again
+      // without waiting for the camera to move.
+      onExpired: scheduleProgrammeVenueLoad,
+      now: () => debugProgrammeClockForTest?.call() ?? DateTime.now(),
+    );
+    programmeViewportLoader = PublicProgrammeViewportLoader(
+      fetch: (bounds, read) =>
+          (debugProgrammeFetchForTest ?? fetchProgrammeVenues)(bounds, read),
+      onLoading: () {
+        programmeReadInFlight = true;
+        if (nearbyOpen()) safeSetState(() {});
+      },
+      onLoaded: (venues) {
+        programmeReadInFlight = false;
+        programmeReadHasSettled = true;
+        setProgrammeVenues(venues);
+        programmeFlagsTracker.update(venues);
+        refreshNearbyCountSnapshotIfSettled();
+        if (nearbyOpen()) safeSetState(() {});
+      },
+      onFailure: (error) {
+        programmeReadInFlight = false;
+        programmeReadHasSettled = true;
+        AppConfig.debugPrint(
+          'Map: nearby programme read failed: $error',
+        );
+        programmeFlagsTracker.recordFailure();
+        // The works and places that were read are counted all the same.
+        refreshNearbyCountSnapshotIfSettled();
+        if (nearbyOpen()) safeSetState(() {});
+      },
+    );
+  }
+
+  /// The marker renderer and the two animations that drive it.
+  void buildMarkerRendering({
+    required String screenName,
+    required bool Function() isCameraMoving,
+    required TickerProvider vsync,
+  }) {
+    renderCoordinator = MapMarkerRenderCoordinator(
+      screenName: screenName,
+      isMounted: () => mounted,
+      isStyleInitialized: () => styleInitialized,
+      isStyleInitInProgress: () => styleInitializationInProgress,
+      isCameraMoving: isCameraMoving,
+      getLastPitch: () => lastPitch,
+      getKubusMapController: () => kubusMapController,
+      getMapController: () => mapController,
+      getLayersManager: () => layersManager,
+      getLocationAccentColor: () => context.read<ThemeProvider>().accentColor,
+      getSelectionController: () => animationController,
+      getAmbientController: () => ambientMarkerController,
+      getManagedLayerIds: () => managedLayerIds,
+      isPollingEnabled: () => pollingEnabled,
+    );
+    animationController = AnimationController(
+      duration: MapMarkerStyleConfig.selectionPopDuration,
+      vsync: vsync,
+    )..addListener(renderCoordinator.handleAnimationTick);
+    ambientMarkerController = AnimationController(
+      duration: MapMarkerStyleConfig.badgeBobPeriod,
+      vsync: vsync,
+    )..addListener(renderCoordinator.handleAnimationTick);
+  }
+
   void safeSetState(VoidCallback fn) {
     if (!mounted) return;
 
@@ -381,9 +478,8 @@ mixin MapScreenBase<T extends MapScreenWidget>
     if (openingLocationPending ||
         initialLocaleViewportApplied ||
         !MapInitialViewport.shouldApplyLocaleFallback(
-          hasExplicitTarget: widget.initialCenter != null ||
-              widget.initialZoom != null ||
-              hasInitialDirectTarget,
+          hasExplicitTarget:
+              widget.initialCenter != null || widget.initialZoom != null,
           hasWalkingIntent: walkingIntent != null,
           autoFollowHasLiveLocation: autoFollow && userLocation != null,
         )) {
@@ -407,13 +503,7 @@ mixin MapScreenBase<T extends MapScreenWidget>
     final center = widget.initialCenter;
     final cameraChanged = oldWidget.initialCenter != center ||
         oldWidget.initialZoom != widget.initialZoom;
-    if (!cameraChanged ||
-        center == null ||
-        widget.initialMarkerId != null ||
-        widget.initialArtworkId != null ||
-        widget.initialSubjectId != null) {
-      return;
-    }
+    if (!cameraChanged || center == null) return;
 
     // Browser Back/Forward can update a map URL while this screen is still
     // mounted. Route the new camera through the shared map camera controller;
@@ -470,7 +560,6 @@ mixin MapScreenBase<T extends MapScreenWidget>
         memory!.canRestore(
           hasExplicitCenterOrZoom:
               widget.initialCenter != null || widget.initialZoom != null,
-          hasDirectTarget: hasInitialDirectTarget,
           hasWalkingIntent: walkingIntent != null,
         )) {
       cameraCenter = saved.center;
@@ -494,12 +583,6 @@ mixin MapScreenBase<T extends MapScreenWidget>
   /// they came to see, so the first tour waits for the next time.
   bool askedForPlace = false;
 
-  bool get hasInitialDirectTarget => <String?>[
-        widget.initialMarkerId,
-        widget.initialArtworkId,
-        widget.initialSubjectId,
-      ].any((value) => value?.trim().isNotEmpty ?? false);
-
   Future<void> trackGuestMapEntry() async {
     try {
       // Public discovery signal for all visitors (once per session); the
@@ -514,6 +597,20 @@ mixin MapScreenBase<T extends MapScreenWidget>
   }
 
   bool get pollingEnabled => isAppForeground && mapTabShown && isRouteVisible;
+
+  /// Leaving passes through several steps (inactive, hidden, paused) and a
+  /// stream counts its pauses: paused once, it runs again at the first resume.
+  void pauseStream(StreamSubscription<dynamic>? stream, String name) {
+    if (stream == null || stream.isPaused) return;
+    stream.pause();
+    perf.subscriptionStopped(name);
+  }
+
+  void resumeStream(StreamSubscription<dynamic>? stream, String name) {
+    if (stream == null || !stream.isPaused) return;
+    stream.resume();
+    perf.subscriptionStarted(name);
+  }
 
   bool get screenLeft => !isRouteVisible || !shellShowsScreen;
 

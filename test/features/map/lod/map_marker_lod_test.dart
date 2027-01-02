@@ -514,22 +514,6 @@ void main() {
       expect(expr[5], KubusMarkerLod.blendEndZoom);
     });
 
-    test('with a selection the far stop keeps that marker fully visible', () {
-      final expr = KubusMarkerLod.markerOpacityExpression(
-        entryOpacity: 1.0,
-        selectedId: 'abc',
-      ) as List;
-      final hidden = expr[4] as List;
-      expect(hidden[0], 'case');
-      expect(hidden[1], const <Object>[
-        '==',
-        <Object>['id'],
-        'abc',
-      ]);
-      expect(hidden[2], 1.0);
-      expect(hidden[3], 1.0);
-    });
-
     test('marker and hitbox geometry use the shared bottom anchor', () {
       expect(KubusMarkerLod.hitboxAnchor, 'bottom');
     });

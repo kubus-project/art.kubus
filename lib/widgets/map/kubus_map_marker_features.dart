@@ -135,7 +135,6 @@ Map<String, dynamic> kubusFarMarkerFeature({
   required ArtMarker marker,
   required String colorHex,
   required String blankIconId,
-  LatLng? positionOverride,
   double entryScale = 1.0,
   double entryOpacity = 1.0,
   bool spiderfied = false,
@@ -147,7 +146,7 @@ Map<String, dynamic> kubusFarMarkerFeature({
     iconId: blankIconId,
     selectedIconId: blankIconId,
     colorHex: colorHex,
-    position: positionOverride ?? marker.position,
+    position: marker.position,
     entryScale: entryScale,
     entryOpacity: entryOpacity,
     spiderfied: spiderfied,
@@ -162,7 +161,6 @@ Map<String, dynamic> _composeMarkerFeature({
   required String selectedIconId,
   required String colorHex,
   double iconRasterScale = 1,
-  double coverRasterScale = 1,
   required LatLng position,
   required double entryScale,
   required double entryOpacity,
@@ -183,7 +181,7 @@ Map<String, dynamic> _composeMarkerFeature({
       'symbolClass':
           marker.type == ArtMarkerType.institution ? 'institution' : 'artwork',
       'iconRasterScale': iconRasterScale,
-      'coverRasterScale': coverRasterScale,
+      'coverRasterScale': 1,
       'color': colorHex,
       'entryScale': entryScale.clamp(
         MapMarkerCollisionConfig.entryStartScale,

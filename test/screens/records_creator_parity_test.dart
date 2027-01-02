@@ -315,6 +315,17 @@ void main() {
       return const Text('Replaced record');
     })));
     expect(staleDeliveries, isEmpty);
+
+    // The notice waits for the page that shows the record again.
+    current = true;
+    await tester.pumpWidget(_app(Builder(builder: (context) {
+      staleMemory.presentUnsaidFailure(() => current, staleDeliveries.add);
+      return const Text('Record again');
+    })));
+    expect(
+      staleDeliveries,
+      <RecordPageUnsaidFailure>[RecordPageUnsaidFailure.unconfirmed],
+    );
     expect(staleMemory.takeUnsaidFailure(), isNull);
   });
 

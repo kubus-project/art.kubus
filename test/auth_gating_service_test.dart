@@ -1,20 +1,6 @@
-import 'dart:convert';
-
 import 'package:art_kubus/services/auth_gating_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-String _encodeSegment(Map<String, dynamic> payload) {
-  final raw = utf8.encode(jsonEncode(payload));
-  return base64Url.encode(raw).replaceAll('=', '');
-}
-
-String _buildJwt({required int expSeconds}) {
-  final header =
-      _encodeSegment(<String, dynamic>{'alg': 'HS256', 'typ': 'JWT'});
-  final body = _encodeSegment(<String, dynamic>{'exp': expSeconds});
-  return '$header.$body.signature';
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -52,68 +38,5 @@ void main() {
       'auth_onboarding_completed': true,
     });
     expect(await AuthGatingService.shouldPromptReauth(), isFalse);
-  });
-
-  test('evaluateStoredSession returns invalid on cold start with no creds',
-      () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    final prefs = await SharedPreferences.getInstance();
-    expect(AuthGatingService.evaluateStoredSession(prefs: prefs),
-        StoredSessionStatus.invalid);
-  });
-
-  test('preference-only token cannot establish session authority', () async {
-    final exp =
-        DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
-            1000;
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'jwt_token': _buildJwt(expSeconds: exp),
-    });
-    final prefs = await SharedPreferences.getInstance();
-    expect(AuthGatingService.evaluateStoredSession(prefs: prefs),
-        StoredSessionStatus.invalid);
-  });
-
-  test('refresh preference does not establish an authenticated session',
-      () async {
-    final exp = DateTime.now()
-            .subtract(const Duration(hours: 1))
-            .millisecondsSinceEpoch ~/
-        1000;
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'jwt_token': _buildJwt(expSeconds: exp),
-      'refresh_token': 'refresh-123',
-    });
-    final prefs = await SharedPreferences.getInstance();
-    expect(AuthGatingService.evaluateStoredSession(prefs: prefs),
-        StoredSessionStatus.invalid);
-  });
-
-  test(
-      'evaluateStoredSession returns invalid for expired access without refresh token',
-      () async {
-    final exp = DateTime.now()
-            .subtract(const Duration(hours: 1))
-            .millisecondsSinceEpoch ~/
-        1000;
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'jwt_token': _buildJwt(expSeconds: exp),
-    });
-    final prefs = await SharedPreferences.getInstance();
-    expect(AuthGatingService.evaluateStoredSession(prefs: prefs),
-        StoredSessionStatus.invalid);
-  });
-  test(
-      'a valid access token explicitly supplied by the credential owner is accepted',
-      () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final exp =
-        DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
-            1000;
-    expect(
-        AuthGatingService.evaluateStoredSession(
-            prefs: prefs, accessToken: _buildJwt(expSeconds: exp)),
-        StoredSessionStatus.valid);
   });
 }

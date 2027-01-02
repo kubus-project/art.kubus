@@ -104,8 +104,9 @@ List<String> _extractPathData(String svgText) {
     final trimmed = p.replaceAll(RegExp(r'\s+'), ' ').toLowerCase().trim();
     // Skip empty, whitespace-only, or viewBox background paths
     if (trimmed.isEmpty) return false;
-    if (trimmed == 'm0 0h24v24h0z' || trimmed == 'm0 0h24v24h0v0z')
+    if (trimmed == 'm0 0h24v24h0z' || trimmed == 'm0 0h24v24h0v0z') {
       return false;
+    }
     // Also skip paths that are just the viewBox frame (start at origin, match 24x24)
     if (RegExp(r'^m0\s*0[^m]*[hv]\s*24[^m]*[hv]\s*24[^m]*[hv]\s*0')
         .hasMatch(trimmed)) {

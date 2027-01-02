@@ -74,9 +74,10 @@ class NFTMintingService {
         royaltyPercentage: royaltyPercentage,
       );
 
-      final seriesList = await _collectiblesStorage.loadSeries();
-      seriesList.removeWhere((s) => s.artworkId == artworkId);
-      seriesList.add(series);
+      final seriesList = (await _collectiblesStorage.loadSeries())
+          .where((s) => s.artworkId != artworkId)
+          .toList()
+        ..add(series);
       await _collectiblesStorage.saveSeries(seriesList);
 
       debugPrint('NFTMintingService: Series created - ${series.id}');
@@ -123,13 +124,11 @@ class NFTMintingService {
       debugPrint('NFTMintingService: Starting mint for $artworkTitle');
 
       String finalSeriesId = seriesId ?? '';
-      final seriesList = await _collectiblesStorage.loadSeries();
-      final collectibles = await _collectiblesStorage.loadCollectibles();
-
       // Step 1: Create or get NFT series
       if (seriesId == null || seriesId.isEmpty) {
-        final localExisting =
-            seriesList.where((s) => s.artworkId == artworkId).toList();
+        final localExisting = (await _collectiblesStorage.loadSeries())
+            .where((s) => s.artworkId == artworkId)
+            .toList();
         if (localExisting.isNotEmpty) {
           finalSeriesId = localExisting.first.id;
           debugPrint(
@@ -183,7 +182,11 @@ class NFTMintingService {
         metadataCID: metadataCID,
       );
 
-      // Step 4: Record mint locally
+      // Step 4: Record mint locally, on the lists as they are with the series.
+      // The storage answers an unmodifiable list when it holds nothing.
+      final seriesList = (await _collectiblesStorage.loadSeries()).toList();
+      final collectibles =
+          (await _collectiblesStorage.loadCollectibles()).toList();
       final seriesIndex = seriesList.indexWhere((s) => s.id == finalSeriesId);
       if (seriesIndex == -1) {
         throw Exception(l10n.archiveObjectSeriesNotFound);

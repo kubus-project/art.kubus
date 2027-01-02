@@ -789,16 +789,14 @@ class MarkerOverlayCardMetrics {
     double textScale = 1,
     String locale = 'en',
     String? venueFactText,
-    MapMarkerOverlayPresentation? presentation,
   }) {
-    final resolved = presentation ??
-        resolveMarkerOverlayPresentation(
-          marker: marker,
-          locale: locale,
-          artwork: artwork,
-          event: event,
-          exhibition: exhibition,
-        );
+    final resolved = resolveMarkerOverlayPresentation(
+      marker: marker,
+      locale: locale,
+      artwork: artwork,
+      event: event,
+      exhibition: exhibition,
+    );
 
     final rawDescription = resolved.description.trim().isNotEmpty
         ? resolved.description

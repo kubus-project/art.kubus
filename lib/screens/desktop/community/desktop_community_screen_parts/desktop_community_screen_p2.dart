@@ -720,57 +720,29 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
 
   /// Join or leave from the card. A failed change leaves the list as it was and
   /// says so, rather than showing a membership that did not happen.
-  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    // The group page's question: a guest is asked for an account first.
-    if (!group.isMember && !group.isOwner) {
-      final authenticated =
-          await const ContextualAuthGate().ensureAuthenticated(
+  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) =>
+      toggleCommunityGroupMembership(
         context,
-        requirements: ProtectedActionRequirements.accountOnly,
-        actionLabel: AppLocalizations.of(context)!.commonJoin,
-        returnRoute: '/community',
+        group,
         sourceScreen: 'desktop_community_groups',
+        busy: _groupActionsInFlight,
+        onBusyChanged: () => _applyState(() {}),
+        onFailed: () => ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!
+                .communityGroupMembershipUpdateFailedToast),
+          ),
+        ),
       );
-      if (!mounted || !authenticated) return;
-    }
-    final hub = context.read<CommunityHubProvider>();
-    final fence = CommunitySessionFence(hub);
-    final actionKey = '${fence.session}:${group.id}';
-    if (_groupActionsInFlight.contains(actionKey)) return;
-    _applyState(() {
-      _groupActionsInFlight.add(actionKey);
-    });
-    try {
-      await hub.changeMembership(group);
-    } catch (e) {
-      if (!fence.isCurrent) return;
-      if (kDebugMode) {
-        debugPrint(
-          'DesktopCommunityScreen: failed to update group membership: $e',
-        );
-      }
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(content: Text(l10n.communityGroupMembershipUpdateFailedToast)),
-      );
-    } finally {
-      if (mounted) {
-        _applyState(() {
-          _groupActionsInFlight.remove(actionKey);
-        });
-      }
-    }
-  }
 
   Widget _buildGroupCard(CommunityGroupSummary group) {
-    final actionKey =
-        '${context.read<CommunityHubProvider>().session}:${group.id}';
     void open() => _openDirectoryGroup(group);
     return CommunityGroupCard(
       group: group,
       onToggleMembership: () => unawaited(_handleGroupMembershipToggle(group)),
-      isMembershipActionInFlight: _groupActionsInFlight.contains(actionKey),
+      isMembershipActionInFlight: _groupActionsInFlight.contains(
+        communityMembershipKey(context.read<CommunityHubProvider>(), group),
+      ),
       onOpenGroupFeed: open,
     );
   }

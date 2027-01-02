@@ -34,13 +34,11 @@ Widget buildKubusMapChromeSurface({
   required Widget child,
   BorderRadius? borderRadius,
   EdgeInsetsGeometry padding = EdgeInsets.zero,
-  EdgeInsetsGeometry margin = EdgeInsets.zero,
   Color? fill,
   bool showRule = true,
 }) {
   final roles = KubusColorRoles.of(context);
   return Container(
-    margin: margin,
     decoration: BoxDecoration(
       color: fill ?? roles.surfaceOverlay,
       borderRadius: borderRadius ?? BorderRadius.circular(KubusRadius.surface),
@@ -64,39 +62,17 @@ class KubusMapChromeIconButton extends StatefulWidget {
     required this.icon,
     required this.onPressed,
     required this.tooltip,
-    this.active = false,
     this.size = KubusMapMetrics.chromeControlSize,
-    this.accentColor,
     this.iconColor,
-    this.activeIconColor,
-    this.badgeCount,
-    this.semanticsLabel,
     this.borderRadius = KubusRadius.surface,
-    this.tooltipPreferBelow,
-    this.tooltipVerticalOffset,
-    this.tooltipMargin,
   });
 
   final IconData icon;
   final VoidCallback? onPressed;
   final String tooltip;
-  final bool active;
   final double size;
-
-  /// Selected-state colour. Falls back to the family active role.
-  final Color? accentColor;
   final Color? iconColor;
-  final Color? activeIconColor;
-
-  /// Optional count drawn in the top-right corner (values above 99 read `99+`).
-  final int? badgeCount;
-
-  /// Full accessible label; defaults to [tooltip].
-  final String? semanticsLabel;
   final double borderRadius;
-  final bool? tooltipPreferBelow;
-  final double? tooltipVerticalOffset;
-  final EdgeInsetsGeometry? tooltipMargin;
 
   @override
   State<KubusMapChromeIconButton> createState() =>
@@ -114,29 +90,16 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
     final roles = KubusColorRoles.of(context);
     final animation = context.animationTheme;
     final enabled = widget.onPressed != null;
-    final active = widget.active;
-    final accent = widget.accentColor ?? roles.active;
     final radius = BorderRadius.circular(widget.borderRadius);
 
-    final Color fill;
-    if (active) {
-      fill = accent.withValues(alpha: 0.14);
-    } else if (enabled && _hovered) {
-      fill = scheme.onSurface.withValues(alpha: 0.06);
-    } else {
-      fill = Colors.transparent;
-    }
+    final fill = enabled && _hovered
+        ? scheme.onSurface.withValues(alpha: 0.06)
+        : Colors.transparent;
 
     final baseIcon = widget.iconColor ?? scheme.onSurface;
-    final iconColor = !enabled
-        ? baseIcon.withValues(alpha: 0.38)
-        : active
-            ? (widget.activeIconColor ?? accent)
-            : baseIcon;
+    final iconColor = enabled ? baseIcon : baseIcon.withValues(alpha: 0.38);
 
     final showRing = _focused && enabled;
-    final badgeCount = widget.badgeCount;
-    final showBadge = badgeCount != null && badgeCount > 0;
 
     final hit = SizedBox.square(
       dimension: widget.size,
@@ -183,35 +146,6 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
               ),
             ),
           ),
-          if (showBadge)
-            Positioned(
-              top: KubusSpacing.xxs,
-              right: KubusSpacing.xxs,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      minWidth: 16,
-                      minHeight: 16,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: roles.focus,
-                      borderRadius: BorderRadius.circular(KubusRadius.pill),
-                    ),
-                    child: Text(
-                      badgeCount > 99 ? '99+' : '$badgeCount',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: roles.onActive,
-                        fontSize: 10,
-                        height: 1.0,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -219,20 +153,16 @@ class _KubusMapChromeIconButtonState extends State<KubusMapChromeIconButton> {
     Widget control = Semantics(
       button: true,
       enabled: enabled,
-      selected: active,
-      label: widget.semanticsLabel ??
-          (widget.tooltip.isEmpty ? null : widget.tooltip),
+      selected: false,
+      label: widget.tooltip.isEmpty ? null : widget.tooltip,
       child: hit,
     );
     if (widget.tooltip.isNotEmpty) {
       control = Tooltip(
         message: widget.tooltip,
-        // The control's Semantics node already carries this name (or its
-        // explicit semanticsLabel). Keep the visual hover copy only.
+        // The control's Semantics node already carries this name. Keep the
+        // visual hover copy only.
         excludeFromSemantics: true,
-        preferBelow: widget.tooltipPreferBelow,
-        verticalOffset: widget.tooltipVerticalOffset,
-        margin: widget.tooltipMargin,
         child: control,
       );
     }

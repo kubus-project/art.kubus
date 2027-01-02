@@ -74,24 +74,6 @@ String communityComposerCategoryLabel(
   }
 }
 
-String communityComposerCategoryDescription(
-  AppLocalizations l10n,
-  CommunityComposerCategoryKey key,
-) {
-  switch (key) {
-    case CommunityComposerCategoryKey.post:
-      return l10n.communityComposerCategoryPostDescription;
-    case CommunityComposerCategoryKey.artDrop:
-      return l10n.communityComposerCategoryArtDropDescription;
-    case CommunityComposerCategoryKey.artReview:
-      return l10n.communityComposerCategoryArtReviewDescription;
-    case CommunityComposerCategoryKey.event:
-      return l10n.communityComposerCategoryEventDescription;
-    case CommunityComposerCategoryKey.question:
-      return l10n.communityComposerCategoryQuestionDescription;
-  }
-}
-
 String communitySubjectTypeLabel(
   AppLocalizations l10n,
   String type, {

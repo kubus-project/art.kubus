@@ -4,15 +4,10 @@ import 'package:art_kubus/widgets/community/community_post_token_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-double contrast(Color a, Color b) {
-  final values = [a.computeLuminance(), b.computeLuminance()]..sort();
-  return (values.last + 0.05) / (values.first + 0.05);
-}
-
 void main() {
   // V3 point 6: the gap follows the words; a short tag is as narrow as its
   // word and is still pressed across 44 px.
-  testWidgets('a short flat tag is not widened and keeps its press room',
+  testWidgets('a short tag is not widened and keeps its press room',
       (tester) async {
     var tapped = 0;
     await tester.pumpWidget(MaterialApp(
@@ -21,8 +16,7 @@ void main() {
         body: Center(
           child: Wrap(spacing: 12, children: [
             for (final label in ['#a', '#b', '#muralpainting'])
-              CommunityPostTokenChip(
-                  flat: true, label: label, onTap: () => tapped++),
+              CommunityPostTokenChip(label: label, onTap: () => tapped++),
           ]),
         ),
       ),
@@ -51,7 +45,7 @@ void main() {
             child: Wrap(spacing: KubusSpacing.sm, children: [
               for (final label in ['#a', '#b'])
                 CommunityPostTokenChip(
-                    flat: true, label: label, onTap: () => opened.add(label)),
+                    label: label, onTap: () => opened.add(label)),
             ]),
           ),
         ),
@@ -84,59 +78,4 @@ void main() {
     expect(familyNames.single.style?.fontStyle, FontStyle.italic);
     expect(familyNames.single.style?.fontWeight, FontWeight.w800);
   });
-
-  for (final roles in [KubusColorRoles.light, KubusColorRoles.dark]) {
-    testWidgets('hashtag remains readable and navigable on ${roles.surface}',
-        (tester) async {
-      var tapped = 0;
-      await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(extensions: [roles]),
-        home: Scaffold(
-          body: CommunityPostTokenChip(
-            label: '#Art',
-            onTap: () => tapped++,
-          ),
-        ),
-      ));
-      final text = tester.widget<Text>(find.text('#Art'));
-      final ink = tester.widget<Ink>(find.byType(Ink));
-      final fill = (ink.decoration! as BoxDecoration).color!;
-      final control = tester.widget<InkWell>(find.byType(InkWell));
-      for (final background in [
-        fill,
-        Color.alphaBlend(control.hoverColor!, fill),
-        Color.alphaBlend(control.focusColor!, fill),
-      ]) {
-        expect(contrast(text.style!.color!, background),
-            greaterThanOrEqualTo(4.5));
-      }
-      await tester.tap(find.text('#Art'));
-      expect(tapped, 1);
-    });
-
-    testWidgets(
-        'a static chip keeps its fill above an opaque card on ${roles.surface}',
-        (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(extensions: [roles]),
-        home: Scaffold(
-          body: Container(
-            color: roles.surface,
-            child: const CommunityPostTokenChip(label: '#Art'),
-          ),
-        ),
-      ));
-      // Ink would paint on the Scaffold's Material, behind the card above.
-      expect(find.byType(Ink), findsNothing);
-      final decorated = tester.widgetList<Container>(find.descendant(
-        of: find.byType(CommunityPostTokenChip),
-        matching: find.byType(Container),
-      ));
-      expect(
-        decorated.any((box) =>
-            (box.decoration as BoxDecoration?)?.color == roles.surfaceRaised),
-        isTrue,
-      );
-    });
-  }
 }

@@ -21,10 +21,11 @@ class CommunityInteractionsProvider extends CommunitySession {
   final BackendApiService _api;
   int get version => 0;
 
-  final _pendingLikes = <CommunityPost, int>{};
+  /// The like on its way per post id, with the count it started from.
+  final _pendingLikes = <String, (CommunityPost, int)>{};
   final Map<String, CommunityEntityInteractionState> _postStates = {};
   final Map<String, int> _postStateWrites = {};
-  final Map<String, Set<CommunityPost>> _postStateTargets = {};
+  final Map<String, List<WeakReference<CommunityPost>>> _postCopies = {};
   SavedItemsProvider? _savedItems;
   final Set<String> _deletedPostIds = {};
 
@@ -52,8 +53,8 @@ class CommunityInteractionsProvider extends CommunitySession {
     if (isDisposed) return;
     if (isPostDeleted(postId)) return;
     _postStateWrites[postId] = (_postStateWrites[postId] ?? 0) + 1;
-    for (final target in _postStateTargets[postId] ?? const <CommunityPost>{}) {
-      target.isBookmarked = isSaved;
+    for (final copy in _copiesOf(postId)) {
+      copy.isBookmarked = isSaved;
     }
     final latest = _postStates[postId];
     if (latest != null) {
@@ -70,6 +71,17 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   bool isPostDeleted(String postId) => _deletedPostIds.contains(postId);
 
+  /// The copies of a post some page still holds. A replaced row is let go.
+  Iterable<CommunityPost> _copiesOf(String postId) {
+    final copies = _postCopies[postId];
+    if (copies == null) return const <CommunityPost>[];
+    copies.removeWhere((copy) => copy.target == null);
+    return copies.map((copy) => copy.target).nonNulls;
+  }
+
+  @visibleForTesting
+  int heldPostCopies(String postId) => _copiesOf(postId).length;
+
   List<CommunityPost> withoutDeletedPosts(Iterable<CommunityPost> posts) =>
       posts.where((post) => !isPostDeleted(post.id)).toList(growable: false);
 
@@ -77,7 +89,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     if (isDisposed) return;
     if (postId.isEmpty || !_deletedPostIds.add(postId)) return;
     _forgetPostState(postId);
-    _postStateTargets.remove(postId);
+    _postCopies.remove(postId);
     notifyListeners();
   }
 
@@ -248,7 +260,9 @@ class CommunityInteractionsProvider extends CommunitySession {
       for (final post in targets) post.id: _postStateWrites[post.id] ?? 0,
     };
     for (final post in targets) {
-      _postStateTargets.putIfAbsent(post.id, () => <CommunityPost>{}).add(post);
+      if (!_copiesOf(post.id).contains(post)) {
+        (_postCopies[post.id] ??= []).add(WeakReference(post));
+      }
     }
     final states = <String, CommunityEntityInteractionState>{};
     try {
@@ -265,13 +279,7 @@ class CommunityInteractionsProvider extends CommunitySession {
         if (isPostDeleted(post.id)) continue;
         final state = states[post.id];
         final latest = _postStates[post.id];
-        CommunityPost? pendingLike;
-        for (final pending in _pendingLikes.keys) {
-          if (pending.id == post.id) {
-            pendingLike = pending;
-            break;
-          }
-        }
+        final pendingLike = _pendingLikes[post.id]?.$1;
         if ((_postStateWrites[post.id] ?? 0) != writeVersions[post.id] &&
             latest != null) {
           post
@@ -304,15 +312,14 @@ class CommunityInteractionsProvider extends CommunitySession {
   }
 
   /// A like of this post is on its way; a second press waits for its answer.
-  bool isPostLikeUnderWay(String postId) =>
-      _pendingLikes.keys.any((post) => post.id == postId);
+  bool isPostLikeUnderWay(String postId) => _pendingLikes.containsKey(postId);
 
   Future<bool> togglePostLike(CommunityPost post) async {
-    if (isDisposed) return false;
+    if (isDisposed || isPostLikeUnderWay(post.id)) return false;
     final requestEpoch = session;
     final previousLiked = post.isLiked;
     final previousCount = post.likeCount;
-    _pendingLikes[post] = previousCount;
+    _pendingLikes[post.id] = (post, previousCount);
 
     post.isLiked = !previousLiked;
     post.likeCount =
@@ -328,13 +335,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       if (updatedCount != null && post.likeCount != updatedCount) {
         post.likeCount = updatedCount;
       }
-      applyServerPostState(post);
-      for (final target
-          in _postStateTargets[post.id] ?? const <CommunityPost>{}) {
-        target
-          ..isLiked = post.isLiked
-          ..likeCount = post.likeCount;
-      }
+      _publishLike(post);
       ProfilePackageMutationTracker.postUpdated(post: post);
       _postLikeFetchedAt.remove(post.id);
       _postLikeUsers.remove(post.id);
@@ -353,19 +354,23 @@ class CommunityInteractionsProvider extends CommunitySession {
       if (requestEpoch != session) return false;
       post.isLiked = previousLiked;
       post.likeCount = previousCount;
-      applyServerPostState(post);
-      for (final target
-          in _postStateTargets[post.id] ?? const <CommunityPost>{}) {
-        target
-          ..isLiked = post.isLiked
-          ..likeCount = post.likeCount;
-      }
+      _publishLike(post);
       notifyListeners();
       rethrow;
     } finally {
       if (requestEpoch == session) {
-        _pendingLikes.remove(post);
+        _pendingLikes.remove(post.id);
       }
+    }
+  }
+
+  /// Keeps [post]'s heart and count, and shows them on its other copies.
+  void _publishLike(CommunityPost post) {
+    applyServerPostState(post);
+    for (final copy in _copiesOf(post.id)) {
+      copy
+        ..isLiked = post.isLiked
+        ..likeCount = post.likeCount;
     }
   }
 
@@ -489,14 +494,14 @@ class CommunityInteractionsProvider extends CommunitySession {
   @override
   void clearAccount() {
     if (isDisposed) return;
-    for (final entry in _pendingLikes.entries) {
-      entry.key.isLiked = false;
-      entry.key.likeCount = entry.value;
+    for (final (post, count) in _pendingLikes.values) {
+      post.isLiked = false;
+      post.likeCount = count;
     }
     _pendingLikes.clear();
     _postStates.clear();
     _postStateWrites.clear();
-    _postStateTargets.clear();
+    _postCopies.clear();
     _deletedPostIds.clear();
     _postLikeFutures.clear();
     _postLikeUsers.clear();

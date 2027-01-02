@@ -212,7 +212,6 @@ class DAOProvider extends ChangeNotifier {
     required Map<String, dynamic> payload,
     Map<String, dynamic>? references,
     String? referenceId,
-    String? referenceCid,
   }) async {
     final walletProvider = _walletProvider;
     final wallet = _requireSigningWallet();
@@ -225,7 +224,6 @@ class DAOProvider extends ChangeNotifier {
       payload: payload,
       references: references,
       referenceId: referenceId,
-      referenceCid: referenceCid,
     );
   }
 

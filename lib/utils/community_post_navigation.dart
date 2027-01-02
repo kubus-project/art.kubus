@@ -186,6 +186,7 @@ class CommunityPostNavigation {
     BuildContext context,
     String postId, {
     Future<List<CommunityLikeUser>> Function()? loader,
+    bool allowFabricatedFallback = false,
   }) {
     if (!context.mounted) return;
     final l10n = AppLocalizations.of(context)!;
@@ -197,6 +198,7 @@ class CommunityPostNavigation {
       loader: loader ?? () => interactions!.loadPostLikes(postId),
       formatTimeAgo: (likedAt) => KubusDateFormat.relative(l10n, likedAt),
       unnamedUserLabel: l10n.commonUnnamed,
+      allowFabricatedFallback: allowFabricatedFallback,
     ));
   }
 

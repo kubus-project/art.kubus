@@ -52,7 +52,6 @@ class WalletSessionSyncService {
     Object? userId,
     bool loadProfile = true,
     bool syncBackend = false,
-    bool requireBackendSync = false,
     String? expectedAccountKey,
     bool Function()? isSessionCurrent,
     Future<Object?> Function(String walletAddress)? syncBackendWallet,
@@ -109,7 +108,7 @@ class WalletSessionSyncService {
     }
 
     if (syncBackend && sessionIsCurrent()) {
-      Future<void> bindBackendWallet() async {
+      await _runNonFatal('backend wallet bind', () async {
         final epoch = backendApi.authSessionEpoch;
         final response = await (syncBackendWallet ??
             (wallet) => backendApi.bindAuthenticatedWallet(wallet,
@@ -118,13 +117,7 @@ class WalletSessionSyncService {
         );
         if (!sessionIsCurrent()) return;
         await _persistAuthResponse(backendApi, response, epoch);
-      }
-
-      if (requireBackendSync) {
-        await bindBackendWallet();
-      } else {
-        await _runNonFatal('backend wallet bind', bindBackendWallet);
-      }
+      });
     }
 
     if (!sessionIsCurrent()) return;

@@ -96,7 +96,8 @@ Widget mapBoardApp() => MaterialApp(
                       showCreate: board != 5,
                       isometricViewActive: true,
                       onToggleIsometricView: noop,
-                      isometricViewTooltip: l.mapIsometricViewDisableTooltip)),
+                      isometricViewTooltipWhenActive:
+                          l.mapIsometricViewDisableTooltip)),
             if (board == 5)
               Positioned(
                   bottom: 111,

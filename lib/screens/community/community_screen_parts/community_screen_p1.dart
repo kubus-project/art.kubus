@@ -55,44 +55,16 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     }
   }
 
-  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) async {
-    // The group page's question: a guest is asked for an account first.
-    if (!group.isMember && !group.isOwner) {
-      final authenticated =
-          await const ContextualAuthGate().ensureAuthenticated(
+  Future<void> _handleGroupMembershipToggle(CommunityGroupSummary group) =>
+      toggleCommunityGroupMembership(
         context,
-        requirements: ProtectedActionRequirements.accountOnly,
-        actionLabel: AppLocalizations.of(context)!.commonJoin,
-        returnRoute: '/community',
+        group,
         sourceScreen: 'community_groups',
+        busy: _groupActionsInFlight,
+        onBusyChanged: () => _applyState(() {}),
+        onFailed: () => _showSnack(AppLocalizations.of(context)!
+            .communityGroupMembershipUpdateFailedToast),
       );
-      if (!mounted || !authenticated) return;
-    }
-    final hub = Provider.of<CommunityHubProvider>(context, listen: false);
-    final fence = CommunitySessionFence(hub);
-    final actionKey = '${fence.session}:${group.id}';
-    if (_groupActionsInFlight.contains(actionKey)) return;
-    _applyState(() {
-      _groupActionsInFlight.add(actionKey);
-    });
-    try {
-      await hub.changeMembership(group);
-    } catch (e) {
-      if (!fence.isCurrent) return;
-      if (kDebugMode) {
-        debugPrint('CommunityScreen: failed to update group membership: $e');
-      }
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
-      _showSnack(l10n.communityGroupMembershipUpdateFailedToast);
-    } finally {
-      if (mounted) {
-        _applyState(() {
-          _groupActionsInFlight.remove(actionKey);
-        });
-      }
-    }
-  }
 
   Future<LatLng?> _obtainCurrentLocation(
     BuildContext pageContext,

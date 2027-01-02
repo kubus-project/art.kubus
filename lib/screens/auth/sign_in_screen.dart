@@ -39,9 +39,7 @@ import '../../widgets/common/kubus_password_visibility_toggle.dart';
 import '../../widgets/auth/account_terms_line.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../utils/auth_google_wallet.dart';
-import '../../utils/auth_wallet_result_normalizer.dart'
-    show emailPasswordMissing;
+import '../../utils/auth_wallet_result_normalizer.dart';
 import '../web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'two_factor_challenge_screen.dart';
@@ -693,10 +691,11 @@ class _SignInScreenState extends State<SignInScreen>
       // dedicated post-auth step that binds to the authenticated users.id.
       if (!_canContinue) return false;
       result = await _authenticate(
-        () => loginWithGoogleWalletRecovery(
-          api: api,
-          googleResult: googleResult,
-          createSignerBackedWallet: () async => null,
+        () => api.loginWithGoogle(
+          idToken: googleResult.idToken,
+          code: googleResult.serverAuthCode,
+          email: googleResult.email,
+          displayName: googleResult.displayName,
           origin: widget.googleAuthOrigin,
         ),
         attempt: owner,

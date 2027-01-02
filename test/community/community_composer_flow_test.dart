@@ -1777,7 +1777,7 @@ void main() {
         hub.setDraftSubject(type: 'artwork', id: 'art-a');
         hub.setDraftArtwork(const CommunityArtworkReference(
             id: 'art-a', title: 'Old quay by the river'));
-        hub.setDraftLocation(null, label: 'Old quay by the river');
+        hub.setDraftLocation('Old quay by the river');
         await _settle(tester, 3);
         final page = find
             .ancestor(

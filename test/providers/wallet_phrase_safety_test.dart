@@ -217,7 +217,6 @@ class _OfflineSolanaWalletService extends SolanaWalletService {
   Future<List<WalletTransaction>> getTransactionHistory(
     String publicKey, {
     int limit = 25,
-    String? beforeSignature,
   }) async =>
       const <WalletTransaction>[];
 }

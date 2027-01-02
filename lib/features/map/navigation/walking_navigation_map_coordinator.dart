@@ -83,6 +83,7 @@ class WalkingNavigationMapCoordinator {
   int _latestRevision = 0;
   _WalkingRouteRenderRequest? _pending;
   bool _draining = false;
+  bool _disposed = false;
 
   /// Retry state for syncs that could not run because the map was not ready.
   WalkingNavigationProvider? _pendingNavigation;
@@ -102,7 +103,7 @@ class WalkingNavigationMapCoordinator {
     _renderedVisibility = null;
     _renderedStyleEpoch = null;
     _fittedRoute = null;
-    _pending = null;
+    _dropRequests();
     _cancelRetry();
     // A recreated controller must re-render whatever the session still shows.
     final navigation = _pendingNavigation;
@@ -111,8 +112,16 @@ class WalkingNavigationMapCoordinator {
 
   /// Releases the retry timer. Screens must call this when disposing.
   void dispose() {
+    _disposed = true;
+    _dropRequests();
     _cancelRetry();
     _pendingNavigation = null;
+  }
+
+  /// A write still waiting for the old map no longer counts as rendered.
+  void _dropRequests() {
+    _pending = null;
+    _latestRevision = ++_revisionCounter;
   }
 
   void _scheduleRetry(
@@ -141,6 +150,7 @@ class WalkingNavigationMapCoordinator {
   }
 
   Future<void> sync(WalkingNavigationProvider navigation) async {
+    if (_disposed) return;
     _pendingNavigation = navigation;
     // The next destination is shown whole again.
     if (navigation.route == null) _started = false;
@@ -183,15 +193,15 @@ class WalkingNavigationMapCoordinator {
         styleEpoch != _renderedStyleEpoch;
 
     if (needsWrite) {
-      _revisionCounter += 1;
-      _latestRevision = _revisionCounter;
+      _latestRevision = ++_revisionCounter;
       _pending = _WalkingRouteRenderRequest(
+        manager: manager,
         revision: _revisionCounter,
         route: route,
         visible: visible,
         styleEpoch: styleEpoch,
       );
-      await _drain(manager);
+      await _drain();
     }
 
     final position = navigation.currentPosition;
@@ -205,24 +215,22 @@ class WalkingNavigationMapCoordinator {
 
   /// Serialized writer: one MapLibre mutation sequence at a time, always
   /// finishing with the newest requested revision.
-  Future<void> _drain(MapLayersManager manager) async {
+  Future<void> _drain() async {
     if (_draining) return;
     _draining = true;
     try {
       while (_pending != null) {
         final request = _pending!;
         _pending = null;
-        await _render(manager, request);
+        await _render(request);
       }
     } finally {
       _draining = false;
     }
   }
 
-  Future<void> _render(
-    MapLayersManager manager,
-    _WalkingRouteRenderRequest request,
-  ) async {
+  Future<void> _render(_WalkingRouteRenderRequest request) async {
+    final manager = request.manager;
     final route = request.route;
     final geoJson = route?.toGeoJson() ?? _emptyFeatureCollection;
     final featureCount = (geoJson['features'] as List<dynamic>).length;
@@ -265,6 +273,8 @@ class WalkingNavigationMapCoordinator {
       request.visible,
       expectedStyleEpoch: request.styleEpoch,
     );
+    // Replaced or disposed while the write waited.
+    if (request.revision != _latestRevision) return;
     if (!visibilityResult.isSuccess) {
       // Force the next sync to redo both halves rather than trusting a
       // half-applied state.
@@ -276,7 +286,6 @@ class WalkingNavigationMapCoordinator {
       );
       return;
     }
-    if (request.revision != _latestRevision) return;
 
     _renderedVisibility = request.visible;
     WalkingNavigationDiagnostics.record('route_visibility_succeeded');
@@ -307,12 +316,14 @@ class WalkingNavigationMapCoordinator {
 
 class _WalkingRouteRenderRequest {
   const _WalkingRouteRenderRequest({
+    required this.manager,
     required this.revision,
     required this.route,
     required this.visible,
     required this.styleEpoch,
   });
 
+  final MapLayersManager manager;
   final int revision;
   final WalkingRoute? route;
   final bool visible;
@@ -345,7 +356,10 @@ class WalkingNavigationLocationCoordinator {
     );
   }
 
-  void pause() => _subscription?.pause();
+  /// Once only: a stream counts its pauses.
+  void pause() {
+    if (_subscription?.isPaused == false) _subscription!.pause();
+  }
 
   void resume() => _subscription?.resume();
 

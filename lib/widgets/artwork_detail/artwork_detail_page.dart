@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../community/community_inline_comments.dart';
 import '../../config/config.dart';
 import '../../core/document_title_observer.dart';
 import '../../core/public_entry_navigation.dart';
@@ -321,24 +322,13 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
 
   bool get _sending => _memory.draft?.sending ?? false;
 
-  void _takeUnsaidFailure(RecordPageMemory memory) {
-    memory.presentUnsaidFailure(
-      () => mounted && identical(memory, _memory),
-      (failure) {
-        final l10n = AppLocalizations.of(context);
-        if (l10n == null) return;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              failure == RecordPageUnsaidFailure.unconfirmed
-                  ? l10n.postDetailCommentSendUnconfirmed
-                  : l10n.commonSomethingWentWrong,
-            ),
-          ),
-        );
-      },
-    );
-  }
+  void _takeUnsaidFailure(RecordPageMemory memory) =>
+      presentUnsaidCommentFailure(
+        context,
+        memory,
+        current: () => mounted && identical(memory, _memory),
+        failed: (l10n) => l10n.commonSomethingWentWrong,
+      );
 
   bool _isArtworkReadyForView(Artwork? artwork, String artworkId) {
     if (_artworkLoading ||

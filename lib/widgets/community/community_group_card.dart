@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/community_group.dart';
+import '../../providers/community_hub_provider.dart';
+import '../../providers/community_session.dart';
+import '../../services/contextual_auth_gate.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_date_format.dart';
@@ -11,6 +16,54 @@ import '../common/kubus_family_brand.dart';
 import '../common/kubus_pressable.dart';
 import '../home/home_parts.dart' show HomeLink, HomePhoto;
 import '../inline_loading.dart';
+
+/// Names one membership change in the feed's `busy` set: whose it is and which
+/// group. Asked with anything else, a card never shows that it is under way.
+String communityMembershipKey(
+  CommunityHubProvider hub,
+  CommunityGroupSummary group,
+) =>
+    '${hub.session}:${group.id}';
+
+/// Join or leave from a group card. A guest is asked for an account first, as
+/// on the group page. [busy] belongs to the feed, so a rebuilt card cannot
+/// start a second request.
+Future<void> toggleCommunityGroupMembership(
+  BuildContext context,
+  CommunityGroupSummary group, {
+  required String sourceScreen,
+  required Set<String> busy,
+  required VoidCallback onBusyChanged,
+  required VoidCallback onFailed,
+}) async {
+  if (!group.isMember && !group.isOwner) {
+    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+      context,
+      requirements: ProtectedActionRequirements.accountOnly,
+      actionLabel: AppLocalizations.of(context)!.commonJoin,
+      returnRoute: '/community',
+      sourceScreen: sourceScreen,
+    );
+    if (!context.mounted || !authenticated) return;
+  }
+  final hub = context.read<CommunityHubProvider>();
+  final fence = CommunitySessionFence(hub);
+  final key = communityMembershipKey(hub, group);
+  if (!busy.add(key)) return;
+  onBusyChanged();
+  try {
+    await hub.changeMembership(group);
+  } catch (e) {
+    if (!fence.isCurrent) return;
+    if (kDebugMode) {
+      debugPrint('$sourceScreen: failed to update group membership: $e');
+    }
+    if (context.mounted) onFailed();
+  } finally {
+    busy.remove(key);
+    if (context.mounted) onBusyChanged();
+  }
+}
 
 class CommunityGroupCard extends StatelessWidget {
   const CommunityGroupCard({

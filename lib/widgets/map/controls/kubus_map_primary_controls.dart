@@ -11,7 +11,6 @@ import '../../common/kubus_icon.dart';
 import '../../common/kubus_offset_block.dart';
 import '../map_family_chrome.dart';
 
-import 'map_view_mode_controls.dart';
 import '../map_compass_needle.dart';
 
 /// Layout variants for [KubusMapPrimaryControls].
@@ -44,22 +43,15 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.nearbyActive = false,
     this.onToggleNearby,
     this.nearbyKey,
-    this.nearbyTooltip,
     this.nearbyTooltipWhenActive,
     this.nearbyTooltipWhenInactive,
     this.showIsometricViewToggle = false,
     this.isometricViewActive = false,
     this.onToggleIsometricView,
-    this.isometricViewTooltip,
     this.isometricViewTooltipWhenActive,
     this.isometricViewTooltipWhenInactive,
     this.showZoomControls = true,
     this.showCreate = true,
-    this.showSecondaryTools = false,
-    this.onOpenSecondaryTools,
-    this.secondaryToolsKey,
-    this.secondaryToolsTooltip,
-    this.zoomStep = 1.0,
     this.zoomInTooltip,
     this.zoomOutTooltip,
     this.resetBearingTooltip,
@@ -68,7 +60,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.createMarkerKey,
     this.createMarkerTooltip,
     this.createMarkerHighlighted = false,
-    this.gap,
   });
 
   final KubusMapController controller;
@@ -99,7 +90,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final bool nearbyActive;
   final VoidCallback? onToggleNearby;
   final Key? nearbyKey;
-  final String? nearbyTooltip;
   final String? nearbyTooltipWhenActive;
   final String? nearbyTooltipWhenInactive;
 
@@ -108,7 +98,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final bool showIsometricViewToggle;
   final bool isometricViewActive;
   final VoidCallback? onToggleIsometricView;
-  final String? isometricViewTooltip;
   final String? isometricViewTooltipWhenActive;
   final String? isometricViewTooltipWhenInactive;
 
@@ -116,15 +105,8 @@ class KubusMapPrimaryControls extends StatelessWidget {
   /// while retaining them inside a progressively disclosed tools surface.
   final bool showZoomControls, showCreate;
 
-  /// Compact entry point for secondary controls on touch layouts.
-  final bool showSecondaryTools;
-  final VoidCallback? onOpenSecondaryTools;
-  final Key? secondaryToolsKey;
-  final String? secondaryToolsTooltip;
-
   // --- Zoom ---
 
-  final double zoomStep;
   final String? zoomInTooltip;
   final String? zoomOutTooltip;
 
@@ -142,13 +124,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final Key? createMarkerKey;
   final String? createMarkerTooltip;
   final bool createMarkerHighlighted;
-
-  // --- Layout tokens ---
-
-  /// Gap between buttons (mobile) or between groups (desktop).
-  ///
-  /// If null, uses the screen-matching defaults.
-  final double? gap;
 
   /// The whole column on a phone: three view controls, the add square, the two
   /// zoom squares and the gaps between them. A map too short for it leaves the
@@ -178,25 +153,19 @@ class KubusMapPrimaryControls extends StatelessWidget {
           KubusOffsetBlock(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (showIsometricViewToggle && onToggleIsometricView != null)
-              MapViewModeControls(
-                  density: MapViewModeControlsDensity.mobileRail,
-                  showIsometricViewToggle: true,
-                  isometricViewActive: isometricViewActive,
-                  onToggleIsometricView: onToggleIsometricView,
-                  isometricViewIcon: Icons.filter_tilt_shift,
-                  isometricViewTooltip: _resolveTooltip(
-                      active: isometricViewActive,
-                      fallback: isometricViewTooltip,
-                      whenActive: isometricViewTooltipWhenActive,
-                      whenInactive: isometricViewTooltipWhenInactive),
-                  buttonBuilder: (context, spec) => MapSquare(
-                      spec.tooltip, null, spec.onPressed,
-                      selected: spec.active,
-                      child: Text(
-                          spec.active
-                              ? l10n.mapViewModeTilted
-                              : l10n.mapViewModeFlat,
-                          style: KubusFamilyType.of(context).smallStrong))),
+              MapSquare(
+                  (isometricViewActive
+                          ? isometricViewTooltipWhenActive
+                          : isometricViewTooltipWhenInactive) ??
+                      '',
+                  null,
+                  onToggleIsometricView,
+                  selected: isometricViewActive,
+                  child: Text(
+                      isometricViewActive
+                          ? l10n.mapViewModeTilted
+                          : l10n.mapViewModeFlat,
+                      style: KubusFamilyType.of(context).smallStrong)),
             ValueListenableBuilder<double>(
                 valueListenable: controller.bearingDegrees,
                 builder: (context, bearing, _) => MapSquare(
@@ -225,15 +194,13 @@ class KubusMapPrimaryControls extends StatelessWidget {
                         MapSquare(
                             zoomInTooltip ?? l10n.mapZoomInTooltip,
                             KubusGlyph.add,
-                            canIn
-                                ? () => unawaited(_zoomBy(delta: zoomStep))
-                                : null,
+                            canIn ? () => unawaited(_zoomBy(delta: 1.0)) : null,
                             color: canIn ? null : colors.secondary),
                         MapSquare(
                             zoomOutTooltip ?? l10n.mapEmptyZoomOutAction,
                             KubusGlyph.minus,
                             canOut
-                                ? () => unawaited(_zoomBy(delta: -zoomStep))
+                                ? () => unawaited(_zoomBy(delta: -1.0))
                                 : null,
                             color: canOut ? null : colors.secondary),
                       ]);
@@ -242,20 +209,14 @@ class KubusMapPrimaryControls extends StatelessWidget {
           if (showNearbyToggle && onToggleNearby != null)
             KubusOffsetBlock(
                 child: MapSquare(
-                    _resolveTooltip(
-                        active: nearbyActive,
-                        fallback: nearbyTooltip,
-                        whenActive: nearbyTooltipWhenActive,
-                        whenInactive: nearbyTooltipWhenInactive),
+                    (nearbyActive
+                            ? nearbyTooltipWhenActive
+                            : nearbyTooltipWhenInactive) ??
+                        '',
                     KubusGlyph.list,
                     onToggleNearby,
                     key: nearbyKey,
                     selected: nearbyActive)),
-          if (showSecondaryTools)
-            KubusOffsetBlock(
-                child: MapSquare(secondaryToolsTooltip ?? l10n.mapToolsTitle,
-                    KubusGlyph.more, onOpenSecondaryTools,
-                    key: secondaryToolsKey)),
         ]);
   }
 
@@ -270,15 +231,5 @@ class KubusMapPrimaryControls extends StatelessWidget {
         : math.min(zoom, math.max(zoom + delta, limits.min));
     if (nextZoom == zoom) return;
     await controller.animateTo(camera.center, zoom: nextZoom);
-  }
-
-  String _resolveTooltip({
-    required bool active,
-    required String? fallback,
-    required String? whenActive,
-    required String? whenInactive,
-  }) {
-    final resolved = active ? whenActive : whenInactive;
-    return resolved ?? fallback ?? '';
   }
 }

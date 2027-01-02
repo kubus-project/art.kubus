@@ -34,28 +34,21 @@ import '../widgets/common/kubus_arrival.dart';
 import '../widgets/common/kubus_account_watch.dart';
 import '../providers/artwork_provider.dart';
 import '../providers/task_provider.dart';
-import '../providers/wallet_provider.dart';
 import '../providers/pending_action_provider.dart';
 import '../providers/themeprovider.dart';
 import '../providers/map_deep_link_provider.dart';
 import '../providers/walking_navigation_provider.dart';
-import '../providers/public_entity_takeover_provider.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/main_tab_provider.dart';
-import '../providers/exhibitions_provider.dart';
 import '../providers/events_provider.dart';
-import '../providers/marker_management_provider.dart';
 import '../providers/attendance_provider.dart';
 import '../models/artwork.dart';
 import '../models/pending_action_intent.dart';
-import '../models/map_marker_subject.dart';
 import '../services/account_identity.dart';
 import '../services/large_canvas_hold.dart';
 import '../services/ar_integration_service.dart';
 import '../services/map_data_controller.dart';
 import '../services/public_fallback_service.dart';
-import '../services/share/share_types.dart';
-import '../widgets/public_entity_takeover_ready.dart';
 import '../services/push_notification_service.dart';
 import '../services/map_attribution_helper.dart';
 import '../services/walking_location_service.dart';
@@ -78,7 +71,6 @@ import '../utils/map_marker_subject_loader.dart';
 import '../utils/map_viewport_utils.dart';
 import '../utils/map_performance_debug.dart';
 import '../utils/map_coordinate_rules.dart';
-import '../utils/institution_navigation.dart';
 import '../utils/user_profile_navigation.dart';
 import '../widgets/map_marker_dialog.dart';
 import '../providers/tile_providers.dart';
@@ -99,14 +91,9 @@ import '../features/map/map_overlay_stack.dart';
 import '../widgets/map/marker_selection_detail.dart';
 import '../widgets/map/gang_tip_overlay.dart';
 import '../features/map/controller/kubus_map_controller.dart';
-import '../features/map/controller/kubus_map_marker_creation_coordinator.dart';
-import '../features/map/controller/map_marker_linked_subject_coordinator.dart';
 import '../features/map/controller/map_target_coordinator.dart';
 import '../features/map/shared/map_marker_lod.dart';
-import '../features/map/nearby/nearby_art_controller.dart';
 import '../features/map/nearby/nearby_results.dart';
-import '../features/map/nearby/public_programme_flag_tracker.dart';
-import '../features/map/nearby/public_programme_viewport_loader.dart';
 import '../features/map/tutorial/map_tutorial_coordinator.dart';
 import 'events/event_detail_screen.dart';
 import 'events/exhibition_detail_screen.dart';
@@ -146,9 +133,7 @@ import 'map/marker_info_detail_screen.dart';
 import 'map_core/map_marker_interaction_controller.dart';
 import 'map_core/map_camera_controller.dart';
 import 'map_core/marker_visual_sync_coordinator.dart';
-import 'map_core/map_data_coordinator.dart';
 import 'map_core/map_ui_state_coordinator.dart';
-import 'map_core/map_marker_render_coordinator.dart';
 import '../widgets/map/kubus_activation_prompt_card.dart';
 import '../utils/kubus_distance_format.dart';
 import 'map_core/map_screen_base.dart';
@@ -156,19 +141,12 @@ import 'map_core/map_screen_reads.dart';
 import 'map_core/map_screen_targets.dart';
 import 'map_core/map_screen_tutorial.dart';
 
-enum _MarkerSocketScope { inScope, outOfScope, unknown }
-
 class MapScreen extends MapScreenWidget {
   const MapScreen({
     super.key,
     super.initialCenter,
     super.initialZoom,
     super.autoFollow,
-    super.initialMarkerId,
-    super.initialArtworkId,
-    super.initialSubjectId,
-    super.initialSubjectType,
-    super.initialTargetLabel,
     super.walkingNavigationIntent,
     super.walkingLocationApi,
   });
@@ -417,7 +395,7 @@ class _MapScreenState extends State<MapScreen>
     initialLocaleViewportApplied = true;
     _mapSearchFocusNode.unfocus();
     _dismissMapContext();
-    if (walkingIntent != null) _releaseWalking();
+    if (walkingIntent != null) releaseWalking();
     final target = request.target;
     setState(() {
       walkingIntent = walking;
@@ -460,21 +438,6 @@ class _MapScreenState extends State<MapScreen>
     }());
   }
 
-  void _releaseWalking() {
-    final navigation = walkingNavigationProvider;
-    if (navigation != null && navigation.stopOwned(walkingNavigationLease)) {
-      // Removing the binding also removes its scheduled idle update. Clear
-      // the line now while this controller still owns the map.
-      walkingNavigationMapCoordinator?.resumeFollow();
-      unawaited(walkingNavigationMapCoordinator?.sync(navigation));
-    }
-    walkingNavigationLease = null;
-    walkingNavigationProvider = null;
-    walkingIntent = null;
-    isometricViewEnabled =
-        mapViewPreferencesController.value.isometricViewEnabled;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -483,50 +446,10 @@ class _MapScreenState extends State<MapScreen>
     LargeCanvasHold.holders.addListener(_handleLargeCanvasHold);
     _legacyLocationPreferencesCleanup = _clearLegacyLocationPreferences();
     walkingIntent = widget.walkingNavigationIntent;
-    programmeFlagsTracker = ProgrammeFlagsTracker(
-      includeEvents: () => AppConfig.isFeatureEnabled('events'),
-      includeExhibitions: () => AppConfig.isFeatureEnabled('exhibitions'),
-      onChanged: applyProgrammeFlags,
-      // The failed reads have run out and the flags are gone: read again
-      // without waiting for the camera to move.
-      onExpired: scheduleProgrammeVenueLoad,
-      now: () => debugProgrammeClockForTest?.call() ?? DateTime.now(),
-    );
-    programmeViewportLoader = PublicProgrammeViewportLoader(
-      fetch: (bounds, read) =>
-          (debugProgrammeFetchForTest ?? fetchProgrammeVenues)(bounds, read),
-      onLoading: () {
-        programmeReadInFlight = true;
-        if (mapUiStateCoordinator.value.contextSurface ==
-            MapContextSurface.nearby) {
-          safeSetState(() {});
-        }
-      },
-      onLoaded: (venues) {
-        programmeReadInFlight = false;
-        programmeReadHasSettled = true;
-        setProgrammeVenues(venues);
-        programmeFlagsTracker.update(venues);
-        refreshNearbyCountSnapshotIfSettled();
-        if (mapUiStateCoordinator.value.contextSurface ==
-            MapContextSurface.nearby) {
-          safeSetState(() {});
-        }
-      },
-      onFailure: (error) {
-        programmeReadInFlight = false;
-        programmeReadHasSettled = true;
-        AppConfig.debugPrint(
-          'MapScreen: nearby programme read failed: $error',
-        );
-        programmeFlagsTracker.recordFailure();
-        // The works and places that were read are counted all the same.
-        refreshNearbyCountSnapshotIfSettled();
-        if (mapUiStateCoordinator.value.contextSurface ==
-            MapContextSurface.nearby) {
-          safeSetState(() {});
-        }
-      },
+    buildProgrammeReads(
+      nearbyOpen: () =>
+          mapUiStateCoordinator.value.contextSurface ==
+          MapContextSurface.nearby,
     );
     final fallbackService = PublicFallbackService();
     lastObservedIpfsFallbackMode = fallbackService.isIpfsFallbackMode;
@@ -747,63 +670,14 @@ class _MapScreenState extends State<MapScreen>
       onTargetSubmitted: targetMarkerReadState.supersedeOutstandingTargetRead,
     );
 
-    final initialTarget = MapTargetIntent(
-      exactMarkerId: widget.initialMarkerId,
-      artworkId: widget.initialArtworkId,
-      subjectId: widget.initialSubjectId,
-      subjectType: widget.initialSubjectType,
-      preferredPosition: widget.initialCenter,
-      preferredLabel: widget.initialTargetLabel,
-      minZoom: widget.initialZoom ?? 16,
-    );
-    if (widget.walkingNavigationIntent == null && initialTarget.hasIdentity) {
-      unawaited(mapTargetCoordinator.submit(initialTarget));
-    }
-
     mapCameraController = MapCameraController(
       mapController: kubusMapController,
       isReady: () => mounted && mapController != null,
     );
 
-    mapDataCoordinator = MapDataCoordinator(
-      pollingEnabled: () => pollingEnabled,
+    buildDataCoordinators(
       mapReady: () => mounted && mapController != null && styleInitialized,
-      scope: () => filterState.scope,
-      cameraCenter: () => cameraCenter,
-      cameraZoom: () => cameraZoom,
-      hasMarkers: () => artMarkers.isNotEmpty,
-      lastFetchCenter: () => lastMarkerFetchCenter,
-      lastFetchTime: () => lastMarkerFetchTime,
-      loadedViewportBounds: () => loadedViewportBounds,
-      loadedViewportZoomBucket: () => loadedViewportZoomBucket,
       distance: _distanceCalculator,
-      nearReadInFlight: () => isLoadingMarkers && readingNear,
-      nearReadFailedAt: () => nearReadFailedAt,
-      refreshInterval: MapScreenConstants.markerRefreshInterval,
-      refreshDistanceMeters: MapScreenConstants.markerRefreshDistanceMeters,
-      getVisibleBounds: () => kubusMapController.visibleBounds(
-        override: debugVisibleBoundsForTest,
-      ),
-      overviewNeedsRefresh: (visible) => overviewController.needsRefresh(
-        visible: visible,
-        zoom: cameraZoom,
-        allowed: overviewAllowedByFilters,
-      ),
-      refreshNearMe: ({required center}) async {
-        await loadMarkers(center: center, force: false);
-      },
-      refreshViewport: (
-          {required center, required bounds, required zoomBucket}) async {
-        await loadMarkers(
-          center: center,
-          bounds: bounds,
-          force: false,
-          zoomBucket: zoomBucket,
-        );
-      },
-      queuePendingRefresh: ({bool force = false}) {
-        queuePendingMarkerRefresh(force: force);
-      },
     );
 
     markerInteractionController = MapMarkerInteractionController(
@@ -815,72 +689,16 @@ class _MapScreenState extends State<MapScreen>
     kubusMapController.setMarkers(artMarkers);
     kubusMapController.setAutoFollow(autoFollow);
 
-    nearbyArtController = NearbyArtController(
-      map: KubusNearbyArtMapDelegate(kubusMapController),
-      distance: _distanceCalculator,
-      onMissingProgrammeMarker: (venue, item) async {
-        await mapTargetCoordinator.submit(MapTargetIntent(
-          exactMarkerId: venue.markerId,
-          subjectId: item.id,
-          subjectType: item.type,
-          preferredPosition: LatLng(venue.latitude, venue.longitude),
-          preferredLabel: item.title,
-        ));
-      },
-    );
-
-    linkedSubjectCoordinator = MapMarkerLinkedSubjectCoordinator(
-      cachedEvent: (id) => context.read<EventsProvider>().eventById(id),
-      cachedExhibition: (id) =>
-          context.read<ExhibitionsProvider>().exhibitionById(id),
-      isEventDetailHydrated: (id) =>
-          context.read<EventsProvider>().isEventDetailHydrated(id),
-      isExhibitionDetailHydrated: (id) =>
-          context.read<ExhibitionsProvider>().isExhibitionDetailHydrated(id),
-      fetchEvent: (id) => context.read<EventsProvider>().fetchEvent(id),
-      fetchExhibition: (id) =>
-          context.read<ExhibitionsProvider>().fetchExhibition(id),
-      selectedMarkerId: () => kubusMapController.selectedMarkerId,
-      onSubjectHydrated: () {
-        if (!mounted) return;
-        setState(() {});
-      },
-    );
-
-    renderCoordinator = MapMarkerRenderCoordinator(
+    buildMarkerRendering(
       screenName: 'MapScreen',
-      markerLayerId: MapScreenConstants.markerLayerId,
-      pulseLayerId: MapScreenConstants.markerPulseLayerId,
-      cubeLayerId: MapScreenConstants.cubeLayerId,
-      cubeIconLayerId: MapScreenConstants.cubeIconLayerId,
-      isMounted: () => mounted,
-      isStyleInitialized: () => styleInitialized,
-      isStyleInitInProgress: () => styleInitializationInProgress,
       isCameraMoving: () => _cameraIsMoving,
-      getLastPitch: () => lastPitch,
-      getKubusMapController: () => kubusMapController,
-      getMapController: () => mapController,
-      getLayersManager: () => layersManager,
-      getLocationAccentColor: () => context.read<ThemeProvider>().accentColor,
-      getSelectionController: () => animationController,
-      getAmbientController: () => ambientMarkerController,
-      getManagedLayerIds: () => managedLayerIds,
-      isPollingEnabled: () => pollingEnabled,
-    );
-
-    animationController = AnimationController(
-      duration: MapMarkerStyleConfig.selectionPopDuration,
       vsync: this,
     );
-    animationController.addListener(renderCoordinator.handleAnimationTick);
+
     _locationIndicatorController = AnimationController(
       duration: const Duration(milliseconds: 500),
       vsync: this,
     );
-    ambientMarkerController = AnimationController(
-      duration: MapMarkerStyleConfig.badgeBobPeriod,
-      vsync: this,
-    )..addListener(renderCoordinator.handleAnimationTick);
     perf.controllerCreated('selection_pop');
     perf.controllerCreated('location_indicator');
     perf.controllerCreated('marker_ambient');
@@ -1370,112 +1188,23 @@ class _MapScreenState extends State<MapScreen>
     radiusChangeDebouncer.cancel();
 
     renderCoordinator.updateAmbientTicker();
-    final mobileSub = _mobileLocationSubscription;
-    if (mobileSub != null) {
-      try {
-        mobileSub.pause();
-      } catch (_) {
-        // The location stream may already be cancelled while the route leaves.
-      }
-      perf.subscriptionStopped('mobile_location_stream');
-    }
-    final webSub = _webPositionSubscription;
-    if (webSub != null) {
-      try {
-        webSub.pause();
-      } catch (_) {
-        // The location stream may already be cancelled while the route leaves.
-      }
-      perf.subscriptionStopped('web_location_stream');
-    }
-    final compassSub = compassSubscription;
-    if (compassSub != null) {
-      try {
-        compassSub.pause();
-      } catch (_) {
-        // The compass stream may already be cancelled while the route leaves.
-      }
-      perf.subscriptionStopped('compass');
-    }
-    final markerCreatedSub = _markerSocketSubscription;
-    if (markerCreatedSub != null) {
-      try {
-        markerCreatedSub.pause();
-      } catch (_) {
-        // The socket may already be cancelled while the route leaves.
-      }
-      perf.subscriptionStopped('marker_socket_created');
-    }
-    final markerDeletedSub = _markerDeletedSubscription;
-    if (markerDeletedSub != null) {
-      try {
-        markerDeletedSub.pause();
-      } catch (_) {
-        // The socket may already be cancelled while the route leaves.
-      }
-      perf.subscriptionStopped('marker_socket_deleted');
-    }
+    pauseStream(_mobileLocationSubscription, 'mobile_location_stream');
+    pauseStream(_webPositionSubscription, 'web_location_stream');
+    pauseStream(compassSubscription, 'compass');
+    pauseStream(_markerSocketSubscription, 'marker_socket_created');
+    pauseStream(_markerDeletedSubscription, 'marker_socket_deleted');
   }
 
   void _resumePolling() {
     if (styleInitialized) unawaited(syncUserLocation());
-    final mobileSub = _mobileLocationSubscription;
-    if (mobileSub != null) {
-      try {
-        mobileSub.resume();
-      } catch (_) {
-        // The location stream may already be cancelled while the route resumes.
-      }
-      perf.subscriptionStarted('mobile_location_stream');
-    }
-    final webSub = _webPositionSubscription;
-    if (webSub != null) {
-      try {
-        webSub.resume();
-      } catch (_) {
-        // The location stream may already be cancelled while the route resumes.
-      }
-      perf.subscriptionStarted('web_location_stream');
-    }
-    final compassSub = compassSubscription;
-    if (compassSub != null) {
-      try {
-        compassSub.resume();
-      } catch (_) {
-        // The compass stream may already be cancelled while the route resumes.
-      }
-      perf.subscriptionStarted('compass');
-    }
-    final markerCreatedSub = _markerSocketSubscription;
-    if (markerCreatedSub != null) {
-      try {
-        markerCreatedSub.resume();
-      } catch (_) {
-        // The socket may already be cancelled while the route resumes.
-      }
-      perf.subscriptionStarted('marker_socket_created');
-    }
-    final markerDeletedSub = _markerDeletedSubscription;
-    if (markerDeletedSub != null) {
-      try {
-        markerDeletedSub.resume();
-      } catch (_) {
-        // The socket may already be cancelled while the route resumes.
-      }
-      perf.subscriptionStarted('marker_socket_deleted');
-    }
+    resumeStream(_mobileLocationSubscription, 'mobile_location_stream');
+    resumeStream(_webPositionSubscription, 'web_location_stream');
+    resumeStream(compassSubscription, 'compass');
+    resumeStream(_markerSocketSubscription, 'marker_socket_created');
+    resumeStream(_markerDeletedSubscription, 'marker_socket_deleted');
 
     _startLocationTimer();
-
-    if (_proximityChecksEnabled &&
-        (_proximityCheckTimer == null ||
-            !(_proximityCheckTimer?.isActive ?? false))) {
-      _proximityCheckTimer = Timer.periodic(
-        const Duration(seconds: 10),
-        (_) => _checkProximityNotifications(),
-      );
-      perf.timerStarted('proximity_timer');
-    }
+    _startProximityTimer();
 
     renderCoordinator.updateAmbientTicker();
     flushPendingMarkerRefresh();
@@ -1506,26 +1235,7 @@ class _MapScreenState extends State<MapScreen>
     AppLocalizations l10n,
   ) {
     final bindings = <MapTutorialStepBinding>[
-      MapTutorialStepBinding(
-        id: 'map',
-        isAnchorAvailable: () => tutorialMapKey.currentContext != null,
-        step: TutorialStepDefinition(
-          targetKey: tutorialMapKey,
-          title: l10n.mapTutorialStepMapTitle,
-          body: l10n.mapTutorialStepMapBody,
-          advanceOnTargetTap: false,
-        ),
-      ),
-      MapTutorialStepBinding(
-        id: 'markers',
-        isAnchorAvailable: () => tutorialMapKey.currentContext != null,
-        step: TutorialStepDefinition(
-          targetKey: tutorialMapKey,
-          title: l10n.mapTutorialStepMarkersTitle,
-          body: l10n.mapTutorialStepMarkersBody,
-          advanceOnTargetTap: false,
-        ),
-      ),
+      ...mapTutorialOpeningSteps(l10n),
       MapTutorialStepBinding(
         id: 'create_marker',
         isAnchorAvailable: () =>
@@ -1619,23 +1329,10 @@ class _MapScreenState extends State<MapScreen>
   void dispose() {
     AccountIdentity.removeListener(handleMapIdentityChanged);
     forgetRefusedMapEntry();
-    markerRead.dispose();
-    _noticeTimer?.cancel();
-    programmeViewportLoader.dispose();
-    programmeFlagsTracker.dispose();
     PublicFallbackService().removeListener(handlePublicFallbackModeChanged);
-    PublicEntryNavigation.instance.release(publicMarkerUrlClaim);
-    PublicEntryNavigation.instance.releaseBackStep(panelStep);
-    publicMarkerUrlClaim = null;
-    publicMarkerUrlClaimId = null;
-    recenter.dispose();
-    userLocationAnimator.dispose();
-    headingExpiryTimer?.cancel();
+    disposeMapBase();
+    _noticeTimer?.cancel();
     _mapSearchFocusNode.dispose();
-    if (walkingIntent != null) {
-      walkingNavigationProvider?.stopOwned(walkingNavigationLease);
-    }
-    markerSyncEngine.dispose();
     unsubscribeRouteObserver(source: 'dispose');
     MapAttributionHelper.setMobileMapEnabled(false);
     final mapDeepLinkProvider = _mapDeepLinkProvider;
@@ -1839,23 +1536,31 @@ class _MapScreenState extends State<MapScreen>
   Future<void> _initializeARIntegration() async {
     try {
       await _arIntegrationService.initialize();
+      if (!mounted) return;
       await _pushNotificationService.initialize();
-
-      // Start proximity checking timer (every 10 seconds)
-      _proximityCheckTimer?.cancel();
-      perf.timerStopped('proximity_timer');
-      _proximityCheckTimer = Timer.periodic(
-        const Duration(seconds: 10),
-        (_) => _checkProximityNotifications(),
-      );
-      perf.timerStarted('proximity_timer');
+      if (!mounted) return;
       _proximityChecksEnabled = true;
+      _startProximityTimer();
     } catch (e) {
       _proximityChecksEnabled = false;
       AppConfig.debugPrint(
         'MapScreen: failed to initialize AR integration: $e',
       );
     }
+  }
+
+  /// A hidden map gets the timer when it comes back.
+  void _startProximityTimer() {
+    if (!_proximityChecksEnabled ||
+        !pollingEnabled ||
+        (_proximityCheckTimer?.isActive ?? false)) {
+      return;
+    }
+    _proximityCheckTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _checkProximityNotifications(),
+    );
+    perf.timerStarted('proximity_timer');
   }
 
   @override
@@ -1875,7 +1580,7 @@ class _MapScreenState extends State<MapScreen>
     MapTargetIntent intent,
     MapTargetResult result,
   ) {
-    _markCanonicalMarkerTakeoverReady(intent, result);
+    markMapTargetTakeover(intent, result);
     final provider = _mapDeepLinkProvider;
     final claim = _mapDeepLinkClaim;
     if (provider == null || claim == null || !identical(claim.intent, intent)) {
@@ -1888,49 +1593,6 @@ class _MapScreenState extends State<MapScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _handleMapDeepLinkProviderChanged();
     });
-  }
-
-  void _markCanonicalMarkerTakeoverReady(
-    MapTargetIntent intent,
-    MapTargetResult result,
-  ) {
-    final markerId = intent.exactMarkerId?.trim() ?? '';
-    if (markerId.isEmpty) return;
-    switch (mapTargetEntryEffectFor(result)) {
-      case MapTargetEntryEffect.unresolved:
-        // The requested marker never resolved, so it can never claim the
-        // address: stop it pinning a phantom marker URL over the plain map.
-        PublicEntryNavigation.instance.entryUnresolved(
-          ShareEntityType.marker,
-          markerId,
-        );
-        // The unresolved marker has a definitive answer: the overlay gives way to the app's map (contract 7.5).
-        signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.notFound);
-      case MapTargetEntryEffect.markFailed:
-        // The lookup failed without an answer: the marker may exist, so the
-        // entity keeps its address (no entryUnresolved, no URL rewrite).
-        signalMarkerTakeoverOutcome(markerId, PublicEntityOutcome.failed);
-      case MapTargetEntryEffect.markReady:
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          try {
-            unawaited(
-              context.read<PublicEntityTakeoverProvider>().markEntityReady(
-                    ShareEntityType.marker,
-                    markerId,
-                  ),
-            );
-          } catch (_) {
-            // A missing takeover owner leaves the entity pending.
-          }
-        });
-        // An idle app schedules no frame, and a post-frame callback does not ask
-        // for one: without this the readiness (and with it the public takeover)
-        // would wait for the next unrelated frame.
-        WidgetsBinding.instance.ensureVisualUpdate();
-      case MapTargetEntryEffect.none:
-        break;
-    }
   }
 
   @override
@@ -1976,65 +1638,21 @@ class _MapScreenState extends State<MapScreen>
     }
   }
 
-  void _handleMarkerCreated(ArtMarker marker) {
-    try {
-      if (PublicFallbackService().isIpfsFallbackMode) return;
-      if (!marker.hasValidPosition) return;
-      final existingIndex = artMarkers.indexWhere((m) => m.id == marker.id);
-      final scope = _resolveMarkerScope(marker);
-      if (scope == _MarkerSocketScope.outOfScope && existingIndex < 0) {
-        if (kubusMapController.hasPaintedMarker(marker.id)) syncPaintMargin();
-        return;
-      }
-      if (existingIndex >= 0 &&
-          scope != _MarkerSocketScope.outOfScope &&
-          markersHaveEquivalentVisibleState(
-            artMarkers[existingIndex],
-            marker,
-          )) {
-        return;
-      }
+  void _handleMarkerCreated(ArtMarker marker) =>
+      applySocketMarker(marker, _resolveMarkerScope);
 
-      var changed = false;
-      setState(() {
-        final working = List<ArtMarker>.from(artMarkers, growable: true);
-        if (scope == _MarkerSocketScope.outOfScope) {
-          if (existingIndex >= 0) {
-            working.removeAt(existingIndex);
-            changed = true;
-          }
-        } else if (existingIndex >= 0) {
-          working[existingIndex] = marker;
-          changed = true;
-        } else if (scope == _MarkerSocketScope.inScope) {
-          working.add(marker);
-          changed = true;
-        }
-        if (changed) {
-          artMarkers = working;
-        }
-      });
-      if (!changed) return;
-      applyVisibleMarkers();
-      unawaited(syncMapMarkers(themeProvider: context.read<ThemeProvider>()));
-      AppConfig.debugPrint('MapScreen: added marker from socket ${marker.id}');
-    } catch (e) {
-      AppConfig.debugPrint('MapScreen: failed to handle socket marker: $e');
-    }
-  }
-
-  _MarkerSocketScope _resolveMarkerScope(ArtMarker marker) {
+  MarkerSocketScope _resolveMarkerScope(ArtMarker marker) {
     if (filterState.scope == KubusMapScope.currentViewport) {
       final bounds = loadedViewportBounds;
       if (bounds == null) {
-        return _MarkerSocketScope.unknown;
+        return MarkerSocketScope.unknown;
       }
       return MapViewportUtils.containsPoint(bounds, marker.position)
-          ? _MarkerSocketScope.inScope
-          : _MarkerSocketScope.outOfScope;
+          ? MarkerSocketScope.inScope
+          : MarkerSocketScope.outOfScope;
     }
 
-    if (userLocation == null) return _MarkerSocketScope.unknown;
+    if (userLocation == null) return MarkerSocketScope.unknown;
 
     final distanceKm = _distanceCalculator.as(
       LengthUnit.Kilometer,
@@ -2042,8 +1660,8 @@ class _MapScreenState extends State<MapScreen>
       marker.position,
     );
     return distanceKm <= mapMarkerService.lastQueryRadiusKm + 1
-        ? _MarkerSocketScope.inScope
-        : _MarkerSocketScope.outOfScope;
+        ? MarkerSocketScope.inScope
+        : MarkerSocketScope.outOfScope;
   }
 
   @override
@@ -2066,10 +1684,6 @@ class _MapScreenState extends State<MapScreen>
     } catch (_) {
       // A deletion event can arrive after this State detaches.
     }
-  }
-
-  Future<void> _maybeRefreshMarkers(LatLng center, {bool force = false}) async {
-    mapDataCoordinator.refreshNearMeForLocation(center, force: force);
   }
 
   /// Tells the visit how far the person stands from [marker]. The work's page
@@ -2097,8 +1711,11 @@ class _MapScreenState extends State<MapScreen>
   @visibleForTesting
   void debugCheckProximityForTest() => _checkProximityNotifications();
 
+  @visibleForTesting
+  Future<void> debugInitializeArForTest() => _initializeARIntegration();
+
   void _checkProximityNotifications() {
-    if (userLocation == null) return;
+    if (!mounted || userLocation == null) return;
 
     final currentLatLng = userLocation!;
 
@@ -2527,64 +2144,14 @@ class _MapScreenState extends State<MapScreen>
     final refreshed = await _refreshMarkerSubjectData(force: true);
     if (!mounted || !accountStillCurrent()) return;
     final subjectData = refreshed ?? _snapshotMarkerSubjectData();
-    // Another page came over the map meanwhile: the wallet is not asked over
-    // it. The entry waits and is taken up when the map is seen again.
-    if (resumedIntent != null && !isRouteVisible) return;
-    final signerReady = await ensureMarkerSignerReady(
-      context,
-      isAccountCurrent: accountStillCurrent,
-      onRetry: resumedIntent == null
-          ? null
-          : () => unawaited(resumeOpenMapEntry(retry: true)),
-    );
-    if (!signerReady) {
-      if (resumedIntent != null) {
-        if (!mounted || !accountStillCurrent() || !isRouteVisible) {
-          unawaited(pendingActionProvider?.discardOpenEntry(resumedIntent) ??
-              Future<void>.value());
-        } else {
-          rememberRefusedMapEntry(resumedIntent);
-        }
-      }
+    if (!await readyMarkerEntry(
+            resumedIntent, takeResumedIntent, accountStillCurrent) ||
+        !mounted) {
       return;
     }
-    if (!mounted || !accountStillCurrent()) {
-      if (resumedIntent != null) {
-        unawaited(pendingActionProvider?.discardOpenEntry(resumedIntent) ??
-            Future<void>.value());
-      }
-      return;
-    }
-    if (resumedIntent != null &&
-        (takeResumedIntent == null || !await takeResumedIntent())) {
-      return;
-    }
-    if (!mounted) return;
 
-    final allowedSubjectTypes = <MarkerSubjectType>{
-      MarkerSubjectType.misc,
-      if (AppConfig.isFeatureEnabled('streetArtMarkers'))
-        MarkerSubjectType.streetArt,
-      if (subjectData.artworks.isNotEmpty) MarkerSubjectType.artwork,
-      if (subjectData.exhibitions.isNotEmpty) MarkerSubjectType.exhibition,
-      if (subjectData.institutions.isNotEmpty) MarkerSubjectType.institution,
-      if (subjectData.events.isNotEmpty) MarkerSubjectType.event,
-      if (subjectData.delegates.isNotEmpty) MarkerSubjectType.group,
-    };
-
-    final initialSubjectType =
-        allowedSubjectTypes.contains(MarkerSubjectType.artwork)
-            ? MarkerSubjectType.artwork
-            : allowedSubjectTypes.contains(MarkerSubjectType.streetArt)
-                ? MarkerSubjectType.streetArt
-                : allowedSubjectTypes.contains(MarkerSubjectType.exhibition)
-                    ? MarkerSubjectType.exhibition
-                    : allowedSubjectTypes.contains(MarkerSubjectType.event)
-                        ? MarkerSubjectType.event
-                        : allowedSubjectTypes
-                                .contains(MarkerSubjectType.institution)
-                            ? MarkerSubjectType.institution
-                            : MarkerSubjectType.misc;
+    final (allowed: allowedSubjectTypes, initial: initialSubjectType) =
+        mapMarkerCreationSubjects(subjectData);
 
     ArtMarker? nearbyRecord;
     var nearestDistance = double.infinity;
@@ -2674,49 +2241,14 @@ class _MapScreenState extends State<MapScreen>
   }) async {
     if (!mounted || !isAccountCurrent()) return null;
 
-    final l10n = AppLocalizations.of(context)!;
-    final exhibitionsProvider = context.read<ExhibitionsProvider>();
-    final artworkProvider = context.read<ArtworkProvider>();
-    final markerManagementProvider = context.read<MarkerManagementProvider>();
-    final walletAddress = context.read<WalletProvider>().currentWalletAddress;
-    final tileProviders = Provider.of<TileProviders?>(context, listen: false);
-    final outcome = await markerCreationCoordinator.createMarker(
-      position: position,
-      currentZoom: cameraZoom,
-      form: form,
-      walletAddress: walletAddress,
-      messages: KubusMapMarkerCreationMessages.fromLocalizations(l10n),
-      ingestMarker: markerManagementProvider.ingestMarker,
-      upsertArtwork: artworkProvider.addOrUpdateArtwork,
-      linkExhibitionMarkers: exhibitionsProvider.linkExhibitionMarkers,
-      linkExhibitionArtworks: exhibitionsProvider.linkExhibitionArtworks,
-      snapToVisibleGrid: tileProviders?.snapToVisibleGrid,
+    return saveNewMarker(
+      position,
+      form,
       isAccountCurrent: isAccountCurrent,
+      notices: () => notices.mounted ? notices : null,
+      onExhibitionLinkFailed: onExhibitionLinkFailed,
+      onAdded: applyVisibleMarkers,
     );
-    if (!isAccountCurrent()) return null;
-    final marker = outcome.marker;
-    if (marker == null) {
-      final error = outcome.error;
-      if (notices.mounted) {
-        notices.showKubusSnackBar(
-          SnackBar(content: Text(l10n.mapMarkerCreateFailedToast)),
-          tone: KubusSnackBarTone.error,
-          overMap: true,
-        );
-      }
-      AppConfig.debugPrint(
-        'MapScreen: marker creation failed${error == null ? '' : ': $error'}',
-      );
-      return false;
-    }
-
-    if (!mounted || !isAccountCurrent()) return null;
-    if (outcome.exhibitionLinkFailed) onExhibitionLinkFailed();
-    setState(() {
-      artMarkers.add(marker);
-    });
-    applyVisibleMarkers();
-    return true;
   }
 
   /// Returns the bounded outcome of the location request.
@@ -2808,7 +2340,6 @@ class _MapScreenState extends State<MapScreen>
       shouldCenter: promptForPermission && !fromTimer,
       accuracyMeters: fix.accuracyMeters,
       timestampMs: fix.timestamp.millisecondsSinceEpoch,
-      isLiveFix: true,
       allowCamera: cameraAllowed(),
     );
     WalkingNavigationDiagnostics.record('live_fix_acquired');
@@ -2818,7 +2349,7 @@ class _MapScreenState extends State<MapScreen>
       _subscribeToMobileLocationStream();
     }
     if (!fromTimer || artMarkers.isEmpty) {
-      await _maybeRefreshMarkers(fix.position, force: false);
+      mapDataCoordinator.refreshNearMeForLocation(fix.position);
     }
     return result;
   }
@@ -2857,7 +2388,6 @@ class _MapScreenState extends State<MapScreen>
             fix.position,
             accuracyMeters: fix.accuracyMeters,
             timestampMs: fix.timestamp.millisecondsSinceEpoch,
-            isLiveFix: true,
             allowCamera: recenter.allowsPassiveCamera,
           );
         },
@@ -2887,6 +2417,9 @@ class _MapScreenState extends State<MapScreen>
         },
       );
       perf.subscriptionStarted('mobile_location_stream');
+      if (!pollingEnabled) {
+        pauseStream(_mobileLocationSubscription, 'mobile_location_stream');
+      }
       _timer?.cancel();
       _timer = null;
       perf.timerStopped('location_timer');
@@ -2911,7 +2444,6 @@ class _MapScreenState extends State<MapScreen>
             fix.position,
             accuracyMeters: fix.accuracyMeters,
             timestampMs: fix.timestamp.millisecondsSinceEpoch,
-            isLiveFix: true,
             allowCamera: recenter.allowsPassiveCamera,
           );
         },
@@ -2935,6 +2467,9 @@ class _MapScreenState extends State<MapScreen>
         },
       );
       perf.subscriptionStarted('web_location_stream');
+      if (!pollingEnabled) {
+        pauseStream(_webPositionSubscription, 'web_location_stream');
+      }
       _timer?.cancel();
       _timer = null;
       perf.timerStopped('location_timer');
@@ -2951,19 +2486,10 @@ class _MapScreenState extends State<MapScreen>
     LatLng center, {
     double? zoom,
     double? rotation,
-    Offset offset = Offset.zero,
-    Duration? duration,
   }) async {
     final double targetZoom = zoom ?? cameraZoom;
     final double targetRotation = rotation ?? lastBearing;
     final double targetPitch = desiredPitch();
-
-    // MapScreen currently uses vertical-only composition offsets.
-    assert(
-      offset.dx.abs() < 0.5,
-      'MapScreen: horizontal camera composition is not supported',
-    );
-    final compositionYOffsetPx = -offset.dy;
 
     final cameraMotion = KubusMapMotion.fromMediaQuery(
       animationTheme: context.animationTheme,
@@ -2974,8 +2500,7 @@ class _MapScreenState extends State<MapScreen>
       zoom: targetZoom,
       rotation: targetRotation,
       tilt: targetPitch,
-      duration: duration ?? cameraMotion.duration,
-      compositionYOffsetPx: compositionYOffsetPx,
+      duration: cameraMotion.duration,
       queueIfNotReady: true,
     );
   }
@@ -3247,7 +2772,6 @@ class _MapScreenState extends State<MapScreen>
     bool shouldCenter = false,
     double? accuracyMeters,
     int? timestampMs,
-    bool isLiveFix = false,
     bool allowCamera = true,
   }) {
     if (!mounted) return;
@@ -3266,20 +2790,17 @@ class _MapScreenState extends State<MapScreen>
       userLocation = position;
       userLocationAccuracyMeters = accuracyMeters;
       userLocationTimestampMs = timestampMs;
-      if (isLiveFix) hasLiveLocationFix = true;
+      hasLiveLocationFix = true;
     });
     locationFailure = null;
     publishMarkerRead();
     unawaited(syncUserLocation());
-    if (isLiveFix) {
-      final selected = kubusMapController.selectedMarkerData;
-      if (selected != null) _reportNearness(selected);
-      // Records of another view are replaced now, however near it was read.
-      mapDataCoordinator.refreshNearMeForLocation(position,
-          force: viewListStale);
-    }
+    final selected = kubusMapController.selectedMarkerData;
+    if (selected != null) _reportNearness(selected);
+    // Records of another view are replaced now, however near it was read.
+    mapDataCoordinator.refreshNearMeForLocation(position, force: viewListStale);
     final walkingNavigation = walkingNavigationProvider;
-    if (isLiveFix && walkingNavigation != null && walkingNavigation.isVisible) {
+    if (walkingNavigation != null && walkingNavigation.isVisible) {
       unawaited(
         walkingNavigation.updatePosition(
           position,
@@ -4024,7 +3545,7 @@ class _MapScreenState extends State<MapScreen>
 
   void _endWalkingNavigation(WalkingNavigationProvider navigation) {
     if (!identical(navigation, walkingNavigationProvider)) return;
-    _releaseWalking();
+    releaseWalking();
     yieldFollowToDeliberateCamera();
     kubusMapController.dismissSelection();
     if (widget.walkingNavigationIntent != null && Navigator.canPop(context)) {
@@ -4185,8 +3706,6 @@ class _MapScreenState extends State<MapScreen>
             ),
       // Do not block map gestures with a full-screen backdrop; it feels like
       // the map "freezes" on marker tap. The card itself uses MapOverlayBlocker.
-      blockMapGestures: false,
-      dismissOnBackdropTap: false,
       placementStrategy:
           overlay_wrapper.KubusMarkerOverlayPlacementStrategy.anchored,
       anchorPreference: MapMarkerOverlayAnchorPreference.phone,
@@ -4916,72 +4435,7 @@ class _MapScreenState extends State<MapScreen>
       return;
     }
 
-    if (result.kind == KubusSearchResultKind.institution) {
-      final marker = findLoadedMarkerForSearchResult(result);
-      if (marker != null) {
-        handleMarkerTap(marker);
-        return;
-      }
-
-      final markerId = result.markerId?.trim() ?? '';
-      if (markerId.isNotEmpty) {
-        final opened = await openMarkerById(markerId);
-        if (opened) return;
-      }
-
-      final openedBySelection = await openMarkerBySelection(
-        exactMarkerId: result.markerId,
-        artworkId: result.artworkId,
-        subjectId: result.subjectId,
-        subjectType: result.subjectType,
-        preferredLabel: result.label,
-        preferredPosition: result.position,
-      );
-      if (openedBySelection) return;
-
-      final institutionId = result.id?.trim() ?? '';
-      final profileTargetId = InstitutionNavigation.resolveProfileTargetId(
-        institutionId: institutionId,
-        data: result.data,
-      );
-      if (institutionId.isNotEmpty || profileTargetId != null) {
-        if (!mounted) return;
-        await InstitutionNavigation.open(
-          context,
-          institutionId: institutionId,
-          profileTargetId: profileTargetId,
-          data: result.data,
-          title: result.label,
-        );
-      }
-      return;
-    }
-
-    final isMarkerSelection = result.kind == KubusSearchResultKind.marker ||
-        result.kind == KubusSearchResultKind.event ||
-        result.kind == KubusSearchResultKind.exhibition;
-    if (!isMarkerSelection) return;
-
-    final marker = findLoadedMarkerForSearchResult(result);
-    if (marker != null) {
-      handleMarkerTap(marker);
-      return;
-    }
-
-    final markerId = result.markerId?.trim() ?? '';
-    if (markerId.isNotEmpty) {
-      final opened = await openMarkerById(markerId);
-      if (opened) return;
-    }
-
-    await openMarkerBySelection(
-      exactMarkerId: result.markerId,
-      artworkId: result.artworkId,
-      subjectId: result.subjectId,
-      subjectType: result.subjectType,
-      preferredLabel: result.label,
-      preferredPosition: result.position,
-    );
+    await openSearchedPlace(result, superseded: () => false);
   }
 
   /// Finds an existing marker for the artwork, or creates a temporary one

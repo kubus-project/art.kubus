@@ -1539,7 +1539,6 @@ class ArtworkProvider extends ChangeNotifier {
   /// One person's works to the last page: a full page may hide more behind it.
   /// A page that brings nothing new ends the reading, and so does the bound.
   Future<List<Artwork>> _everyArtworkPage(
-    int limit,
     Future<List<Artwork>> Function(int page) read,
   ) async {
     final byId = <String, Artwork>{};
@@ -1549,7 +1548,7 @@ class ArtworkProvider extends ChangeNotifier {
       for (final item in items) {
         byId.putIfAbsent(item.id, () => item);
       }
-      if (items.length < limit || byId.length == before) break;
+      if (items.length < 100 || byId.length == before) break;
     }
     return byId.values.toList(growable: false);
   }
@@ -1574,7 +1573,6 @@ class ArtworkProvider extends ChangeNotifier {
     final epoch = _accountEpoch;
     try {
       final walletArtworks = await _everyArtworkPage(
-        100,
         (page) => _backendApi.getArtworks(
           walletAddress: walletAddress,
           includePrivateForWallet: includePrivateForWallet,
@@ -1654,7 +1652,6 @@ class ArtworkProvider extends ChangeNotifier {
       await Future.wait<void>([
         if (accountId != null && accountId.isNotEmpty)
           _everyArtworkPage(
-            100,
             (page) =>
                 _backendApi.getArtworks(mine: true, page: page, limit: 100),
           ).then<void>(

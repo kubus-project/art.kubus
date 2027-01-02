@@ -87,7 +87,6 @@ class MarkerComposer extends StatelessWidget {
       required this.submit,
       required this.submitLabel,
       this.close,
-      this.onDelete,
       this.cover,
       this.variant,
       this.extra,
@@ -111,7 +110,7 @@ class MarkerComposer extends StatelessWidget {
   final String coordinates, submitLabel;
   final List<MarkerFlag> flags;
   final VoidCallback? submit;
-  final VoidCallback? close, onDelete;
+  final VoidCallback? close;
   final Widget? cover, extra, manual;
   final Widget? variant;
   final String? nearbyRecordTitle;
@@ -138,7 +137,7 @@ class MarkerComposer extends StatelessWidget {
       // Keep that text clear of both the back and the edit actions.
       final reserveActions = wide
           ? box.maxWidth < 1204 && l.spatialLibraryMarkerLabel.length > 7
-          : stackedNote || onDelete != null;
+          : stackedNote;
       final note = Text(pinnedHere ? l.mapMarkerPinned : l.mapMarkerPinPosition,
           textAlign: wide ? TextAlign.start : TextAlign.end, style: t.small);
       final head = Stack(children: [
@@ -164,9 +163,6 @@ class MarkerComposer extends StatelessWidget {
             right: wide ? null : 8,
             left: wide ? 0 : null,
             child: Row(children: [
-              if (onDelete != null)
-                MapSquare(
-                    l.manageMarkersDeleteButton, KubusGlyph.trash, onDelete),
               if (close != null)
                 MapSquare(l.manageMarkersCloseTooltip, KubusGlyph.close, close)
             ])),

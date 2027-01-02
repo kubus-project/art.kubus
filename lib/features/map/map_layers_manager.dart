@@ -49,8 +49,6 @@ abstract class MapLayersController {
     String sourceId,
     String layerId,
     ml.CircleLayerProperties properties, {
-    double? minzoom,
-    double? maxzoom,
     dynamic filter,
   });
 
@@ -127,16 +125,12 @@ class MapLibreLayersController implements MapLayersController {
     String sourceId,
     String layerId,
     ml.CircleLayerProperties properties, {
-    double? minzoom,
-    double? maxzoom,
     dynamic filter,
   }) {
     return _controller.addCircleLayer(
       sourceId,
       layerId,
       properties,
-      minzoom: minzoom,
-      maxzoom: maxzoom,
       filter: filter,
       // Circle layers stay interactive, as before: on web a tap is delivered
       // only for interactive layers, and the circle hit areas are the tap
@@ -324,11 +318,7 @@ class KubusMarkerLayerStyler {
     }
   }
 
-  KubusMarkerLayerStyler({
-    Duration minInterval = const Duration(milliseconds: 66),
-  }) : _minIntervalMs = minInterval.inMilliseconds;
-
-  final int _minIntervalMs;
+  static const int _minIntervalMs = 66;
 
   int _lastMarkerLayerStyleUpdateMs = 0;
   bool _markerLayerStyleUpdateInFlight = false;
@@ -616,21 +606,7 @@ class KubusMarkerLayerStyler {
                 constantScale: cubeIconVisible
                     ? MapMarkerStyleConfig.pitchedSymbolScale
                     : 1),
-            iconOpacity: KubusMarkerLod.markerOpacityExpression(
-              entryOpacity: const <Object>[
-                '*',
-                <Object>[
-                  'coalesce',
-                  <Object>['get', 'entryOpacity'],
-                  1.0,
-                ],
-                <Object>[
-                  'coalesce',
-                  <Object>['get', 'coverReveal'],
-                  0.0,
-                ],
-              ],
-            ),
+            iconOpacity: _coverOpacity(),
             iconAllowOverlap: true,
             iconIgnorePlacement: true,
             iconAnchor: KubusMarkerLod.hitboxAnchor,
@@ -1875,21 +1851,7 @@ class MapLayersManager {
             1.0,
           ],
         ),
-        iconOpacity: KubusMarkerLod.markerOpacityExpression(
-          entryOpacity: const <Object>[
-            '*',
-            <Object>[
-              'coalesce',
-              <Object>['get', 'entryOpacity'],
-              1.0,
-            ],
-            <Object>[
-              'coalesce',
-              <Object>['get', 'coverReveal'],
-              0.0,
-            ],
-          ],
-        ),
+        iconOpacity: _coverOpacity(),
         iconAllowOverlap: true,
         iconIgnorePlacement: true,
         iconAnchor: KubusMarkerLod.hitboxAnchor,
@@ -2398,3 +2360,20 @@ class MapLayersManager {
       ..addAll(_registeredImages);
   }
 }
+
+// A cover fades in on its own reveal, on top of the marker's entry.
+Object _coverOpacity() => KubusMarkerLod.markerOpacityExpression(
+      entryOpacity: const <Object>[
+        '*',
+        <Object>[
+          'coalesce',
+          <Object>['get', 'entryOpacity'],
+          1.0,
+        ],
+        <Object>[
+          'coalesce',
+          <Object>['get', 'coverReveal'],
+          0.0,
+        ],
+      ],
+    );

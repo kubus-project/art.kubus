@@ -26,7 +26,6 @@ class _InteractionButton extends StatefulWidget {
     this.toggled,
     this.color,
     this.focusReturnKey,
-    this.square = false,
     this.glyph,
     this.iconStart,
     this.trailing,
@@ -45,9 +44,6 @@ class _InteractionButton extends StatefulWidget {
   // PendingActionProvider.rememberFocusReturn.
   final String? focusReturnKey;
 
-  /// The flat Feed's square ink and focus ring (contract 12); the classic
-  /// card keeps its rounded ones.
-  final bool square;
   final KubusGlyph? glyph;
   final Widget? trailing;
   // Adds the same 8 px count gap as [trailing] while keeping an adjacent
@@ -132,9 +128,8 @@ class _InteractionButtonState extends State<_InteractionButton> {
     final toggled = widget.toggled;
     final icon = widget.icon;
     final iconStart = widget.iconStart;
-    final radius = widget.square
-        ? BorderRadius.zero
-        : BorderRadius.circular(KubusRadius.surface);
+    // Square ink and focus ring (contract 12).
+    const radius = BorderRadius.zero;
     final roles = KubusColorRoles.of(context);
     final finalColor = widget.color ??
         (widget.isActive ? widget.accentColor : roles.foregroundMuted);
@@ -210,13 +205,11 @@ class _InteractionButtonState extends State<_InteractionButton> {
 /// plain text. Nothing here is a toggle.
 class _PostStatsLine extends StatelessWidget {
   const _PostStatsLine({
-    required this.homePanel,
     required this.post,
     this.onShowLikes,
     this.onShowReposts,
   });
 
-  final bool homePanel;
   final CommunityPost post;
   final VoidCallback? onShowLikes;
   final VoidCallback? onShowReposts;
@@ -225,12 +218,7 @@ class _PostStatsLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (l10n == null) return const SizedBox.shrink();
-    final roles = KubusColorRoles.of(context);
-    final style = homePanel
-        ? KubusFamilyType.of(context).small
-        : KubusTextStyles.navMetaLabel.copyWith(
-            color: roles.foregroundMuted,
-          );
+    final style = KubusFamilyType.of(context).small;
     final parts = <Widget>[];
 
     void add(String text, VoidCallback? onTap) {
@@ -253,7 +241,7 @@ class _PostStatsLine extends StatelessWidget {
     }
     if (parts.isEmpty) return const SizedBox.shrink();
     return Wrap(
-      spacing: homePanel ? KubusSpace.s8 : KubusSpacing.xs,
+      spacing: KubusSpace.s8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: parts,
     );

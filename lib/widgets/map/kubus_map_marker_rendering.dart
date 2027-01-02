@@ -82,10 +82,12 @@ List<KubusClusterCategory> kubusClusterCategoryBreakdown(
 /// combined cluster icon image. Only the dominant categories (capped at
 /// [kKubusClusterMaxBadgeCategories]) participate, matching what is rendered.
 String kubusClusterCategorySignature(
-  List<KubusClusterCategory> breakdown, {
-  int max = kKubusClusterMaxBadgeCategories,
-}) {
-  return breakdown.take(max).map((category) => category.type.name).join('-');
+  List<KubusClusterCategory> breakdown,
+) {
+  return breakdown
+      .take(kKubusClusterMaxBadgeCategories)
+      .map((category) => category.type.name)
+      .join('-');
 }
 
 /// Bundles everything the renderer needs to draw a combined cluster badge that
@@ -377,42 +379,16 @@ List<KubusClusterBucket> kubusCrowdingBucketsWithPinned(
   bool sortBySizeDesc = false,
   Set<String> pinnedMarkerIds = const <String>{},
 }) {
-  if (pinnedMarkerIds.isEmpty) {
-    return kubusClusterMarkersByCrowding(
-      markers,
+  return _bucketsWithPinned(
+    markers,
+    pinnedMarkerIds,
+    pinnedCellLevel: 20,
+    cluster: (rest) => kubusClusterMarkersByCrowding(
+      rest,
       zoom,
       sortBySizeDesc: sortBySizeDesc,
-    );
-  }
-
-  final byCoordinate = groupMarkersByCoordinateKey(markers);
-  final pinned = <ArtMarker>[];
-  final rest = <ArtMarker>[];
-  for (final marker in markers) {
-    final alone =
-        (byCoordinate[mapMarkerCoordinateKey(marker.position)]?.length ?? 1) ==
-            1;
-    if (alone && pinnedMarkerIds.contains(marker.id)) {
-      pinned.add(marker);
-    } else {
-      rest.add(marker);
-    }
-  }
-  final buckets = kubusClusterMarkersByCrowding(
-    rest,
-    zoom,
-    sortBySizeDesc: sortBySizeDesc,
+    ),
   );
-  if (pinned.isEmpty) return buckets;
-  return <KubusClusterBucket>[
-    ...buckets,
-    for (final marker in pinned)
-      KubusClusterBucket(
-        cell: GridUtils.gridCellForLevel(marker.position, 20),
-        markers: List<ArtMarker>.unmodifiable(<ArtMarker>[marker]),
-        centroid: marker.position,
-      ),
-  ];
 }
 
 /// Clusters [markers] like [kubusClusterMarkersByGridLevel] but never lets a
@@ -430,13 +406,27 @@ List<KubusClusterBucket> kubusClusterBucketsWithPinned(
   bool sortBySizeDesc = false,
   Set<String> pinnedMarkerIds = const <String>{},
 }) {
-  if (pinnedMarkerIds.isEmpty) {
-    return kubusClusterMarkersByGridLevel(
-      markers,
+  return _bucketsWithPinned(
+    markers,
+    pinnedMarkerIds,
+    pinnedCellLevel: level,
+    cluster: (rest) => kubusClusterMarkersByGridLevel(
+      rest,
       level,
       sortBySizeDesc: sortBySizeDesc,
-    );
-  }
+    ),
+  );
+}
+
+/// [cluster]s the markers, leaving each pinned one that stands alone at its
+/// coordinate as a bucket of its own.
+List<KubusClusterBucket> _bucketsWithPinned(
+  List<ArtMarker> markers,
+  Set<String> pinnedMarkerIds, {
+  required int pinnedCellLevel,
+  required List<KubusClusterBucket> Function(List<ArtMarker> markers) cluster,
+}) {
+  if (pinnedMarkerIds.isEmpty) return cluster(markers);
 
   final byCoordinate = groupMarkersByCoordinateKey(markers);
   final pinned = <ArtMarker>[];
@@ -451,17 +441,13 @@ List<KubusClusterBucket> kubusClusterBucketsWithPinned(
       rest.add(marker);
     }
   }
-  final clusters = kubusClusterMarkersByGridLevel(
-    rest,
-    level,
-    sortBySizeDesc: sortBySizeDesc,
-  );
-  if (pinned.isEmpty) return clusters;
+  final buckets = cluster(rest);
+  if (pinned.isEmpty) return buckets;
   return <KubusClusterBucket>[
-    ...clusters,
+    ...buckets,
     for (final marker in pinned)
       KubusClusterBucket(
-        cell: GridUtils.gridCellForLevel(marker.position, level),
+        cell: GridUtils.gridCellForLevel(marker.position, pinnedCellLevel),
         markers: List<ArtMarker>.unmodifiable(<ArtMarker>[marker]),
         centroid: marker.position,
       ),
@@ -496,6 +482,53 @@ Future<void> kubusPreregisterMarkerIcons({
   if (shouldAbort()) return;
   final toRender = <KubusIconRenderTask>[];
 
+  // The plain and the selected image of one marker, as far as not yet there.
+  List<KubusIconRenderTask> missingPair(ArtMarker marker,
+      {bool streetSize = false}) {
+    return <KubusIconRenderTask>[
+      for (final selected in const [false, true])
+        KubusIconRenderTask(
+          iconId: (selected
+              ? MapMarkerIconIds.markerSelected
+              : MapMarkerIconIds.markerBase)(
+            typeName: MarkerModel.forMarker(marker).key,
+            tierName: marker.signalTier.name,
+            isDark: isDark,
+            promoted: marker.isPromoted,
+            flagKey: marker.programmeFlags.key,
+            streetSize: streetSize,
+          ),
+          marker: marker,
+          cluster: null,
+          isCluster: false,
+          selected: selected,
+          streetSize: streetSize,
+        ),
+    ]..removeWhere((task) => registeredMapImages.contains(task.iconId));
+  }
+
+  void addCluster(
+    String signature,
+    int count,
+    KubusClusterBucket Function() bucket,
+  ) {
+    final iconId = MapMarkerIconIds.cluster(
+      categorySignature: signature,
+      label: '$count',
+      isDark: isDark,
+    );
+    if (registeredMapImages.contains(iconId)) return;
+    toRender.add(
+      KubusIconRenderTask(
+        iconId: iconId,
+        marker: null,
+        cluster: bucket(),
+        isCluster: true,
+        selected: false,
+      ),
+    );
+  }
+
   if (useCrowding) {
     final clusters = kubusCrowdingBucketsWithPinned(
       markers,
@@ -511,20 +544,7 @@ Future<void> kubusPreregisterMarkerIcons({
         roles: roles,
         resolveIcon: resolveMarkerIcon,
       );
-      final iconId = MapMarkerIconIds.cluster(
-        categorySignature: renderData.signature,
-        label: '${cluster.markers.length}',
-        isDark: isDark,
-      );
-      toRender.add(
-        KubusIconRenderTask(
-          iconId: iconId,
-          marker: null,
-          cluster: cluster,
-          isCluster: true,
-          selected: false,
-        ),
-      );
+      addCluster(renderData.signature, cluster.markers.length, () => cluster);
     }
   } else if (useClustering) {
     final level = clusterGridLevelForZoom(zoom);
@@ -537,68 +557,15 @@ Future<void> kubusPreregisterMarkerIcons({
 
     for (final cluster in clusters) {
       if (cluster.markers.length == 1) {
-        final marker = cluster.markers.first;
-        final typeName = MarkerModel.forMarker(marker).key;
-        final tier = marker.signalTier;
-        final baseIconId = MapMarkerIconIds.markerBase(
-          typeName: typeName,
-          tierName: tier.name,
-          isDark: isDark,
-          promoted: marker.isPromoted,
-          flagKey: marker.programmeFlags.key,
-        );
-        final selectedIconId = MapMarkerIconIds.markerSelected(
-          typeName: typeName,
-          tierName: tier.name,
-          isDark: isDark,
-          promoted: marker.isPromoted,
-          flagKey: marker.programmeFlags.key,
-        );
-
-        if (!registeredMapImages.contains(baseIconId)) {
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: baseIconId,
-              marker: marker,
-              cluster: null,
-              isCluster: false,
-              selected: false,
-            ),
-          );
-        }
-        if (!registeredMapImages.contains(selectedIconId)) {
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: selectedIconId,
-              marker: marker,
-              cluster: null,
-              isCluster: false,
-              selected: true,
-            ),
-          );
-        }
+        toRender.addAll(missingPair(cluster.markers.first));
       } else {
-        final signature = kubusClusterCategorySignature(
-          kubusClusterCategoryBreakdown(cluster.markers),
+        addCluster(
+          kubusClusterCategorySignature(
+            kubusClusterCategoryBreakdown(cluster.markers),
+          ),
+          cluster.markers.length,
+          () => cluster,
         );
-        final label = '${cluster.markers.length}';
-        final iconId = MapMarkerIconIds.cluster(
-          categorySignature: signature,
-          label: label,
-          isDark: isDark,
-        );
-
-        if (!registeredMapImages.contains(iconId)) {
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: iconId,
-              marker: null,
-              cluster: cluster,
-              isCluster: true,
-              selected: false,
-            ),
-          );
-        }
       }
     }
   } else {
@@ -608,76 +575,21 @@ Future<void> kubusPreregisterMarkerIcons({
 
     for (final group in groups) {
       if (group.length == 1) {
-        final marker = group.first;
-        final typeName = MarkerModel.forMarker(marker).key;
-        final tier = marker.signalTier;
-        final baseIconId = MapMarkerIconIds.markerBase(
-          typeName: typeName,
-          tierName: tier.name,
-          isDark: isDark,
-          promoted: marker.isPromoted,
-          flagKey: marker.programmeFlags.key,
-        );
-        final selectedIconId = MapMarkerIconIds.markerSelected(
-          typeName: typeName,
-          tierName: tier.name,
-          isDark: isDark,
-          promoted: marker.isPromoted,
-          flagKey: marker.programmeFlags.key,
-        );
-
-        if (!registeredMapImages.contains(baseIconId)) {
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: baseIconId,
-              marker: marker,
-              cluster: null,
-              isCluster: false,
-              selected: false,
-            ),
-          );
-        }
-        if (!registeredMapImages.contains(selectedIconId)) {
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: selectedIconId,
-              marker: marker,
-              cluster: null,
-              isCluster: false,
-              selected: true,
-            ),
-          );
-        }
+        toRender.addAll(missingPair(group.first));
       } else {
-        final first = group.first;
-        final signature = kubusClusterCategorySignature(
-          kubusClusterCategoryBreakdown(group),
+        addCluster(
+          kubusClusterCategorySignature(kubusClusterCategoryBreakdown(group)),
+          group.length,
+          () {
+            final centroid = group.first.position;
+            return KubusClusterBucket(
+              cell: GridUtils.gridCellForLevel(centroid, 20),
+              markers: List<ArtMarker>.unmodifiable(group),
+              centroid: centroid,
+              sameCoordinateKey: mapMarkerCoordinateKey(centroid),
+            );
+          },
         );
-        final label = '${group.length}';
-        final iconId = MapMarkerIconIds.cluster(
-          categorySignature: signature,
-          label: label,
-          isDark: isDark,
-        );
-
-        if (!registeredMapImages.contains(iconId)) {
-          final centroid = first.position;
-          final bucket = KubusClusterBucket(
-            cell: GridUtils.gridCellForLevel(centroid, 20),
-            markers: List<ArtMarker>.unmodifiable(group),
-            centroid: centroid,
-            sameCoordinateKey: mapMarkerCoordinateKey(centroid),
-          );
-          toRender.add(
-            KubusIconRenderTask(
-              iconId: iconId,
-              marker: null,
-              cluster: bucket,
-              isCluster: true,
-              selected: false,
-            ),
-          );
-        }
       }
     }
   }
@@ -691,46 +603,9 @@ Future<void> kubusPreregisterMarkerIcons({
     final pairs = <String, List<KubusIconRenderTask>>{};
     for (final marker in markers) {
       if (!streetImageMarkerIds.contains(marker.id)) continue;
-      final typeName = MarkerModel.forMarker(marker).key;
-      final tier = marker.signalTier;
-      final baseId = MapMarkerIconIds.markerBase(
-        typeName: typeName,
-        tierName: tier.name,
-        isDark: isDark,
-        promoted: marker.isPromoted,
-        flagKey: marker.programmeFlags.key,
-        streetSize: true,
-      );
-      final selectedId = MapMarkerIconIds.markerSelected(
-        typeName: typeName,
-        tierName: tier.name,
-        isDark: isDark,
-        promoted: marker.isPromoted,
-        flagKey: marker.programmeFlags.key,
-        streetSize: true,
-      );
-      final missing = <KubusIconRenderTask>[
-        if (!registeredMapImages.contains(baseId))
-          KubusIconRenderTask(
-            iconId: baseId,
-            marker: marker,
-            cluster: null,
-            isCluster: false,
-            selected: false,
-            streetSize: true,
-          ),
-        if (!registeredMapImages.contains(selectedId))
-          KubusIconRenderTask(
-            iconId: selectedId,
-            marker: marker,
-            cluster: null,
-            isCluster: false,
-            selected: true,
-            streetSize: true,
-          ),
-      ];
+      final missing = missingPair(marker, streetSize: true);
       if (missing.isEmpty) continue;
-      pairs.putIfAbsent('$baseId|$selectedId', () => missing);
+      pairs.putIfAbsent(missing.first.iconId, () => missing);
     }
     for (final pair in pairs.values) {
       final pixelBytes = <int>[

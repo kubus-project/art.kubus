@@ -119,7 +119,6 @@ class PostAuthResult {
     this.isSessionCurrent,
     this.routeName,
     this.arguments,
-    this.replaceStack = true,
     this.error,
     this.onboardingStepId,
     this.isNewAccountJourney = false,
@@ -138,7 +137,6 @@ class PostAuthResult {
   final bool Function()? isSessionCurrent;
   final String? routeName;
   final Object? arguments;
-  final bool replaceStack;
   final Object? error;
   final String? onboardingStepId;
   final bool isNewAccountJourney;

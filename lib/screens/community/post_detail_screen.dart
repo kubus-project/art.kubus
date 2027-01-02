@@ -49,6 +49,7 @@ import '../../providers/community_session.dart';
 import '../../providers/community_subject_provider.dart';
 import '../../providers/pending_action_provider.dart';
 import '../../services/pending_action_executor.dart';
+import '../../widgets/community/community_inline_comments.dart';
 import '../../widgets/community/community_likes_sheet.dart';
 import '../../widgets/community/community_repost_flow.dart';
 import '../../widgets/community/post_like_settlement.dart';
@@ -496,24 +497,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (mounted) setState(() {});
   }
 
-  void _takeUnsaidFailure(RecordPageMemory memory) {
-    memory.presentUnsaidFailure(
-      () => mounted && identical(memory, _memory),
-      (failure) {
-        final l10n = AppLocalizations.of(context);
-        if (l10n == null) return;
-        ScaffoldMessenger.of(context).showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              failure == RecordPageUnsaidFailure.unconfirmed
-                  ? l10n.postDetailCommentSendUnconfirmed
-                  : l10n.postDetailAddCommentFailedToast,
-            ),
-          ),
-        );
-      },
-    );
-  }
+  void _takeUnsaidFailure(RecordPageMemory memory) =>
+      presentUnsaidCommentFailure(
+        context,
+        memory,
+        current: () => mounted && identical(memory, _memory),
+        failed: (l10n) => l10n.postDetailAddCommentFailedToast,
+      );
 
   void _completeKeptCommentAction(Object? keptAction) {
     if (keptAction is PendingActionIntent) {
@@ -673,9 +663,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       onAuthJourneyStarted: () => pending?.rememberFocusReturn(likeKey),
     );
     if (!authenticated || !mounted) return;
+    final interactions = context.read<CommunityInteractionsProvider>();
+    if (interactions.isPostLikeUnderWay(_post!.id)) return;
     try {
       final wasLiked = _post!.isLiked;
-      final interactions = context.read<CommunityInteractionsProvider>();
       final requestSession = interactions.session;
       final confirmedLike = await interactions.togglePostLike(_post!);
       if (!mounted ||
@@ -1503,13 +1494,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _quickRepost(CommunityPost post) async {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
-    final fence =
-        CommunitySessionFence(context.read<CommunityInteractionsProvider>());
+    final interactions = context.read<CommunityInteractionsProvider>();
+    final fence = CommunitySessionFence(interactions);
     try {
-      await BackendApiService().createRepost(
-        originalPostId: post.id,
-        content: null,
-      );
+      await interactions.createRepost(originalPost: post);
       if (!mounted || !fence.isCurrent) return;
       final requestedPostId = _requestedPostId;
       if (requestedPostId != null) {

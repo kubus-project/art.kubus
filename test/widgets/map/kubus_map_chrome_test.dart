@@ -331,7 +331,7 @@ void main() {
                 onCreateMarker: () {},
                 centerOnMeActive: false,
                 showIsometricViewToggle: true,
-                isometricViewTooltip: 'Switch to 2D',
+                isometricViewTooltipWhenActive: 'Switch to 2D',
                 isometricViewActive: true,
                 onToggleIsometricView: () {},
                 zoomInTooltip: 'Zoom in',

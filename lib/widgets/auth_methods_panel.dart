@@ -12,7 +12,6 @@ import 'package:art_kubus/services/onboarding_state_service.dart';
 import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/utils/auth_password_policy.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/utils/auth_google_wallet.dart';
 import 'package:art_kubus/utils/auth_wallet_result_normalizer.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/auth/post_auth_loading_screen.dart';
@@ -841,10 +840,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
       final result = await signInThroughSecondStep(
         context,
         () => owner.run(
-            () => loginWithGoogleWalletRecovery(
-                  api: api,
-                  googleResult: googleResult,
-                  createSignerBackedWallet: () async => null,
+            () => api.loginWithGoogle(
+                  idToken: googleResult.idToken,
+                  code: googleResult.serverAuthCode,
+                  email: googleResult.email,
+                  displayName: googleResult.displayName,
                   origin: widget.googleAuthOrigin,
                 ),
             open: () => mounted),
@@ -1087,10 +1087,11 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
           final result = await signInThroughSecondStep(
             context,
             () => owner.run(
-                () => loginWithGoogleWalletRecovery(
-                      api: api,
-                      googleResult: googleResult,
-                      createSignerBackedWallet: () async => null,
+                () => api.loginWithGoogle(
+                      idToken: googleResult.idToken,
+                      code: googleResult.serverAuthCode,
+                      email: googleResult.email,
+                      displayName: googleResult.displayName,
                       origin: widget.googleAuthOrigin,
                     ),
                 open: () => mounted),

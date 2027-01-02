@@ -177,7 +177,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
       artwork: artwork,
       markers: markers,
       fallbackPosition: fallback,
-      minZoom: 15.0,
       compositionYOffsetPx:
           layout == KubusNearbyArtPanelLayout.mobileBottomSheet ? 0.0 : null,
     );

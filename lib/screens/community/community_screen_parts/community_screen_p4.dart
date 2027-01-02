@@ -644,14 +644,17 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     }
 
     final post = _communityPosts[index];
-    // A like confirmed on this post is still in flight: a tap now would take
-    // the like back while the server is recording it.
-    if (_likeSettlements.isInFlight(post.id)) return;
+    final interactions =
+        Provider.of<CommunityInteractionsProvider>(context, listen: false);
+    // A like of this post is still on its way: a tap now would take it back
+    // while the server is recording it.
+    if (_likeSettlements.isInFlight(post.id) ||
+        interactions.isPostLikeUnderWay(post.id)) {
+      return;
+    }
     final wasLiked = post.isLiked;
     final l10n = AppLocalizations.of(context)!;
     final pending = readPendingActionsOrNull(context);
-    final interactions =
-        Provider.of<CommunityInteractionsProvider>(context, listen: false);
     final fence = CommunitySessionFence(interactions);
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
@@ -667,7 +670,12 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
       onAuthJourneyStarted: () =>
           pending?.rememberFocusReturn('like:${post.id}'),
     );
-    if (!authenticated || !mounted || !fence.isCurrent) return;
+    if (!authenticated ||
+        !mounted ||
+        !fence.isCurrent ||
+        interactions.isPostLikeUnderWay(post.id)) {
+      return;
+    }
     try {
       final confirmedLike = await interactions.togglePostLike(post);
 
@@ -767,28 +775,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     unawaited(interactions.refreshPostStates(copies).then((_) {
       if (mounted && fence.isCurrent) _applyState(() {});
     }));
-  }
-
-  void _showPostLikes(String postId) {
-    final l10n = AppLocalizations.of(context)!;
-    _showLikesDialog(
-      title: l10n.communityPostLikesTitle,
-      loader: () =>
-          context.read<CommunityInteractionsProvider>().loadPostLikes(postId),
-    );
-  }
-
-  void _showLikesDialog(
-      {required String title,
-      required Future<List<CommunityLikeUser>> Function() loader}) {
-    showCommunityLikesSheet(
-      context: context,
-      title: title,
-      loader: loader,
-      formatTimeAgo: _getTimeAgo,
-      unnamedUserLabel: AppLocalizations.of(context)!.commonUnnamed,
-      allowFabricatedFallback: true,
-    );
   }
 
   void _toggleBookmark(int index) async {

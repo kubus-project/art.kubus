@@ -101,13 +101,9 @@ void main() {
           _readNormalized('lib/screens/desktop/desktop_map_screen.dart');
 
       for (final source in <String>[mobile, desktop]) {
-        expect(source, contains('if (hasInitialDirectTarget) return;'));
         // A place handed over by another page counts the same.
         expect(source, contains('if (askedForPlace) return;'));
         expect(source, contains('request.target.hasIdentity ||'));
-        expect(source, contains('widget.initialMarkerId'));
-        expect(source, contains('widget.initialArtworkId'));
-        expect(source, contains('widget.initialSubjectId'));
       }
     });
 
