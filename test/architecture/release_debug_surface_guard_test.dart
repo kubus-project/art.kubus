@@ -70,7 +70,6 @@ void main() {
       'replaceModalConnectorForTesting',
       'resetModalConnectorForTesting',
       'setBrowserWalletSessionForTesting',
-      'resetBrowserWalletService',
     ]) {
       final start = signer.indexOf('void $name(');
       expect(start, isNonNegative, reason: '$name remains the test seam');

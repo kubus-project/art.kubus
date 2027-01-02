@@ -81,9 +81,6 @@ class _Collectibles extends CollectiblesProvider {
   String? get error => failed ? 'SocketException: no route' : super.error;
 
   @override
-  Future<void> initialize() async {}
-
-  @override
   Future<void> refreshWalletCollectibleIndex(
     String walletAddress, {
     bool force = false,

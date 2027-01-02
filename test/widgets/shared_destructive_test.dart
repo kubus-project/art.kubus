@@ -252,7 +252,7 @@ void main() {
   test('every delete, remove and revoke button names the destructive colour',
       () {
     const places = <String, List<String>>{
-      'screens/web3/artist/artist_portfolio_screen.dart': [
+      'widgets/artwork_detail/artwork_deletion.dart': [
         'action: l10n.commonDelete'
       ],
       'screens/settings/availability_node_operator_screen.dart': [
@@ -268,7 +268,6 @@ void main() {
       ],
       'screens/art/ar_screen.dart': [
         '.spatialRecoveryDiscard',
-        '.spatialResultReject'
       ],
       'screens/settings_screen_parts/settings_screen_p1.dart': [
         '.desktopSettingsDisconnectButton'

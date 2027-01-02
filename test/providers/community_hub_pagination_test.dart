@@ -543,6 +543,7 @@ void main() {
     expect(provider.artFeedLoading, isFalse);
 
     AccountIdentity.setAccountKey('account-b');
+    AccountIdentity.notifyListenersChanged();
     api.reads.clear();
     final next = read(47);
     expect(provider.artFeedPosts, isEmpty);

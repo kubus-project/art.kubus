@@ -229,9 +229,11 @@ void main() {
     const providerManagedScreens = {
       'lib/screens/web3/artist/artist_portfolio_screen.dart',
     };
-    // Writes through CommunityInteractionsProvider are noted by the provider.
+    // Writes through CommunityInteractionsProvider and ArtworkProvider are
+    // noted by the provider.
     final writeCalls = RegExp(
       r'(?<!interactions\.)(?<!CommunityInteractionsProvider>\(\)\s*\.)'
+      r'(?<!artworkProvider\.)'
       r'\b(createCommunityPost|createGroupPost|updateCommunityPost|'
       r'deleteCommunityPost|deleteRepost|deleteArtwork|'
       r'addComment|deleteComment)\s*\(',

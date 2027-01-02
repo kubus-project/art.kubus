@@ -995,6 +995,7 @@ void main() {
     await _pumpProfileLoads(tester);
     expect(pageReadStarted.isCompleted, isTrue);
 
+    AccountIdentity.setAccountKey('another-account');
     AccountIdentity.notifyListenersChanged();
     pendingPage.complete(_json(<String, Object?>{
       'relationship': 'documented',

@@ -62,9 +62,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await PublicFallbackService().resetForTesting();
     BackendApiService().setAuthTokenForTesting(null);
-    AccountSessionFixture.start(
-      accountId: 'marker-cache-${DateTime.now().microsecondsSinceEpoch}',
-    );
+    // A session that ends drops the markers read before; the tests are guests.
+    AccountSessionFixture.start();
+    AccountSessionFixture.end();
   });
 
   tearDown(() async {
