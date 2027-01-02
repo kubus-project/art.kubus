@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../models/institution.dart';
+import '../../../utils/programme_schedule.dart';
 
 enum GangAnimal { billy, rolli }
 
@@ -189,10 +190,7 @@ List<GangAnimal> gangAnimalsForShareSlot(int slot) {
 }
 
 int gangShareSlotForVenue(String venueId, DateTime localDay) {
-  final day = '${localDay.year.toString().padLeft(4, '0')}-'
-      '${localDay.month.toString().padLeft(2, '0')}-'
-      '${localDay.day.toString().padLeft(2, '0')}';
-  final input = utf8.encode('$venueId|$day');
+  final input = utf8.encode('$venueId|${dayText(localDay)}');
   var hash = 0x811c9dc5;
   for (final byte in input) {
     hash ^= byte;

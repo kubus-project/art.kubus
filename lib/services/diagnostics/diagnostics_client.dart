@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../config/config.dart';
 import '../backend_api_service.dart';
 import '../telemetry/kubus_client_context.dart';
-import '../telemetry/telemetry_uuid.dart';
+import '../../utils/uuid.dart';
 
 class DiagnosticsClient {
   DiagnosticsClient._();
@@ -44,7 +44,7 @@ class DiagnosticsClient {
     _lastSentBySignature[signature] = now;
 
     await _send({
-      'eventId': TelemetryUuid.v4(),
+      'eventId': randomUuid(),
       'source': source,
       'severity': normalizedSeverity,
       'message': message,

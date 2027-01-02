@@ -20,7 +20,6 @@ import 'optional_analytics_consent.dart';
 import 'telemetry_event.dart';
 import 'telemetry_event_queue.dart';
 import 'telemetry_sender.dart';
-import 'telemetry_uuid.dart';
 import '../../utils/uuid.dart';
 
 /// A grant and what was true at the moment it was given.
@@ -172,7 +171,7 @@ class TelemetryService {
     _observedConsentRevision = consent.revision;
     _initialized = true;
     if (!_enabled) return;
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _actorUserId = _actorFromSource(prefs);
     _entryAttribution = _loadEntryAttribution(prefs);
     _restoreSession(prefs);
@@ -303,7 +302,7 @@ class TelemetryService {
       // reporting, server version); rotating then would split an active
       // session and let once-per-session events fire again.
       if (!previous) {
-        _sessionId = TelemetryUuid.v4();
+        _sessionId = randomUuid();
         _sessionStartUtc = DateTime.now().toUtc();
         _refreshActorOnEnable();
         _startConsentedSession(_grantToStart);
@@ -442,7 +441,7 @@ class TelemetryService {
       KubusClientContext.instance.setEnabled(false);
     });
     if (_initialized) {
-      _sessionId = TelemetryUuid.v4();
+      _sessionId = randomUuid();
       _sessionStartUtc = DateTime.now().toUtc();
       if (_enabled) _syncClientContext();
     }
@@ -1129,7 +1128,7 @@ class TelemetryService {
 
     final metadata = _buildMetadata(extra: extra);
     final payload = AppTelemetryEvent(
-      eventId: TelemetryUuid.v4(),
+      eventId: randomUuid(),
       eventTimeUtc: DateTime.now().toUtc(),
       eventType: normalizedEventType,
       sessionId: _sessionId,
@@ -1222,7 +1221,7 @@ class TelemetryService {
     );
 
     final event = AppTelemetryEvent(
-      eventId: TelemetryUuid.v4(),
+      eventId: randomUuid(),
       eventTimeUtc: now,
       eventType: AppTelemetryEventTypes.screenDuration,
       sessionId: _sessionId,
@@ -1395,7 +1394,7 @@ class TelemetryService {
     _privacyEpoch += 1;
     await _privacyCleanup;
     await _queue.clear();
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _sessionStartUtc = DateTime.now().toUtc();
     _onceKeys.clear();
     if (!_enabled) return;
@@ -1409,7 +1408,7 @@ class TelemetryService {
     if (now.difference(_sessionStartUtc) < AppTelemetryConfig.sessionRotation) {
       return;
     }
-    _sessionId = TelemetryUuid.v4();
+    _sessionId = randomUuid();
     _sessionStartUtc = now;
     _onceKeys.clear();
     _syncClientContext();

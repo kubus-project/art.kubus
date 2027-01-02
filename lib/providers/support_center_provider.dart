@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
 import '../services/backend_api_service.dart';
+import '../utils/secure_bytes.dart';
 
 /// Failure categories for Support Center requests, mapped from the backend
 /// contract's status codes so every entry point shows the same copy.
@@ -151,25 +152,11 @@ class SupportCenterProvider extends ChangeNotifier {
   static String? accountKeyOf(String? token) {
     final value = (token ?? '').trim();
     if (value.isEmpty) return null;
-    final parts = value.split('.');
-    if (parts.length != 3) return value;
-    try {
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      );
-      if (payload is Map) {
-        for (final key in const <String>[
-          'id',
-          'userId',
-          'sub',
-          'walletAddress'
-        ]) {
-          final candidate = (payload[key] ?? '').toString().trim();
-          if (candidate.isNotEmpty) return '$key:$candidate';
-        }
-      }
-    } catch (_) {
-      // Fall through: the token itself is the identity.
+    final payload = tokenPayload(value);
+    if (payload == null) return value;
+    for (final key in const <String>['id', 'userId', 'sub', 'walletAddress']) {
+      final candidate = (payload[key] ?? '').toString().trim();
+      if (candidate.isNotEmpty) return '$key:$candidate';
     }
     return value;
   }

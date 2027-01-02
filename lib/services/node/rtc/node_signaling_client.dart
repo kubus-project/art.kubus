@@ -19,11 +19,11 @@
 library;
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../config/config.dart';
+import '../../../utils/secure_bytes.dart';
 
 /// Why a session could not be established, in terms the UI can act on.
 enum SignalingFailure {
@@ -305,12 +305,7 @@ class NodeSignalingClient {
   ///
   /// Random rather than sequential so a message cannot be predicted and
   /// pre-empted by anyone who has seen an earlier one.
-  String _messageId() {
-    final random = Random.secure();
-    return List<int>.generate(16, (_) => random.nextInt(256))
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-  }
+  String _messageId() => secureRandomHex(16);
 
   Future<Map<String, dynamic>> _emitWithAck(
     String event,

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -21,6 +20,7 @@ import 'node/rtc/node_rtc_connector.dart';
 import 'node/rtc/node_signaling_client.dart';
 import 'node/turn_configuration.dart';
 import 'storage_config.dart';
+import '../utils/secure_bytes.dart';
 
 /// A request the paired node rejected, carrying its stable error code.
 ///
@@ -284,14 +284,7 @@ class KubusNodeService {
   /// decoding in one place means a corrupt stored value fails here rather than
   /// somewhere deep in a handshake.
   Uint8List? get pairedPublicKey {
-    final encoded = _publicKeyBase64Url;
-    if (encoded == null || encoded.isEmpty) return null;
-    try {
-      final bytes = base64Url.decode(base64Url.normalize(encoded));
-      return bytes.length == 32 ? Uint8List.fromList(bytes) : null;
-    } on FormatException {
-      return null;
-    }
+    return _decodePublicKey(_publicKeyBase64Url ?? '');
   }
 
   /// Whether this pairing can support a verified remote connection.
@@ -541,10 +534,7 @@ class KubusNodeService {
     if (resolver == null) {
       throw StateError('Remote Node transport is unavailable.');
     }
-    final random = Random.secure();
-    String randomValue() => base64Url
-        .encode(List<int>.generate(32, (_) => random.nextInt(256)))
-        .replaceAll('=', '');
+    String randomValue() => encodeBase64Url(secureRandomBytes(32));
     final owner = _ownerOf();
     final epoch = _epoch;
     _requireSameOwner(owner, epoch);
@@ -849,8 +839,8 @@ class KubusNodeService {
 
   static Uint8List? _decodePublicKey(String encoded) {
     try {
-      final bytes = base64Url.decode(base64Url.normalize(encoded));
-      return bytes.length == 32 ? Uint8List.fromList(bytes) : null;
+      final bytes = decodeBase64Url(encoded);
+      return bytes.length == 32 ? bytes : null;
     } on FormatException {
       return null;
     }

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,6 +7,7 @@ import '../models/protected_action_requirements.dart';
 import '../utils/wallet_utils.dart';
 import 'account_identity.dart';
 import 'guest_session_service.dart';
+import '../utils/secure_bytes.dart';
 
 class OnboardingFlowProgress {
   final int lastSeenVersion;
@@ -575,8 +575,7 @@ class OnboardingStateService {
   static const _registrationPrefix = 'onboarding_registration_v1.';
 
   static String registrationKey({DateTime? now}) {
-    final random = Random.secure();
-    final id = base64Url.encode(List.generate(18, (_) => random.nextInt(256)));
+    final id = encodeBase64Url(secureRandomBytes(18));
     return '$_registrationPrefix${(now ?? DateTime.now()).millisecondsSinceEpoch}.$id';
   }
 

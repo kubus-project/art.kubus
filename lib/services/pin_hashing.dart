@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 import '../utils/constant_time_equals.dart';
+import '../utils/secure_bytes.dart';
 
 enum PinVerifyOutcome {
   success,
@@ -71,10 +71,7 @@ PinHashV1 derivePinHashV1(
   String pin, {
   int iterations = 120000,
 }) {
-  final random = Random.secure();
-  final salt = Uint8List.fromList(
-    List<int>.generate(16, (_) => random.nextInt(256)),
-  );
+  final salt = secureRandomBytes(16);
   final derived = _pbkdf2HmacSha256(
     utf8.encode(pin),
     salt,
@@ -148,11 +145,5 @@ Uint8List _pbkdf2HmacSha256(
   return derivator.process(Uint8List.fromList(password));
 }
 
-String _sha256Hex(String input) {
-  final digest = SHA256Digest().process(Uint8List.fromList(utf8.encode(input)));
-  final sb = StringBuffer();
-  for (final b in digest) {
-    sb.write(b.toRadixString(16).padLeft(2, '0'));
-  }
-  return sb.toString();
-}
+String _sha256Hex(String input) =>
+    hexOf(SHA256Digest().process(Uint8List.fromList(utf8.encode(input))));

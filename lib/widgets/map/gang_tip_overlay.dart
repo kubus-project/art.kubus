@@ -12,6 +12,7 @@ import '../map_overlay_blocker.dart';
 import '../common/kubus_icon.dart';
 import '../common/kubus_offset_block.dart';
 import '../common/kubus_pressable.dart';
+import '../../utils/programme_schedule.dart';
 
 @immutable
 class GangTipOverlayCardLayout {
@@ -80,7 +81,7 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
   String? _loadingKey;
   bool _dismissed = false;
 
-  String get _currentKey => '${widget.venueId}|${_dayKey(widget.localDay)}';
+  String get _currentKey => '${widget.venueId}|${dayText(widget.localDay)}';
 
   @override
   void initState() {
@@ -92,7 +93,7 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
   void didUpdateWidget(covariant GangTipOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.venueId != widget.venueId ||
-        _dayKey(oldWidget.localDay) != _dayKey(widget.localDay)) {
+        dayText(oldWidget.localDay) != dayText(widget.localDay)) {
       _loadedKey = null;
       _loadingKey = null;
       _dismissed = false;
@@ -122,10 +123,6 @@ class _GangTipOverlayState extends State<GangTipOverlay> {
     setState(() => _dismissed = true);
     unawaited(_store.dismiss(widget.venueId, widget.localDay));
   }
-
-  String _dayKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
-      '${day.month.toString().padLeft(2, '0')}-'
-      '${day.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {

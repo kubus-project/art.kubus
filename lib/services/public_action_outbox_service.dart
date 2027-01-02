@@ -9,9 +9,9 @@ import '../config/config.dart';
 import 'http_client_factory.dart';
 import 'public_fallback_service.dart';
 import 'solana_wallet_service.dart';
-import 'telemetry/telemetry_uuid.dart';
 import 'storage_config.dart';
 import '../utils/stable_json.dart';
+import '../utils/uuid.dart';
 
 /// A stored payload in the order in which it is signed.
 Map<String, dynamic> _queuedPayload(dynamic raw) =>
@@ -275,7 +275,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     final normalizedEntityType = draft.entityType.trim().toLowerCase();
     final createdAt = DateTime.now().toUtc().toIso8601String();
     final payload = stableJson(draft.payload) as Map<String, dynamic>;
-    final clientActionId = TelemetryUuid.v4();
+    final clientActionId = randomUuid();
     final message = stableJsonEncode(<String, dynamic>{
       'actionType': normalizedActionType,
       'clientActionId': clientActionId,

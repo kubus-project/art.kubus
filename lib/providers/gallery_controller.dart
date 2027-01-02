@@ -1,9 +1,7 @@
-import 'dart:convert';
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
 import '../models/gallery_presentation.dart';
+import '../utils/secure_bytes.dart';
 
 class GalleryController extends ChangeNotifier {
   GalleryController({
@@ -76,7 +74,7 @@ class GalleryController extends ChangeNotifier {
     final base = draft;
     if (base == null || !dirty || _draftStale) return;
     await _operation(() async {
-      _pendingSave ??= _mutationId();
+      _pendingSave ??= encodeBase64Url(secureRandomBytes(18));
       await _api.saveGalleryDraft(
         host,
         expectedRevision: base.revision,
@@ -98,7 +96,7 @@ class GalleryController extends ChangeNotifier {
       return;
     }
     await _operation(() async {
-      _pendingPublish ??= _mutationId();
+      _pendingPublish ??= encodeBase64Url(secureRandomBytes(18));
       await _api.publishGallery(
         host,
         expectedRevision: base.revision,
@@ -226,11 +224,6 @@ class GalleryController extends ChangeNotifier {
       _busy = false;
       if (isCurrent) notifyListeners();
     }
-  }
-
-  static String _mutationId() {
-    final random = Random.secure();
-    return base64Url.encode(List.generate(18, (_) => random.nextInt(256)));
   }
 
   @override

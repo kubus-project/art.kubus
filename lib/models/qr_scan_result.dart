@@ -42,7 +42,7 @@ class QRScanResult {
       return _parseSolanaUri(trimmed);
     }
 
-    if (_isValidSolanaAddress(trimmed)) {
+    if (isSolanaAddress(trimmed)) {
       return QRScanResult(address: trimmed, rawValue: trimmed);
     }
 
@@ -58,7 +58,7 @@ class QRScanResult {
         address = uri.host;
       }
 
-      if (address.isEmpty || !_isValidSolanaAddress(address)) {
+      if (address.isEmpty || !isSolanaAddress(address)) {
         return null;
       }
 
@@ -89,7 +89,8 @@ class QRScanResult {
       _plainDecimalPattern.hasMatch(value) &&
       RegExp(r'[1-9]').hasMatch(value);
 
-  static bool _isValidSolanaAddress(String value) {
+  /// Whether [value] is a public key on Solana.
+  static bool isSolanaAddress(String value) {
     try {
       Ed25519HDPublicKey.fromBase58(value);
       return true;

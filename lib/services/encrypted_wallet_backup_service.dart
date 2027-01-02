@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
 import 'solana_wallet_service.dart';
+import '../utils/secure_bytes.dart';
 
 /// What went wrong with a wallet backup, for the words on the page.
 enum WalletBackupProblem { password, noBackup, noPhrase, passkeys, other }
@@ -225,7 +225,6 @@ class EncryptedWalletBackupService {
   static const int _nonceLength = 12;
 
   final SolanaWalletService _solanaWalletService;
-  final Random _random = Random.secure();
   final AesGcm _aesGcm = AesGcm.with256bits();
 
   Map<String, dynamic> defaultKdfParams() {
@@ -235,20 +234,6 @@ class EncryptedWalletBackupService {
       'parallelism': _argonParallelism,
       'hashLength': _dekLength,
     };
-  }
-
-  Uint8List _randomBytes(int length) {
-    return Uint8List.fromList(
-      List<int>.generate(length, (_) => _random.nextInt(256)),
-    );
-  }
-
-  Uint8List _decodeBase64Url(String value) {
-    return Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
-  }
-
-  String _encodeBase64Url(List<int> bytes) {
-    return base64UrlEncode(bytes).replaceAll('=', '');
   }
 
   Argon2id _buildArgon2(Map<String, dynamic> kdfParams) {
@@ -287,10 +272,10 @@ class EncryptedWalletBackupService {
       );
     }
 
-    final saltBytes = _randomBytes(_saltLength);
-    final dekBytes = _randomBytes(_dekLength);
-    final wrappedDekNonceBytes = _randomBytes(_nonceLength);
-    final mnemonicNonceBytes = _randomBytes(_nonceLength);
+    final saltBytes = secureRandomBytes(_saltLength);
+    final dekBytes = secureRandomBytes(_dekLength);
+    final wrappedDekNonceBytes = secureRandomBytes(_nonceLength);
+    final mnemonicNonceBytes = secureRandomBytes(_nonceLength);
     final kdfParams = defaultKdfParams();
     final argon2 = _buildArgon2(kdfParams);
     final keyEncryptionKey = await argon2.deriveKeyFromPassword(
@@ -314,13 +299,13 @@ class EncryptedWalletBackupService {
       version: backupVersion,
       kdfName: kdfName,
       kdfParams: kdfParams,
-      salt: _encodeBase64Url(saltBytes),
-      wrappedDekNonce: _encodeBase64Url(wrappedDekNonceBytes),
-      wrappedDekCiphertext: _encodeBase64Url(
+      salt: encodeBase64Url(saltBytes),
+      wrappedDekNonce: encodeBase64Url(wrappedDekNonceBytes),
+      wrappedDekCiphertext: encodeBase64Url(
         wrappedDekSecretBox.concatenation(nonce: false),
       ),
-      mnemonicNonce: _encodeBase64Url(mnemonicNonceBytes),
-      mnemonicCiphertext: _encodeBase64Url(
+      mnemonicNonce: encodeBase64Url(mnemonicNonceBytes),
+      mnemonicCiphertext: encodeBase64Url(
         mnemonicSecretBox.concatenation(nonce: false),
       ),
     );
@@ -330,8 +315,8 @@ class EncryptedWalletBackupService {
     required String ciphertext,
     required String nonce,
   }) {
-    final combinedBytes = _decodeBase64Url(ciphertext);
-    final nonceBytes = _decodeBase64Url(nonce);
+    final combinedBytes = decodeBase64Url(ciphertext);
+    final nonceBytes = decodeBase64Url(nonce);
     final macLength = _aesGcm.macAlgorithm.macLength;
 
     if (combinedBytes.length < macLength) {
@@ -363,7 +348,7 @@ class EncryptedWalletBackupService {
       final argon2 = _buildArgon2(backupDefinition.kdfParams);
       final keyEncryptionKey = await argon2.deriveKeyFromPassword(
         password: recoveryPassword,
-        nonce: _decodeBase64Url(backupDefinition.salt),
+        nonce: decodeBase64Url(backupDefinition.salt),
       );
 
       final wrappedDek = _secretBoxFromStoredCiphertext(

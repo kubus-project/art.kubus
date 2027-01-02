@@ -3,9 +3,9 @@ import 'dart:async';
 import '../telemetry/optional_analytics_consent.dart';
 
 import '../../config/config.dart';
-import '../telemetry/telemetry_uuid.dart';
 import 'meta_pixel_bridge_stub.dart'
     if (dart.library.js_interop) 'meta_pixel_bridge_web.dart';
+import '../../utils/uuid.dart';
 
 /// Feature-flagged bridge to Meta's browser pixel.
 ///
@@ -82,7 +82,7 @@ class MetaConversionAdapter {
     try {
       await MetaPixelBridge.track(
         eventName: eventName,
-        eventId: TelemetryUuid.v4(),
+        eventId: randomUuid(),
         parameters: parameters,
       );
     } catch (e) {

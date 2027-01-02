@@ -28,6 +28,12 @@ class TokenAccountHolding {
     this.state = 'unknown',
     this.isAssociatedTokenAccount = false,
   });
+
+  /// A frozen account holds its units but cannot send them.
+  bool get isSpendable {
+    final known = state.trim().toLowerCase();
+    return known.isEmpty || known == 'initialized';
+  }
 }
 
 class Token {

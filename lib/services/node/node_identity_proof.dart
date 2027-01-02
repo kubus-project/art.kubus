@@ -21,12 +21,12 @@
 library;
 
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 import '../../utils/constant_time_equals.dart';
+import '../../utils/secure_bytes.dart';
 
 /// The protocol both sides build the signed message from.
 ///
@@ -89,12 +89,8 @@ class NodeIdentityChallenge {
   /// Fresh 32 random bytes. A repeated nonce would let a recorded proof be
   /// replayed, so this is generated from a cryptographic source every time.
   factory NodeIdentityChallenge.generate({required String sessionId}) {
-    final source = Random.secure();
-    final nonce = Uint8List(_nonceLength);
-    for (var i = 0; i < _nonceLength; i++) {
-      nonce[i] = source.nextInt(256);
-    }
-    return NodeIdentityChallenge(nonce: nonce, sessionId: sessionId);
+    return NodeIdentityChallenge(
+        nonce: secureRandomBytes(_nonceLength), sessionId: sessionId);
   }
 
   final Uint8List nonce;
@@ -188,7 +184,7 @@ Future<void> verifyNodeIdentityProof({
     throw const NodeIdentityException(NodeIdentityFailure.notPaired);
   }
 
-  final presentedKey = _decodeBase64Url(response['publicKey']);
+  final presentedKey = _bytesOrNull(response['publicKey']);
   final signature = _decodeBase64(response['signature']);
   final protocolVersion = response['protocolVersion'];
   final sessionId = response['sessionId'];
@@ -242,10 +238,10 @@ Future<void> verifyNodeIdentityProof({
   }
 }
 
-Uint8List? _decodeBase64Url(Object? value) {
+Uint8List? _bytesOrNull(Object? value) {
   if (value is! String || value.isEmpty) return null;
   try {
-    return Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
+    return decodeBase64Url(value);
   } on FormatException {
     return null;
   }

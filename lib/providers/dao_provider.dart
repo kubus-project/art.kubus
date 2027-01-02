@@ -4,9 +4,9 @@ import '../config/config.dart';
 import '../models/dao.dart';
 import '../services/backend_api_service.dart';
 import '../services/dao_signed_envelope_service.dart';
-import '../services/telemetry/telemetry_uuid.dart';
 import '../services/solana_wallet_service.dart';
 import 'wallet_provider.dart';
+import '../utils/uuid.dart';
 
 /// The four lists the governance pages read.
 enum DaoList { proposals, votes, delegates, transactions }
@@ -253,7 +253,7 @@ class DAOProvider extends ChangeNotifier {
   }) async {
     try {
       final api = BackendApiService();
-      final proposalId = TelemetryUuid.v4();
+      final proposalId = randomUuid();
       final signedEnvelope = await _signEnvelope(
         actionType: DAOSignedActionType.proposalCreate,
         referenceId: proposalId,

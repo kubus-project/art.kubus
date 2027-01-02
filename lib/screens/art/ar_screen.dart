@@ -2493,7 +2493,7 @@ class _ARScreenState extends State<ARScreen>
       case 'place':
         final previewLoading = _isSplatLoading || _isPlacementPreviewLoading;
         final canConfirm =
-            _placement.canConfirm && !previewLoading && !_isConfirmingPlacement;
+            _placement.canAdjust && !previewLoading && !_isConfirmingPlacement;
         return ArPrimaryAction(
           label: canConfirm || _isConfirmingPlacement
               ? l10n.arPlacementConfirm
@@ -2623,7 +2623,7 @@ class _ARScreenState extends State<ARScreen>
       case 'place':
         // One contextual primary action: arm an artwork, then confirm the
         // previewed placement once the user has chosen a surface.
-        if (_placement.canConfirm) {
+        if (_placement.canAdjust) {
           unawaited(_confirmPlacement());
         } else {
           _placeArtwork();
@@ -3531,7 +3531,7 @@ class _ARScreenState extends State<ARScreen>
     final transform = _placement.transform;
     final artworkId = _placement.artworkId;
     if (transform == null || artworkId == null) return;
-    if (!_placement.canConfirm ||
+    if (!_placement.canAdjust ||
         _isSplatLoading ||
         _isPlacementPreviewLoading ||
         _isConfirmingPlacement) {

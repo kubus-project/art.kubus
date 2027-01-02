@@ -9,8 +9,8 @@ import '../services/backend_api_service.dart';
 import '../services/achievement_service.dart';
 import '../services/map_marker_service.dart';
 import '../services/telemetry/telemetry_service.dart';
-import '../services/telemetry/telemetry_uuid.dart';
 import '../utils/map_viewport_utils.dart';
+import '../utils/uuid.dart';
 
 class MarkerManagementProvider extends ChangeNotifier {
   MarkerManagementProvider({
@@ -347,7 +347,7 @@ class MarkerManagementProvider extends ChangeNotifier {
 
       clientNonce = meta['clientNonce']?.toString().trim();
       if (clientNonce != null && clientNonce.isEmpty) clientNonce = null;
-      clientNonce ??= TelemetryUuid.v4();
+      clientNonce ??= randomUuid();
 
       meta['clientNonce'] = clientNonce;
       meta.putIfAbsent(

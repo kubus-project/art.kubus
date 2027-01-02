@@ -1044,10 +1044,6 @@ class ArtKubus extends StatefulWidget {
       _ArtKubusState._buildAppRoute(settings);
   const ArtKubus({super.key});
 
-  @visibleForTesting
-  static Route<dynamic> buildRouteForTesting(RouteSettings settings) =>
-      _ArtKubusState._buildAppRoute(settings);
-
   @override
   State<ArtKubus> createState() => _ArtKubusState();
 }

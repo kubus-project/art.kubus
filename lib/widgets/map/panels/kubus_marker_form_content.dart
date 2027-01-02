@@ -137,7 +137,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         _resolveInitialSubjectType(widget.initialSubjectType);
     _selectedMarkerType = _selectedSubjectType.defaultMarkerType;
     _isCommunity = _isStreetArtSelection();
-    _fill(_categoryController, _selectedSubjectType.defaultCategory);
+    _fill(_categoryController, _selectedSubjectType.label);
     _latController = TextEditingController(
         text: _initialLat = widget.initialPosition.latitude.toStringAsFixed(6));
     _lngController = TextEditingController(
@@ -295,8 +295,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     };
   }
 
-  bool _subjectSelectionRequired(MarkerSubjectType type) =>
-      type != MarkerSubjectType.misc && type != MarkerSubjectType.streetArt;
   MarkerSubjectType _resolveInitialSubjectType(MarkerSubjectType requested) {
     if (_allowedTypes.contains(requested)) {
       return requested;
@@ -381,7 +379,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       )) {
         _isCommunity = true;
       }
-      _fill(_categoryController, type.defaultCategory);
+      _fill(_categoryController, type.label);
 
       final options = _subjectOptionsByType[_selectedSubjectType] ?? [];
       _selectedSubject = options.isNotEmpty ? options.first : null;
@@ -433,7 +431,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final choices = _subjectOptionsByType[_selectedSubjectType] ?? [];
-    final requiredSubject = _subjectSelectionRequired(_selectedSubjectType);
+    final requiredSubject = _selectedSubjectType.needsRecord;
     final subjectsFailed = requiredSubject &&
         !_refreshing &&
         _subjectData.failed.contains(_selectedSubjectType);
@@ -644,8 +642,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
       );
       return;
     }
-    if (_subjectSelectionRequired(_selectedSubjectType) &&
-        _selectedSubject == null) {
+    if (_selectedSubjectType.needsRecord && _selectedSubject == null) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.mapMarkerDialogSelectSubjectToast)),
       );

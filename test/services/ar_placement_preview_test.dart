@@ -862,7 +862,6 @@ void main() {
       expect(placement.canAdjust, isFalse,
           reason:
               'moving an anchor the session cannot localize is meaningless');
-      expect(placement.canConfirm, isFalse);
       expect(tracking.nodes, hasLength(1),
           reason: 'the node stays; only the operations are disabled');
     });
@@ -876,7 +875,6 @@ void main() {
       await preview.sync(placement);
 
       expect(placement.canAdjust, isTrue);
-      expect(placement.canConfirm, isTrue);
 
       placement.scaleBy(1.5);
       await preview.sync(placement);

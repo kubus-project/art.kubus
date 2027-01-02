@@ -164,7 +164,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
       unawaited(promotions.loadMyRequests().catchError((_) {}));
     }
 
-    final today = civilDay(DateTime.now()).toIso8601String().split('T').first;
+    final today = dayText(DateTime.now());
     final events = context.read<EventsProvider?>();
     if (events != null && AppConfig.isFeatureEnabled('events')) {
       unawaited(events.loadInstitutionProgramme(id));
@@ -1305,7 +1305,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
   static EventScheduleTime? _schedule(DateTime? day, DateTime? instant) =>
       day != null
           ? EventScheduleTime.parse(
-              day.toIso8601String().split('T').first,
+              dayText(day),
               hasTime: false,
             )
           : EventScheduleTime.parse(instant);

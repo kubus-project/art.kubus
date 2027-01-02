@@ -16,13 +16,8 @@ extension PaymentIntent on QRScanResult {
   }
 }
 
-bool _spendable(TokenAccountHolding account) {
-  final state = account.state.trim().toLowerCase();
-  return state.isEmpty || state == 'initialized';
-}
-
 BigInt spendableUnits(List<TokenAccountHolding> accounts) =>
-    accounts.where(_spendable).fold(BigInt.zero,
+    accounts.where((account) => account.isSpendable).fold(BigInt.zero,
         (sum, account) => sum + TokenAmounts.parseRawUnits(account.rawAmount));
 
 class SplitTokenBalance implements Exception {
@@ -34,10 +29,10 @@ class SplitTokenBalance implements Exception {
 Map<String, String>? transferSources(
     List<TokenAccountHolding> accounts, Map<String, BigInt> legs) {
   final remaining = {
-    for (final account in accounts.where(_spendable))
+    for (final account in accounts.where((account) => account.isSpendable))
       account.address: TokenAmounts.parseRawUnits(account.rawAmount),
   };
-  final ordered = accounts.where(_spendable).toList()
+  final ordered = accounts.where((account) => account.isSpendable).toList()
     ..sort((a, b) {
       if (a.isAssociatedTokenAccount != b.isAssociatedTokenAccount) {
         return a.isAssociatedTokenAccount ? -1 : 1;

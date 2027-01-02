@@ -124,14 +124,10 @@ class ArPlacementController extends ChangeNotifier {
           _state == ArPlacementState.placed ||
           _state == ArPlacementState.adjusting);
 
-  /// Adjustment requires live tracking: moving an anchor the session cannot
-  /// currently localize would place it somewhere arbitrary.
+  /// Whether the placed work may be moved or confirmed. Both require live
+  /// tracking: an anchor the session cannot currently localize would end up
+  /// somewhere arbitrary.
   bool get canAdjust =>
-      _isTracking &&
-      (_state == ArPlacementState.placed ||
-          _state == ArPlacementState.adjusting);
-
-  bool get canConfirm =>
       _isTracking &&
       (_state == ArPlacementState.placed ||
           _state == ArPlacementState.adjusting);
@@ -270,7 +266,7 @@ class ArPlacementController extends ChangeNotifier {
 
   /// Commits the placement.
   void confirm() {
-    if (!canConfirm) return;
+    if (!canAdjust) return;
     _state = ArPlacementState.confirmed;
     notifyListeners();
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../models/account_security.dart';
 import '../../services/auth/two_factor_required.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/kubus_date_format.dart';
@@ -89,7 +90,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
   }
 
   String get _normalizedRecoveryCode =>
-      _recoveryCode.text.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+      twoFactorRecoveryCode(_recoveryCode.text);
 
   bool get _complete =>
       (!_off || _password.text.isNotEmpty) &&

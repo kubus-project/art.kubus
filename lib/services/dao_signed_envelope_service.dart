@@ -1,6 +1,6 @@
 import '../models/dao.dart';
-import 'telemetry/telemetry_uuid.dart';
 import '../utils/stable_json.dart';
+import '../utils/uuid.dart';
 
 class DAOSignedEnvelopeService {
   const DAOSignedEnvelopeService();
@@ -18,12 +18,12 @@ class DAOSignedEnvelopeService {
         stableJson(references ?? const {}) as Map<String, dynamic>;
     final resolvedTimestamp = DateTime.now().toUtc();
     final envelope = DAOSignedEnvelope.unsigned(
-      actionId: TelemetryUuid.v4(),
+      actionId: randomUuid(),
       actionType: actionType,
       walletAddress: walletAddress.trim(),
       publicKey: walletAddress.trim(),
       timestamp: resolvedTimestamp,
-      nonce: TelemetryUuid.v4(),
+      nonce: randomUuid(),
       payload: normalizedPayload,
       references: normalizedReferences,
       referenceId: referenceId,

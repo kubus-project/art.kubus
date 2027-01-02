@@ -1087,14 +1087,14 @@ class SolanaWalletService {
     required BigInt rawAmount,
   }) {
     for (final account in ownedTokenAccounts) {
-      if (!_isSpendableTokenAccount(account)) continue;
+      if (!account.isSpendable) continue;
       if (account.isAssociatedTokenAccount &&
           _parseRawTokenAmount(account.rawAmount) >= rawAmount) {
         return account;
       }
     }
     for (final account in ownedTokenAccounts) {
-      if (!_isSpendableTokenAccount(account)) continue;
+      if (!account.isSpendable) continue;
       if (_parseRawTokenAmount(account.rawAmount) >= rawAmount) {
         return account;
       }
@@ -1154,7 +1154,7 @@ class SolanaWalletService {
           'Selected source token account is not owned by this wallet for mint $mint.',
         );
       }
-      if (!_isSpendableTokenAccount(matchedSource)) {
+      if (!matchedSource.isSpendable) {
         throw SolanaWalletSendException(
           'Selected source token account is not spendable (state: ${matchedSource.state}).',
         );
@@ -1177,7 +1177,7 @@ class SolanaWalletService {
     if (selected == null) {
       final totalRawBalance = ownedTokenAccounts.fold<BigInt>(
         BigInt.zero,
-        (sum, account) => _isSpendableTokenAccount(account)
+        (sum, account) => account.isSpendable
             ? sum + _parseRawTokenAmount(account.rawAmount)
             : sum,
       );
@@ -1692,11 +1692,6 @@ class SolanaWalletService {
     final normalized = rawAmount.trim();
     if (normalized.isEmpty) return BigInt.zero;
     return BigInt.tryParse(normalized) ?? BigInt.zero;
-  }
-
-  bool _isSpendableTokenAccount(TokenAccountHolding account) {
-    final state = account.state.trim().toLowerCase();
-    return state.isEmpty || state == 'initialized';
   }
 
   Future<SubmittedSolanaTransactionRecord> _sendInstructions(

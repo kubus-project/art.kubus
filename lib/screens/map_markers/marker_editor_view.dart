@@ -18,7 +18,6 @@ import '../../providers/wallet_provider.dart';
 import '../../widgets/inline_loading.dart';
 import '../../services/backend_api_service.dart';
 import '../../services/storage_config.dart';
-import '../../services/telemetry/telemetry_uuid.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/map_marker_subject_loader.dart';
@@ -36,6 +35,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/map/marker_model.dart';
 import '../../utils/map_coordinate_rules.dart';
+import '../../utils/uuid.dart';
 
 class MarkerEditorView extends StatefulWidget {
   const MarkerEditorView({
@@ -89,7 +89,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   bool _markerSignerPrepareStarted = false;
   bool _markerSignerReady = false;
   bool Function()? _markerEditorAccountStillCurrent;
-  late final String _draftClientNonce = TelemetryUuid.v4();
+  late final String _draftClientNonce = randomUuid();
   late String _savedSnapshot;
   final Set<String> _deleteDialogOpenMarkerIds = <String>{};
   final Set<String> _deleteInFlightMarkerIds = <String>{};
@@ -391,9 +391,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     }
   }
 
-  bool _subjectSelectionRequired(MarkerSubjectType type) =>
-      type != MarkerSubjectType.misc && type != MarkerSubjectType.streetArt;
-
   static const int _subjectSubtitleMetadataMaxLength = 600;
 
   String _truncateMetadataText(String input, int maxLength) {
@@ -453,7 +450,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       if (widget.isNew) {
         _markerType = _subjectType.defaultMarkerType;
         if (_categoryController.text.trim().isEmpty) {
-          _categoryController.text = _subjectType.defaultCategory;
+          _categoryController.text = _subjectType.label;
         }
       }
 
@@ -566,7 +563,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       if (type == MarkerSubjectType.streetArt) {
         _isCommunity = true;
       }
-      _categoryController.text = type.defaultCategory;
+      _categoryController.text = type.label;
 
       final options =
           _subjectOptionsByType[type] ?? const <MarkerSubjectOption>[];
@@ -732,7 +729,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       return;
     }
 
-    if (_subjectSelectionRequired(_subjectType) && _subject == null) {
+    if (_subjectType.needsRecord && _subject == null) {
       // Only a marker whose link was not touched may be saved without one.
       if (widget.isNew || _subjectTypeChanged || _subjectSelectionChanged) {
         messenger.showKubusSnackBar(
@@ -931,7 +928,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       final payload = <String, dynamic>{
         'name': _nameController.text.trim(),
         'description': _descriptionController.text.trim(),
-        'category': category.isEmpty ? _subjectType.defaultCategory : category,
+        'category': category.isEmpty ? _subjectType.label : category,
         // Backend DB constraint expects marker_type in {geolocation,image,qr,nfc}.
         // The app-level semantic type (artwork/event/etc.) is stored in markerType.
         'type': 'geolocation',
@@ -1299,7 +1296,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   Widget _subjectLink(AppLocalizations l10n, String typeLabel) {
     final subjectOptions =
         _subjectOptionsByType[_subjectType] ?? const <MarkerSubjectOption>[];
-    final required = _subjectSelectionRequired(_subjectType);
+    final required = _subjectType.needsRecord;
     final storedTitle =
         widget.isNew || _subjectTypeChanged || _subjectSelectionChanged
             ? ''

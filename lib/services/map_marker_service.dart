@@ -16,7 +16,7 @@ import 'storage_config.dart';
 import 'socket_service.dart';
 import 'telemetry/contribution_type.dart';
 import 'telemetry/telemetry_service.dart';
-import 'telemetry/telemetry_uuid.dart';
+import '../utils/uuid.dart';
 
 @immutable
 class _MarkerCacheEntry {
@@ -1190,7 +1190,7 @@ class MapMarkerService {
       };
       clientNonce = mergedMetadata['clientNonce']?.toString().trim();
       if (clientNonce != null && clientNonce.isEmpty) clientNonce = null;
-      clientNonce ??= TelemetryUuid.v4();
+      clientNonce ??= randomUuid();
       mergedMetadata['clientNonce'] = clientNonce;
       mergedMetadata.putIfAbsent(
         'clientCreatedAtMs',

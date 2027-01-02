@@ -6,11 +6,11 @@ import 'package:image_picker/image_picker.dart';
 import '../config/config.dart';
 import '../l10n/app_localizations.dart';
 import '../services/backend_api_service.dart';
-import '../services/telemetry/telemetry_uuid.dart';
 import '../utils/image_dimensions.dart';
 import 'community_upload_feedback.dart';
 import 'community_post_media.dart';
 import 'community_video_poster.dart';
+import '../utils/uuid.dart';
 
 /// Maximum images and videos in one Community post, counted together.
 const int kCommunityComposerMaxMediaItems = 10;
@@ -135,7 +135,7 @@ class CommunityComposerMediaController extends ChangeNotifier {
   int get remainingSlots => maxItems - _items.length;
   // Reuse the logical submission key after an ambiguous create failure.
   String? _submissionKey;
-  String get submissionKey => _submissionKey ??= TelemetryUuid.v4();
+  String get submissionKey => _submissionKey ??= randomUuid();
 
   /// True from the first upload until the publish settles. The tray and every
   /// mutator follow this, so the post cannot change while it is being sent.

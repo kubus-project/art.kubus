@@ -368,11 +368,6 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
   bool get debugShowPreferredGoogleContinuation =>
       _showPreferredGoogleContinuation;
 
-  AuthOrigin get _googlePostAuthOrigin =>
-      widget.googleAuthOrigin == 'onboarding'
-          ? AuthOrigin.googleOnboarding
-          : AuthOrigin.google;
-
   @override
   void initState() {
     super.initState();
@@ -850,7 +845,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
             open: () => mounted),
       );
       if (result == null || !mounted || !owner.current) return;
-      await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+      await _handleAuthSuccess(result,
+          origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
     } catch (e) {
       if (!mounted || !owner.current) return;
       widget.onError?.call(e);
@@ -1097,7 +1093,8 @@ class _AuthMethodsPanelState extends State<AuthMethodsPanel>
                 open: () => mounted),
           );
           if (result == null || !mounted || !owner.current) return;
-          await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+          await _handleAuthSuccess(result,
+              origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
         } finally {
           if (mounted) {
             setState(() => _isGoogleSubmitting = false);

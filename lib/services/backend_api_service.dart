@@ -65,7 +65,6 @@ import 'media_upload_optimizer.dart';
 import 'telemetry/browser_privacy_signal.dart';
 import 'telemetry/kubus_client_context.dart';
 import 'telemetry/optional_analytics_consent.dart';
-import 'telemetry/telemetry_uuid.dart';
 import 'node/turn_configuration.dart';
 import 'account_identity.dart';
 
@@ -74,6 +73,7 @@ import '../models/spatial_source_intake.dart';
 import '../models/spatial_mask_review.dart';
 import '../utils/uuid.dart';
 import 'storage_config.dart';
+import '../utils/secure_bytes.dart';
 
 part 'backend_api_service_auth_helpers.dart';
 part 'backend_api_service_institution_follow.dart';
@@ -1018,25 +1018,11 @@ class BackendApiService
   /// The canonical wallet currently preferred for wallet-scoped API requests.
   String? get preferredWalletAddress => _preferredWalletCanonical;
 
-  Map<String, dynamic>? _tryDecodeJwtPayload(String token) {
-    try {
-      final parts = token.split('.');
-      if (parts.length < 2) return null;
-      final payload = base64Url.normalize(parts[1]);
-      final decoded = utf8.decode(base64Url.decode(payload));
-      final parsed = jsonDecode(decoded);
-      if (parsed is Map<String, dynamic>) return parsed;
-    } catch (_) {
-      // Invalid optional token claims are ignored.
-    }
-    return null;
-  }
-
   String? _tryExtractWalletFromToken(String? token) {
     if (!AppConfig.web3Enabled) return null;
     final t = (token ?? '').trim();
     if (t.isEmpty) return null;
-    final payload = _tryDecodeJwtPayload(t);
+    final payload = tokenPayload(t);
     if (payload == null) return null;
 
     // Prefer explicit wallet claims first.
@@ -1500,7 +1486,7 @@ class BackendApiService
       try {
         final context = KubusClientContext.instance.snapshot;
         final payload = <String, dynamic>{
-          'eventId': TelemetryUuid.v4(),
+          'eventId': randomUuid(),
           'source': 'flutter_http',
           'severity': status >= 500 ? 'error' : 'warning',
           'message': 'HTTP $status ${method.toUpperCase()} $path',
@@ -1660,7 +1646,7 @@ class BackendApiService
   /// The account a token belongs to: its wallet and user id from the payload.
   /// Empty when the token cannot be read.
   String _authIdentityOf(String? token) {
-    final payload = _tryDecodeJwtPayload((token ?? '').trim());
+    final payload = tokenPayload((token ?? '').trim());
     if (payload == null) return '';
     final wallet = _tryExtractWalletFromToken(token) ?? '';
     final userId = (payload['user_id'] ?? payload['id'] ?? payload['sub'] ?? '')
@@ -1671,7 +1657,7 @@ class BackendApiService
 
   // A wallet address is not proof of an account. Reject conflicting claims.
   String? _tokenAccountId(String? token) {
-    final claims = _tryDecodeJwtPayload(token ?? '');
+    final claims = tokenPayload(token ?? '');
     String? id;
     for (final name in const ['id', 'user_id', 'sub']) {
       final value = claims?[name];
@@ -1689,7 +1675,7 @@ class BackendApiService
   /// The stable id of the account a token belongs to, for the device records
   /// kept per account. Empty when the token cannot be read (a guest).
   String _accountKeyOf(String? token) {
-    final payload = _tryDecodeJwtPayload((token ?? '').trim());
+    final payload = tokenPayload((token ?? '').trim());
     if (payload == null) return '';
     for (final claim in const ['user_id', 'id', 'sub']) {
       final value = (payload[claim] ?? '').toString().trim();
@@ -4656,7 +4642,7 @@ class BackendApiService
   Map<String, dynamic>? getCurrentAuthTokenClaims() {
     final token = (_authToken ?? '').trim();
     if (token.isEmpty) return null;
-    return _tryDecodeJwtPayload(token);
+    return tokenPayload(token);
   }
 
   /// Returns normalized email claim from current auth token, if present.
@@ -8125,7 +8111,7 @@ class BackendApiService
         locationLng: locationLng,
       );
 
-      requestBody['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
+      requestBody['idempotencyKey'] = idempotencyKey ?? randomUuid();
       final response = await _post(
         Uri.parse('$baseUrl/api/community/posts'),
         headers: _getHeaders(),
@@ -8608,7 +8594,7 @@ class BackendApiService
         locationName: locationName,
       );
 
-      body['idempotencyKey'] = idempotencyKey ?? TelemetryUuid.v4();
+      body['idempotencyKey'] = idempotencyKey ?? randomUuid();
       final response = await _post(
         Uri.parse('$baseUrl/api/groups/$groupId/posts'),
         headers: _getHeaders(),

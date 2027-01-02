@@ -279,7 +279,6 @@ void main() {
       controller.setTracking(false);
 
       expect(controller.canAdjust, isFalse);
-      expect(controller.canConfirm, isFalse);
 
       controller.rotateBy(1);
       controller.scaleBy(2);

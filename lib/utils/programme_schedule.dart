@@ -644,3 +644,6 @@ class ProgrammeScheduleProjection {
 /// The calendar day of [time] as it reads, at UTC midnight.
 DateTime civilDay(DateTime time) =>
     DateTime.utc(time.year, time.month, time.day);
+
+/// The calendar day of [time] as it reads, written as 2027-01-31.
+String dayText(DateTime time) => time.toIso8601String().split('T').first;

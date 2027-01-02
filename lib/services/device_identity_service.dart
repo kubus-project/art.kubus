@@ -1,8 +1,7 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/secure_bytes.dart';
 
 /// What a sign-in says about the device it comes from, so the server can tell a
 /// new one from one it knows. The id is never logged, tracked or shown.
@@ -91,7 +90,7 @@ class DeviceIdentityService {
       final prefs = await _preferences();
       final stored = prefs.getString(storageKey);
       if (stored != null && _form.hasMatch(stored)) return stored;
-      final id = _newId();
+      final id = secureRandomHex(16);
       return await prefs.setString(storageKey, id) ? id : null;
     } catch (_) {
       return null;
@@ -109,7 +108,9 @@ class DeviceIdentityService {
       var id = kept;
       if (id == null || !_form.hasMatch(id)) {
         // An id kept in preferences before moves here once.
-        id = earlier != null && _form.hasMatch(earlier) ? earlier : _newId();
+        id = earlier != null && _form.hasMatch(earlier)
+            ? earlier
+            : secureRandomHex(16);
         await _secure.write(
             key: storageKey, value: id, iOptions: _thisDeviceOnly);
       }
@@ -122,13 +123,6 @@ class DeviceIdentityService {
     } catch (_) {
       return null;
     }
-  }
-
-  static String _newId() {
-    final random = Random.secure();
-    return List.generate(
-            16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
-        .join();
   }
 
   static String? get _platform {

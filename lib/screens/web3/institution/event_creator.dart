@@ -48,6 +48,7 @@ import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../../widgets/navigation/kubus_island.dart';
 import '../../desktop/desktop_shell.dart';
 import '../../../widgets/common/settings_check.dart';
+import '../../../utils/programme_schedule.dart';
 
 /// The event creator in four steps. After the first save it edits the event it
 /// made (R56.3); coordinates are sent only from a chosen place (R56.2).
@@ -617,7 +618,7 @@ class _EventCreatorState extends State<EventCreator> {
       if (time == null) {
         hasCivilDay = true;
         final day = DateTime.utc(date.year, date.month, date.day);
-        updates[key] = day.toIso8601String().split('T').first;
+        updates[key] = dayText(day);
         clocks.add(day);
         continue;
       }

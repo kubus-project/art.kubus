@@ -11,7 +11,11 @@ enum AuthOrigin {
   googleOnboarding,
   wallet,
   passkey,
-  restoredSession,
+  restoredSession;
+
+  /// A Google sign-in, by the page it was started on.
+  static AuthOrigin googleFrom(String page) =>
+      page == 'onboarding' ? googleOnboarding : google;
 }
 
 enum PostAuthRouteState {

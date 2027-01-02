@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'kubus_node_service.dart';
+import '../utils/secure_bytes.dart';
 
 /// A loopback-only bridge between the authenticated Dart HTTP client and the
 /// bundled spatial WebView. The local node credential is never placed in a URL
@@ -35,9 +35,7 @@ class SpatialContentProxy {
       throw ArgumentError.value(candidates, 'candidates', 'must not be empty');
     }
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final token = List<int>.generate(24, (_) => Random.secure().nextInt(256))
-        .map((value) => value.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final token = secureRandomHex(24);
     final proxy = SpatialContentProxy._(server, candidates, token, onProgress);
     proxy._subscription = server.listen(proxy._handle);
     return proxy;

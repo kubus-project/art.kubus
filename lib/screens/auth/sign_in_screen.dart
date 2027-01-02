@@ -219,11 +219,6 @@ class _SignInScreenState extends State<SignInScreen>
   String? _postAuthWalletAddress;
   Object? _postAuthUserId;
 
-  AuthOrigin get _googlePostAuthOrigin =>
-      widget.googleAuthOrigin == 'onboarding'
-          ? AuthOrigin.googleOnboarding
-          : AuthOrigin.google;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -707,7 +702,8 @@ class _SignInScreenState extends State<SignInScreen>
 
     if (result == null || !_canContinue || !owner.current) return false;
     if (widget.confirmingOnly) {
-      await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+      await _handleAuthSuccess(result,
+          origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
       return true;
     }
     // Clear any stored cooldown on success.
@@ -722,7 +718,8 @@ class _SignInScreenState extends State<SignInScreen>
 
     if (!_canContinue || !owner.current) return false;
     _setGoogleAuthDiagnostics('profile_hydration');
-    await _handleAuthSuccess(result, origin: _googlePostAuthOrigin);
+    await _handleAuthSuccess(result,
+        origin: AuthOrigin.googleFrom(widget.googleAuthOrigin));
     _setGoogleAuthDiagnostics('success');
     return true;
   }

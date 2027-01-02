@@ -459,20 +459,20 @@ void main() {
         .widget<MarkerComposer>(find.byType(MarkerComposer))
         .changeSubject(type);
 
-    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
+    expect(category().text, MarkerSubjectType.streetArt.label);
     choose(MarkerSubjectType.misc);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    expect(category().text, MarkerSubjectType.misc.label);
     // Written by hand, even where it reads like another kind's own name.
-    category().text = MarkerSubjectType.misc.defaultCategory;
+    category().text = MarkerSubjectType.misc.label;
     choose(MarkerSubjectType.streetArt);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.streetArt.defaultCategory);
-    category().text = MarkerSubjectType.misc.defaultCategory;
+    expect(category().text, MarkerSubjectType.streetArt.label);
+    category().text = MarkerSubjectType.misc.label;
     choose(MarkerSubjectType.misc);
     choose(MarkerSubjectType.streetArt);
     await tester.pump();
-    expect(category().text, MarkerSubjectType.misc.defaultCategory);
+    expect(category().text, MarkerSubjectType.misc.label);
     choose(MarkerSubjectType.misc);
     await tester.pump();
     category().text = 'Paste-up';

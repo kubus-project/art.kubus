@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../l10n/app_localizations.dart';
 import 'backend_api_service.dart';
+import '../utils/secure_bytes.dart';
 
 enum PasskeyErrorCode {
   duplicateCredential,
@@ -260,7 +261,7 @@ void _requireBase64UrlString(Object? value, String field) {
     throw malformedPasskeyOptionsException('$field must be base64url');
   }
   try {
-    base64Url.decode(base64Url.normalize(text));
+    decodeBase64Url(text);
   } catch (_) {
     throw malformedPasskeyOptionsException('$field must be base64url');
   }

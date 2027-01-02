@@ -33,7 +33,7 @@ Future<Map<String, dynamic>> _finishSignIn(
   final wallet = attempt._wallet;
   if (wallet != null) {
     final token = _browserSessionTokenOf(data);
-    final claims = service._tryDecodeJwtPayload(token ?? '');
+    final claims = tokenPayload(token ?? '');
     final authority = claims?['authLevel'] ??
         claims?['auth_level'] ??
         claims?['walletAuthority'] ??

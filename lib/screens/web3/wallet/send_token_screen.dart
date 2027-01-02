@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../../utils/wallet_transfer.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:kubus_web3_runtime/solana.dart' show Ed25519HDPublicKey;
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../providers/profile_provider.dart';
 import '../../../providers/wallet_provider.dart';
@@ -582,7 +581,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     setState(() {
       if (trimmed.isEmpty) {
         _addressError = l10n.sendTokenAddressRequiredError;
-      } else if (!_isValidSolanaAddress(trimmed)) {
+      } else if (!QRScanResult.isSolanaAddress(trimmed)) {
         _addressError = l10n.sendTokenAddressInvalidError;
       } else {
         _addressError = '';
@@ -665,15 +664,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
 
   double get _projectFeePercent =>
       (ApiKeys.kubusTeamFeePct + ApiKeys.kubusTreasuryFeePct) * 100;
-
-  bool _isValidSolanaAddress(String value) {
-    try {
-      Ed25519HDPublicKey.fromBase58(value);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
 
   String _mapSendError(AppLocalizations l10n, Object error) {
     if (error is MissingWalletToken) return l10n.walletTokenMissing;
@@ -868,7 +858,7 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
     if (token == null ||
         units == null ||
         _amountError.isNotEmpty ||
-        !_isValidSolanaAddress(toAddress)) {
+        !QRScanResult.isSolanaAddress(toAddress)) {
       return;
     }
     final amountText = token.displayUnits(units);

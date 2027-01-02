@@ -102,7 +102,7 @@ class _TwoFactorChallengeScreenState extends State<TwoFactorChallengeScreen>
   }
 
   String get _normalizedRecoveryCode =>
-      _recoveryCode.text.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+      twoFactorRecoveryCode(_recoveryCode.text);
 
   bool get _expired => _failure?.kind == TwoFactorFailureKind.expired;
 

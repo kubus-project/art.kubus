@@ -500,8 +500,8 @@ bool _browserSessionSameIdentity(
   String expectedToken,
   String restoredToken,
 ) {
-  final expected = service._tryDecodeJwtPayload(expectedToken);
-  final restored = service._tryDecodeJwtPayload(restoredToken);
+  final expected = tokenPayload(expectedToken);
+  final restored = tokenPayload(restoredToken);
   final expectedId = expected?['id'];
   final expectedFamily = expected?['bsid'];
   return expectedId != null &&
@@ -673,8 +673,8 @@ Future<bool> _browserSessionRecoverRejectedBearer(
       (sentAuthorization ?? '').replaceFirst(RegExp(r'^Bearer\s+'), '').trim();
   final current = (service._authToken ?? '').trim();
   if (sent.isEmpty || current.isEmpty) return false;
-  final sentClaims = service._tryDecodeJwtPayload(sent);
-  final currentClaims = service._tryDecodeJwtPayload(current);
+  final sentClaims = tokenPayload(sent);
+  final currentClaims = tokenPayload(current);
   if (sentClaims == null ||
       currentClaims == null ||
       sentClaims['bsid'] == null ||

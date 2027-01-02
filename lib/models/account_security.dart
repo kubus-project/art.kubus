@@ -150,6 +150,11 @@ class AccountTwoFactor {
   }
 }
 
+/// A recovery code as the server knows it, however it was typed: no spaces or
+/// dashes, capitals.
+String twoFactorRecoveryCode(String typed) =>
+    typed.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
+
 /// The emails about a sign-in from a new device.
 class AccountSignInNotices {
   const AccountSignInNotices({

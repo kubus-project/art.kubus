@@ -90,7 +90,7 @@ void main() {
         home: Builder(
           builder: (context) {
             for (final address in addresses) {
-              final route = ArtKubus.buildRouteForTesting(
+              final route = ArtKubus.buildRoute(
                 RouteSettings(name: address),
               );
               expect(route, isA<MaterialPageRoute<dynamic>>(), reason: address);
@@ -102,11 +102,11 @@ void main() {
               );
               builtScreens[address] = page.builder(context);
             }
-            builtScreens['/ar'] = (ArtKubus.buildRouteForTesting(
+            builtScreens['/ar'] = (ArtKubus.buildRoute(
               const RouteSettings(name: '/ar'),
             ) as MaterialPageRoute<dynamic>)
                 .builder(context);
-            builtScreens['/forgot-password'] = (ArtKubus.buildRouteForTesting(
+            builtScreens['/forgot-password'] = (ArtKubus.buildRoute(
               const RouteSettings(name: '/forgot-password'),
             ) as MaterialPageRoute<dynamic>)
                 .builder(context);

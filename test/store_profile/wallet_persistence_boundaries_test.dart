@@ -609,7 +609,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const Scaffold(),
-          onGenerateRoute: ArtKubus.buildRouteForTesting,
+          onGenerateRoute: ArtKubus.buildRoute,
         ),
       ),
     );

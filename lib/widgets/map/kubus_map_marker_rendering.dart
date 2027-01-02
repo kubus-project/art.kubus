@@ -571,7 +571,7 @@ Future<void> kubusPreregisterMarkerIcons({
   } else {
     // Even without zoom-based clustering, group markers at the exact same
     // position so cluster icons are pre-registered for them.
-    final groups = _groupByExactPosition(markers);
+    final groups = groupMarkersByCoordinateKey(markers).values;
 
     for (final group in groups) {
       if (group.length == 1) {
@@ -710,12 +710,4 @@ Future<void> kubusPreregisterMarkerIcons({
       );
     }
   }
-}
-
-/// Groups markers that share the exact same latitude and longitude.
-///
-/// Used by icon pre-registration to render cluster icons for same-position
-/// markers even when zoom-based clustering is disabled.
-List<List<ArtMarker>> _groupByExactPosition(List<ArtMarker> markers) {
-  return groupMarkersByCoordinateKey(markers).values.toList();
 }
