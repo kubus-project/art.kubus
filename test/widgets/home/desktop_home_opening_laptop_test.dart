@@ -70,7 +70,6 @@ Widget _page(double width, {required String title}) {
             hasMore: false
           )),
           rails: const <HomeRail>[],
-          onRetryEvents: () {},
           onOpenEvent: (_) {},
           onOpenRail: (_) async {},
         ),

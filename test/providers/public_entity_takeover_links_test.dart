@@ -91,11 +91,7 @@ void main() {
       type: ShareEntityType.artwork,
       entityId: id,
       localizedPath: (language) =>
-          PublicEntityTakeoverProvider.localizedCanonicalPath(
-        ShareEntityType.artwork,
-        id,
-        language,
-      ),
+          ShareEntityType.artwork.publicPath(id, language),
     );
     now = start.add(const Duration(minutes: 25));
     Navigator.of(firstContext).push(MaterialPageRoute<void>(
@@ -111,11 +107,7 @@ void main() {
       type: ShareEntityType.artwork,
       entityId: id,
       localizedPath: (language) =>
-          PublicEntityTakeoverProvider.localizedCanonicalPath(
-        ShareEntityType.artwork,
-        id,
-        language,
-      ),
+          ShareEntityType.artwork.publicPath(id, language),
     );
 
     for (final path in <String>[englishPath, slovenianPath]) {
@@ -129,6 +121,14 @@ void main() {
         reason: 'the seeded entry still owns the expired blocks at $path',
       );
     }
+    expect(
+      provider.publicPresentationForCanonicalPath(
+        type: 'artwork',
+        id: id,
+        pathname: englishPath,
+      )?['place'],
+      isA<Map<String, dynamic>>(),
+    );
     expect(
       provider.publicPlaceLabelForCanonicalPath(
         type: 'artwork',

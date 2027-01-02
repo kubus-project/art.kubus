@@ -24,6 +24,9 @@ providers before protected data access. Degraded startup retains public discover
 Do not trust query parameters as capability or identity inputs. Public URL/renderer
 ownership remains in [public entry](APP_NATIVE_PUBLIC_ENTRY.md) and
 [SEO contracts](seo-public-pages.md).
+On a first search visit the public record stays readable until the visitor acts, with
+space reserved for loading feedback. An installed app or an existing app session can
+start automatically.
 
 The hosted backend owns PostgreSQL publication/account data and API authorization.
 Public mutations use `publicSyncService` according to `ORBITDB_SYNC_MODE`; database
@@ -47,6 +50,43 @@ paste their private receipt for browser reload recovery. Receipts never appear
 in route URLs or preferences. Completion means managed-system completion;
 lawful retention and independent-copy limitations remain visible. Native
 secure-store/device and deployed browser behavior require separate acceptance.
+
+## Credentials and private attachments
+
+`AuthCredentialStore` is the one persistence path for sign-in credentials, used by
+`BackendApiService`. Native builds keep them in the platform secure store and move
+older preference sessions there; new tokens are never copied into
+SharedPreferences, and a secure-store error does not fall back to a preference. A
+browser keeps the bearer in the memory of the tab and writes no token to web
+storage. After a reload the app asks the backend for the session again through an
+HttpOnly cookie (`/api/auth/browser-session`,
+`lib/services/backend_api_service_browser_session.dart`) where the server offers
+it and the sign-in allows it; otherwise the person signs in again. Logout clears
+memory at once, writes a non-secret revocation marker and removes the stored keys.
+
+Private message attachments go through `fetchPrivateMessageAttachment`: only the
+configured backend origin and the exact attachment path, the bearer in a header,
+no redirects, and the bytes are dropped if the session changed during the
+download. They never pass through public image proxies or a token in a URL.
+
+## Consent for optional measurement
+
+`OptionalAnalyticsConsent` is the only permission authority. A missing, corrupt,
+legacy or unreadable choice grants nothing, and a build flag makes measurement
+available but never grants it. A grant counts after it has been stored; a
+withdrawal applies immediately. In a browser the app's choice is tied to the
+family consent cookie it was made under, and accepting on a website does not grant
+app measurement; the app never writes that cookie. Do Not Track and Global Privacy
+Control turn optional measurement off.
+
+When optional measurement is available and no choice is recorded, a non-modal prompt
+offers Accept and Decline equally. The page stays usable, and Settings keeps the choice
+editable.
+
+No optional event is built without permission. The stored queue is bound to the
+account and the consent receipt, keeps at most 500 events for 24 hours, and is
+discarded on withdrawal or account change. Permission is checked again before
+each send. Security and operational logging is a separate path.
 
 ## Deployment and public fallback invariants
 
@@ -87,13 +127,13 @@ or challenge bursts. These are a watchlist to revalidate against source and the
 
 art.kubus is a cross-platform Flutter application with:
 
-- **Mobile** (Android/iOS) — Full features including AR
+- **Mobile** (Android/iOS) — AR on supported devices with camera access
 - **Desktop** (Windows/macOS/Linux) — Adapted layouts
-- **Web** — Browser-based, AR redirects to mobile
+- **Web** — Browser-based; the AR destination shows `DownloadAppScreen` with release and return actions
 
 The app follows a **provider-first** architecture with clear separation between UI, state management, and business logic.
 
-This document covers the inside of the client. For how the client relates to the hosted API, the backend repository, kubus Node and the optional decentralized layers, see the [system overview in the README](../README.md#architecture).
+This document covers the inside of the client.
 
 ---
 
@@ -113,7 +153,7 @@ This document covers the inside of the client. For how the client relates to the
 │                    State Management                         │
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │               Providers (ChangeNotifier)            │    │
-│  │  ProfileProvider, WalletProvider, MapProvider, etc. │    │
+│  │  ProfileProvider, MapDeepLinkProvider, etc.         │    │
 │  └────────────────────────┬────────────────────────────┘    │
 └───────────────────────────┼─────────────────────────────────┘
                             │
@@ -163,7 +203,7 @@ lib/
 ├── providers/           # State management
 │   ├── profile_provider.dart
 │   ├── wallet_provider.dart
-│   ├── map_provider.dart
+│   ├── map_deep_link_provider.dart
 │   └── ...
 │
 ├── screens/             # UI screens
@@ -197,35 +237,16 @@ lib/
 
 ## Boot Sequence
 
-The app initialization follows this sequence:
+`main.dart` creates the providers. `AppInitializer` loads the session, initializes the
+core providers and resolves the entry before choosing a route:
 
-```
-main.dart
-    │
-    ▼
-MultiProvider (create providers)
-    │
-    ▼
-AppInitializer
-    ├── Load auth token
-    ├── Initialize core providers
-    ├── Check onboarding state
-    │
-    ▼
-┌─────────────────────────────────────┐
-│ Onboarding needed?                  │
-│   YES → OnboardingScreen            │
-│   NO  → MainApp                     │
-└─────────────────────────────────────┘
-    │
-    ▼
-AppBootstrapService.warmup()
-    ├── Preload providers
-    └── Cache essential data
-    │
-    ▼
-Main UI renders with data
-```
+- A public deep link is preserved and opens its record.
+- A link that needs an account opens sign-in.
+- Anonymous visits default to public discovery.
+- `OnboardingFlowScreen` opens for explicit entry or a required account step.
+
+`AppBootstrapService` warms providers and cached data without holding back the first
+screen.
 
 ### Key Files
 
@@ -260,8 +281,9 @@ actual retry contract, rather than permanently marking a failed load initialized
 |----------|---------|
 | `ProfileProvider` | Current user profile and preferences |
 | `WalletProvider` | Wallet state and balance |
-| `Web3Provider` | Web3 feature flags |
+| `Web3Provider` | Wallet identity, transaction capability, balance and network; `AppConfig.allowsDestination` decides destination visibility |
 | `KubusMapController` | Map camera, selection and renderer lifecycle (controller, not a provider) |
+| `MapDeepLinkProvider` | Queues map targets for the map controller |
 | `CommunityHubProvider` | Social feed and posts |
 | `ChatProvider` | Messaging |
 | `NotificationProvider` | Push and in-app notifications |
@@ -276,7 +298,7 @@ actual retry contract, rather than permanently marking a failed load initialized
 
 ### HTTP Client
 
-All HTTP requests go through `BackendApiService`:
+Requests to the hosted app API go through `BackendApiService`:
 
 ```dart
 // In services/providers
@@ -284,7 +306,8 @@ final api = BackendApiService();
 final artworks = await api.getArtworks();
 ```
 
-**Never** use `package:http` directly in screens or widgets.
+**Never** use `package:http` directly in screens or widgets. A paired Node is a
+separate server: `KubusNodeService` talks to it with its own client.
 
 ### WebSocket
 
@@ -314,7 +337,7 @@ Never hardcode IPFS gateways. Use resolution helpers:
 |----------|--------|
 | General media | `MediaUrlResolver.resolve(url)` |
 | Artwork covers | `ArtworkMediaResolver.resolveCover(...)` |
-| User avatars | `UserService.safeAvatarUrl(...)` |
+| User avatars | `AvatarWidget` with the authored image and a stable subject ID; see [Profile composition](DESIGN_SYSTEM.md#profile-composition) |
 | Low-level | `StorageConfig.resolveUrl(url)` |
 
 ### Local Storage
@@ -322,42 +345,15 @@ Never hardcode IPFS gateways. Use resolution helpers:
 - **SharedPreferences** — User preferences, flags
 - **CollectiblesStorage** — internal digital-edition cache
 - **InstitutionStorage** — Institution data
-- **TileDiskCache** — Map tiles
 
 ---
 
 ## Platform Adaptation
 
-### Desktop vs Mobile
-
-The app adapts its UI based on platform:
-
-```dart
-// In DesktopShell or responsive widgets
-if (isDesktop) {
-  return DesktopLayout();
-} else {
-  return MobileLayout();
-}
-```
-
-### Parity Rules
-
-- Same providers and services
-- Same data models
-- Different UI layouts
-- Feature-equivalent functionality
-
-### Desktop Screens
-
-All mobile screens have desktop counterparts in `lib/screens/desktop/`:
-
-| Mobile | Desktop |
-|--------|---------|
-| `home_screen.dart` | `desktop_home_screen.dart` |
-| `map_screen.dart` | `desktop_map_screen.dart` |
-| `community/` | `desktop/community/` |
-| `web3/` | `desktop/web3/` |
+Choose the layout from the available space. Share providers, services, data models,
+state, permissions and features across widths. Reuse an adaptive screen where possible,
+as Home and Settings do. Some destinations have a dedicated desktop layout in
+`lib/screens/desktop/`, such as Map.
 
 ---
 
@@ -396,16 +392,12 @@ lib/l10n/
 ### Usage
 
 ```dart
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:art_kubus/l10n/app_localizations.dart';
 
-Text(AppLocalizations.of(context)!.welcomeMessage)
+Text(AppLocalizations.of(context)!.commonBack)
 ```
 
-### Adding Strings
-
-1. Add key to `app_en.arb`
-2. Add translation to `app_sl.arb`
-3. Run `flutter gen-l10n`
+Follow [Coding expectations](../CONTRIBUTING.md#8-coding-expectations) when adding strings.
 
 ---
 
@@ -418,20 +410,8 @@ Text(AppLocalizations.of(context)!.welcomeMessage)
 - Accent color customization
 - System theme following
 
-### Color Rules
-
-1. Use `Theme.of(context).colorScheme.*` for colors
-2. Use `themeProvider.accentColor` for accent
-3. No hardcoded colors in widgets
-4. No colors stored in models
-
-### Color Utilities
-
-| Purpose | Utility |
-|---------|---------|
-| Category colors | `CategoryAccentColor.resolve(context, category)` |
-| Rarity colors | `RarityUi.collectibleColor(context, rarity)` |
-| Color transforms | `AppColorUtils.*` |
+Follow [Color and themes](DESIGN_SYSTEM.md#color-and-themes) for family surfaces and
+controls. For badge series use `KubusBadgePalette.series`; rarity determines the plinth.
 
 ---
 
@@ -441,12 +421,6 @@ Text(AppLocalizations.of(context)!.welcomeMessage)
 
 ```bash
 flutter test
-```
-
-### Integration Tests
-
-```bash
-flutter test integration_test/
 ```
 
 ### Test Structure

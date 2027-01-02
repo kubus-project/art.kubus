@@ -22,6 +22,17 @@ TextStyle promotionText(
   );
 }
 
+/// A day of the schedule as people write it.
+String promotionDate(BuildContext context, String dateStr) {
+  try {
+    final date = DateTime.parse(dateStr);
+    return MaterialLocalizations.of(context).formatMediumDate(date);
+  } catch (_) {
+    // Unparseable schedule values stay visible as received.
+    return dateStr;
+  }
+}
+
 /// The 13 px square: filled or outlined.
 class PromotionSquare extends StatelessWidget {
   const PromotionSquare({super.key, required this.filled, this.color});

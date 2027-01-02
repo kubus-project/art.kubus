@@ -40,15 +40,13 @@ void main() {
   group('KubusFormTextField', () {
     testWidgets('N316: the name over a field is 15 px, bold and secondary',
         (tester) async {
-      for (final flat in const [true, false]) {
-        await tester.pumpWidget(
-            _app(KubusFormTextField(label: 'Username', flat: flat)));
-        final type = KubusFamilyType.of(tester.element(find.text('Username')));
-        final style = tester.widget<Text>(find.text('Username')).style!;
-        expect(style.fontSize, type.smallStrong.fontSize);
-        expect(style.fontWeight, type.smallStrong.fontWeight);
-        expect(style.color, type.small.color);
-      }
+      await tester
+          .pumpWidget(_app(const KubusFormTextField(label: 'Username')));
+      final type = KubusFamilyType.of(tester.element(find.text('Username')));
+      final style = tester.widget<Text>(find.text('Username')).style!;
+      expect(style.fontSize, type.smallStrong.fontSize);
+      expect(style.fontWeight, type.smallStrong.fontWeight);
+      expect(style.color, type.small.color);
     });
 
     testWidgets('keeps a persistent label that is the spoken field name',
@@ -126,23 +124,16 @@ void main() {
       expect(find.byTooltip('Hide password'), findsOneWidget);
     });
 
-    testWidgets('number accepts digits only; currency shows a machine unit',
+    testWidgets('number accepts digits only; currency accepts decimals',
         (tester) async {
       await tester.pumpWidget(_app(const Column(
         children: [
           KubusFormTextField(label: 'Years', kind: KubusFieldKind.number),
-          KubusFormTextField(
-            label: 'Price',
-            kind: KubusFieldKind.currency,
-            unitLabel: 'KUB8',
-          ),
+          KubusFormTextField(label: 'Price', kind: KubusFieldKind.currency),
         ],
       )));
       await tester.enterText(find.byType(TextFormField).first, '12ab3');
       expect(find.text('123'), findsOneWidget);
-
-      final unit = tester.widget<Text>(find.text('KUB8'));
-      expect(unit.style?.fontFamily, KubusTypography.structuralFamily);
       await tester.enterText(find.byType(TextFormField).last, '2.5x');
       expect(find.text('2.5'), findsOneWidget);
     });
@@ -159,14 +150,13 @@ void main() {
         final decorator =
             tester.widget<InputDecorator>(find.byType(InputDecorator));
         final decoration = decorator.decoration;
-        expect(decoration.filled, isTrue);
-        expect(decoration.fillColor, roles.surface);
+        expect(decoration.filled, isFalse);
         final enabled = decoration.enabledBorder! as OutlineInputBorder;
         final focused = decoration.focusedBorder! as OutlineInputBorder;
-        expect(enabled.borderSide.color, roles.rule);
+        expect(enabled.borderSide.color, roles.foreground);
+        expect(enabled.borderSide.width, kubusFlatFieldEdgeWidth);
         expect(focused.borderSide.color, roles.focus);
-        expect(
-            enabled.borderRadius, BorderRadius.circular(KubusRadius.control));
+        expect(enabled.borderRadius, BorderRadius.zero);
         final field = tester.getSize(find.byType(TextField));
         expect(field.height, lessThanOrEqualTo(56),
             reason: 'no giant field heights');
@@ -270,19 +260,10 @@ void main() {
     });
   });
 
-  testWidgets('select and date fields keep persistent labels (SL)',
-      (tester) async {
+  testWidgets('date fields keep persistent labels (SL)', (tester) async {
     await tester.pumpWidget(_app(
       Column(
         children: [
-          KubusFormSelect<String>(
-            label: 'Vrsta',
-            value: 'x',
-            onChanged: (_) {},
-            items: const [
-              DropdownMenuItem(value: 'x', child: Text('Galerija')),
-            ],
-          ),
           KubusFormDateField(
             label: 'Začetek',
             value: null,
@@ -292,7 +273,6 @@ void main() {
       ),
       locale: const Locale('sl'),
     ));
-    expect(find.text('Vrsta'), findsOneWidget);
     expect(find.text('Začetek'), findsOneWidget);
     expect(find.text('Izberi datum'), findsOneWidget);
   });
@@ -309,17 +289,5 @@ void main() {
           ?.whereType<FilteringTextInputFormatter>(),
       anyOf(isNull, isEmpty),
     );
-  });
-
-  testWidgets('sections announce a structural heading', (tester) async {
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(const KubusFormSection(
-      title: 'Links',
-      children: [KubusFormTextField(label: 'Website')],
-    )));
-    expect(find.text('LINKS'), findsOneWidget);
-    final heading = tester.widget<Text>(find.text('LINKS'));
-    expect(heading.style?.fontFamily, KubusTypography.structuralFamily);
-    handle.dispose();
   });
 }

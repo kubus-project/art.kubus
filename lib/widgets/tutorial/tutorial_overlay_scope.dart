@@ -10,14 +10,6 @@ class TutorialOverlayScope
     required super.child,
   }) : super(notifier: controller);
 
-  static TutorialOverlayController of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<TutorialOverlayScope>();
-    final controller = scope?.notifier;
-    assert(controller != null, 'TutorialOverlayScope not found in widget tree');
-    return controller!;
-  }
-
   static TutorialOverlayController? maybeOf(BuildContext context) {
     final scope =
         context.dependOnInheritedWidgetOfExactType<TutorialOverlayScope>();

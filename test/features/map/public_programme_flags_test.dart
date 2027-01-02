@@ -1,4 +1,5 @@
 import 'package:art_kubus/features/map/nearby/public_programme_flags.dart';
+import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/public_venue_projection.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
@@ -824,13 +825,12 @@ void main() {
             markerId: _venueMarkerId,
             coverHash: 7,
             isDark: false,
-            selected: false,
             flagKey: key,
           );
       expect({selected(''), selected('x'), selected('e'), selected('xe')},
           hasLength(4));
       expect({cover(''), cover('x'), cover('e'), cover('xe')}, hasLength(4));
-      expect(MapMarkerIconIds.isCover(cover('xe')), isTrue);
+      expect(cover('xe'), startsWith('mc_'));
     });
 
     test('the flag state of a marker is the flag key of its icon', () {
@@ -903,8 +903,9 @@ void main() {
 
     test('glyph differs', () {
       expect(
-        AppColorUtils.markerSubjectIcon('event'),
-        isNot(AppColorUtils.markerSubjectIcon('exhibition')),
+        KubusMapMarkerHelpers.resolveArtMarkerIcon(ArtMarkerType.event),
+        isNot(KubusMapMarkerHelpers.resolveArtMarkerIcon(
+            ArtMarkerType.exhibition)),
       );
     });
   });

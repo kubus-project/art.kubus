@@ -195,7 +195,7 @@ void main() {
     expect(prefs.getKeys().any((k) => k.contains('closure')), isFalse);
     // A reload (new store) has no receipt: the server stays authoritative.
     expect(await AuthCredentialStore(web: true).readClosureReceipt(), isNull);
-    await web.clearClosureReceipt();
+    await web.settleClosureReceipt('synthetic-receipt');
     expect(await web.readClosureReceipt(), isNull);
   });
 

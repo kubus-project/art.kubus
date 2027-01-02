@@ -264,7 +264,6 @@ void main() {
           type: ShareEntityType.artwork,
           entityId: 'artwork-1',
           entryPath: path,
-          addressStillNamesEntry: true,
         ),
         isTrue,
       );
@@ -323,7 +322,6 @@ void main() {
               type: type,
               entityId: id,
               entryPath: path,
-              addressStillNamesEntry: true,
             ),
             isTrue,
           );
@@ -369,7 +367,6 @@ void main() {
           type: ShareEntityType.artwork,
           entityId: 'artwork-1',
           entryPath: path,
-          addressStillNamesEntry: true,
         ),
         isTrue,
       );
@@ -425,7 +422,6 @@ void main() {
           type: ShareEntityType.event,
           entityId: 'event-1',
           entryPath: path,
-          addressStillNamesEntry: true,
         ),
         isFalse,
       );
@@ -549,7 +545,6 @@ void main() {
           type: ShareEntityType.event,
           entityId: 'event-1',
           entryPath: path,
-          addressStillNamesEntry: true,
         ),
         isTrue,
       );
@@ -558,7 +553,6 @@ void main() {
           type: ShareEntityType.event,
           entityId: 'event-1',
           entryPath: path,
-          addressStillNamesEntry: true,
         ),
         isFalse,
         reason: 'the exact entry route can be removed only once',

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -37,6 +38,7 @@ class BrowserSessionResult {
   });
 
   /// A successful result carrying [body] (login-shaped for issue and restore).
+  @visibleForTesting
   factory BrowserSessionResult.success(
     Map<String, dynamic> body, {
     int? statusCode,

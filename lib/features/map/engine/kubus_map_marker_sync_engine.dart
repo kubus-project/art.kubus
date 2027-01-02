@@ -779,7 +779,6 @@ class KubusMapMarkerSyncEngine {
         markerId: chosen.rendered.marker.id,
         venueId: chosen.venueId,
         animals: animals,
-        modelKey: chosen.modelKey,
       ),
       featureCollection: featureCollection,
       cell: gangCellDevicePx(markerWidth, devicePixelRatio),
@@ -1398,7 +1397,6 @@ class KubusMapMarkerSyncEngine {
                             '')
                         .hashCode,
                 isDark: isDark,
-                selected: false,
                 flagKey: byId[id]!.programmeFlags.key,
               ),
             ))
@@ -1417,7 +1415,6 @@ class KubusMapMarkerSyncEngine {
         markerId: '${id}_${MarkerModel.forMarker(byId[id]!).key}',
         coverHash: hash,
         isDark: isDark,
-        selected: false,
         flagKey: marker.programmeFlags.key,
       );
       // Selection changes priority and draw order only. Requiring a second
@@ -1548,7 +1545,6 @@ class KubusMapMarkerSyncEngine {
             markerId: '${marker.id}_${model.key}',
             coverHash: hash,
             isDark: isDark,
-            selected: false,
             flagKey: marker.programmeFlags.key,
           );
           if (host.registeredMapImages.contains(id)) return false;

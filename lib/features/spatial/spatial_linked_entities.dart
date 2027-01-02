@@ -28,18 +28,12 @@ class SpatialLinkedEntities extends StatelessWidget {
     required this.artworkId,
     this.artwork,
     this.marker,
-    this.onOpenArtwork,
-    this.onOpenMarker,
   });
 
   final SpatialRecordDisplay display;
   final String artworkId;
   final Artwork? artwork;
   final ArtMarker? marker;
-
-  /// Injectable for tests. Null uses the app's shared navigation helpers.
-  final VoidCallback? onOpenArtwork;
-  final VoidCallback? onOpenMarker;
 
   @override
   Widget build(BuildContext context) {
@@ -58,14 +52,13 @@ class SpatialLinkedEntities extends StatelessWidget {
           subtitle: display.subtitle,
           resolved: display.artworkResolved,
           onTap: display.artworkResolved
-              ? (onOpenArtwork ??
-                  () => unawaited(
-                        openArtwork(
-                          context,
-                          artworkId,
-                          source: 'spatial_library',
-                        ),
-                      ))
+              ? () => unawaited(
+                    openArtwork(
+                      context,
+                      artworkId,
+                      source: 'spatial_library',
+                    ),
+                  )
               : null,
         ),
         if (markerLabel != null) ...<Widget>[
@@ -81,14 +74,13 @@ class SpatialLinkedEntities extends StatelessWidget {
             resolved: display.markerResolved,
             trailingLabel: canOpenMarker ? l10n.spatialViewOnMap : null,
             onTap: canOpenMarker
-                ? (onOpenMarker ??
-                    () => MapNavigation.open(
-                          context,
-                          center: marker!.position,
-                          initialMarkerId: marker!.id,
-                          initialArtworkId: artworkId,
-                          initialTargetLabel: marker!.name,
-                        ))
+                ? () => MapNavigation.open(
+                      context,
+                      center: marker!.position,
+                      initialMarkerId: marker!.id,
+                      initialArtworkId: artworkId,
+                      initialTargetLabel: marker!.name,
+                    )
                 : null,
           ),
         ],

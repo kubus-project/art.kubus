@@ -118,7 +118,6 @@ class EditionSearchField extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return KubusFormTextField(
       key: const Key('desktop-editions-search'),
-      flat: true,
       label: l10n.commonSearch,
       controller: controller,
       onChanged: onChanged,

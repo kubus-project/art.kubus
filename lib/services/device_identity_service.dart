@@ -61,7 +61,9 @@ class DeviceIdentityService {
       await _secure
           .delete(key: storageKey, iOptions: _thisDeviceOnly)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {}
+    } catch (_) {
+      // Reset and closure continue if keychain deletion fails.
+    }
   }
 
   /// For a delayed closure confirmation, forget only the iOS id captured by
@@ -79,7 +81,9 @@ class DeviceIdentityService {
       await _secure
           .delete(key: storageKey, iOptions: _thisDeviceOnly)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {}
+    } catch (_) {
+      // Closure cleanup continues if a keychain step fails.
+    }
   }
 
   Future<String?> _readOrCreate() async {

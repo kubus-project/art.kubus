@@ -89,10 +89,9 @@ Comment on an issue before starting so nobody duplicates work. If you want to bu
 
 - Match the surrounding code. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the provider-first structure and boot sequence.
 - Respect feature flags and provider initialization order.
-- Keep mobile and desktop parity when you change a screen. Many screens have a separate desktop layout under `lib/screens/desktop/`.
-- Use theme helpers and tokens, never hardcoded colors.
+- When you change a screen, check [layout parity](docs/ARCHITECTURE.md#platform-adaptation) and follow the [Design system](docs/DESIGN_SYSTEM.md), including [visual acceptance](docs/DESIGN_SYSTEM.md#accessibility-and-acceptance).
 - User-visible text goes through `AppLocalizations`. Add every new key to both `lib/l10n/app_en.arb` and `lib/l10n/app_sl.arb`, then run `flutter gen-l10n`. Regeneration drops a hand-kept locale guard in `lib/l10n/app_localizations.dart`. After `flutter gen-l10n`, run `dart format lib/l10n/app_localizations*.dart && node scripts/l10n/locale_guard.mjs --fix` to re-apply it (`--check` verifies it). CI runs the same steps and fails on generated drift or a lost guard, so `git diff dev -- lib/l10n/` should show only the new keys. `test/l10n/` fails if the guard is missing.
-- Brand names are lowercase: `art.kubus`, `kubus`, `kubus Node`.
+- Follow the [family wordmark](docs/DESIGN_SYSTEM.md#kubus-family-wordmark) for brand spelling and display.
 - Do not add secrets, keys or private credentials.
 
 Maintainers and automated agents also follow [`AGENTS.md`](AGENTS.md) and [`.github/copilot-instructions.md`](.github/copilot-instructions.md).

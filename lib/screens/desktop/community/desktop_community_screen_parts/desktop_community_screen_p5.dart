@@ -208,7 +208,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                                                       ProfileIdentityLayout.row,
                                                   avatarRadius: KubusSpace.s21,
                                                   cornerRadiusFactor: 0,
-                                                  allowFabricatedFallback: true,
                                                   titleStyle: type.rowTitle,
                                                   subtitleStyle:
                                                       type.smallStrong.copyWith(
@@ -560,7 +559,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
     try {
       final communityProvider = context.read<CommunityHubProvider>();
       combinedPosts.addAll(communityProvider.artFeedPosts);
-    } catch (_) {}
+    } catch (_) {
+      // Feed-local posts still provide fallback trending counts.
+    }
     if (combinedPosts.isEmpty) return const [];
 
     final counts = <String, Map<String, dynamic>>{};
@@ -621,7 +622,9 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
       ..addAll(_followingPosts);
     try {
       local.addAll(context.read<CommunityHubProvider>().artFeedPosts);
-    } catch (_) {}
+    } catch (_) {
+      // Feed-local posts still provide tag-filter results.
+    }
     return local.where((post) {
       return post.tags.any((t) {
         final normalized =
@@ -739,7 +742,7 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
         identity.label, handle.isEmpty ? '' : '@$handle', openSuggestion,
         leading: isInstitutionSuggestion
             ? KubusIdentityAvatar.forInstitution(identity,
-                institutionId: institutionId, cornerRadiusFactor: 0, radius: 17)
+                institutionId: institutionId, radius: 17)
             : KubusIdentityAvatar.fromIdentity(identity,
                 wallet: resolvedWallet,
                 subjectId: navigationId,
@@ -849,7 +852,6 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
             onTap: () {},
             child: CommunityComposerSurface(
               width: 560,
-              maxHeight: 800,
               header: CommunityComposerHeaderBar(
                 padding: const EdgeInsets.fromLTRB(
                   KubusSpace.s34,
@@ -935,13 +937,12 @@ extension _DesktopCommunityScreenStatePart5 on _DesktopCommunityScreenState {
                         ),
                       ],
                     ),
-                    _buildSubjectAttachmentCard(hub, showLink: false),
+                    _buildSubjectAttachmentCard(hub),
                     _buildLocationAttachmentCard(hub),
                   ],
                 ),
                 media: CommunityComposerMediaTray(
                   controller: _composerMedia,
-                  showFailure: false,
                 ),
                 failure: _composerFailureMessage == null
                     ? null

@@ -91,7 +91,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
   }
 
   void _createNewPost({
-    CommunityGroupSummary? presetGroup,
     String? presetCategory,
     bool artContext = false,
     bool resetDraft = true,
@@ -104,16 +103,11 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
       hub.setDraftCategory(seedCategory);
     }
 
-    if (presetGroup != null) {
-      hub.setDraftGroup(presetGroup);
-    }
-
     var postPublished = false;
     final composerFence = CommunitySessionFence(hub);
     final pageFuture = openInShell(
       context,
       title: AppLocalizations.of(context)!.communityComposerPageTitle,
-      phonePageOwnsIsland: true,
       page: _CommunityPostComposerPage(
         // The global key keeps this page's editor state when the standalone
         // route moves between its phone and desktop shell frames.
@@ -259,7 +253,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                         )),
                         media: CommunityComposerMediaTray(
                           controller: composerDraft.media,
-                          showFailure: false,
                         ),
                         metadata: stillWhileSending(Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -577,7 +570,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
         ? null
         : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
     return CommunityComposerSubjectControl(
-      linkLabel: l10n.communitySubjectSelectPrompt,
       removeLabel: l10n.commonRemove,
       title: previewValue?.title,
       kind: previewValue == null
@@ -596,13 +588,6 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
                 ),
               ),
             ),
-      showLink: false,
-      onLink: () => _selectComposerSubject(
-        pageContext,
-        draft,
-        composerDraft,
-        setPageState,
-      ),
       onRemove: () => _updateComposerDetails(
         composerDraft,
         setPageState,
@@ -619,19 +604,12 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
   ) async {
     final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
-    final subjectProvider =
-        Provider.of<CommunitySubjectProvider>(pageContext, listen: false);
-    final selection = await CommunitySubjectPicker.pick(
+    final picked = await CommunityComposerSubjectControl.pick(
       pageContext,
-      initialType: draft.subjectType,
-      current: resolveCommunityDraftSubjectPreview(
-        draft: draft,
-        providerPreview: switch (communityDraftSubjectRef(draft)) {
-          null => null,
-          final ref => subjectProvider.previewFor(ref),
-        },
-      ),
+      draft,
+      hub,
     );
+    final selection = picked.selection;
     if (selection == null || !fence.isCurrent || !pageContext.mounted) {
       return;
     }
@@ -645,7 +623,7 @@ extension _CommunityScreenStatePart3 on _CommunityScreenState {
     }
     final selected = selection.preview;
     if (selected == null) return;
-    subjectProvider.upsertPreview(selected);
+    picked.provider.upsertPreview(selected);
     final nextArtwork = selected.ref.normalizedType == 'artwork'
         ? CommunityArtworkReference(
             id: selected.ref.id,

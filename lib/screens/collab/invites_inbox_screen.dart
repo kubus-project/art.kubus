@@ -96,10 +96,7 @@ class _InvitesInboxScreenState extends State<InvitesInboxScreen>
     Widget failure({required bool compact}) =>
         classifyKubusFailure(loadError) == KubusFailureKind.authentication
             ? KubusStateView.fromError(loadError,
-                compact: compact,
-                scrolls: false,
-                onRetry: _refresh,
-                onSignIn: _signIn)
+                compact: compact, onRetry: _refresh, onSignIn: _signIn)
             : HomeMessage(l10n.commonDidNotLoad, retry: _refresh);
 
     final children = <Widget>[

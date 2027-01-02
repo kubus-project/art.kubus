@@ -11,20 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../support/qa_font_loader.dart';
-
-/// The face of a map marker: a canonical silhouette per category, a restrained
-/// tonal field, and a large glyph that is legible on every category colour.
+/// A map marker's canonical silhouette per category, and the cluster image.
 ///
 /// The silhouette is the semantic category language, so it is asserted
-/// explicitly; the face is asserted by what a reader of the map would actually
-/// see (a field that is not flat, a glyph that clears contrast).
-double _contrast(Color a, Color b) {
-  final la = a.computeLuminance() + 0.05;
-  final lb = b.computeLuminance() + 0.05;
-  return la > lb ? la / lb : lb / la;
-}
-
+/// explicitly.
 ({ThemeData theme, ColorScheme scheme, KubusColorRoles roles}) _themeFor(
   bool isDark,
 ) {
@@ -71,124 +61,7 @@ void main() {
     });
   });
 
-  group('the glyph is large and tuned to each silhouette', () {
-    test('every shape lands in the 55-70% optical band of its em box', () {
-      for (final shape in ArtMapMarkerShape.values) {
-        final scale = ArtMarkerCubeIconRenderer.glyphScaleFor(shape);
-        expect(scale, inInclusiveRange(0.48, 0.72), reason: shape.name);
-      }
-    });
-
-    test('tight silhouettes get a smaller em box than roomy ones', () {
-      double scale(ArtMapMarkerShape s) =>
-          ArtMarkerCubeIconRenderer.glyphScaleFor(s);
-      expect(scale(ArtMapMarkerShape.diamond),
-          lessThan(scale(ArtMapMarkerShape.roundedSquare)));
-      expect(scale(ArtMapMarkerShape.pill),
-          lessThan(scale(ArtMapMarkerShape.circle)));
-      expect(scale(ArtMapMarkerShape.capsule),
-          lessThan(scale(ArtMapMarkerShape.hexagon)));
-    });
-  });
-
-  group('glyph tint', () {
-    for (final isDark in const [false, true]) {
-      test(
-          'clears contrast on every category colour (${isDark ? 'dark' : 'light'})',
-          () {
-        for (final type in ArtMarkerType.values) {
-          final field = _subject(type, isDark);
-          final tint = ArtMarkerCubeIconRenderer.glyphTintFor(
-            field,
-            isDark: isDark,
-          );
-          expect(_contrast(tint.to, field), greaterThanOrEqualTo(3.0),
-              reason: '${type.name} weakest end');
-          expect(_contrast(tint.from, field), greaterThanOrEqualTo(3.0),
-              reason: '${type.name} strongest end');
-        }
-      });
-
-      test(
-          'is tonal, not a plain black or white ink (${isDark ? 'dark' : 'light'})',
-          () {
-        for (final type in ArtMarkerType.values) {
-          final tint = ArtMarkerCubeIconRenderer.glyphTintFor(
-            _subject(type, isDark),
-            isDark: isDark,
-          );
-          expect(tint.from, isNot(const Color(0xFFFFFFFF)), reason: type.name);
-          expect(tint.from, isNot(const Color(0xFF000000)), reason: type.name);
-          expect(tint.from, isNot(tint.to), reason: '${type.name} has a range');
-        }
-      });
-    }
-
-    test('keeps the theme polarity where it is legible', () {
-      // A deep colour on the light map takes a light glyph; on the dark map a
-      // dark glyph — the existing preference.
-      const deepTeal = Color(0xFF0B6E63);
-      final light =
-          ArtMarkerCubeIconRenderer.glyphTintFor(deepTeal, isDark: false);
-      expect(light.from.computeLuminance(), greaterThan(0.6));
-      const lightTeal = Color(0xFF5FD6C8);
-      final dark =
-          ArtMarkerCubeIconRenderer.glyphTintFor(lightTeal, isDark: true);
-      expect(dark.from.computeLuminance(), lessThan(0.15));
-    });
-
-    test('flips polarity rather than shipping an illegible glyph', () {
-      // A pale yellow cannot carry a white glyph.
-      const paleYellow = Color(0xFFFFE066);
-      final tint =
-          ArtMarkerCubeIconRenderer.glyphTintFor(paleYellow, isDark: false);
-      expect(tint.from.computeLuminance(), lessThan(0.2));
-      expect(_contrast(tint.to, paleYellow), greaterThanOrEqualTo(3.0));
-    });
-  });
-
-  group('expressive face glyph (theme independent)', () {
-    test('clears contrast on every category colour in both themes', () {
-      for (final isDark in const [false, true]) {
-        for (final type in ArtMarkerType.values) {
-          final field = _subject(type, isDark);
-          final tint = ArtMarkerCubeIconRenderer.faceGlyphTintFor(field);
-          expect(_contrast(tint.to, field), greaterThanOrEqualTo(3.0),
-              reason: '${type.name} ${isDark ? 'dark' : 'light'}');
-        }
-      }
-    });
-
-    test('is made of the category colour, never plain black or white', () {
-      for (final type in ArtMarkerType.values) {
-        final tint = ArtMarkerCubeIconRenderer.faceGlyphTintFor(
-          _subject(type, false),
-        );
-        for (final c in [tint.from, tint.to]) {
-          expect(c, isNot(const Color(0xFFFFFFFF)), reason: type.name);
-          expect(c, isNot(const Color(0xFF000000)), reason: type.name);
-        }
-        expect(tint.from, isNot(tint.to), reason: '${type.name} is tonal');
-      }
-    });
-
-    test('does not flip with the map theme', () {
-      const deepTeal = Color(0xFF0B6E63);
-      expect(
-        ArtMarkerCubeIconRenderer.faceGlyphTintFor(deepTeal).from,
-        ArtMarkerCubeIconRenderer.faceGlyphTintFor(deepTeal).from,
-      );
-      // A deep colour takes a light glyph whatever the theme.
-      expect(
-        ArtMarkerCubeIconRenderer.faceGlyphTintFor(deepTeal)
-            .from
-            .computeLuminance(),
-        greaterThan(0.5),
-      );
-    });
-  });
-
-  group('rendered marker face', () {
+  group('rendered cluster', () {
     Future<({int width, ByteData data})> decode(
       WidgetTester tester,
       Uint8List png,
@@ -211,89 +84,6 @@ void main() {
         img.data.getUint8(i + 2),
       );
     }
-
-    testWidgets(
-        'the body is a tonal field, lighter upper-left than lower-right',
-        (tester) async {
-      final t = _themeFor(false);
-      late Uint8List png;
-      await tester.runAsync(() async {
-        png = await ArtMarkerCubeIconRenderer.renderMarkerPng(
-          baseColor: _subject(ArtMarkerType.artwork, false),
-          icon: Icons.auto_awesome,
-          tier: ArtMarkerSignal.subtle,
-          scheme: t.scheme,
-          roles: t.roles,
-          isDark: false,
-          shape: ArtMapMarkerShape.roundedSquare,
-          pixelRatio: 1,
-        );
-      });
-      final img = await decode(tester, png);
-
-      // Two body points well outside the glyph's own extent.
-      const cx = ArtMarkerCubeIconRenderer.badgePngWidth / 2;
-      const cy = ArtMarkerCubeIconRenderer.badgeBodyCenterY;
-      final upperLeft = pixel(img, (cx - 17).round(), (cy - 15).round());
-      final lowerRight = pixel(img, (cx + 17).round(), (cy + 15).round());
-
-      expect(upperLeft.a, greaterThan(0.99), reason: 'inside the body');
-      expect(lowerRight.a, greaterThan(0.99), reason: 'inside the body');
-      expect(
-        upperLeft.computeLuminance(),
-        greaterThan(lowerRight.computeLuminance()),
-        reason: 'a flat fill has no direction',
-      );
-      // Restrained: still recognisably the category colour.
-      expect(
-        (upperLeft.computeLuminance() - lowerRight.computeLuminance()).abs(),
-        lessThan(0.25),
-      );
-    });
-
-    testWidgets(
-        'the glyph is a cropped ghost in the trailing corner, '
-        'not a centred icon', (tester) async {
-      final t = _themeFor(false);
-      Future<({int width, ByteData data})> render(IconData icon) async {
-        late Uint8List png;
-        await tester.runAsync(() async {
-          png = await ArtMarkerCubeIconRenderer.renderMarkerPng(
-            baseColor: _subject(ArtMarkerType.artwork, false),
-            icon: icon,
-            tier: ArtMarkerSignal.subtle,
-            scheme: t.scheme,
-            roles: t.roles,
-            isDark: false,
-            shape: ArtMapMarkerShape.roundedSquare,
-            pixelRatio: 1,
-          );
-        });
-        return decode(tester, png);
-      }
-
-      await tester.runAsync(QaFontLoader.ensureLoaded);
-      if (!QaFontLoader.loadedFamilies.contains('MaterialIcons')) {
-        // The icon font comes from the local Flutter SDK cache; without it a
-        // glyph paints no ink and there is nothing to locate.
-        markTestSkipped('MaterialIcons font unavailable in this environment');
-        return;
-      }
-      // A solid square glyph shows exactly where glyph ink lands.
-      final withGlyph = await render(Icons.square);
-      final without = await render(const IconData(0));
-      const cx = ArtMarkerCubeIconRenderer.badgePngWidth / 2;
-      const cy = ArtMarkerCubeIconRenderer.badgeBodyCenterY;
-      double diff(int x, int y) {
-        final a = pixel(withGlyph, x, y);
-        final b = pixel(without, x, y);
-        return (a.computeLuminance() - b.computeLuminance()).abs();
-      }
-
-      // Ink in the lower-right quadrant, the upper-left left to the field.
-      expect(diff((cx + 12).round(), (cy + 12).round()), greaterThan(0.03));
-      expect(diff((cx - 15).round(), (cy - 15).round()), lessThan(0.02));
-    });
 
     testWidgets(
         'a mixed cluster renders without throwing and differs from a '

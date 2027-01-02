@@ -1827,7 +1827,6 @@ void main() {
                             post: post,
                             accentColor: KubusColorRoles.light.active,
                             onOpenPostDetail: (_) {},
-                            mediaBeforeCaption: true,
                             pinnedSurfaceName: !passNames
                                 ? null
                                 : names ??

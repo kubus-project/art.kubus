@@ -10,10 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
-  @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const <ArtMarker>[];
-
   // ignore: unused_element_parameter
   _FakeMarkerApi({this.token = 'token'});
 
@@ -135,12 +131,10 @@ ArtMarker _marker(String id,
 StreetArtClaim _claim(String id, String markerId) {
   return StreetArtClaim(
     id: id,
-    markerId: markerId,
     claimantWallet: 'wallet_2',
     reason: 'This mural was painted by me in 2022.',
     status: StreetArtClaimStatus.pendingOwnerReview,
     reviewStage: StreetArtClaimStage.ownerReview,
-    createdAt: DateTime.utc(2025, 1, 1),
   );
 }
 

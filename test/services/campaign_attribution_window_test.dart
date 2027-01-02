@@ -10,6 +10,7 @@ library;
 import 'package:art_kubus/services/guest_session_service.dart';
 import 'package:art_kubus/services/telemetry/optional_analytics_consent.dart';
 import 'package:art_kubus/services/telemetry/kubus_client_context.dart';
+import 'package:art_kubus/services/telemetry/telemetry_config.dart';
 import 'package:art_kubus/services/telemetry/telemetry_event.dart';
 import 'package:art_kubus/services/telemetry/telemetry_event_queue.dart';
 import 'package:art_kubus/services/telemetry/telemetry_sender.dart';
@@ -222,7 +223,10 @@ void main() {
       );
       GuestSessionService.setLaunchSnapshotCapturedAtForTest(expiredAt);
 
-      await svc.trackRouteOpened('/register');
+      await svc.trackEvent(
+        AppTelemetryEventTypes.mapOpened,
+        extra: {'route_id': '/register'},
+      );
       final events = await queue.peekBatch(50);
       final latest = events.last;
       expect(latest.metadata.containsKey('utm_campaign'), isFalse);

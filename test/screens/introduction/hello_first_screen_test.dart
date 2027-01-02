@@ -113,6 +113,15 @@ void main() {
     });
   }
 
+  testWidgets('the account closure link appears in both layouts',
+      (tester) async {
+    final page = introductionPageFixtures('en').whereType<HelloPage>().single;
+    for (final size in const [Size(390, 844), Size(1024, 1200)]) {
+      await _pump(tester, size, 'en', home: page);
+      expect(find.text(page.accountClosureLabel), findsOneWidget);
+    }
+  });
+
   for (final (width, edge) in const [
     (360.0, 21.0),
     (390.0, 21.0),

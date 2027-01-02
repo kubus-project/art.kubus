@@ -18,6 +18,7 @@ import 'app_initializer.dart';
 import 'public_entry_navigation.dart';
 import 'shell_routes.dart';
 import 'startup_trace.dart';
+import '../utils/app_language.dart';
 
 /// Artwork API identity behind a validated public presentation. A collectible's
 /// stable ID names only its public route, so it resolves to the backing artwork.
@@ -61,16 +62,10 @@ class _DeepLinkBootstrapScreenState extends State<DeepLinkBootstrapScreen> {
         'DeepLinkBootstrapScreen: seeding pending target: ${widget.target.type} id=${widget.target.id}',
       );
     }
-    final languageCode = widget.target.localeCode ??
-        (Localizations.maybeLocaleOf(context)?.languageCode == 'sl'
-            ? 'sl'
-            : 'en');
+    final languageCode = widget.target.localeCode ?? AppLanguage.of(context);
     final normalizedTarget = widget.target.copyWith(localeCode: languageCode);
-    final canonicalPath = PublicEntityTakeoverProvider.localizedCanonicalPath(
-      widget.target.type,
-      widget.target.id,
-      languageCode,
-    );
+    final canonicalPath =
+        widget.target.type.publicPath(widget.target.id, languageCode);
     final canonicalUri = widget.initialUri.replace(path: canonicalPath);
     context.read<DeepLinkProvider>().setPending(normalizedTarget);
     // Short share links need the same startup history protection as canonical

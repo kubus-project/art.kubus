@@ -438,8 +438,6 @@ class _NetworkTestNodeProvider extends _TestNodeProvider {
         id: 'network-job-1',
         state: 'REQUESTED',
         type: 'spatial.reconstruct',
-        protocolVersion: 'kubus.compute/1',
-        providerNodeId: 'provider-1',
       );
 
   @override
@@ -448,8 +446,6 @@ class _NetworkTestNodeProvider extends _TestNodeProvider {
         id: 'network-job-1',
         state: 'OUTPUT_READY',
         type: 'spatial.reconstruct',
-        protocolVersion: 'kubus.compute/1',
-        providerNodeId: 'provider-1',
       );
 
   @override
@@ -467,8 +463,6 @@ class _NetworkTestNodeProvider extends _TestNodeProvider {
       id: 'network-job-1',
       state: 'COMPLETED',
       type: 'spatial.reconstruct',
-      protocolVersion: 'kubus.compute/1',
-      providerNodeId: 'provider-1',
     );
   }
 }
@@ -950,22 +944,21 @@ void main() {
     final capture = await readyCapture();
     final record = await capture.finish();
     final baseProvider = await pairedNode();
-    final networkProvider = _NetworkTestNodeProvider(baseProvider.service);
+    final networkProvider = _OfferingNodeProvider(baseProvider.service);
     final library = await openLibrary(networkProvider);
-    const candidate = KubusComputeCandidate(
-      nodeId: 'provider-1',
-      label: 'Shared GPU',
-      encryptionPublicKey: 'x25519-public',
-      signingPublicKey: 'ed25519-public',
-      gpu: <String, dynamic>{'model': 'RTX 4090'},
-      worker: <String, dynamic>{'version': '1.1.5'},
-      reliability: <String, dynamic>{'successRate': 1},
-      queue: <String, dynamic>{'queuedJobs': 0},
-      rankScore: 1,
-    );
+    addTearDown(library.dispose);
 
-    final ready =
-        await library.processWithNetwork(record.localSpatialId, candidate);
+    await library.requestNetworkProcessing(record.localSpatialId);
+    SpatialLibraryRecord? completed;
+    for (var attempt = 0; attempt < 400; attempt++) {
+      completed = await library.store.get(record.localSpatialId);
+      if (completed?.networkRequest?.state ==
+          SpatialNetworkRequestState.complete) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    final ready = completed!;
 
     expect(ready.processingState, SpatialLibraryProcessingState.readyPrivate);
     expect(ready.networkProviderNodeId, 'provider-1');

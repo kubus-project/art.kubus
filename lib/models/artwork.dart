@@ -116,18 +116,6 @@ class ArtworkAuthorProfile {
         'displayName': displayName,
       };
 
-  ArtworkAuthorProfile copyWith({
-    String? profileId,
-    String? username,
-    String? displayName,
-  }) {
-    return ArtworkAuthorProfile(
-      profileId: profileId ?? this.profileId,
-      username: username ?? this.username,
-      displayName: displayName ?? this.displayName,
-    );
-  }
-
   @override
   bool operator ==(Object other) =>
       other is ArtworkAuthorProfile &&
@@ -301,7 +289,6 @@ class Artwork {
   final String category;
   final double? averageRating;
   final int? reportedRatingsCount;
-  int get ratingsCount => reportedRatingsCount ?? 0;
   final Map<String, dynamic>? metadata;
   final ArtworkMediaPreviewDescriptor? mediaPreview;
   final bool mediaPreviewProvided;
@@ -402,11 +389,6 @@ class Artwork {
     return distance.as(LengthUnit.Meter, currentPosition, position);
   }
 
-  /// Check if artwork is nearby (within specified meters)
-  bool isNearby(LatLng currentPosition, {double maxDistanceMeters = 50}) {
-    return getDistanceFrom(currentPosition) <= maxDistanceMeters;
-  }
-
   /// Whether the artwork has a meaningful location: finite, in range, and not
   /// the null-island default. The rule is shared with every navigation surface.
   bool get hasValidLocation => isValidMapCoordinate(position);
@@ -427,10 +409,6 @@ class Artwork {
     if (state == null || state.isEmpty) return true;
     return const {'unreviewed', 'needs_review', 'approved'}.contains(state);
   }
-
-  /// Backward-compatible legacy alias. Do not use in presentation.
-  @Deprecated('Legacy artwork reward alias; do not present as artwork value.')
-  int get actualRewards => rewards;
 
   /// Convert to Map for storage/API
   Map<String, dynamic> toMap() {
@@ -638,7 +616,6 @@ class Artwork {
     String? currency,
     bool? isNft,
     String? nftMintAddress,
-    String? nftMetadataUri,
     bool? arEnabled,
     int? spatialCaptureCount,
     int? rewards,
@@ -647,23 +624,12 @@ class Artwork {
     DateTime? discoveredAt,
     String? discoveryUserId,
     String? arMarkerId,
-    String? arConfigId,
     ArtworkArStatus? arStatus,
     String? model3DCID,
     String? model3DURL,
     double? arScale,
-    Map<String, double>? arRotation,
-    bool? arEnableAnimation,
-    String? arAnimationName,
     ArtworkPoapMode? poapMode,
     bool? poapEnabled,
-    String? poapEventId,
-    String? poapClaimUrl,
-    DateTime? poapValidFrom,
-    DateTime? poapValidTo,
-    int? poapRewardAmount,
-    String? poapTitle,
-    String? poapDescription,
     String? poapImageUrl,
     int? likesCount,
     int? commentsCount,
@@ -723,7 +689,7 @@ class Artwork {
       currency: currency ?? this.currency,
       isNft: isNft ?? this.isNft,
       nftMintAddress: nftMintAddress ?? this.nftMintAddress,
-      nftMetadataUri: nftMetadataUri ?? this.nftMetadataUri,
+      nftMetadataUri: nftMetadataUri,
       arEnabled: arEnabled ?? this.arEnabled,
       spatialCaptureCount: spatialCaptureCount ?? this.spatialCaptureCount,
       rewards: rewards ?? this.rewards,
@@ -736,23 +702,23 @@ class Artwork {
           ? null
           : (discoveryUserId ?? this.discoveryUserId),
       arMarkerId: arMarkerId ?? this.arMarkerId,
-      arConfigId: arConfigId ?? this.arConfigId,
+      arConfigId: arConfigId,
       arStatus: arStatus ?? this.arStatus,
       model3DCID: model3DCID ?? this.model3DCID,
       model3DURL: clearModel3DURL ? null : (model3DURL ?? this.model3DURL),
       arScale: clearArScale ? null : (arScale ?? this.arScale),
-      arRotation: arRotation ?? this.arRotation,
-      arEnableAnimation: arEnableAnimation ?? this.arEnableAnimation,
-      arAnimationName: arAnimationName ?? this.arAnimationName,
+      arRotation: arRotation,
+      arEnableAnimation: arEnableAnimation,
+      arAnimationName: arAnimationName,
       poapMode: poapMode ?? this.poapMode,
       poapEnabled: poapEnabled ?? this.poapEnabled,
-      poapEventId: poapEventId ?? this.poapEventId,
-      poapClaimUrl: poapClaimUrl ?? this.poapClaimUrl,
-      poapValidFrom: poapValidFrom ?? this.poapValidFrom,
-      poapValidTo: poapValidTo ?? this.poapValidTo,
-      poapRewardAmount: poapRewardAmount ?? this.poapRewardAmount,
-      poapTitle: poapTitle ?? this.poapTitle,
-      poapDescription: poapDescription ?? this.poapDescription,
+      poapEventId: poapEventId,
+      poapClaimUrl: poapClaimUrl,
+      poapValidFrom: poapValidFrom,
+      poapValidTo: poapValidTo,
+      poapRewardAmount: poapRewardAmount,
+      poapTitle: poapTitle,
+      poapDescription: poapDescription,
       poapImageUrl:
           clearPoapImageUrl ? null : (poapImageUrl ?? this.poapImageUrl),
       likesCount: likesCount ?? reportedLikesCount,

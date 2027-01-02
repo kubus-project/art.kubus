@@ -19,9 +19,6 @@ class _FakeProfileApi implements ProfileBackendApi {
   int updateProfileCalls = 0;
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
   Future<Map<String, dynamic>> registerWallet({
     required String walletAddress,
     String? username,
@@ -94,15 +91,6 @@ class _FakeProfileApi implements ProfileBackendApi {
   }
 
   @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<bool> isFollowing(String walletAddress) async => false;
 }
 
@@ -160,14 +148,14 @@ void main() {
     expect(ProfileMediaRefUtils.isGeneratedAvatarRef('/uploads/avatar.png'),
         isFalse);
     expect(
-      ProfileMediaRefUtils.isPersistableAvatarRef('/uploads/avatar.png'),
-      isTrue,
+      ProfileMediaRefUtils.toPersistableAvatarRef('/uploads/avatar.png'),
+      '/uploads/avatar.png',
     );
     expect(
-      ProfileMediaRefUtils.isPersistableAvatarRef(
+      ProfileMediaRefUtils.toPersistableAvatarRef(
         'https://api.kubus.site/api/avatar/abc?style=identicon&format=png',
       ),
-      isFalse,
+      isNull,
     );
     expect(
       ProfileMediaRefUtils.toPersistableAvatarRef(
@@ -386,8 +374,7 @@ void main() {
         '/uploads/profiles/cover/current.png');
   });
 
-  test('ProfileProvider avatar upload timeout remains typed and debuggable',
-      () async {
+  test('ProfileProvider avatar upload timeout remains typed', () async {
     final api = _FakeProfileApi()
       ..uploadError = TimeoutException('avatar upload timed out');
     final provider = ProfileProvider(apiService: api);
@@ -400,8 +387,5 @@ void main() {
       ),
       throwsA(isA<TimeoutException>()),
     );
-
-    expect(provider.lastUploadDebug?['error'],
-        contains('avatar upload timed out'));
   });
 }

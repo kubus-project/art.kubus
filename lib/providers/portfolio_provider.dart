@@ -142,7 +142,6 @@ class _ProfileArtworkScope {
       newItems++;
     }
     _progress = _progress.afterPage(
-      succeeded: true,
       returnedCount: page.items.length,
       newItemCount: newItems,
       pageSize: PortfolioProvider.scopePageSize,
@@ -322,26 +321,6 @@ class PortfolioProvider extends ChangeNotifier {
     if (needle.isEmpty) return null;
     try {
       return _artworks.firstWhere((a) => a.id == needle);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  CollectionRecord? collectionById(String id) {
-    final needle = id.trim();
-    if (needle.isEmpty) return null;
-    try {
-      return _collections.firstWhere((c) => c.id == needle);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Exhibition? exhibitionById(String id) {
-    final needle = id.trim();
-    if (needle.isEmpty) return null;
-    try {
-      return _exhibitions.firstWhere((e) => e.id == needle);
     } catch (_) {
       return null;
     }
@@ -788,7 +767,6 @@ class PortfolioProvider extends ChangeNotifier {
           .toList(growable: false);
       results.addAll(newItems);
       progress = progress.afterPage(
-        succeeded: true,
         returnedCount: batch.length,
         newItemCount: newItems.length,
         pageSize: pageSize,
@@ -838,24 +816,6 @@ class PortfolioProvider extends ChangeNotifier {
     if (updated != null) {
       _upsertArtwork(updated);
       _invalidateShowcaseForArtwork(updated);
-    }
-    return updated;
-  }
-
-  Future<Artwork?> updateArtwork(
-      String artworkId, Map<String, dynamic> updates) async {
-    final id = artworkId.trim();
-    if (id.isEmpty) return null;
-    final epoch = _epoch;
-
-    final updated = await _api.updateArtwork(id, updates);
-    if (epoch != _epoch) return null;
-    if (updated != null) {
-      _upsertArtwork(updated);
-      final wallet = updated.walletAddress;
-      if (wallet != null && wallet.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.showcaseChanged(wallet);
-      }
     }
     return updated;
   }

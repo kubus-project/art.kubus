@@ -56,17 +56,9 @@ const DPR = 2;
 
 // Same ids and rectangles as _cases in the gallery. `answer`:
 //   'float' - interactive tile: lifts, floats, casts the accent shadow
-//   'none'  - disabled tile: must stay completely still
+//   'none'  - a still surface: must not move at all
 const DEFAULT_CASES = [
-  { id: 'action-stacked', x: 40, y: 60, w: 300, h: 140, answer: 'float' },
-  { id: 'action-inline', x: 380, y: 60, w: 280, h: 56, answer: 'float' },
   { id: 'action-compact', x: 700, y: 60, w: 320, h: 64, answer: 'float' },
-  { id: 'action-disabled', x: 1060, y: 60, w: 320, h: 64, answer: 'none' },
-  { id: 'stat-centered', x: 40, y: 300, w: 300, h: 120, answer: 'float' },
-  { id: 'stat-centered-tap', x: 380, y: 300, w: 300, h: 120, answer: 'float' },
-  { id: 'stat-standard', x: 720, y: 300, w: 300, h: 88, answer: 'float' },
-  { id: 'stat-standard-tap', x: 1060, y: 300, w: 300, h: 88, answer: 'float' },
-  { id: 'stat-standard-expressive', x: 40, y: 540, w: 300, h: 88, answer: 'float' },
 ];
 
 const casesFile = process.env.QA_CASES_FILE;

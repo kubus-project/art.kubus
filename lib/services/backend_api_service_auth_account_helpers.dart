@@ -308,7 +308,7 @@ Future<Map<String, dynamic>> _backendApiRegisterWithEmail(
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw limited();
     }
     final data = _authMap(response);
@@ -370,7 +370,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithEmail(
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw limited();
     }
     final data = _authMap(response);
@@ -652,7 +652,7 @@ Future<Map<String, dynamic>> _backendApiResendEmailVerificationRequest(
       return data;
     }
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw _limitedRequest(service, key, path);
     }
     throw BackendApiRequestException(
@@ -838,7 +838,7 @@ Future<Map<String, dynamic>> _backendApiVerifyEmail(
       return _authMap(response);
     }
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw Exception(service._rateLimitMessage(key));
     }
     throw BackendApiRequestException(
@@ -875,7 +875,7 @@ Future<Map<String, dynamic>> _backendApiForgotPassword(
       return _authMap(response);
     }
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw limited();
     }
     throw BackendApiRequestException(
@@ -913,7 +913,7 @@ Future<Map<String, dynamic>> _backendApiResetPassword(
       return _authMap(response);
     }
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       throw limited();
     }
     throw BackendApiRequestException(
@@ -988,7 +988,7 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
     );
     // The limiter answers in plain text: read the status before the body.
     if (response.statusCode == 429) {
-      service._markRateLimited(key, response, defaultWindowMs: 900000);
+      service._markRateLimited(key, response);
       try {
         final prefs = await SharedPreferences.getInstance();
         attempt.check();
@@ -999,7 +999,9 @@ Future<Map<String, dynamic>> _backendApiLoginWithGoogle(
             resetAt.millisecondsSinceEpoch,
           );
         }
-      } catch (_) {}
+      } catch (_) {
+        // The rejected request still uses its default retry window.
+      }
       throw Exception(service._rateLimitMessage(key));
     }
     final data = _authMap(response);
@@ -1327,42 +1329,6 @@ Future<Map<String, dynamic>> _backendApiVerifyWalletBackupPasskeyRegistration(
   }
 }
 
-Future<Map<String, dynamic>> _backendApiGetWalletBackupPasskeyRecoveryStatus(
-  BackendApiService service, {
-  String? walletAddress,
-}) async {
-  try {
-    final normalizedWallet = (walletAddress ?? '').trim();
-    final uri = Uri.parse('${service.baseUrl}/api/wallet/backup/passkey/status')
-        .replace(
-      queryParameters: normalizedWallet.isEmpty
-          ? null
-          : <String, String>{'walletAddress': normalizedWallet},
-    );
-    final response = await service._get(
-      uri,
-      includeAuth: true,
-      headers: service._getHeaders(includeAuth: true),
-    );
-    if (response.statusCode == 200) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  } catch (e) {
-    AppConfig.debugPrint(
-      'BackendApiService.getWalletBackupPasskeyRecoveryStatus failed (${e.runtimeType})',
-    );
-    rethrow;
-  }
-}
-
 Future<List<WalletBackupPasskeyDefinition>>
     _backendApiGetWalletRecoveryPasskeys(
   BackendApiService service, {
@@ -1528,76 +1494,6 @@ Future<Map<String, dynamic>> _backendApiVerifyWalletBackupPasskeyRecover(
   } catch (e) {
     AppConfig.debugPrint(
       'BackendApiService.verifyWalletBackupPasskeyRecover failed (${e.runtimeType})',
-    );
-    rethrow;
-  }
-}
-
-Future<Map<String, dynamic>> _backendApiGetWalletBackupPasskeyAuthOptions(
-  BackendApiService service, {
-  required String walletAddress,
-}) async {
-  try {
-    final uri =
-        Uri.parse('${service.baseUrl}/api/wallet-backup/passkey/auth/options');
-    final response = await service._post(
-      uri,
-      includeAuth: true,
-      headers: service._getHeaders(includeAuth: true),
-      body: jsonEncode(<String, dynamic>{
-        'walletAddress': walletAddress.trim(),
-      }),
-    );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  } catch (e) {
-    AppConfig.debugPrint(
-      'BackendApiService.getWalletBackupPasskeyAuthOptions failed (${e.runtimeType})',
-    );
-    rethrow;
-  }
-}
-
-Future<Map<String, dynamic>> _backendApiVerifyWalletBackupPasskeyAuth(
-  BackendApiService service, {
-  required String walletAddress,
-  required Map<String, dynamic> responsePayload,
-}) async {
-  try {
-    final uri =
-        Uri.parse('${service.baseUrl}/api/wallet-backup/passkey/auth/verify');
-    final response = await service._post(
-      uri,
-      includeAuth: true,
-      headers: service._getHeaders(includeAuth: true),
-      body: jsonEncode(<String, dynamic>{
-        'walletAddress': walletAddress.trim(),
-        'response': responsePayload,
-      }),
-    );
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      final raw = _authMap(response);
-      return raw['data'] is Map<String, dynamic>
-          ? raw['data'] as Map<String, dynamic>
-          : raw;
-    }
-    throw BackendApiRequestException(
-      statusCode: response.statusCode,
-      path: uri.path,
-      body: response.body,
-    );
-  } catch (e) {
-    AppConfig.debugPrint(
-      'BackendApiService.verifyWalletBackupPasskeyAuth failed (${e.runtimeType})',
     );
     rethrow;
   }

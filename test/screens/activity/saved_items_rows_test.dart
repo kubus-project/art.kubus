@@ -10,6 +10,7 @@ import 'package:art_kubus/models/saved_item.dart';
 import 'package:art_kubus/providers/artwork_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
+import 'package:art_kubus/providers/map_deep_link_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
 import 'package:art_kubus/screens/community/post_detail_screen.dart';
@@ -29,6 +30,7 @@ import 'package:art_kubus/widgets/navigation/kubus_island.dart';
 import 'package:art_kubus/widgets/navigation/kubus_island_mount.dart';
 import 'package:art_kubus/widgets/search/kubus_search_result_row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -2416,6 +2418,97 @@ void main() {
       for (final raw in ['street_art', 'museum', 'General']) {
         expect(find.text(raw), findsNothing);
       }
+    });
+  }
+
+  for (final width in const [390.0, 1440.0]) {
+    testWidgets('a saved person and place open, a group does not ($width)',
+        (tester) async {
+      const types = [
+        SavedItemType.artist,
+        SavedItemType.group,
+        SavedItemType.marker,
+      ];
+      // Records saved before a title was kept.
+      final saved = _MultiSavedItems([
+        for (final type in types)
+          SavedItemRecord(
+              type: type, id: '${type.name}-old', savedAt: _savedAt),
+      ]);
+      final intents = MapDeepLinkProvider();
+      addTearDown(saved.dispose);
+      addTearDown(intents.dispose);
+      final errors = await _page(
+        tester,
+        size: Size(width, 2000),
+        extraProviders: [
+          ChangeNotifierProvider<SavedItemsProvider>.value(value: saved),
+          ChangeNotifierProvider<MapDeepLinkProvider>.value(value: intents),
+        ],
+      );
+      expect(errors, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(SavedItemsScreen)),
+      )!;
+      final semantics = tester.ensureSemantics();
+      // Every group node is words only; nothing on it opens.
+      final group = find
+          .bySemanticsLabel(RegExp('^${l10n.commonGroup}(, |\$)'))
+          .evaluate()
+          .map((element) => tester
+              .getSemantics(find.byElementPredicate((e) => e == element))
+              .getSemanticsData())
+          .toList();
+      expect(group, isNotEmpty);
+      for (final data in group) {
+        expect(data.hasAction(SemanticsAction.tap), isFalse);
+        if (width < 900) expect(data.flagsCollection.isButton, isFalse);
+      }
+
+      // The words stand beside Remove and are what opens the record.
+      Finder remove(String kind) =>
+          find.byTooltip(l10n.savedItemsRemoveNamed(kind));
+      Future<void> tapWords(String kind) async {
+        final button = tester.getRect(remove(kind));
+        await tester.tapAt(Offset(button.left - 60, button.center.dy));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      Finder profile() => find.byWidgetPredicate(
+          (widget) => widget.runtimeType.toString() == 'UserProfileScreen');
+
+      await tapWords(l10n.commonGroup);
+      expect(profile(), findsNothing);
+      expect(intents.pendingCount, 0);
+
+      await tapWords(l10n.spatialLibraryMarkerLabel);
+      expect(intents.pending?.markerId, 'marker-old');
+
+      await tapWords(l10n.peopleRoleArtist);
+      expect((tester.widget(profile()) as dynamic).userId, 'artist-old');
+      Navigator.of(tester.element(profile())).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      for (final kind in [
+        l10n.commonGroup,
+        l10n.spatialLibraryMarkerLabel,
+        l10n.peopleRoleArtist,
+      ]) {
+        await tester.tap(remove(kind));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(saved.removed, [
+        for (final type in [
+          SavedItemType.group,
+          SavedItemType.marker,
+          SavedItemType.artist,
+        ])
+          (type, '${type.name}-old'),
+      ]);
+      semantics.dispose();
     });
   }
 

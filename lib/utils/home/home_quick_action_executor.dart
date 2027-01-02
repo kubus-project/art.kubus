@@ -209,13 +209,17 @@ class HomeQuickActionExecutor {
       try {
         shellContext.read<MainTabProvider>().setIndex(tabIndex);
         return true;
-      } catch (_) {}
+      } catch (_) {
+        // A stale registered shell can fall through to the current context.
+      }
     }
 
     try {
       context.read<MainTabProvider>().setIndex(tabIndex);
       return true;
-    } catch (_) {}
+    } catch (_) {
+      // The route fallback below handles a missing tab provider.
+    }
 
     final navigator = Navigator.of(context);
     final routeName = _mobileShellRouteNameForTab(tabIndex);
@@ -363,7 +367,9 @@ class HomeQuickActionExecutor {
   static void _trackVisit(BuildContext context, String key) {
     try {
       context.read<NavigationProvider>().trackScreenVisit(key);
-    } catch (_) {}
+    } catch (_) {
+      // Navigation has already completed if visit tracking fails.
+    }
   }
 
   static void _showUnknownAction(BuildContext context, String key) {

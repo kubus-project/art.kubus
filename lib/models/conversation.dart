@@ -96,7 +96,9 @@ class Conversation {
                 .where((e) => e.isNotEmpty)
                 .toList();
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy member JSON is ignored in favor of other fields.
+        }
       }
       return <String>[];
     }
@@ -133,7 +135,9 @@ class Conversation {
                     profile.wallet.isNotEmpty || profile.userId != null)
                 .toList();
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy profile JSON is ignored in favor of other fields.
+        }
       }
       return <ConversationMemberProfile>[];
     }
@@ -157,7 +161,9 @@ class Conversation {
                 ? profile
                 : null;
           }
-        } catch (_) {}
+        } catch (_) {
+          // Malformed legacy profile JSON leaves this optional profile absent.
+        }
       }
       return null;
     }

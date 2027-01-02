@@ -17,7 +17,6 @@ class InstitutionStorage {
   static const String legacyInstitutionsKey = 'institutions_v1';
   static const String institutionsKey = 'institutions_v2';
   static const String _eventsKey = 'institution_events_v1';
-  static const String _registrationsPrefix = 'event_registrations_v1_';
 
   Future<List<Institution>> loadInstitutions() async {
     try {
@@ -65,41 +64,5 @@ class InstitutionStorage {
     final prefs = await SharedPreferences.getInstance();
     final payload = jsonEncode(events.map((e) => e.toJson()).toList());
     await prefs.setString(_eventsKey, payload);
-  }
-
-  Future<Set<String>> loadRegistrationsForUser(String userId) async {
-    try {
-      final normalized = userId.trim();
-      if (normalized.isEmpty) return <String>{};
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('$_registrationsPrefix$normalized');
-      if (raw == null || raw.trim().isEmpty) return <String>{};
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return <String>{};
-      return decoded
-          .whereType<String>()
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toSet();
-    } catch (e) {
-      debugPrint('InstitutionStorage.loadRegistrationsForUser failed: $e');
-      return <String>{};
-    }
-  }
-
-  Future<void> saveRegistrationsForUser(
-      String userId, Set<String> eventIds) async {
-    final normalized = userId.trim();
-    if (normalized.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final payload = jsonEncode(eventIds.toList());
-    await prefs.setString('$_registrationsPrefix$normalized', payload);
-  }
-
-  Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(legacyInstitutionsKey);
-    await prefs.remove(institutionsKey);
-    await prefs.remove(_eventsKey);
   }
 }

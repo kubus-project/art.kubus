@@ -105,7 +105,7 @@ Two repositories ship this slice. Apply the additive migration before deploying 
 7. Build the frontend. Community multi-media is **enabled by default** in the public build pipeline once backend #79 is live: `scripts/prepare_public_build_config.mjs` reads `KUBUS_COMMUNITY_MULTI_MEDIA_ENABLED` (default `true`, validated as `true|false`) and emits `COMMUNITY_MULTI_MEDIA_ENABLED`; the reusable, development and production workflow inputs default to `true`, and a push to `dev` builds the enabled artifact. The Dart source default is unchanged (`!isProduction`), so a build that skips the pipeline and ships release mode without the define still comes out disabled. `false` is the emergency rollback switch.
 8. Verify the artifact's `kubus-community-build.json` source SHA and capability, checksum integrity and actual behavior; monitor errors, uploads and duplicate submissions.
 
-Compatibility gate. Before any enabled build is promoted to an environment, confirm that environment's backend runs #79 on **every** writable instance, with migration 098 applied. The production command `KUBUS_API_BASE=<origin> node scripts/verify_community_backend_contract.mjs` performs only GET /health, never sends credentials or create requests, and returns UNKNOWN (exit 2). Health cannot attest publishing validation, revision, migration or HA safety. Verify deployed #79 revision, migration 098 and writable-instance/witness status through read-only operator evidence. Exercise 2,200-code-point and ten-item publishing boundaries only against disposable infrastructure. A healthy response alone does not open the promotion gate.
+Compatibility gate. Before any enabled build is promoted to an environment, confirm that environment's backend runs #79 on **every** writable instance, with migration 098 applied. Health cannot attest publishing validation, revision, migration or HA safety. Verify deployed #79 revision, migration 098 and writable-instance/witness status through read-only operator evidence. Exercise 2,200-code-point and ten-item publishing boundaries only against disposable infrastructure. A healthy response alone does not open the promotion gate.
 
 PowerShell local build commands (supply the existing required public build variables first). The pipeline default is already `true`; set it explicitly to document intent:
 
@@ -192,7 +192,7 @@ Actual authenticated browser acceptance succeeded against the isolated real Flut
 
 Fresh final validation: full Flutter 4,035 passed/25 skipped/zero failures; enabled focused 148 passed/10 skipped; disabled focused 107 passed/36 skipped; visual scenarios 8 passed; analysis and formatting clean. Backend Jest 1,853 passed/33 skipped/zero failures, 209 passed/5 skipped suites. Both final capability artifacts built and their 192-file manifests verified at source `cca7ae13d5f4aa66a4500f5d5b8007352285fd93`.
 
-See [the complete acceptance report](community-082-e2e-qa.md) for exact commands, reproduction topology, database/network assertions, corrections, artifact hashes and limits. See [46 reviewed real browser screenshots](../output/qa/community-082-e2e/README.md). Earlier widget evidence remains available under [evidence/community-082-final](evidence/community-082-final/README.md).
+The complete acceptance report (exact commands, reproduction topology, database and network assertions, corrections, artifact hashes and limits), its browser screenshots and the earlier widget evidence are in the Git history before the change that removed them.
 
 ## Remaining deployment gates
 

@@ -64,11 +64,4 @@ class CollectiblesStorage {
     final payload = jsonEncode(collectibles.map((e) => e.toJson()).toList());
     await prefs.setString(_collectiblesKey, payload);
   }
-
-  Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_seriesKey);
-    await prefs.remove(_collectiblesKey);
-  }
 }
-

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 
 import '../../models/art_marker.dart';
 import '../../models/artwork.dart';
@@ -69,17 +68,6 @@ class SpatialMarkerDirectory {
     }
     return linked;
   }
-
-  /// A display label for a marker reference, or null when unresolved.
-  ///
-  /// Callers render their own "unavailable" copy for null rather than falling
-  /// back to the raw id, which means nothing to a reader.
-  String? labelFor(String? markerId) {
-    final marker = resolve(markerId);
-    if (marker == null) return null;
-    final name = marker.name.trim();
-    return name.isEmpty ? null : name;
-  }
 }
 
 /// Whether a marker reference points at something with a place on the map.
@@ -95,21 +83,4 @@ bool markerHasMapLocation(ArtMarker marker) {
   final position = marker.position;
   if (position.latitude == 0 && position.longitude == 0) return false;
   return position.latitude.abs() <= 90 && position.longitude.abs() <= 180;
-}
-
-/// A localizable description of what kind of marker a reference points at.
-@immutable
-class SpatialMarkerKind {
-  const SpatialMarkerKind._(this.isGeographic);
-
-  /// A pin with a real location, which can be opened on the map.
-  static const SpatialMarkerKind geographic = SpatialMarkerKind._(true);
-
-  /// An AR configuration or printable marker with no map position.
-  static const SpatialMarkerKind configuration = SpatialMarkerKind._(false);
-
-  final bool isGeographic;
-
-  static SpatialMarkerKind of(ArtMarker marker) =>
-      markerHasMapLocation(marker) ? geographic : configuration;
 }

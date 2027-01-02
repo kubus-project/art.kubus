@@ -51,36 +51,10 @@ class MapDeepLinkProvider extends ChangeNotifier {
   MapDeepLinkIntent? get pending =>
       _pendingQueue.isEmpty ? null : _pendingQueue.first;
 
-  MapDeepLinkClaim? get activeClaim => _activeClaim;
-
   /// Keeps the established exact-marker entry point for callers that already
   /// know the authoritative marker identity.
-  void openMarker({
-    required String markerId,
-    LatLng? center,
-    double? zoom,
-  }) {
-    openTarget(
-      exactMarkerId: markerId,
-      preferredPosition: center,
-      minZoom: zoom,
-    );
-  }
-
-  void openArtwork({
-    required String artworkId,
-    String? exactMarkerId,
-    LatLng? preferredPosition,
-    String? preferredLabel,
-    double? minZoom,
-  }) {
-    openTarget(
-      exactMarkerId: exactMarkerId,
-      artworkId: artworkId,
-      preferredPosition: preferredPosition,
-      preferredLabel: preferredLabel,
-      minZoom: minZoom,
-    );
+  void openMarker({required String markerId}) {
+    openTarget(exactMarkerId: markerId);
   }
 
   void openTarget({
@@ -145,18 +119,6 @@ class MapDeepLinkProvider extends ChangeNotifier {
     _activeClaim = null;
     notifyListeners();
     return true;
-  }
-
-  void clear() {
-    if (_pendingQueue.isEmpty &&
-        _activeClaim == null &&
-        _shellRequest == null) {
-      return;
-    }
-    _shellRequest = null;
-    _pendingQueue.clear();
-    _activeClaim = null;
-    notifyListeners();
   }
 
   int get pendingCount => _pendingQueue.length;

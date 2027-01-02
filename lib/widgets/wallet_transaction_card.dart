@@ -42,20 +42,18 @@ class WalletTransactionCard extends StatefulWidget {
     required this.transaction,
     this.compact = false,
     this.margin,
-    this.initiallyExpanded = false,
   });
 
   final WalletTransaction transaction;
   final bool compact;
   final EdgeInsetsGeometry? margin;
-  final bool initiallyExpanded;
 
   @override
   State<WalletTransactionCard> createState() => _WalletTransactionCardState();
 }
 
 class _WalletTransactionCardState extends State<WalletTransactionCard> {
-  late bool _expanded = widget.initiallyExpanded;
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {

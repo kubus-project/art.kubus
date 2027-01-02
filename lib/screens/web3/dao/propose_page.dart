@@ -127,19 +127,10 @@ class _ProposePageState extends State<ProposePage> {
     final walletProvider = context.read<WalletProvider>();
     final profileProvider = context.read<ProfileProvider>();
 
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
+    if (!await WalletActionGuard.ensureGovernanceAccess(
       context: context,
       profileProvider: profileProvider,
       walletProvider: walletProvider,
-      returnRoute: '/governance',
-    );
-    if (!mounted || !canProceed) {
-      return;
-    }
-    if (!await WalletActionGuard.ensureAccountWallet(
-      context: context,
-      walletProvider: walletProvider,
-      returnRoute: '/governance',
     )) {
       return;
     }

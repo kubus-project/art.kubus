@@ -168,7 +168,6 @@ class ProfileEditFormBody extends StatelessWidget {
         isBusy: isUploadingAvatar,
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('username'),
         label: l10n.profileEditUsernameLabel,
         controller: c.username,
@@ -180,7 +179,6 @@ class ProfileEditFormBody extends StatelessWidget {
             ProfileEditFormUtils.validateUsername(l10n, value),
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('display_name'),
         label: l10n.profileEditDisplayNameLabel,
         controller: c.displayName,
@@ -191,7 +189,6 @@ class ProfileEditFormBody extends StatelessWidget {
             ProfileEditFormUtils.validateDisplayName(l10n, value),
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('bio'),
         label: l10n.profileEditBioLabel,
         controller: c.bio,
@@ -204,7 +201,6 @@ class ProfileEditFormBody extends StatelessWidget {
 
     final links = <Widget>[
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('twitter'),
         label: l10n.profileEditSocialTwitterLabel,
         controller: c.twitter,
@@ -212,7 +208,6 @@ class ProfileEditFormBody extends StatelessWidget {
         prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('instagram'),
         label: l10n.profileEditSocialInstagramLabel,
         controller: c.instagram,
@@ -220,7 +215,6 @@ class ProfileEditFormBody extends StatelessWidget {
         prefixIcon: const KubusStockIcon(Icons.alternate_email, size: 20),
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('website'),
         label: l10n.profileEditSocialWebsiteLabel,
         controller: c.website,
@@ -233,7 +227,6 @@ class ProfileEditFormBody extends StatelessWidget {
 
     final practice = <Widget>[
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('specialty'),
         label: l10n.profileEditArtistSpecialtiesLabel,
         controller: c.specialty,
@@ -241,7 +234,6 @@ class ProfileEditFormBody extends StatelessWidget {
         helperText: l10n.profileEditArtistSpecialtiesHelper,
       ),
       KubusFormTextField(
-        flat: true,
         fieldKey: fieldKey('years_active'),
         label: l10n.profileEditArtistYearsActiveLabel,
         controller: c.yearsActive,

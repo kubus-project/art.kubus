@@ -48,7 +48,7 @@ void main() {
   test('a walletless author blocked by account id is hidden, with no wallet',
       () async {
     await BlockListService().blockWallet(_walletlessAuthor);
-    final blocked = await BlockListService().loadBlockedWallets();
+    final blocked = await BlockListService().readBlockedWallets();
     final post = _post({'id': _walletlessAuthor, 'displayName': 'Ana'});
 
     expect(post.authorWallet, isNull);
@@ -64,7 +64,7 @@ void main() {
 
   test('another walletless author is not hidden by that block', () async {
     await BlockListService().blockWallet(_walletlessAuthor);
-    final blocked = await BlockListService().loadBlockedWallets();
+    final blocked = await BlockListService().readBlockedWallets();
     final other = _post({'id': _otherWalletlessAuthor, 'displayName': 'Ivo'});
 
     expect(

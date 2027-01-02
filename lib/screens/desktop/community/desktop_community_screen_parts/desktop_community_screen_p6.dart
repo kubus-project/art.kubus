@@ -307,10 +307,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     );
   }
 
-  Widget _buildSubjectAttachmentCard(
-    CommunityHubProvider hub, {
-    bool showLink = true,
-  }) {
+  Widget _buildSubjectAttachmentCard(CommunityHubProvider hub) {
     final l10n = AppLocalizations.of(context)!;
     final subjectProvider = context.read<CommunitySubjectProvider>();
     final subjectRef = communityDraftSubjectRef(hub.draft);
@@ -323,7 +320,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
         ? null
         : MediaUrlResolver.resolveDisplayUrl(previewValue.imageUrl);
     return CommunityComposerSubjectControl(
-      linkLabel: l10n.communitySubjectSelectPrompt,
       removeLabel: l10n.commonRemove,
       title: previewValue?.title,
       kind: previewValue == null
@@ -342,8 +338,6 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
                 ),
               ),
             ),
-      showLink: showLink,
-      onLink: () => _pickSubject(hub),
       onRemove: () {
         hub.setDraftSubject();
         hub.setDraftArtwork(null);
@@ -353,18 +347,12 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
 
   Future<void> _pickSubject(CommunityHubProvider hub) async {
     final fence = CommunitySessionFence(hub);
-    final subjectProvider = context.read<CommunitySubjectProvider>();
-    final selection = await CommunitySubjectPicker.pick(
+    final picked = await CommunityComposerSubjectControl.pick(
       context,
-      initialType: hub.draft.subjectType,
-      current: resolveCommunityDraftSubjectPreview(
-        draft: hub.draft,
-        providerPreview: switch (communityDraftSubjectRef(hub.draft)) {
-          null => null,
-          final ref => subjectProvider.previewFor(ref),
-        },
-      ),
+      hub.draft,
+      hub,
     );
+    final selection = picked.selection;
     if (selection == null || !fence.isCurrent || !mounted) return;
     if (selection.cleared) {
       hub.setDraftSubject();
@@ -373,7 +361,7 @@ extension _DesktopCommunityScreenStatePart6 on _DesktopCommunityScreenState {
     }
     final selected = selection.preview;
     if (selected == null) return;
-    subjectProvider.upsertPreview(selected);
+    picked.provider.upsertPreview(selected);
     hub.setDraftSubject(type: selected.ref.normalizedType, id: selected.ref.id);
     if (selected.ref.normalizedType == 'artwork') {
       hub.setDraftArtwork(

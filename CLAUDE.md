@@ -46,22 +46,8 @@ owner's yes.
 
 ## Family shell
 
-Use `KubusPage`, `KubusIslandMetrics`, `KubusSquareTitle` and `KubusIcon` for
-family screens. Read the shared family tokens and keep the island clear.
-The family switcher uses `KubusFamilyWord` for drawn marks and sentinel's eyes.
-The following convention governs authored text.
-
-## Official wordmark convention
-
-Official wordmarks are art.***kubus***, ***kubus*** and ***kubus*** Node: only `kubus` is bold
-italic; `art.` and capitalized `Node` are regular upright. Brand names are otherwise written
-in lower case. In authored product copy the word `kubus` is always bold italic, in headers,
-brand compositions and running text alike, rendered through `KubusFamilyBrandText`; technical
-identifiers (URLs, package ids, signing values, user content) retain exact spelling. The design
-system says the same in its "kubus family wordmark" and "Brand Identity" sections. Future
-frontend, redesign and branding work must preserve the [canonical wordmark
-specification](docs/DESIGN_SYSTEM.md#brand-identity--wordmark-typography), including genuine
-font faces, responsive alignment and one combined accessible name.
+Use [Navigation](docs/DESIGN_SYSTEM.md#navigation) for the shell and drawn family marks,
+and [kubus family wordmark](docs/DESIGN_SYSTEM.md#kubus-family-wordmark) for text.
 
 ## Keeping this file true
 

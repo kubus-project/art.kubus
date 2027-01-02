@@ -8,7 +8,6 @@ import '../common/kubus_family_brand.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_icon.dart';
 import '../profile_identity_summary.dart';
-import '../common/kubus_stock_icon.dart';
 import '../common/kubus_tap_area.dart';
 import '../common/kubus_sheet.dart';
 
@@ -32,7 +31,6 @@ class CommunityCommentRow extends StatelessWidget {
     this.onReply,
     this.onEdit,
     this.onDelete,
-    this.familyGlyphs = false,
     this.flat = false,
   });
 
@@ -46,7 +44,6 @@ class CommunityCommentRow extends StatelessWidget {
   final VoidCallback? onReply;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
-  final bool familyGlyphs;
 
   /// Name left, time right and the words under them, with no portrait: a full
   /// width row in a narrow column.
@@ -143,7 +140,6 @@ class CommunityCommentRow extends StatelessWidget {
                 child: ProfileIdentitySummary(
                   identity: comment.authorIdentityData,
                   avatarRadius: isReply ? 12 : 16,
-                  allowFabricatedFallback: true,
                   fetchMissingAvatar: false,
                   onTap: onOpenAuthor,
                   titleStyle: textTheme.bodyMedium?.copyWith(
@@ -175,14 +171,11 @@ class CommunityCommentRow extends StatelessWidget {
             if (onEdit != null || onDelete != null)
               IconButton(
                 tooltip: l10n.commonMore,
-                icon: familyGlyphs
-                    ? KubusIcon(
-                        KubusGlyph.more,
-                        size: 24,
-                        color: roles.foregroundMuted,
-                      )
-                    : KubusStockIcon(Icons.more_horiz,
-                        color: roles.foregroundMuted),
+                icon: KubusIcon(
+                  KubusGlyph.more,
+                  size: 24,
+                  color: roles.foregroundMuted,
+                ),
                 style: IconButton.styleFrom(
                   shape: const RoundedRectangleBorder(),
                 ),
@@ -239,13 +232,7 @@ class CommunityCommentRow extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _CommentAction(
-                    icon: familyGlyphs
-                        ? null
-                        : comment.isLiked
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                    glyph:
-                        familyGlyphs ? KubusGlyph.heart(comment.isLiked) : null,
+                    glyph: KubusGlyph.heart(comment.isLiked),
                     iconColor: comment.isLiked
                         ? roles.likeAction
                         : roles.foregroundMuted,
@@ -297,7 +284,6 @@ class CommunityCommentRow extends StatelessWidget {
 class _CommentAction extends StatelessWidget {
   const _CommentAction({
     required this.label,
-    this.icon,
     this.glyph,
     this.iconColor,
     this.toggled,
@@ -305,7 +291,6 @@ class _CommentAction extends StatelessWidget {
   });
 
   final String label;
-  final IconData? icon;
   final KubusGlyph? glyph;
   final Color? iconColor;
   final bool? toggled;
@@ -340,8 +325,6 @@ class _CommentAction extends StatelessWidget {
                 children: [
                   if (glyph != null)
                     KubusIcon(glyph!, size: 20, color: iconColor)
-                  else if (icon != null)
-                    KubusStockIcon(icon, size: 18, color: iconColor)
                   else
                     Text(label, style: textStyle),
                 ],

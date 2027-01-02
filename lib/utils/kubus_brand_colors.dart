@@ -16,15 +16,6 @@ class KubusBrandColors {
   /// Google's dark button-text tone ("On White" ink).
   static const Color googleInk = Color(0xFF1F1F1F);
 
-  /// Google Play brand green (store badge).
-  static const Color googlePlayGreen = Color(0xFF01875F);
-
-  /// X / Twitter brand blue (social link chips).
-  static const Color twitterBlue = Color(0xFF1DA1F2);
-
-  /// Instagram brand pink (social link chips).
-  static const Color instagramPink = Color(0xFFE4405F);
-
   // --- Crypto asset identity ---
   // Asset marks are brand identity, not themed UI: a token keeps the same
   // colors in light and dark so it stays recognizable. Referenced by

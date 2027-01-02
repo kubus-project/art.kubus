@@ -114,4 +114,20 @@ class MapViewportUtils {
     }
     return point.longitude >= west || point.longitude <= east;
   }
+
+  static bool matchesPosition(LatLng position, Object? lat, Object? lng) {
+    final expectedLat =
+        lat is num ? lat.toDouble() : double.tryParse(lat?.toString() ?? '');
+    final expectedLng =
+        lng is num ? lng.toDouble() : double.tryParse(lng?.toString() ?? '');
+    if (expectedLat != null &&
+        (position.latitude - expectedLat).abs() > 0.000001) {
+      return false;
+    }
+    if (expectedLng != null &&
+        (position.longitude - expectedLng).abs() > 0.000001) {
+      return false;
+    }
+    return true;
+  }
 }

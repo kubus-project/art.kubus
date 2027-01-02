@@ -152,18 +152,9 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
   Future<void> _sendTo(Map<String, dynamic> profile, String name) async {
     if (_isSending) return;
 
-    final walletAddr = (profile['wallet_address'] ??
-            profile['walletAddress'] ??
-            profile['wallet'] ??
-            profile['walletAddr'] ??
-            profile['id'])
-        ?.toString()
-        .trim();
-
-    final rawUsername = (profile['username'] ?? '').toString().trim();
-    final username = rawUsername.startsWith('@')
-        ? rawUsername.substring(1).trim()
-        : rawUsername;
+    final identity = _profileIdentity(profile);
+    final walletAddr = identity.walletAddr;
+    final username = identity.username;
     final recipientWallet =
         (walletAddr?.isNotEmpty == true ? walletAddr! : username).trim();
     if (recipientWallet.isEmpty) return;
@@ -208,17 +199,9 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
     AppLocalizations l10n,
     Map<String, dynamic> profile,
   ) {
-    final walletAddr = (profile['wallet_address'] ??
-            profile['walletAddress'] ??
-            profile['wallet'] ??
-            profile['walletAddr'] ??
-            profile['id'])
-        ?.toString()
-        .trim();
-    final rawUsername = (profile['username'] ?? '').toString().trim();
-    final username = rawUsername.startsWith('@')
-        ? rawUsername.substring(1).trim()
-        : rawUsername;
+    final identity = _profileIdentity(profile);
+    final walletAddr = identity.walletAddr;
+    final username = identity.username;
     final displayName =
         (profile['displayName'] ?? profile['display_name'])?.toString().trim();
     final avatar = (profile['avatar'] ?? profile['avatar_url'])?.toString();
@@ -365,5 +348,22 @@ class _ShareMessageSheetState extends State<ShareMessageSheet> {
         ),
       ),
     );
+  }
+
+  ({String? walletAddr, String username}) _profileIdentity(
+    Map<String, dynamic> profile,
+  ) {
+    final walletAddr = (profile['wallet_address'] ??
+            profile['walletAddress'] ??
+            profile['wallet'] ??
+            profile['walletAddr'] ??
+            profile['id'])
+        ?.toString()
+        .trim();
+    final rawUsername = (profile['username'] ?? '').toString().trim();
+    final username = rawUsername.startsWith('@')
+        ? rawUsername.substring(1).trim()
+        : rawUsername;
+    return (walletAddr: walletAddr, username: username);
   }
 }

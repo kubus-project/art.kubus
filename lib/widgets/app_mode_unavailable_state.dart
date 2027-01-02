@@ -45,16 +45,10 @@ class _KubusTryAgainState extends State<KubusTryAgain> {
 class AppModeUnavailableState extends StatelessWidget {
   const AppModeUnavailableState({
     super.key,
-    required this.featureLabel,
     required this.title,
-    this.icon = Icons.cloud_off_outlined,
-    this.padding = EdgeInsets.zero,
   });
 
-  final String featureLabel;
   final String title;
-  final IconData icon;
-  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -67,27 +61,23 @@ class AppModeUnavailableState extends StatelessWidget {
     final canGoBack = !KubusIslandScope.railHasBackOf(context) &&
         (Navigator.maybeOf(context)?.canPop() ?? false);
     // The same view in the same place as the offline state.
-    return Padding(
-      padding: padding,
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        child: KubusStateSlot(
-          child: KubusStateBody(
-            title: title,
-            description: description,
-            actions: [
-              if (unreached) const KubusTryAgain(),
-              KubusStateAction(
-                primary: !unreached,
-                label: canGoBack ? l10n.commonBack : l10n.commonOpenMap,
-                onPressed: canGoBack
-                    ? () => unawaited(Navigator.of(context).maybePop())
-                    : () =>
-                        unawaited(openPlaceOnPhone(context, KubusPlace.map)),
-              ),
-            ],
-          ),
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: KubusStateSlot(
+        child: KubusStateBody(
+          title: title,
+          description: description,
+          actions: [
+            if (unreached) const KubusTryAgain(),
+            KubusStateAction(
+              primary: !unreached,
+              label: canGoBack ? l10n.commonBack : l10n.commonOpenMap,
+              onPressed: canGoBack
+                  ? () => unawaited(Navigator.of(context).maybePop())
+                  : () => unawaited(openPlaceOnPhone(context, KubusPlace.map)),
+            ),
+          ],
         ),
       ),
     );

@@ -38,8 +38,7 @@ class TokenAmounts {
     return checkedInt(parseRawUnits(value.toString()));
   }
 
-  static String formatActivity(double amount,
-      [int? decimals, int minimum = 0]) {
+  static String formatActivity(double amount, [int? decimals]) {
     if (!amount.isFinite) return '–';
     // Legacy history can lack mint metadata. Expand scientific notation
     // without padding a double out to its binary approximation.
@@ -58,11 +57,6 @@ class TokenAmounts {
         amount.abs() < 1e21) {
       final raw = fromDouble(amount.abs(), decimals);
       if (raw != BigInt.zero) text = fromRawUnits(raw, decimals);
-    }
-    if (decimals != null && minimum > decimals) minimum = decimals;
-    if (places() < minimum && !text.contains('e')) {
-      if (!text.contains('.')) text += '.';
-      text += '0' * (minimum - places());
     }
     return amount < 0 ? '-$text' : text;
   }
@@ -141,11 +135,11 @@ class TokenAmounts {
   }
 
   /// Parse a non-negative integer string of raw base units.
-  static BigInt parseRawUnits(String? value, {String field = 'amountRaw'}) {
+  static BigInt parseRawUnits(String? value) {
     final normalized = (value ?? '').trim();
     if (!_integerPattern.hasMatch(normalized)) {
       throw TokenAmountException(
-          '$field must be a non-negative integer string.');
+          'amountRaw must be a non-negative integer string.');
     }
     return BigInt.parse(normalized);
   }

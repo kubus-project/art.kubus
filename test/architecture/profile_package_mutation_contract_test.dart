@@ -58,11 +58,15 @@ void main() {
       'lib/screens/desktop/community/desktop_user_profile_screen.dart',
     ]) {
       final source = File(path).readAsStringSync();
-      expect(source, contains('PendingActionType.follow'), reason: path);
-      expect(source, contains('PendingActionOutcome.completed'), reason: path);
-      expect(source, contains('refreshFollowStateFromServer'), reason: path);
-      expect(source, contains('forceRefresh: true'), reason: path);
+      expect(source, contains('VisitorProfileBinding('), reason: path);
+      expect(source, contains('_visitor.bind()'), reason: path);
     }
+    final shared = File('lib/screens/community/profile_screen_methods.dart')
+        .readAsStringSync();
+    expect(shared, contains('PendingActionType.follow'));
+    expect(shared, contains('PendingActionOutcome.completed'));
+    expect(shared, contains('refreshFollowStateFromServer'));
+    expect(shared, contains('forceRefresh: true'));
   });
 
   test('viewer identity change clears a previous account follow state', () {
@@ -199,7 +203,7 @@ void main() {
     };
     final mutationCalls = RegExp(
       r'ProfilePackageService\.(invalidate|invalidateMany|'
-      r'invalidateAchievements|invalidatePosts|invalidateShowcase|'
+      r'invalidateExtended|'
       r'patchUser|patchStats|patchPosts|patchAchievementResult)\s*\(',
     );
 
@@ -228,7 +232,8 @@ void main() {
     };
     // Writes through CommunityInteractionsProvider are noted by the provider.
     final writeCalls = RegExp(
-      r'(?<!interactions\.)\b(createCommunityPost|createGroupPost|updateCommunityPost|'
+      r'(?<!interactions\.)(?<!CommunityInteractionsProvider>\(\)\s*\.)'
+      r'\b(createCommunityPost|createGroupPost|updateCommunityPost|'
       r'deleteCommunityPost|deleteRepost|deleteArtwork|'
       r'addComment|deleteComment)\s*\(',
     );
@@ -236,7 +241,7 @@ void main() {
     // Screen libraries may be split across `<name>_parts/` part files
     // (god-file decomposition); evaluate the whole library as one unit.
     final libraries = <String, StringBuffer>{};
-    for (final root in const ['lib/screens']) {
+    for (final root in const ['lib/screens', 'lib/widgets/community']) {
       for (final file in _dartFilesUnder(root)) {
         final path = _slash(file.path);
         final partsMatch =

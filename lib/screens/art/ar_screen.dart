@@ -20,6 +20,8 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_square_button.dart';
 import '../../widgets/navigation/kubus_island_mount.dart';
 import '../../utils/node_state_presentation.dart';
+import 'package:mobile_scanner/mobile_scanner.dart'
+    show MobileScannerController, TorchState;
 import 'package:provider/provider.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
@@ -447,7 +449,8 @@ class _ARScreenState extends State<ARScreen>
       // Stop the scanner and drop its controller before AR opens the camera.
       final controller = _scannerController;
       _scannerController = null;
-      _flashEnabled = false;
+      controller?.removeListener(_readFlash);
+      _readFlash();
       if (controller == null) return;
       try {
         await controller.stop();
@@ -527,8 +530,21 @@ class _ARScreenState extends State<ARScreen>
   LatLng? _currentLocation;
 
   // Scanner controls
-  bool _flashEnabled = false;
-  dynamic _scannerController;
+  MobileScannerController? _scannerController;
+
+  /// Whether the camera's light is on, as the camera itself reports it; null
+  /// while no running camera has a light.
+  final ValueNotifier<bool?> _flash = ValueNotifier<bool?>(null);
+
+  void _readFlash() {
+    if (!mounted) return;
+    final camera = _scannerController?.value;
+    _flash.value = camera == null ||
+            !camera.isRunning ||
+            camera.torchState == TorchState.unavailable
+        ? null
+        : camera.torchState == TorchState.on;
+  }
 
   final List<Map<String, dynamic>> _placedObjects = [];
   Map<String, dynamic>? _selectedArtwork;
@@ -710,8 +726,7 @@ class _ARScreenState extends State<ARScreen>
     // Placement is driven by real hit tests and surface detection, not by the
     // AR view becoming ready.
     _spatialTracking.onSurfaceTap = _onSurfaceTap;
-    _spatialTracking.onSurfaceDetected =
-        () => _placement.setSurfaceAvailable(true);
+    _spatialTracking.onSurfaceDetected = () => _placement.setSurfaceAvailable();
     _spatialTracking.onSessionError = _onArSessionError;
     _spatialTracking.onNodeRemoved = _onNativeNodeRemoved;
     _spatialTracking.isTracking.addListener(_onTrackingChanged);
@@ -1036,7 +1051,6 @@ class _ARScreenState extends State<ARScreen>
   void _chooseArtwork(
     Map<String, dynamic> artwork, {
     String? mode,
-    bool armPlacement = true,
     int? expectedGeneration,
   }) {
     if (!mounted ||
@@ -1057,7 +1071,7 @@ class _ARScreenState extends State<ARScreen>
       _placementPreviewGeneration = null;
       _placementPreviewArtworkId = null;
     });
-    if (mode == 'place' && armPlacement) {
+    if (mode == 'place') {
       if (_cameraOrchestrator.requestedMode != 'place') {
         _changeMode('place');
       } else if (_currentMode == 'place') {
@@ -1310,12 +1324,6 @@ class _ARScreenState extends State<ARScreen>
       // Set up callbacks for AR events
       _arIntegrationService.onMarkerActivated = _showNearbyMarkerNotice;
 
-      _arIntegrationService.onArtworkDiscovered = (artwork) {
-        if (kDebugMode) {
-          debugPrint('ARScreen: Artwork discovered: ${artwork.title}');
-        }
-      };
-
       setState(() {
         _isARReady = true;
         _isLoading = false;
@@ -1542,6 +1550,7 @@ class _ARScreenState extends State<ARScreen>
     unawaited(_arSplatCacheLoader?.dispose());
     _spatialTracking.dispose();
     _placementRevision.dispose();
+    _flash.dispose();
     _arIntegrationService.dispose();
     super.dispose();
   }
@@ -1579,9 +1588,9 @@ class _ARScreenState extends State<ARScreen>
           : null,
       body: ArScreenChrome(
         header: _isARReady && !_isLoading
-            ? ValueListenableBuilder<int>(
-                valueListenable: _placementRevision,
-                builder: (_, __, ___) {
+            ? ListenableBuilder(
+                listenable: Listenable.merge([_placementRevision, _flash]),
+                builder: (_, __) {
                   final status = _statusPresentation(l10n);
                   return ArStatusHeader(
                     statusLabel: status.label,
@@ -1594,12 +1603,12 @@ class _ARScreenState extends State<ARScreen>
                     moreTooltip: l10n.arMoreActions,
                     onOpenMore: () => unawaited(_showArOverflow(l10n)),
                     flashTooltip: l10n.arToggleFlash,
-                    flashEnabled: _flashEnabled,
+                    flashEnabled: _flash.value ?? false,
                     // Flash is only offered while a torch-capable surface is
                     // actually mounted; the rest of the time it is one more
                     // control competing for a narrow row.
                     onToggleFlash: _currentMode == 'scan' &&
-                            _scannerController != null &&
+                            _flash.value != null &&
                             _cameraOrchestrator.surface ==
                                 ArCameraSurface.scanner
                         ? _toggleFlash
@@ -1704,8 +1713,6 @@ class _ARScreenState extends State<ARScreen>
     if (controller == null) return;
     try {
       await controller.toggleTorch();
-      if (!mounted) return;
-      setState(() => _flashEnabled = !_flashEnabled);
     } catch (_) {
       // Torch is not available on every camera; silently leaving the control
       // in its previous state is the honest outcome.
@@ -1825,6 +1832,8 @@ class _ARScreenState extends State<ARScreen>
           onControllerReady: (controller) {
             if (!mounted) return;
             setState(() => _scannerController = controller);
+            controller.addListener(_readFlash);
+            _readFlash();
           },
         );
       case ArCameraSurface.ar:
@@ -2336,7 +2345,6 @@ class _ARScreenState extends State<ARScreen>
           ? null
           : l10n.arPlacedLink(_placedObjects.length),
       onLink: _placedObjects.isEmpty ? null : _viewArtworkDetails,
-      liveRegion: true,
       message: _contextualGuidanceMessage(l10n),
       capture: readout,
       transfer: transfer,
@@ -2416,7 +2424,6 @@ class _ARScreenState extends State<ARScreen>
           case ArPlacementState.adjusting:
             return l10n.arPlacementAdjustHint;
           case ArPlacementState.confirmed:
-          case ArPlacementState.error:
             return null;
         }
       case 'create':
@@ -4127,7 +4134,7 @@ class _ARScreenState extends State<ARScreen>
 
   void _showARSettings() {
     final l10n = AppLocalizations.of(context)!;
-    final showFlash = _currentMode == 'scan' && _scannerController != null;
+    final showFlash = _currentMode == 'scan';
     final showCreateMarker = _canCreateLocationMarker;
     showAccountKubusSheet<void>(
       context: context,
@@ -4135,7 +4142,7 @@ class _ARScreenState extends State<ARScreen>
       titleContent: ArSheetTitle(title: l10n.arSettingsTitle),
       builder: (sheetContext) => ArSettingsSheet(
         flashLabel: showFlash ? l10n.arFlashControlTitle : null,
-        flashEnabled: _flashEnabled,
+        flash: _flash,
         onToggleFlash: showFlash ? () => unawaited(_toggleFlash()) : null,
         markerAction: showCreateMarker
             ? ArCreateArtworkLocationMarkerAction(

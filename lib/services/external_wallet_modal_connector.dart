@@ -95,10 +95,6 @@ abstract class ExternalWalletModalConnector {
   /// handled by the modal engine.
   Future<bool> dispatchEnvelope(String uri);
 
-  /// Fully-qualified solana chain id (`solana:<cluster>`) derived from the
-  /// modal's selected chain/session, or null when unknown.
-  String? solanaChainId();
-
   /// Typed decision state used to gate transaction requests. A missing Reown
   /// chain is treated as an unverified, non-Devnet chain.
   ExternalWalletTransactionChainState transactionChainState();

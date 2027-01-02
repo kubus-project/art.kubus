@@ -197,12 +197,9 @@ class _KubusGlassIconButtonState extends State<KubusGlassIconButton> {
                         ),
                         child: LiquidGlassPanel(
                           padding: EdgeInsets.zero,
-                          margin: EdgeInsets.zero,
                           borderRadius: radius,
-                          blurSigma: idleStyle.blurSigma,
                           showBorder: false,
                           backgroundColor: active ? selectedTint : idleTint,
-                          fallbackMinOpacity: idleStyle.fallbackMinOpacity,
                           enableBlur: widget.enableBlur,
                           // Match the panel/card glass treatment: when real blur is
                           // off, add the shared static sheen so control buttons
@@ -231,9 +228,7 @@ class _KubusGlassIconButtonState extends State<KubusGlassIconButton> {
                   child: IgnorePointer(
                     child: KubusBadge(
                       text: badgeCount > 99 ? '99+' : '$badgeCount',
-                      variant: KubusBadgeVariant.count,
                       accent: accent,
-                      compact: true,
                     ),
                   ),
                 ),

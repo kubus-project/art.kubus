@@ -56,9 +56,6 @@ class _FakeMarkerApi implements MarkerBackendApi {
   }
 
   @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const [];
-  @override
   Future<List<ArtMarker>> getMyArtMarkers() async => const [];
   @override
   Future<ArtMarker?> createArtMarkerRecord(
@@ -95,7 +92,6 @@ StreetArtClaim _claim(
 }) =>
     StreetArtClaim(
       id: id,
-      markerId: _marker.id,
       claimantWallet: 'synthetic-wallet-address-123456789',
       claimantProfileName: name,
       reason: reason ??
@@ -103,7 +99,6 @@ StreetArtClaim _claim(
       evidenceUrl: 'https://example.invalid/evidence/fixture',
       status: StreetArtClaimStatus.pendingOwnerReview,
       reviewStage: StreetArtClaimStage.ownerReview,
-      createdAt: DateTime.utc(2026, 5, 1),
     );
 
 Future<void> _capture(

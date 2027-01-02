@@ -72,10 +72,14 @@ class _CreatorPlaceMapState extends State<CreatorPlaceMap> {
       // A theme change reloads the style; old layers may or may not survive.
       try {
         await controller.removeLayer(_layerId);
-      } catch (_) {}
+      } catch (_) {
+        // A theme reload may have already removed the layer.
+      }
       try {
         await controller.removeSource(_sourceId);
-      } catch (_) {}
+      } catch (_) {
+        // A theme reload may have already removed the source.
+      }
       await controller.addGeoJsonSource(_sourceId, _collection(),
           promoteId: 'id');
       await controller.addCircleLayer(

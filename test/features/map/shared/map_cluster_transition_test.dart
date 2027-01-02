@@ -44,7 +44,7 @@ void main() {
     expect(origin.longitude, 15);
   });
 
-  test('interpolation clamps progress and progress normalizes opacity', () {
+  test('interpolation lands between the two positions', () {
     expect(
       interpolateKubusClusterPosition(
         const LatLng(0, 0),
@@ -52,26 +52,6 @@ void main() {
         0.5,
       ),
       const LatLng(5, 10),
-    );
-    expect(
-      kubusClusterRegroupFeatureProgress(
-          entryOpacity: 0.55, startOpacity: 0.55),
-      0,
-      reason: 'a regroup participant that has not started is at its origin',
-    );
-    expect(
-      kubusClusterRegroupFeatureProgress(
-          entryOpacity: 0.775, startOpacity: 0.55),
-      closeTo(0.5, 1e-9),
-    );
-    expect(
-      kubusClusterRegroupFeatureProgress(entryOpacity: 1, startOpacity: 0.55),
-      1,
-    );
-    expect(
-      kubusClusterRegroupFeatureProgress(entryOpacity: 0, startOpacity: 0.55),
-      1,
-      reason: 'off-screen features are drawn at their target, never pinned',
     );
   });
 }

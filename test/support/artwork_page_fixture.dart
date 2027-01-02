@@ -402,7 +402,6 @@ Future<SampleProvider> showWork(WidgetTester tester, Size size,
         timestampMs: DateTime.now().millisecondsSinceEpoch);
   provider.visit = attendance;
   attendance.stateFor(marker).challenge = AttendanceChallengeDto(
-      markerId: marker,
       alreadyAttended: false,
       challengeToken: 'fake',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)));

@@ -62,7 +62,6 @@ class WalkingNavigationProvider extends ChangeNotifier {
       (_status == WalkingNavigationStatus.active ||
           _status == WalkingNavigationStatus.rerouting ||
           _status == WalkingNavigationStatus.arrived);
-  bool get isCalculating => _status == WalkingNavigationStatus.calculating;
   double? get positionAccuracyMeters => _positionAccuracyMeters;
   WalkingNavigationFailureKind? get failureKind => _failureKind;
 

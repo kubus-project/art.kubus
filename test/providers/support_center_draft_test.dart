@@ -86,16 +86,6 @@ void main() {
       );
     });
 
-    test('clearDraft drops the stash', () {
-      support.stashDraft(contact());
-      support.clearDraft();
-
-      expect(
-        support.takeDraft(section: 'contact', currentUserId: null),
-        isNull,
-      );
-    });
-
     test('a newer stash replaces the earlier one', () {
       support.stashDraft(contact('first'));
       support.stashDraft(contact('second'));

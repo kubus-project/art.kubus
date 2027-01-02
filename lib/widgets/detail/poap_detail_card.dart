@@ -111,7 +111,7 @@ class PoapDetailCard extends StatelessWidget {
             .where((item) => item.value.trim().isNotEmpty)
             .isNotEmpty) ...[
           const SizedBox(height: KubusSpace.s13),
-          DetailContextCluster(compact: true, items: contextItems),
+          DetailContextCluster(items: contextItems),
         ],
         if (canClaim && onClaim != null) ...[
           const SizedBox(height: KubusSpace.s13),

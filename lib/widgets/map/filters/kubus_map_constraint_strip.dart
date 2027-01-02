@@ -55,7 +55,6 @@ class KubusMapConstraintStrip extends StatelessWidget {
     required this.constraints,
     required this.onClear,
     required this.onResetAll,
-    this.accentColor,
     this.world = false,
   });
 
@@ -63,7 +62,6 @@ class KubusMapConstraintStrip extends StatelessWidget {
   final ValueChanged<KubusMapConstraint> onClear;
   final VoidCallback onResetAll;
   final bool world;
-  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +197,6 @@ class KubusMapConstraintStripBinding extends StatelessWidget {
     required this.filters,
     required this.hasLocation,
     required this.onFiltersChanged,
-    this.accentColor,
     this.world = false,
   });
 
@@ -207,7 +204,6 @@ class KubusMapConstraintStripBinding extends StatelessWidget {
   final KubusMapFilterState filters;
   final bool hasLocation;
   final ValueChanged<KubusMapFilterState> onFiltersChanged;
-  final Color? accentColor;
   final bool world;
 
   @override
@@ -228,7 +224,6 @@ class KubusMapConstraintStripBinding extends StatelessWidget {
             query: searchController.state.query,
             hasLocation: hasLocation,
           ),
-          accentColor: accentColor,
           onClear: (constraint) {
             if (constraint.kind == KubusMapConstraintKind.query) {
               searchController.clearQueryWithContext(context);

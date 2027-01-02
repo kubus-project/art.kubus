@@ -31,7 +31,7 @@ Map engine unification, god-file decomposition, loading/skeleton language, prefe
 
 Contextual colors are **allowed and encouraged** — section accents (web3 hubs), category accents, rarity colors, status colors may differ per context. The rule is *where they live*, not *whether they exist*:
 
-- Every color is defined centrally: `KubusColors` (palette), `KubusColorRoles` (semantic/contextual roles), `category_accent_color.dart`, `rarity_ui.dart`, or `ThemeProvider.accentColor`/scheme.
+- Every color is defined centrally: `KubusColors` (palette), `KubusColorRoles` (semantic/contextual roles), `category_accent_color.dart`, or `ThemeProvider.accentColor`/scheme.
 - Widgets never define inline `Color(0x…)` literals. If a context needs a new color, it gets a named role/token first.
 
 ## Design
@@ -70,7 +70,7 @@ No file moves (155+ importers). Instead:
 ### 3. Beachhead migration
 
 1. **Map controls/chips:** ~~replace ad-hoc glass helpers~~ — **verified already migrated** before this slice (the 2026-02 unification audit executed this); `KubusGlassIconButton`/`KubusGlassChip` are canon. No work needed.
-2. **Onboarding + auth:** `onboarding_flow_screen.dart`, `onboarding_data.dart`, `sign_in_screen.dart` → tokens/roles/`KubusBorders`. **Done** — plus 9 white-hairline drift sites consolidated onto a new `KubusBorders.onDark` role, and `KubusColors.successOnDark` centralizes the on-dark success tone.
+2. **Onboarding + auth:** `onboarding_flow_screen.dart`, `sign_in_screen.dart` → tokens/roles/`KubusBorders`. **Done** — plus 9 white-hairline drift sites consolidated onto a new `KubusBorders.onDark` role, and `KubusColors.successOnDark` centralizes the on-dark success tone.
 3. **Connect-wallet:** `connectwallet_screen.dart` — **done**; step palettes + 8 gradient cards onto `KubusAccentGradients`, info boxes onto role accents + `accentTint`.
 4. **(Added)** `user_profile_navigation.dart` hand-rolled dialog blur → `showKubusDialog`; `kubus_button.dart` surface literals → `KubusColors.surfaceDark`.
 
@@ -87,7 +87,7 @@ Outcome: ratchet moved 16/9/1/3 → **12/7/0/3** (color/border/backdropfilter/fo
 
 1. **This slice** — kit + enforcement + beachhead.
 2. Glass sweep — remaining raw `BackdropFilter`s and glass one-offs.
-3. Map engine unification — executes `docs/refactor/unification_audit.md`.
+3. Map engine unification — executes the unification audit (in the Git history).
 4. Loading/skeleton language — unified loading, empty, error states; perceived smoothness.
 5. Prefetch & network — request dedupe, cache policy, prefetch on intent.
 6. God-file decomposition — interleaved where it unblocks 2–5.

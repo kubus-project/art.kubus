@@ -139,7 +139,6 @@ class AnalyticsSeriesSummary {
     required this.average,
     required this.previousAverage,
     required this.peak,
-    required this.consistency,
     required this.changePercent,
     required this.groupTotals,
   });
@@ -151,7 +150,6 @@ class AnalyticsSeriesSummary {
   final double average;
   final double previousAverage;
   final double peak;
-  final double consistency;
   final double? changePercent;
   final Map<String, int> groupTotals;
 
@@ -188,8 +186,6 @@ class AnalyticsSeriesTools {
     final peak = values.isEmpty
         ? 0.0
         : values.reduce((a, b) => a > b ? a : b).toDouble();
-    final activeBuckets = values.where((value) => value > 0).length;
-    final consistency = values.isEmpty ? 0.0 : activeBuckets / values.length;
     final changePercent = _changePercent(currentTotal, previousTotal);
     return AnalyticsSeriesSummary(
       values: values,
@@ -199,7 +195,6 @@ class AnalyticsSeriesTools {
       average: average,
       previousAverage: previousAverage,
       peak: peak,
-      consistency: consistency,
       changePercent: changePercent,
       groupTotals: groupTotals(current),
     );

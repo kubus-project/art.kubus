@@ -10,10 +10,6 @@ class ArSplatPlacementRules {
   /// refuses larger files because SceneView must decode and retain the cloud.
   static const int maxBytes = SpatialWebDelivery.mobileConfirmBytes;
 
-  /// SplatNode keeps decoded arrays and several sort/render buffers. At its
-  /// documented 128 bytes per point, this leaves about 50 MiB for that node.
-  static const int maxPoints = 400000;
-
   static SpatialVariant? preferredVariant(
     ArtworkSpatialHistory? history, {
     required bool isAndroid,
@@ -24,13 +20,10 @@ class ArSplatPlacementRules {
     final current =
         history.history.where((capture) => capture.isCurrent).firstOrNull;
     if (current == null) return null;
-    return preferredContentVariant(current.content, constrained: true);
+    return preferredContentVariant(current.content);
   }
 
-  static SpatialVariant? preferredContentVariant(
-    SpatialContent content, {
-    required bool constrained,
-  }) {
+  static SpatialVariant? preferredContentVariant(SpatialContent content) {
     if (content.unpublished || content.type != 'gaussianSplat') return null;
     final readable = content.variants
         .where(SpatialWebDelivery.isViewable)
@@ -39,7 +32,7 @@ class ArSplatPlacementRules {
     // Archive is an explicit choice in the spatial viewer. The AR picker has
     // no tier chooser, so it only follows the viewer's automatic tiers.
     for (final role in SpatialWebDelivery.defaultRoles(
-      constrained: constrained,
+      constrained: true,
     )) {
       final selected =
           readable.where((variant) => variant.role == role).firstOrNull;
@@ -57,17 +50,6 @@ class ArSplatPlacementRules {
     final type = SpatialWebDelivery.fileTypeOf(variant);
     return const <String>{'splat', 'spz', 'ply'}.contains(type) ? type : null;
   }
-
-  static bool acceptsByteCounts({
-    required int? declaredBytes,
-    required int receivedBytes,
-  }) =>
-      (declaredBytes == null || declaredBytes <= maxBytes) &&
-      receivedBytes >= 0 &&
-      receivedBytes <= maxBytes;
-
-  static bool acceptsPointCount(int points) =>
-      points > 0 && points <= maxPoints;
 }
 
 class ArSplatLoadCancelled implements Exception {

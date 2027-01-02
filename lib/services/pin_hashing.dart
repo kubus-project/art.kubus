@@ -69,19 +69,16 @@ class PinHashV1 {
 PinHashV1 derivePinHashV1(
   String pin, {
   int iterations = 120000,
-  int saltBytes = 16,
-  int keyLength = 32,
-  Random? random,
 }) {
-  final resolvedRandom = random ?? Random.secure();
+  final random = Random.secure();
   final salt = Uint8List.fromList(
-    List<int>.generate(saltBytes, (_) => resolvedRandom.nextInt(256)),
+    List<int>.generate(16, (_) => random.nextInt(256)),
   );
   final derived = _pbkdf2HmacSha256(
     utf8.encode(pin),
     salt,
     iterations: iterations,
-    keyLength: keyLength,
+    keyLength: 32,
   );
   return PinHashV1(iterations: iterations, salt: salt, hash: derived);
 }

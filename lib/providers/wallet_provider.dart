@@ -16,7 +16,6 @@ import '../services/browser_solana_wallet_service.dart';
 import '../services/external_wallet_signer_service.dart';
 import '../services/solana_wallet_service.dart';
 import '../services/backend_api_service.dart';
-import '../services/stats_api_service.dart';
 import '../services/pin_hashing.dart';
 import '../services/security/pin_auth_service.dart';
 import '../services/solana_walletconnect_service.dart';
@@ -114,57 +113,11 @@ class WalletAuthoritySnapshot {
   final bool recoveryNeeded;
 
   bool get hasWalletIdentity => (walletAddress ?? '').trim().isNotEmpty;
-  bool get canReadWallet => hasWalletIdentity;
   bool get canTransact =>
       hasWalletIdentity && (hasLocalSigner || hasExternalSigner);
   bool get canRestoreFromEncryptedBackup =>
       hasWalletIdentity && !canTransact && hasEncryptedBackup;
   bool get isReadOnlyWallet => hasWalletIdentity && !canTransact;
-}
-
-class WalletPasskeyRecoveryStatus {
-  const WalletPasskeyRecoveryStatus({
-    required this.walletAddress,
-    required this.exists,
-    required this.prfSupported,
-    required this.credentialCount,
-    required this.prfCredentialCount,
-    this.lastUsedAt,
-  });
-
-  final String walletAddress;
-  final bool exists;
-  final bool prfSupported;
-  final int credentialCount;
-  final int prfCredentialCount;
-  final DateTime? lastUsedAt;
-
-  factory WalletPasskeyRecoveryStatus.fromJson(Map<String, dynamic> json) {
-    DateTime? parseDate(Object? raw) {
-      final value = (raw ?? '').toString().trim();
-      if (value.isEmpty) return null;
-      return DateTime.tryParse(value)?.toLocal();
-    }
-
-    int parseInt(Object? raw) {
-      if (raw is num) return raw.toInt();
-      return int.tryParse((raw ?? '').toString()) ?? 0;
-    }
-
-    return WalletPasskeyRecoveryStatus(
-      walletAddress: (json['walletAddress'] ?? json['wallet_address'] ?? '')
-          .toString()
-          .trim(),
-      exists: json['exists'] == true,
-      prfSupported:
-          json['prfSupported'] == true || json['prf_supported'] == true,
-      credentialCount:
-          parseInt(json['credentialCount'] ?? json['credential_count']),
-      prfCredentialCount:
-          parseInt(json['prfCredentialCount'] ?? json['prf_credential_count']),
-      lastUsedAt: parseDate(json['lastUsedAt'] ?? json['last_used_at']),
-    );
-  }
 }
 
 /// Whether deleting the phrase stored on this device could lose its wallet.
@@ -408,11 +361,6 @@ class WalletProvider extends ChangeNotifier {
   DateTime? _walletFeeSplitterConfigFetchedAt;
   static const Duration _walletFeeSplitterConfigCacheTtl = Duration(minutes: 5);
 
-  // Wallet-side reward figure from the stats snapshot. Account profile and
-  // counters are not kept here: the profile provider owns them.
-  double _achievementTokenTotal = 0.0; // totalTokens from achievement stats
-
-  double get achievementTokenTotal => _achievementTokenTotal;
   WalletSessionPhase get sessionPhase => _sessionPhase;
   WalletAccountLinkPhase get accountLinkPhase => _accountLinkPhase;
   String? get lastError => _lastError;
@@ -734,32 +682,6 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> verifyPin(String pin) async {
-    final result = await verifyPinDetailed(pin);
-    return result.isSuccess;
-  }
-
-  /// Authenticate to unlock the app (does not reveal mnemonic).
-  /// Tries biometric first, then PIN if provided. Returns true when unlocked.
-  Future<bool> authenticateForAppUnlock({String? pin}) async {
-    try {
-      final biometric = await authenticateWithBiometricsDetailed();
-      var ok = biometric == BiometricAuthOutcome.success;
-
-      if (!ok && pin != null && pin.isNotEmpty) {
-        ok = (await verifyPinDetailed(pin)).isSuccess;
-      }
-
-      if (ok) {
-        return true;
-      }
-      return false;
-    } catch (e) {
-      _walletLog('authenticateForAppUnlock failed: $e');
-      return false;
-    }
-  }
-
   /// Returns remaining lockout seconds for PIN entry (0 if none)
   Future<int> getPinLockoutRemainingSeconds() async {
     try {
@@ -847,7 +769,9 @@ class WalletProvider extends ChangeNotifier {
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();
-      } catch (_) {}
+      } catch (_) {
+        // The primary cleanup failure already made this attempt unsuccessful.
+      }
       return false;
     }
   }
@@ -1431,7 +1355,9 @@ class WalletProvider extends ChangeNotifier {
         try {
           final prefs = await SharedPreferences.getInstance();
           await prefs.reload();
-        } catch (_) {}
+        } catch (_) {
+          // The primary cleanup failure already made this attempt unsuccessful.
+        }
       }
       return false;
     }
@@ -1842,8 +1768,6 @@ class WalletProvider extends ChangeNotifier {
   List<Token> get tokens => List.unmodifiable(_tokens);
   List<WalletTransaction> get transactions =>
       List.unmodifiable(_visibleTransactions(_transactions));
-  List<WalletTransaction> get rawTransactions =>
-      List.unmodifiable(_transactions);
   bool get isLoading => _isLoading;
   bool get isBalanceVisible => _isBalanceVisible;
   double get totalBalance => _wallet?.totalValue ?? 0.0;
@@ -1861,16 +1785,12 @@ class WalletProvider extends ChangeNotifier {
   bool get hasSigner => hasLocalSigner || hasExternalSigner;
   bool get isReadOnlySession => authority.isReadOnlyWallet;
   bool get canTransact => authority.canTransact;
-  bool get isConnected => canTransact;
   bool get hasActiveKeyPair => hasLocalSigner;
   String? get externalSignerAddress => _externalSignerAddress;
   String? get externalSignerName => _externalSignerName;
   bool get externalWalletConnected => hasExternalSigner;
   SolanaWalletService? get solanaWalletService => _solanaWalletService;
-  EncryptedWalletBackupDefinition? get encryptedWalletBackupDefinition =>
-      _encryptedWalletBackupDefinition;
   bool get isEncryptedWalletBackupLoading => _encryptedWalletBackupLoading;
-  bool get isWalletBackupRecoveryInProgress => _walletBackupRecoveryInProgress;
   String? get encryptedWalletBackupError => _encryptedWalletBackupError;
   bool get hasEncryptedWalletBackup {
     final backup = _encryptedWalletBackupDefinition;
@@ -2407,7 +2327,7 @@ class WalletProvider extends ChangeNotifier {
     try {
       if (refreshBackendSession) {
         await _apiService.session
-            .restoreStoredSession(allowRefresh: false)
+            .restoreStoredSession()
             .timeout(const Duration(seconds: 4));
       }
 
@@ -2569,7 +2489,9 @@ class WalletProvider extends ChangeNotifier {
       phrase = await readCachedMnemonicForWallet(targetWallet);
     } on WalletRecoveryPhraseWalletMismatchException {
       rethrow;
-    } catch (_) {}
+    } catch (_) {
+      // The caller reports an unavailable recovery phrase as a storage error.
+    }
     if (phrase == null) throw const WalletRecoveryPhraseStorageException();
     return _markWalletSaved(targetWallet, sessionStillValid);
   }
@@ -2597,14 +2519,20 @@ class WalletProvider extends ChangeNotifier {
       var restoredBackedUp = false;
       try {
         restoredRequired = await prefs.setBool(requiredKey, wasRequired);
-      } catch (_) {}
+      } catch (_) {
+        // The fallback below restores the required-backup safety state.
+      }
       try {
         restoredBackedUp = await prefs.setBool(backedUpKey, wasBackedUp);
-      } catch (_) {}
+      } catch (_) {
+        // The fallback below restores the required-backup safety state.
+      }
       if (!restoredRequired || !restoredBackedUp) {
         try {
           await prefs.setBool(requiredKey, true);
-        } catch (_) {}
+        } catch (_) {
+          // For the current wallet the state below still requires a backup.
+        }
         if (WalletUtils.equals(targetWallet, _currentWalletAddress)) {
           _mnemonicBackupRequiredForAuthority = true;
         }
@@ -2977,48 +2905,6 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> authenticateEncryptedWalletBackupPasskey({
-    String? walletAddress,
-  }) async {
-    if (_reportWalletUnavailable()) return false;
-    if (!AppConfig.isFeatureEnabled('walletBackupPasskeyWeb') || !kIsWeb) {
-      return true;
-    }
-
-    final targetWallet = (await _resolveBackupWalletAddress(
-              walletAddress: walletAddress,
-            ) ??
-            '')
-        .trim();
-    if (targetWallet.isEmpty) return false;
-
-    final definition = await getEncryptedWalletBackup(
-      walletAddress: targetWallet,
-      refresh: true,
-    );
-    if (definition == null) return false;
-    if (definition.passkeys.isEmpty) return true;
-
-    final supported = await isWalletBackupPasskeySupported();
-    if (!supported) {
-      throw const EncryptedWalletBackupException(
-        'Passkeys are not available in this browser.',
-        problem: WalletBackupProblem.passkeys,
-      );
-    }
-
-    final options = await _apiService.recovery.getPasskeyAuthOptions(
-      walletAddress: targetWallet,
-    );
-    final assertion = await getWalletBackupPasskeyAssertion(options);
-    await _apiService.recovery.verifyPasskeyAuth(
-      walletAddress: targetWallet,
-      responsePayload: withoutPrfOutput(assertion),
-    );
-    await refreshEncryptedWalletBackupStatus(walletAddress: targetWallet);
-    return true;
-  }
-
   Future<bool> restoreSignerFromEncryptedWalletBackupPasskey({
     String? walletAddress,
     int? expectedAuthEpoch,
@@ -3264,40 +3150,6 @@ class WalletProvider extends ChangeNotifier {
         ? verifyResponse['passkey'] as Map<String, dynamic>
         : verifyResponse;
     return WalletBackupPasskeyDefinition.fromJson(passkeyPayload);
-  }
-
-  Future<bool> registerWalletPasskeyRecovery({String? walletAddress}) async {
-    if (_reportWalletUnavailable()) return false;
-    final label = kIsWeb ? 'This browser' : 'This device';
-    final passkey = await enrollEncryptedWalletBackupPasskey(
-      nickname: label,
-      walletAddress: walletAddress,
-    );
-    return passkey != null;
-  }
-
-  Future<WalletPasskeyRecoveryStatus?> refreshWalletPasskeyRecoveryStatus({
-    String? walletAddress,
-  }) async {
-    if (_reportWalletUnavailable()) return null;
-    final targetWallet = (await _resolveBackupWalletAddress(
-              walletAddress: walletAddress,
-            ) ??
-            '')
-        .trim();
-    if (targetWallet.isEmpty) {
-      return const WalletPasskeyRecoveryStatus(
-        walletAddress: '',
-        exists: false,
-        prfSupported: false,
-        credentialCount: 0,
-        prfCredentialCount: 0,
-      );
-    }
-    final status = await _apiService.recovery.getPasskeyRecoveryStatus(
-      walletAddress: targetWallet,
-    );
-    return WalletPasskeyRecoveryStatus.fromJson(status);
   }
 
   Future<List<WalletBackupPasskeyDefinition>> getWalletRecoveryPasskeys({
@@ -3701,9 +3553,7 @@ class WalletProvider extends ChangeNotifier {
       _resetAccountWalletLinkPhase();
       notifyListeners();
     }
-    final restored = await _apiService.session.restoreStoredSession(
-      allowRefresh: allowRefresh,
-    );
+    final restored = await _apiService.session.restoreStoredSession();
     if (!AppConfig.web3Enabled) {
       // Preserve the account session while leaving wallet identity empty in
       // the store profile.
@@ -3731,11 +3581,6 @@ class WalletProvider extends ChangeNotifier {
       );
     }
     return restored.hasBackendSession;
-  }
-
-  Future<void> clearAccountShell() async {
-    _clearAccountShellState();
-    notifyListeners();
   }
 
   void _clearAccountShellState() {
@@ -3890,7 +3735,10 @@ class WalletProvider extends ChangeNotifier {
 
     try {
       await isMnemonicBackupRequired(walletAddress: sanitized);
-    } catch (_) {}
+    } catch (_) {
+      // The stored mark stays unread here; the refresh below only asks the
+      // server about the encrypted backup.
+    }
     if (await rollbackIfEnded()) return;
     unawaited(
       refreshEncryptedWalletBackupStatus(
@@ -4306,10 +4154,10 @@ class WalletProvider extends ChangeNotifier {
           // No trustworthy price source is wired up, so no monetary value is claimed.
           // Reporting an invented figure as a real valuation would be worse than reporting none.
           value: 0.0,
-          changePercentage: 0.0,
+
           contractAddress: 'native',
           decimals: 9,
-          logoUrl: ApiKeys.solanaNativeTokenLogoUrl,
+
           network: 'Solana',
         ),
       ];
@@ -4326,12 +4174,12 @@ class WalletProvider extends ChangeNotifier {
           balance: t.balance,
           // See above: token balances are real, fiat valuations are not available.
           value: 0.0,
-          changePercentage: 0.0,
+
           contractAddress: t.mint,
           decimals: t.decimals,
-          logoUrl: t.logoUrl,
+
           network: 'Solana',
-          preferredSourceTokenAccount: t.preferredSourceTokenAccount,
+
           ownedTokenAccounts: t.ownedTokenAccounts,
         ));
       }
@@ -4349,7 +4197,6 @@ class WalletProvider extends ChangeNotifier {
         tokens: _tokens,
         transactions: _visibleTransactions(_transactions),
         totalValue: _tokens.fold(0.0, (sum, token) => sum + token.value),
-        lastUpdated: DateTime.now(),
       );
 
       if (authEpoch != null) {
@@ -4679,21 +4526,6 @@ class WalletProvider extends ChangeNotifier {
         _walletLog('_syncBackendData: profile lookup failed: $e');
       }
 
-      // Canonical user snapshot (achievement token total)
-      try {
-        final snapshot = await StatsApiService(api: _apiService).fetchSnapshot(
-          entityType: 'user',
-          entityId: address,
-          metrics: const ['achievementTokensTotal'],
-          scope: 'public',
-        );
-        if (sessionEnded()) return false;
-        _achievementTokenTotal =
-            (snapshot.counters['achievementTokensTotal'] ?? 0).toDouble();
-      } catch (e) {
-        _walletLog('stats snapshot fetch failed: $e');
-      }
-
       // Balance and activity reads never own a login, even after creation.
       if (!allowSignIn) return !sessionEnded();
 
@@ -4738,13 +4570,6 @@ class WalletProvider extends ChangeNotifier {
   }
 
   // Token methods
-  Token? getTokenBySymbol(String symbol) {
-    try {
-      return tokens.firstWhere((token) => token.symbol == symbol);
-    } catch (e) {
-      return null;
-    }
-  }
 
   Token? getTokenByMint(String? mint) {
     if (mint == null) return null;
@@ -4765,12 +4590,6 @@ class WalletProvider extends ChangeNotifier {
     return null;
   }
 
-  /// The wallet's canonical KUB8 holding, identified by mint.
-  ///
-  /// A token that merely calls itself "KUB8" is not KUB8: symbols are display metadata and can
-  /// be set to anything by whoever created the mint.
-  Token? kub8TokenForMint(String mintAddress) => getTokenByMint(mintAddress);
-
   /// Raw base-unit balance of the canonical KUB8 mint currently held by this wallet.
   ///
   /// This is a UX signal only. The backend verifies the actual on-chain transfer before any
@@ -4783,15 +4602,6 @@ class WalletProvider extends ChangeNotifier {
     } on TokenAmountException {
       return BigInt.zero;
     }
-  }
-
-  List<Token> getTokensByType(TokenType type) {
-    return _tokens.where((token) => token.type == type).toList();
-  }
-
-  double getTokenBalance(String symbol) {
-    final token = getTokenBySymbol(symbol);
-    return token?.balance ?? 0.0;
   }
 
   Future<int> solTransferNetworkFee() => _solanaWalletService!
@@ -4823,25 +4633,18 @@ class WalletProvider extends ChangeNotifier {
         : 0;
     return BackendWalletFeeSplitterConfigDto(
       enabled: true,
-      mode: 'direct',
       effectiveMode: 'direct',
       feeVaultOwnerAddress: ApiKeys.kubusSwapFeeVaultOwner,
       teamWalletAddress: ApiKeys.kubusTeamWallet,
       treasuryWalletAddress: ApiKeys.kubusTreasuryWallet,
-      teamFeePct: teamFeePct,
-      treasuryFeePct: treasuryFeePct,
       totalFeePct: totalFeePct,
       platformFeeBps: platformFeeBps,
       teamShareBpsOfPlatformFee: teamShareBpsOfPlatformFee,
-      treasuryShareBpsOfPlatformFee:
-          platformFeeBps > 0 ? 10000 - teamShareBpsOfPlatformFee : 0,
       requiresBackendSettlementRequest: false,
       backendFallbackReady: false,
       programReady: false,
       disabledReason: null,
       requestedMode: null,
-      requestPath: null,
-      solanaRpcUrl: null,
       program: null,
     );
   }
@@ -4851,24 +4654,18 @@ class WalletProvider extends ChangeNotifier {
   }) {
     return BackendWalletFeeSplitterConfigDto(
       enabled: false,
-      mode: 'disabled',
       effectiveMode: 'disabled',
       feeVaultOwnerAddress: ApiKeys.kubusSwapFeeVaultOwner,
       teamWalletAddress: ApiKeys.kubusTeamWallet,
       treasuryWalletAddress: ApiKeys.kubusTreasuryWallet,
-      teamFeePct: ApiKeys.kubusTeamFeePct,
-      treasuryFeePct: ApiKeys.kubusTreasuryFeePct,
       totalFeePct: 0,
       platformFeeBps: 0,
       teamShareBpsOfPlatformFee: 0,
-      treasuryShareBpsOfPlatformFee: 0,
       requiresBackendSettlementRequest: false,
       backendFallbackReady: false,
       programReady: false,
       disabledReason: reason,
       requestedMode: null,
-      requestPath: null,
-      solanaRpcUrl: null,
       program: null,
     );
   }
@@ -4989,12 +4786,6 @@ class WalletProvider extends ChangeNotifier {
   List<WalletTransaction> getTransactionsByType(TransactionType type) {
     return _visibleTransactions(_transactions)
         .where((tx) => tx.type == type)
-        .toList();
-  }
-
-  List<WalletTransaction> getTransactionsByToken(String token) {
-    return _visibleTransactions(_transactions)
-        .where((tx) => tx.token == token)
         .toList();
   }
 
@@ -5305,7 +5096,6 @@ class WalletProvider extends ChangeNotifier {
                 isPrimary: true,
                 isFee: true,
                 label: label,
-                toAddress: targetAddress,
                 counterparty: targetAddress,
               ),
             ],
@@ -5386,7 +5176,6 @@ class WalletProvider extends ChangeNotifier {
             amount: -amount,
             direction: WalletTransactionDirection.outgoing,
             isPrimary: true,
-            toAddress: toAddress,
             counterparty: toAddress,
           ),
         ],
@@ -5429,7 +5218,6 @@ class WalletProvider extends ChangeNotifier {
                   'partialErrors': partialErrors,
                 },
               ),
-        relatedTransactions: relatedTransactions,
         metadata: {
           'partialErrors': partialErrors,
           if (feeUnknown) 'feeUnknown': true,
@@ -5905,7 +5693,6 @@ class WalletProvider extends ChangeNotifier {
                   'partialErrors': partialErrors,
                 },
               ),
-        relatedTransactions: relatedTransactions,
         metadata: {
           'partialErrors': partialErrors,
           'primarySignature': primarySubmission.signature,
@@ -5969,33 +5756,6 @@ class WalletProvider extends ChangeNotifier {
   }
 
   // Analytics methods
-  Map<String, dynamic> getWalletAnalytics() {
-    final totalTransactions = _transactions.length;
-    final sentTransactions = getTransactionsByType(TransactionType.send).length;
-    final receivedTransactions =
-        getTransactionsByType(TransactionType.receive).length;
-    final swapTransactions = getTransactionsByType(TransactionType.swap).length;
-
-    final totalSent = getTransactionsByType(TransactionType.send)
-        .fold<double>(0, (sum, tx) => sum + tx.amount);
-    final totalReceived = getTransactionsByType(TransactionType.receive)
-        .fold<double>(0, (sum, tx) => sum + tx.amount);
-
-    return {
-      'totalBalance': totalBalance,
-      'totalTokens': _tokens.length,
-      'totalTransactions': totalTransactions,
-      'sentTransactions': sentTransactions,
-      'receivedTransactions': receivedTransactions,
-      'swapTransactions': swapTransactions,
-      'totalSent': totalSent,
-      'totalReceived': totalReceived,
-      'tokensByType': {
-        for (var type in TokenType.values)
-          type.name: getTokensByType(type).length,
-      },
-    };
-  }
 
   // A read begun before submission may still contain the old balance.
   Future<void> refreshAfterSubmission() => _loadData(fresh: true);
@@ -6398,7 +6158,10 @@ class WalletProvider extends ChangeNotifier {
     if (!stored) {
       try {
         await _restoreMnemonicCache(before);
-      } catch (_) {}
+      } catch (_) {
+        // The save fails below either way; a failed restore is not
+        // reported separately.
+      }
       owner.check();
       throw const WalletRecoveryPhraseStorageException();
     }
@@ -6652,17 +6415,8 @@ class WalletProvider extends ChangeNotifier {
     });
   }
 
-  Future<void> connectWalletWithAddress(String address) async {
-    if (_reportWalletUnavailable()) return;
-    await setReadOnlyWalletIdentity(
-      address,
-      loadData: true,
-      syncBackend: true,
-    );
-  }
-
   /// Drops everything in memory that belongs to the signed-in ACCOUNT
-  /// (token/transaction lists and the achievement token total).
+  /// (token and transaction lists).
   /// Shared by [disconnectWallet] and [clearAccountSessionKeepWallet] so the two
   /// cannot drift.
   void _clearAccountData() {
@@ -6675,7 +6429,6 @@ class WalletProvider extends ChangeNotifier {
     _transactionOverridesBySignature.clear();
     _tokens.clear();
     _transactions.clear();
-    _achievementTokenTotal = 0.0;
     _clearWalletRecoveryPasskeyState();
   }
 
@@ -6766,12 +6519,16 @@ class WalletProvider extends ChangeNotifier {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(PreferenceKeys.linkWalletMadeForV1);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Disconnect continues; a failed flag removal can leave it on disk.
+    }
     // Cancel any pending import retry timers
     try {
       _cancelImportRetry();
       _importRetryAttempts = 0;
-    } catch (_) {}
+    } catch (_) {
+      // Remaining disconnect cleanup does not depend on retry counters.
+    }
 
     try {
       await SolanaWalletConnectService.instance
@@ -6816,18 +6573,6 @@ class WalletProvider extends ChangeNotifier {
   }
 
   // Solana-specific methods
-  Future<void> requestAirdrop(double amount) async {
-    if (_reportWalletUnavailable()) return;
-    if (_currentWalletAddress == null) {
-      throw Exception('No wallet connected');
-    }
-
-    await _solanaWalletService!
-        .requestAirdrop(_currentWalletAddress!, amount: amount);
-
-    // Refresh wallet data after airdrop
-    await refreshData();
-  }
 
   String get currentSolanaNetwork => _solanaWalletService?.currentNetwork ?? '';
 

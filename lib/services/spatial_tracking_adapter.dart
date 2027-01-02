@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:vector_math/vector_math_64.dart' as vector;
 
 import 'ar_manager.dart';
 import 'ar_placement_controller.dart';
@@ -13,15 +12,6 @@ abstract class SpatialTrackingAdapter {
   Widget buildTrackedView({
     required ValueChanged<Object?> onReady,
     ValueChanged<SpatialTrackingSessionError>? onError,
-    bool enableTapRecognizer = true,
-    bool enablePlaneDetection = true,
-  });
-  Future<void> addModel({
-    required String modelPath,
-    required vector.Vector3 position,
-    vector.Vector3? scale,
-    double yawRadians = 0,
-    String? name,
   });
 
   /// Creates a stable anchor/content hierarchy for an adjustable placement.
@@ -63,7 +53,6 @@ abstract class SpatialTrackingAdapter {
   Future<void> removeNode(String name);
 
   Future<Map<String, dynamic>> captureFrame();
-  String get platformDescription;
   bool get isReady;
   ValueListenable<bool> get isTracking;
 
@@ -110,10 +99,7 @@ class SpatialTrackingSessionError {
 }
 
 class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
-  PlatformSpatialTrackingAdapter({ARManager? manager})
-      : _manager = manager ?? ARManager();
-
-  final ARManager _manager;
+  final ARManager _manager = ARManager();
 
   @override
   Future<bool> initialize() => _manager.initialize();
@@ -122,8 +108,6 @@ class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
   Widget buildTrackedView({
     required ValueChanged<Object?> onReady,
     ValueChanged<SpatialTrackingSessionError>? onError,
-    bool enableTapRecognizer = true,
-    bool enablePlaneDetection = true,
   }) =>
       _manager.createARView(
         onARViewCreated: onReady,
@@ -135,24 +119,6 @@ class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
                     message: error.message,
                   ),
                 ),
-        enableTapRecognizer: enableTapRecognizer,
-        enablePlaneDetection: enablePlaneDetection,
-      );
-
-  @override
-  Future<void> addModel({
-    required String modelPath,
-    required vector.Vector3 position,
-    vector.Vector3? scale,
-    double yawRadians = 0,
-    String? name,
-  }) =>
-      _manager.addModel(
-        modelPath: modelPath,
-        position: position,
-        scale: scale,
-        yawRadians: yawRadians,
-        name: name,
       );
 
   @override
@@ -264,9 +230,6 @@ class PlatformSpatialTrackingAdapter implements SpatialTrackingAdapter {
   set onNodeRemoved(void Function(String nodeName)? handler) {
     _manager.onNodeRemoved = handler;
   }
-
-  @override
-  String get platformDescription => _manager.platformInfo;
 
   @override
   Future<void> disposeSession() => _manager.dispose();

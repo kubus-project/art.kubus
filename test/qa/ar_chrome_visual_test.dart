@@ -450,7 +450,7 @@ void main() {
             title: (l10n) => l10n.arSettingsTitle,
             content: (l10n, _) => ArSettingsSheet(
               flashLabel: l10n.arFlashControlTitle,
-              flashEnabled: true,
+              flash: ValueNotifier<bool>(true),
               onToggleFlash: () {},
               markerAction: ArCreateArtworkLocationMarkerAction(
                 onPressed: () {},

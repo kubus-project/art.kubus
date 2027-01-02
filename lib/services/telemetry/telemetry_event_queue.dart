@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -16,6 +17,7 @@ abstract class TelemetryEventQueue {
   Future<void> clear();
 }
 
+@visibleForTesting
 class InMemoryTelemetryEventQueue implements TelemetryEventQueue {
   InMemoryTelemetryEventQueue(
       {this.maxLength = AppTelemetryConfig.maxQueueLength});
@@ -58,15 +60,10 @@ class InMemoryTelemetryEventQueue implements TelemetryEventQueue {
 }
 
 class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
-  SharedPreferencesTelemetryEventQueue({
-    this.maxLength = AppTelemetryConfig.maxQueueLength,
-    this.queueKey = AppTelemetryConfig.queuePrefsKey,
-    this.droppedCountKey = AppTelemetryConfig.droppedCountPrefsKey,
-  });
-
-  final int maxLength;
-  final String queueKey;
-  final String droppedCountKey;
+  static const int _maxLength = AppTelemetryConfig.maxQueueLength;
+  static const String _queueKey = AppTelemetryConfig.queuePrefsKey;
+  static const String _droppedCountKey =
+      AppTelemetryConfig.droppedCountPrefsKey;
 
   bool _initialized = false;
   SharedPreferences? _prefs;
@@ -93,19 +90,19 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
     await _removeSupersededQueues(prefs);
     _encoded.clear();
     if (OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
-      final stored = prefs.getStringList(queueKey) ?? const <String>[];
+      final stored = prefs.getStringList(_queueKey) ?? const <String>[];
       final scope = _currentScope(prefs);
       _scope = scope;
-      if (prefs.getString('${queueKey}_scope') == scope) {
+      if (prefs.getString('${_queueKey}_scope') == scope) {
         _encoded.addAll(stored.where(_fresh));
       }
-      await prefs.setString('${queueKey}_scope', scope);
-      await prefs.setStringList(queueKey, List<String>.from(_encoded));
+      await prefs.setString('${_queueKey}_scope', scope);
+      await prefs.setStringList(_queueKey, List<String>.from(_encoded));
     } else {
-      await prefs.remove(queueKey);
-      await prefs.remove('${queueKey}_scope');
+      await prefs.remove(_queueKey);
+      await prefs.remove('${_queueKey}_scope');
     }
-    _dropped = prefs.getInt(droppedCountKey) ?? 0;
+    _dropped = prefs.getInt(_droppedCountKey) ?? 0;
     _initialized = true;
   }
 
@@ -128,8 +125,8 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
         final actor = _prefs!.getString('user_id');
         if (event.actorUserId != actor) return;
         _encoded.add(event.toJsonString());
-        if (_encoded.length > maxLength) {
-          final overflow = _encoded.length - maxLength;
+        if (_encoded.length > _maxLength) {
+          final overflow = _encoded.length - _maxLength;
           _encoded.removeRange(0, overflow);
           _dropped += overflow;
         }
@@ -177,8 +174,8 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
         _encoded.clear();
         _scope = null;
         final prefs = _prefs!;
-        await prefs.remove(queueKey);
-        await prefs.remove('${queueKey}_scope');
+        await prefs.remove(_queueKey);
+        await prefs.remove('${_queueKey}_scope');
         await _removeSupersededQueues(prefs);
       });
 
@@ -208,19 +205,19 @@ class SharedPreferencesTelemetryEventQueue implements TelemetryEventQueue {
         if (!_initialized || prefs == null) return;
         if (!OptionalAnalyticsConsent.hasStoredPermission(prefs)) {
           _encoded.clear();
-          await prefs.remove(queueKey);
-          await prefs.remove('${queueKey}_scope');
+          await prefs.remove(_queueKey);
+          await prefs.remove('${_queueKey}_scope');
           return;
         }
         if (_scope != _currentScope(prefs)) {
           _encoded.clear();
-          await prefs.remove(queueKey);
-          await prefs.remove('${queueKey}_scope');
+          await prefs.remove(_queueKey);
+          await prefs.remove('${_queueKey}_scope');
           return;
         }
-        await prefs.setString('${queueKey}_scope', _scope!);
-        await prefs.setStringList(queueKey, List<String>.from(_encoded));
-        await prefs.setInt(droppedCountKey, _dropped);
+        await prefs.setString('${_queueKey}_scope', _scope!);
+        await prefs.setStringList(_queueKey, List<String>.from(_encoded));
+        await prefs.setInt(_droppedCountKey, _dropped);
       });
 
   Future<T> _withLock<T>(Future<T> Function() action) {

@@ -160,7 +160,6 @@ class _PostAuthLoadingScreenState extends State<PostAuthLoadingScreen> {
       await navigator.pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => OnboardingFlowScreen(
-            forceDesktop: MediaQuery.of(context).size.width >= 1024,
             initialStepId: result.onboardingStepId,
             completionRoute: result.completionRoute,
             completionArguments: result.arguments,

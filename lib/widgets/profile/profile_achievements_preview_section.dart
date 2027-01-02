@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../models/achievement_preview_data_state.dart';
-import '../../models/achievement_progress.dart' as legacy;
+import '../../models/achievement_progress.dart';
 import '../../models/achievements.dart' as backend;
 import '../../providers/profile_provider.dart';
 import '../../providers/task_provider.dart';
@@ -42,7 +42,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
   final bool compact;
   final int limit;
   final VoidCallback? onViewAll;
-  final List<legacy.AchievementProgress>? publicProgress;
+  final List<AchievementProgress>? publicProgress;
   final List<backend.AchievementDefinition>? publicDefinitions;
   final VoidCallback? onRetry;
   final AchievementPreviewDataState dataState;
@@ -100,7 +100,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
             onRetry: onRetry,
           );
         }
-        final progress = publicProgress ?? const <legacy.AchievementProgress>[];
+        final progress = publicProgress ?? const <AchievementProgress>[];
         final definitions =
             publicDefinitions ?? const <backend.AchievementDefinition>[];
         if (definitions.isNotEmpty) {
@@ -140,7 +140,7 @@ class ProfileAchievementsPreviewSection extends StatelessWidget {
 
   static BadgeBoard _board(
     List<backend.AchievementDefinition> definitions,
-    List<legacy.AchievementProgress> progress,
+    List<AchievementProgress> progress,
   ) =>
       BadgeBoard.from(definitions, progress);
 

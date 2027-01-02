@@ -36,7 +36,6 @@ class MarkerInfoDetailAction {
     required this.onTap,
     this.tooltip,
     this.isActive = false,
-    this.activeColor,
     this.semanticsLabel,
     this.glyph,
     this.isToggle = false,
@@ -53,7 +52,6 @@ class MarkerInfoDetailAction {
   final VoidCallback onTap;
   final String? tooltip;
   final bool isActive;
-  final Color? activeColor;
   final String? semanticsLabel;
 }
 

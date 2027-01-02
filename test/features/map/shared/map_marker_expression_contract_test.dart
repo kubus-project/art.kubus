@@ -51,13 +51,6 @@ class _CapturedLayersController extends Fake implements MapLayersController {
   }) async {}
 
   @override
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  ) async {}
-
-  @override
   Future<void> addSymbolLayer(
     String sourceId,
     String layerId,
@@ -91,13 +84,6 @@ class _CapturedLayersController extends Fake implements MapLayersController {
     circleMinZooms[layerId] = minzoom;
     circleMaxZooms[layerId] = maxzoom;
   }
-
-  @override
-  Future<void> addFillLayer(
-    String sourceId,
-    String layerId,
-    ml.FillLayerProperties properties,
-  ) async {}
 
   @override
   Future<void> addLineLayer(
@@ -256,10 +242,7 @@ void main() {
   test('runtime symbol style expressions obey MapLibre zoom rules', () {
     for (final web in <bool>[true, false]) {
       final state = KubusMarkerLayerStyleState(
-        pressedMarkerId: null,
-        hoveredMarkerId: null,
         selectedMarkerId: null,
-        selectionPopAnimationValue: 0,
         cubeLayerVisible: false,
         rasterPixelRatio: web ? 2 : 1,
       );

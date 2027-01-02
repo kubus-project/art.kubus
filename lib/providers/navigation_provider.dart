@@ -4,8 +4,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../config/config.dart';
 import '../services/account_identity.dart';
 import '../features/web3/web3_entry_gate.dart';
-import '../utils/home/home_quick_action_executor.dart';
-import '../utils/home/home_quick_action_models.dart';
 import '../utils/home/home_quick_action_registry.dart';
 import '../utils/kubus_labs_feature.dart';
 
@@ -80,17 +78,9 @@ extension NavigationScreenLabelKeyX on NavigationScreenLabelKey {
 @immutable
 class QuickActionScreen {
   final String key;
-  final NavigationScreenLabelKey labelKey;
-  final IconData icon;
-  final int visitCount;
-  final KubusLabsFeature? labsFeature;
 
   const QuickActionScreen({
     required this.key,
-    required this.labelKey,
-    required this.icon,
-    required this.visitCount,
-    this.labsFeature,
   });
 }
 
@@ -404,21 +394,6 @@ class NavigationProvider with ChangeNotifier {
     _frequentScreens = _frequentScreens.take(4).toList();
   }
 
-  List<QuickActionScreen> getFrequentScreensData() {
-    return _frequentScreens
-        .where((key) => screenDefinitions.containsKey(key))
-        .map((screenKey) {
-      final definition = screenDefinitions[screenKey]!;
-      return QuickActionScreen(
-        key: screenKey,
-        labelKey: definition.labelKey,
-        icon: definition.icon,
-        visitCount: _visitCounts[screenKey] ?? 0,
-        labsFeature: definition.labsFeature,
-      );
-    }).toList();
-  }
-
   /// Return only visited screens as quick actions, sorted by most recent.
   /// Cards only appear once you visit them, and disappear after 24h of inactivity.
   List<QuickActionScreen> getQuickActionScreens({int maxItems = 12}) {
@@ -441,31 +416,9 @@ class NavigationProvider with ChangeNotifier {
       return bTime.compareTo(aTime);
     });
 
-    return visitedScreens.take(maxItems).map((key) {
-      final definition = screenDefinitions[key]!;
-      return QuickActionScreen(
-        key: key,
-        labelKey: definition.labelKey,
-        icon: definition.icon,
-        visitCount: _visitCounts[key] ?? 0,
-        labsFeature: definition.labsFeature,
-      );
-    }).toList();
-  }
-
-  bool isKnownQuickActionKey(String key) {
-    return HomeQuickActionRegistry.contains(key);
-  }
-
-  @Deprecated(
-    'Use HomeQuickActionExecutor.execute instead; legacy calls now route tab '
-    'actions through shell entry aliases when needed.',
-  )
-  Future<bool> navigateToScreen(BuildContext context, String screenKey) {
-    return HomeQuickActionExecutor.execute(
-      context,
-      screenKey,
-      source: HomeQuickActionSurface.legacyProvider,
-    );
+    return visitedScreens
+        .take(maxItems)
+        .map((key) => QuickActionScreen(key: key))
+        .toList();
   }
 }

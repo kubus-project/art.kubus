@@ -838,7 +838,7 @@ void main() {
           clearCoverImageUrl: !clearAvatar,
         ),
       ], sessionEpoch: BackendApiService().authSessionEpoch);
-      ProfilePackageMutationTracker.profileMediaChanged(_wallet);
+      ProfilePackageMutationTracker.profileChanged(_wallet);
       avatar = clearAvatar ? '' : 'https://example.test/current-avatar.png';
       cover = clearAvatar ? 'https://example.test/current-cover.png' : '';
       statsResponse.complete(http.Response(

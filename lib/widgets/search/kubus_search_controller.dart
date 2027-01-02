@@ -54,10 +54,7 @@ class KubusSearchController extends ChangeNotifier {
   KubusSearchController({
     required this.config,
     SearchService? searchService,
-    TextEditingController? textController,
-  })  : _searchService = searchService ?? SearchService(),
-        textController = textController ?? TextEditingController() {
-    _ownsTextController = textController == null;
+  }) : _searchService = searchService ?? SearchService() {
     // Profile refreshes use ProfileProvider; only session identity changes
     // should invalidate this account-scoped result state.
     AccountIdentity.addListener(_handleAccountIdentityChanged);
@@ -66,9 +63,8 @@ class KubusSearchController extends ChangeNotifier {
 
   final KubusSearchConfig config;
   final SearchService _searchService;
-  final TextEditingController textController;
+  final TextEditingController textController = TextEditingController();
 
-  late final bool _ownsTextController;
   final Set<LayerLink> _focusedFieldLinks = <LayerLink>{};
   final Map<LayerLink, double> _fieldWidths = <LayerLink, double>{};
   final Map<LayerLink, double? Function()> _fieldBottoms =
@@ -119,14 +115,18 @@ class KubusSearchController extends ChangeNotifier {
 
     try {
       artworks = List<Artwork>.of(context.read<ArtworkProvider>().artworks);
-    } catch (_) {}
+    } catch (_) {
+      // Search continues with the other captured sources.
+    }
 
     try {
       institutions = List<Institution>.of(
         context.read<InstitutionProvider>().institutions,
       );
       events = List<Event>.of(context.read<InstitutionProvider>().events);
-    } catch (_) {}
+    } catch (_) {
+      // Missing institution data leaves the other captured sources available.
+    }
 
     try {
       if (config.scope == KubusSearchScope.community ||
@@ -135,7 +135,9 @@ class KubusSearchController extends ChangeNotifier {
           context.read<CommunityHubProvider>().artFeedPosts,
         );
       }
-    } catch (_) {}
+    } catch (_) {
+      // The snapshot keeps an empty community feed when it is unavailable.
+    }
 
     if (config.effectiveKinds.contains(KubusSearchResultKind.screen)) {
       final l10n = AppLocalizations.of(context);
@@ -478,9 +480,7 @@ class KubusSearchController extends ChangeNotifier {
     _latestContext = null;
     _focusedFieldLinks.clear();
     _activeFieldLink = null;
-    if (_ownsTextController) {
-      textController.dispose();
-    }
+    textController.dispose();
     super.dispose();
   }
 }

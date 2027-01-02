@@ -129,7 +129,9 @@ Map<String, dynamic>? _backendApiDecodeResponseObject(String? body) {
     if (decoded is Map) {
       return Map<String, dynamic>.from(decoded);
     }
-  } catch (_) {}
+  } catch (_) {
+    // Invalid optional upload response JSON is treated as absent.
+  }
   return null;
 }
 
@@ -350,9 +352,6 @@ Future<String?> _backendApiUploadMarkerCoverImageImpl(
   required String fileType,
   required String source,
   String? walletAddress,
-  bool compress = true,
-  UploadCompressionPolicy? compressionPolicy,
-  void Function(UploadCompressionProgress progress)? onCompressionProgress,
 }) async {
   if (fileBytes.isEmpty) return null;
   final safeName = fileName.trim().isEmpty ? 'marker-cover.png' : fileName;
@@ -371,9 +370,7 @@ Future<String?> _backendApiUploadMarkerCoverImageImpl(
       'publicationScope': 'draft',
     },
     walletAddress: walletAddress,
-    compress: compress,
-    compressionPolicy: compressionPolicy,
-    onCompressionProgress: onCompressionProgress,
+    compress: true,
   );
 
   final primary = _backendApiTrimmedString(upload['uploadedUrl']);

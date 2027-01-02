@@ -60,8 +60,6 @@ class ContentReportDraft {
 class ReporterReport {
   const ReporterReport({
     required this.id,
-    required this.targetType,
-    required this.reasonCode,
     required this.status,
     required this.outcome,
     required this.outcomeReason,
@@ -72,8 +70,6 @@ class ReporterReport {
 
   factory ReporterReport.fromJson(Map<String, dynamic> json) => ReporterReport(
         id: (json['id'] ?? '').toString(),
-        targetType: (json['targetType'] ?? '').toString(),
-        reasonCode: json['reasonCode']?.toString(),
         status: (json['status'] ?? '').toString(),
         outcome: json['outcome']?.toString(),
         outcomeReason: json['outcomeReason']?.toString(),
@@ -83,8 +79,6 @@ class ReporterReport {
       );
 
   final String id;
-  final String targetType;
-  final String? reasonCode;
   final String status;
   final String? outcome;
   final String? outcomeReason;
@@ -99,7 +93,6 @@ class ReporterReport {
 class DecisionAboutMe {
   const DecisionAboutMe({
     required this.id,
-    required this.targetType,
     required this.outcome,
     required this.statementOfReasons,
     required this.decidedAt,
@@ -113,7 +106,6 @@ class DecisionAboutMe {
   factory DecisionAboutMe.fromJson(Map<String, dynamic> json) =>
       DecisionAboutMe(
         id: (json['id'] ?? '').toString(),
-        targetType: (json['targetType'] ?? '').toString(),
         outcome: (json['outcome'] ?? '').toString(),
         statementOfReasons: json['statementOfReasons']?.toString(),
         decidedAt: DateTime.tryParse((json['decidedAt'] ?? '').toString()),
@@ -125,7 +117,6 @@ class DecisionAboutMe {
       );
 
   final String id;
-  final String targetType;
   final String outcome;
   final String? statementOfReasons;
   final DateTime? decidedAt;

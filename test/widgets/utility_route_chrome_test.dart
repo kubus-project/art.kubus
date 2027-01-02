@@ -85,32 +85,23 @@ void main() {
 
   // D: these pages open with the family's word instead of an app bar, and
   // leave word and Back to the shell when embedded.
-  for (final (name, word, standalone, embedded) in [
-    (
-      'ViewHistoryScreen',
-      'History',
-      const ViewHistoryScreen(),
-      const ViewHistoryScreen(embedded: true)
-    ),
-    (
-      'InvitesInboxScreen',
-      'Invites',
-      const InvitesInboxScreen(),
-      const InvitesInboxScreen(embedded: true)
-    ),
+  for (final (name, word, standalone) in [
+    ('ViewHistoryScreen', 'History', const ViewHistoryScreen()),
+    ('InvitesInboxScreen', 'Invites', const InvitesInboxScreen()),
   ]) {
     testWidgets('$name opens with its word and no app bar', (tester) async {
       await _show(tester, standalone);
       expect(_word(tester), word);
       expect(find.byType(AppBar), findsNothing);
     });
-
-    testWidgets('$name leaves its word to the shell when embedded',
-        (tester) async {
-      await _show(tester, Scaffold(body: embedded));
-      expect(find.byType(KubusSquareTitle), findsNothing);
-      expect(find.byType(AppBar), findsNothing);
-      expect(find.text('Collaboration invites'), findsNothing);
-    });
   }
+
+  testWidgets('InvitesInboxScreen leaves its word to the shell when embedded',
+      (tester) async {
+    await _show(
+        tester, const Scaffold(body: InvitesInboxScreen(embedded: true)));
+    expect(find.byType(KubusSquareTitle), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('Collaboration invites'), findsNothing);
+  });
 }

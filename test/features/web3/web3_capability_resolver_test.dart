@@ -43,9 +43,6 @@ Web3CapabilityContext contextFor({
   bool editionCreationEnabled = true,
   bool entityIsListed = false,
   String? entityOwnerAddress,
-  bool acquisitionSupported = false,
-  bool mintingSupported = false,
-  bool treasuryMutationSupported = false,
 }) {
   return Web3CapabilityContext(
     authority: walletAuthority ?? authority(),
@@ -57,12 +54,8 @@ Web3CapabilityContext contextFor({
     governanceEnabled: governanceEnabled,
     marketplaceEnabled: marketplaceEnabled,
     editionCreationEnabled: editionCreationEnabled,
-    daoTreasuryMutationEnabled: true,
-    treasuryMutationSupported: treasuryMutationSupported,
     entityOwnerAddress: entityOwnerAddress,
     entityIsListed: entityIsListed,
-    acquisitionSupported: acquisitionSupported,
-    mintingSupported: mintingSupported,
   );
 }
 
@@ -85,8 +78,6 @@ void main() {
     expect(capabilities.canVote, isFalse);
     expect(capabilities.canCreateProposal, isFalse);
     expect(capabilities.canDelegate, isFalse);
-    expect(capabilities.canMutateTreasury, isFalse);
-    expect(capabilities.canAcquireEdition, isFalse);
   });
 
   test('account without wallet identity cannot participate', () {
@@ -160,14 +151,12 @@ void main() {
       contextFor(
         entityOwnerAddress: 'different-wallet',
         entityIsListed: true,
-        acquisitionSupported: false,
       ),
     );
 
     expect(listed.canListEdition, isFalse);
     expect(listed.canUnlistEdition, isTrue);
     expect(nonOwner.canManageEdition, isFalse);
-    expect(nonOwner.canAcquireEdition, isFalse);
   });
 
   test('feature-disabled surfaces expose no capabilities', () {
@@ -178,8 +167,6 @@ void main() {
         marketplaceEnabled: false,
         profileIsArtist: true,
         entityOwnerAddress: 'wallet-owner',
-        acquisitionSupported: true,
-        mintingSupported: true,
       ),
     );
 
@@ -187,8 +174,6 @@ void main() {
     expect(capabilities.canViewDigitalEditions, isFalse);
     expect(capabilities.canCreateProposal, isFalse);
     expect(capabilities.canCreateEdition, isFalse);
-    expect(capabilities.canAcquireEdition, isFalse);
-    expect(capabilities.canMintEdition, isFalse);
   });
 
   test('profile hydration fails closed without flashing privileged actions',

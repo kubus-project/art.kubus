@@ -23,8 +23,7 @@ import '../services/telemetry/telemetry_service.dart';
 /// * at most once per session and once per [promptInterval],
 /// * dismissible, and dismissal is remembered.
 class ActivationPromptProvider extends ChangeNotifier {
-  ActivationPromptProvider({TelemetryService? telemetry})
-      : _telemetry = telemetry ?? TelemetryService() {
+  ActivationPromptProvider() {
     AccountIdentity.addListener(_handleAccountIdentityChanged);
   }
 
@@ -40,7 +39,7 @@ class ActivationPromptProvider extends ChangeNotifier {
   /// Reported with the prompt events so the trigger can be evaluated later.
   static const String triggerName = 'entity_views';
 
-  final TelemetryService _telemetry;
+  final TelemetryService _telemetry = TelemetryService();
 
   // The owner of "who is signed in": the prompt is for visitors without an
   // account, so it asks the owner. Nothing here reads the credential.

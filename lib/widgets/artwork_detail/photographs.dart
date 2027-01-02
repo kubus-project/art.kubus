@@ -92,11 +92,9 @@ class _Photos {
               KubusPressable(label: name, onPressed: open, child: image),
           onImageDimensions: onImageSize,
           artworkId: artwork.id,
-          isPublic: false,
           slot: items[index],
           descriptor: artwork.mediaPreview,
           descriptorProvided: artwork.mediaPreviewProvided,
-          publicFallback: const SizedBox.expand(),
           fit: BoxFit.contain);
     }
     return _PublicPhoto(

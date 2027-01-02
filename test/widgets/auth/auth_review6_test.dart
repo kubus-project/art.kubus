@@ -126,9 +126,6 @@ class _OpenModal extends ChangeNotifier
   Future<bool> dispatchEnvelope(String uri) async => false;
 
   @override
-  String? solanaChainId() => null;
-
-  @override
   ExternalWalletTransactionChainState transactionChainState() =>
       ExternalWalletTransactionChainState.devnet;
 

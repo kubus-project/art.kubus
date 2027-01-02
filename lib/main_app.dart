@@ -629,7 +629,6 @@ class _MainAppState extends State<MainApp> {
       type: expectedTarget.type,
       entityId: expectedTarget.id,
       entryPath: entry.path,
-      addressStillNamesEntry: true,
     );
     return removed;
   }
@@ -782,7 +781,9 @@ class _MainAppState extends State<MainApp> {
       notificationProvider.handleViewVisibilityChanged();
       presenceProvider.handleViewVisibilityChanged();
       collabProvider.handleViewVisibilityChanged();
-    } catch (_) {}
+    } catch (_) {
+      // A visibility failure must not block the shell transition.
+    }
   }
 }
 
@@ -799,16 +800,6 @@ class ProfileScreenWrapper extends StatelessWidget {
     }
 
     return const ProfileScreen();
-  }
-}
-
-/// Wrapper widget for sign-in screen with proper theming
-class SignInScreenWrapper extends StatelessWidget {
-  const SignInScreenWrapper({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const SignInScreen();
   }
 }
 

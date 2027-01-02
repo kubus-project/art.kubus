@@ -4,14 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../models/art_marker.dart';
 
-/// Marker level of detail. One identity, three costs:
-///
-/// * [far]  Shared family diamonds and count stacks for groups.
-/// * [mid]  Isometric models with promotion and programme flags.
-/// * [close] the canonical kubus marker with the artwork cover inside its
-///   geometry, for every eligible individual marker in view.
-enum KubusMarkerLodTier { far, mid, close }
-
 abstract final class KubusMarkerLod {
   /// Family diamonds become full models across `[farMaxZoom - blendHalfWidth,
   /// farMaxZoom + blendHalfWidth]`. The tiny far symbol remains visible below
@@ -37,17 +29,8 @@ abstract final class KubusMarkerLod {
   /// canonical individual markers.
   static const double coverDisplayMinZoom = 14.5;
 
-  /// Start of the close tier (covers allowed).
-  static const double closeMinZoom = coverDisplayMinZoom;
-
   static double get blendStartZoom => farMaxZoom - blendHalfWidth;
   static double get blendEndZoom => farMaxZoom + blendHalfWidth;
-
-  static KubusMarkerLodTier tierForZoom(double zoom) {
-    if (!zoom.isFinite || zoom < farMaxZoom) return KubusMarkerLodTier.far;
-    if (zoom < closeMinZoom) return KubusMarkerLodTier.mid;
-    return KubusMarkerLodTier.close;
-  }
 
   /// Whether individual, non-selected marker images are needed.
   ///
@@ -406,16 +389,5 @@ class KubusMarkerImageRegistrationBudget {
       _coverImageCount += 1;
       _coverPixelBytes += registeredPixelBytes;
     }
-  }
-
-  /// A style reload creates a fresh append-only renderer pool.
-  void reset() {
-    _streetImageCount = 0;
-    _coverImageCount = 0;
-    _streetPixelBytes = 0;
-    _coverPixelBytes = 0;
-    _reservedCoverImageCount = 0;
-    _reservedStreetPixelBytes = 0;
-    _reservedCoverPixelBytes = 0;
   }
 }

@@ -11,9 +11,8 @@ class KubusNoRawColor extends DartLintRule {
 
   static const _code = LintCode(
     name: 'kubus_no_raw_color',
-    problemMessage:
-        'Raw Color literal. Define it centrally (KubusColors, '
-        'KubusColorRoles, KubusAccentGradients) and reference the token.',
+    problemMessage: 'Raw Color literal. Define it centrally (KubusColors, '
+        'KubusColorRoles) and reference the token.',
     errorSeverity: DiagnosticSeverity.WARNING,
   );
 

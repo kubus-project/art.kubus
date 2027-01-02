@@ -28,11 +28,6 @@ void main() {
         violations.add('$path uses Material icon ${match[1]}');
       }
     }
-    final promotionRail =
-        await File('lib/widgets/home/home_promotion_rail.dart').readAsString();
-    if (!promotionRail.contains('KubusGlyph.star')) {
-      violations.add('Home promotion mark must use KubusGlyph.star');
-    }
 
     expect(
       violations,

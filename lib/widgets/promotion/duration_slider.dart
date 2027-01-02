@@ -12,7 +12,6 @@ class DurationSlider extends StatelessWidget {
     required this.max,
     required this.onChanged,
     this.discountPercent = 0,
-    this.quickPicks = const [3, 7, 14, 30],
   });
 
   final int value;
@@ -20,20 +19,18 @@ class DurationSlider extends StatelessWidget {
   final int max;
   final ValueChanged<int> onChanged;
   final double discountPercent;
-  final List<int> quickPicks;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final muted = promotionText(context, 15, FontWeight.w500, muted: true);
 
-    String pick(int days) => switch (days) {
-          3 => l10n.promotionBuilderQuickPick3Days,
-          7 => l10n.promotionBuilderQuickPick1Week,
-          14 => l10n.promotionBuilderQuickPick2Weeks,
-          30 => l10n.promotionBuilderQuickPick1Month,
-          _ => l10n.promotionBuilderDurationDays(days),
-        };
+    final quickPicks = [
+      (3, l10n.promotionBuilderQuickPick3Days),
+      (7, l10n.promotionBuilderQuickPick1Week),
+      (14, l10n.promotionBuilderQuickPick2Weeks),
+      (30, l10n.promotionBuilderQuickPick1Month),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,12 +56,13 @@ class DurationSlider extends StatelessWidget {
           spacing: KubusSpace.s8,
           runSpacing: KubusSpace.s8,
           children: [
-            for (final days in quickPicks.where((d) => d >= min && d <= max))
-              PromotionChoice(
-                selected: value == days,
-                onTap: () => onChanged(days),
-                child: Text(pick(days)),
-              ),
+            for (final (days, label) in quickPicks)
+              if (days >= min && days <= max)
+                PromotionChoice(
+                  selected: value == days,
+                  onTap: () => onChanged(days),
+                  child: Text(label),
+                ),
           ],
         ),
         const SizedBox(height: KubusSpace.s13),

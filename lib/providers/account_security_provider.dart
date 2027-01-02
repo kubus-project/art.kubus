@@ -198,8 +198,6 @@ class AccountSecurityProvider extends ChangeNotifier {
   Future<void> refreshOnResume() =>
       isLoading ? Future.value() : _load(preserveCurrentOnReadFailure: true);
 
-  Future<void> retry() => refresh();
-
   /// Reads again for a row whose change could not be read back; the last answer
   /// stays on the other rows.
   Future<void> retryRow() => reread();

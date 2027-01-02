@@ -46,15 +46,6 @@ void main() {
       if (path == '/api/presence/batch') {
         return http.Response('{"data":[]}', 200);
       }
-      if (path.endsWith('/stats')) {
-        return http.Response('{"data":{"followers":3}}', 200);
-      }
-      if (path.startsWith('/api/achievements/stats/')) {
-        return http.Response('{"stats":{"unlocked":4}}', 200);
-      }
-      if (path.endsWith('/artworks')) {
-        return http.Response('{"data":[],"relationship":"authored"}', 200);
-      }
       if (path.endsWith('/collectibles')) {
         return http.Response('{"data":{"collectibles":[]}}', 200);
       }
@@ -101,15 +92,12 @@ void main() {
         'private-following');
     expect((await api.getPresenceBatch(<String>['owner-wallet']))['success'],
         true);
-    expect((await api.getUserStats('owner-wallet'))['followers'], 3);
-    expect((await api.getAchievementStats('owner-wallet'))['unlocked'], 4);
     await api.getProfileArtworks(
       'owner-wallet',
       relationship: 'authored',
       includeAuth: true,
     );
     await api.getWalletCollectibleIndex('owner-wallet');
-    await api.getArtistArtworks('owner-wallet');
     await api.getArtwork('private-artwork');
     await api.getArtworkComments(artworkId: 'private-artwork');
     await api.getCommunityPostById('private-post');
@@ -138,24 +126,18 @@ void main() {
     final seen = <String?>[];
     api.setHttpClient(MockClient((request) async {
       seen.add(request.headers['Authorization']);
-      if (request.url.path.endsWith('/stats')) {
-        return http.Response('{"data":{}}', 200);
-      }
       return http.Response('{"data":[]}', 200);
     }));
 
     await api.getFollowers(walletAddress: 'guest-visible-wallet');
     await api.getFollowing(walletAddress: 'guest-visible-wallet');
     await api.getPresenceBatch(<String>['guest-visible-wallet']);
-    await api.getUserStats('guest-visible-wallet');
-    await api.getAchievementStats('guest-visible-wallet');
     await api.getWalletCollectibleIndex('guest-visible-wallet');
     await api.getProfileArtworks(
       'guest-visible-wallet',
       relationship: 'authored',
       includeAuth: true,
     );
-    await api.getArtistArtworks('guest-visible-wallet');
     await api.getCommunityArtFeed(latitude: 46, longitude: 14);
     await api.getNearbyArtMarkers(
       latitude: 46,

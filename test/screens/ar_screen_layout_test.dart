@@ -722,7 +722,7 @@ void main() {
       final controller = ArPlacementController();
       controller.selectArtwork(artworkId: 'a', modelPath: 'm.glb');
       controller.setTracking(true);
-      controller.setSurfaceAvailable(true);
+      controller.setSurfaceAvailable();
       controller.applyHitTest(ArPlacementAnchorPose(
         position: vector.Vector3(1, 0, -1),
         rotation: vector.Vector4(0, 0, 0, 1),

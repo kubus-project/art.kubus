@@ -28,7 +28,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.home,
-        minChars: 1,
         debounceDuration: Duration.zero,
       ),
       searchService: _FakeSearchService(),
@@ -93,7 +92,7 @@ void main() {
     await tester.pump();
 
     // Enter a query to trigger the overlay.
-    await tester.enterText(field, 'a');
+    await tester.enterText(field, 'ab');
     await tester.pump();
     await tester.pumpAndSettle();
 
@@ -110,7 +109,7 @@ void main() {
     // Show again and ensure the overlay does not install a full-screen
     // Flutter hit-test blocker above other map chrome.
     await tester.showKeyboard(field);
-    await tester.enterText(field, 'ab');
+    await tester.enterText(field, 'abc');
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.byType(KubusSearchResultRow), findsAtLeastNWidgets(1));
@@ -133,7 +132,6 @@ void main() {
       final controller = KubusSearchController(
         config: const KubusSearchConfig(
           scope: KubusSearchScope.home,
-          minChars: 1,
           debounceDuration: Duration.zero,
         ),
         searchService: _FakeSearchService(count: 30),
@@ -171,7 +169,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byType(TextField));
-      await tester.enterText(find.byType(TextField), 'a');
+      await tester.enterText(find.byType(TextField), 'ab');
       await tester.pumpAndSettle();
 
       final block =

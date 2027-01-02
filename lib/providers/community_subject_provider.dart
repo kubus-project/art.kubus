@@ -5,6 +5,25 @@ import '../models/community_subject.dart';
 import '../services/backend_api_service.dart';
 import '../utils/media_url_resolver.dart';
 
+List<CommunitySubjectRef> subjectRefsFromPost(CommunityPost post) {
+  if (post.subjects.isNotEmpty) {
+    return post.subjects
+        .where((ref) => ref.normalizedType.isNotEmpty && ref.id.isNotEmpty)
+        .toList(growable: false);
+  }
+  final type = (post.subjectType ?? '').trim();
+  final id = (post.subjectId ?? '').trim();
+  if (type.isNotEmpty && id.isNotEmpty) {
+    return <CommunitySubjectRef>[CommunitySubjectRef(type: type, id: id)];
+  }
+  if (post.artwork != null) {
+    return <CommunitySubjectRef>[
+      CommunitySubjectRef(type: 'artwork', id: post.artwork!.id),
+    ];
+  }
+  return const <CommunitySubjectRef>[];
+}
+
 class CommunitySubjectProvider extends ChangeNotifier {
   CommunitySubjectProvider({BackendApiService? api})
       : _api = api ?? BackendApiService();
@@ -29,7 +48,7 @@ class CommunitySubjectProvider extends ChangeNotifier {
     bool seeded = false;
     final refs = <CommunitySubjectRef>[];
     for (final post in posts) {
-      final postRefs = _subjectRefsFromPost(post);
+      final postRefs = subjectRefsFromPost(post);
       for (final ref in postRefs) {
         refs.add(ref);
         final key = ref.key;
@@ -132,24 +151,5 @@ class CommunitySubjectProvider extends ChangeNotifier {
         _resolving.remove(ref.key);
       }
     }
-  }
-
-  List<CommunitySubjectRef> _subjectRefsFromPost(CommunityPost post) {
-    if (post.subjects.isNotEmpty) {
-      return post.subjects
-          .where((ref) => ref.normalizedType.isNotEmpty && ref.id.isNotEmpty)
-          .toList(growable: false);
-    }
-    final type = (post.subjectType ?? '').trim();
-    final id = (post.subjectId ?? '').trim();
-    if (type.isNotEmpty && id.isNotEmpty) {
-      return <CommunitySubjectRef>[CommunitySubjectRef(type: type, id: id)];
-    }
-    if (post.artwork != null) {
-      return <CommunitySubjectRef>[
-        CommunitySubjectRef(type: 'artwork', id: post.artwork!.id),
-      ];
-    }
-    return const <CommunitySubjectRef>[];
   }
 }

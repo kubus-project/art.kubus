@@ -16,19 +16,16 @@ class CommunityGroupSections extends StatelessWidget {
     required this.joinedGroups,
     required this.discoverableGroups,
     required this.cardBuilder,
-    this.flat = false,
   });
 
   final List<CommunityGroupSummary> joinedGroups;
   final List<CommunityGroupSummary> discoverableGroups;
   final Widget Function(CommunityGroupSummary group) cardBuilder;
 
-  /// The phone Feed's section heads: the phone h3, 21/800, set apart from the
-  /// 17/600 names under them by size and space. Desktop keeps its own.
-  final bool flat;
-
   /// 34 px (the group gap, contract 4.3) above a section head: the search
   /// field over the first one leaves 16, a group row over the second one 21.
+  // The section heads: 21/800, set apart from the 17/600 names under them by
+  // size and space.
   static const double _flatLeadGap = 34 - KubusSpacing.md;
   static const double _flatSectionGap = 34 - KubusSpace.s21;
 
@@ -39,20 +36,18 @@ class CommunityGroupSections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (flat) const SizedBox(height: _flatLeadGap),
+        const SizedBox(height: _flatLeadGap),
         if (joinedGroups.isNotEmpty) ...[
           _GroupSectionTitle(
             title: l10n.communityGroupsJoinedSectionTitle,
-            flat: flat,
           ),
           ...joinedGroups.map(cardBuilder),
         ],
         if (joinedGroups.isNotEmpty && discoverableGroups.isNotEmpty)
-          SizedBox(height: flat ? _flatSectionGap : KubusSpacing.md),
+          const SizedBox(height: _flatSectionGap),
         if (discoverableGroups.isNotEmpty) ...[
           _GroupSectionTitle(
             title: l10n.communityGroupsDiscoverSectionTitle,
-            flat: flat,
           ),
           ...discoverableGroups.map(cardBuilder),
         ],
@@ -62,29 +57,23 @@ class CommunityGroupSections extends StatelessWidget {
 }
 
 class _GroupSectionTitle extends StatelessWidget {
-  const _GroupSectionTitle({required this.title, required this.flat});
+  const _GroupSectionTitle({required this.title});
 
   final String title;
-  final bool flat;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      // Heading to text is 21 px on the flat surfaces (contract 4.3).
-      padding: EdgeInsets.only(bottom: flat ? 21 : KubusSpacing.sm),
+      // Heading to text is 21 px (contract 4.3).
+      padding: const EdgeInsets.only(bottom: 21),
       child: Semantics(
         container: true,
         header: true,
         child: Text(
           title,
-          style: flat
-              ? KubusTextStyles.flatSectionHead.copyWith(
-                  color: KubusColorRoles.of(context).foreground,
-                )
-              : KubusTextStyles.sectionTitle.copyWith(
-                  color: scheme.onSurface,
-                ),
+          style: KubusTextStyles.flatSectionHead.copyWith(
+            color: KubusColorRoles.of(context).foreground,
+          ),
         ),
       ),
     );

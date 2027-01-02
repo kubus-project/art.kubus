@@ -39,7 +39,6 @@ class NodeTransportFactory {
     required String? Function() credential,
     Uri? Function()? remoteEndpoint,
     http.Client? client,
-    NodeTransportPolicy? policy,
     TransportSelectionContext Function()? contextForOperation,
   }) {
     final shared = client ?? http.Client();
@@ -68,7 +67,7 @@ class NodeTransportFactory {
 
     return KubusNodeTransportResolver(
       transports: transports,
-      policy: policy ?? defaultPolicy(),
+      policy: defaultPolicy(),
       contextForOperation: contextForOperation ?? NetworkContextSource().read,
     );
   }
@@ -110,12 +109,7 @@ class NodeTransportFactory {
 /// round trip per request would be a real cost for information that changes
 /// every few minutes at most.
 class NetworkContextSource {
-  NetworkContextSource({Connectivity? connectivity, bool? isWeb})
-      : _connectivity = connectivity ?? Connectivity(),
-        _isWeb = isWeb ?? kIsWeb;
-
-  final Connectivity _connectivity;
-  final bool _isWeb;
+  final Connectivity _connectivity = Connectivity();
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
 
@@ -125,8 +119,6 @@ class NetworkContextSource {
   /// conservative pair: it avoids spending someone's data plan on a bulk
   /// transfer, without ruling out the local route before anything is known.
   NetworkClass _current = NetworkClass.unknown;
-
-  NetworkClass get current => _current;
 
   AppActivityState activity = AppActivityState.foreground;
 
@@ -193,7 +185,7 @@ class NetworkContextSource {
         // genuinely lacks it, so it is answered from a real capability rather than
         // hardcoded true.
         supportsWebRtc:
-            _isWeb || defaultTargetPlatform != TargetPlatform.fuchsia,
+            kIsWeb || defaultTargetPlatform != TargetPlatform.fuchsia,
       );
 
   static NetworkClass _classify(List<ConnectivityResult> results) {
@@ -212,10 +204,5 @@ class NetworkContextSource {
       return NetworkClass.other;
     }
     return NetworkClass.other;
-  }
-
-  Future<void> dispose() async {
-    await _subscription?.cancel();
-    _subscription = null;
   }
 }

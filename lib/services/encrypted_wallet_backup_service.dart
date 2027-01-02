@@ -90,23 +90,6 @@ class WalletBackupPasskeyDefinition {
           parseDate(json['lastVerifiedAt'] ?? json['last_verified_at']),
     );
   }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      if (id != null) 'id': id,
-      'credentialId': credentialId,
-      'transports': transports,
-      if (nickname != null) 'nickname': nickname,
-      'prfSupported': prfSupported,
-      'hasEncryptedRecoveryKey': hasEncryptedRecoveryKey,
-      if (wrappingAlgorithm != null) 'wrappingAlgorithm': wrappingAlgorithm,
-      if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
-      if (lastUsedAt != null)
-        'lastUsedAt': lastUsedAt!.toUtc().toIso8601String(),
-      if (lastVerifiedAt != null)
-        'lastVerifiedAt': lastVerifiedAt!.toUtc().toIso8601String(),
-    };
-  }
 }
 
 class EncryptedWalletBackupDefinition {
@@ -230,9 +213,7 @@ class EncryptedWalletBackupDefinition {
 class EncryptedWalletBackupService {
   EncryptedWalletBackupService({
     SolanaWalletService? solanaWalletService,
-    Random? random,
-  })  : _solanaWalletService = solanaWalletService ?? SolanaWalletService(),
-        _random = random ?? Random.secure();
+  }) : _solanaWalletService = solanaWalletService ?? SolanaWalletService();
 
   static const int backupVersion = 1;
   static const String kdfName = 'argon2id';
@@ -244,7 +225,7 @@ class EncryptedWalletBackupService {
   static const int _nonceLength = 12;
 
   final SolanaWalletService _solanaWalletService;
-  final Random _random;
+  final Random _random = Random.secure();
   final AesGcm _aesGcm = AesGcm.with256bits();
 
   Map<String, dynamic> defaultKdfParams() {

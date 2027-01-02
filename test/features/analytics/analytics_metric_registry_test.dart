@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('registry exposes canonical user metrics with grouping metadata', () {
-    final viewsReceived = AnalyticsMetricRegistry.requireById('viewsReceived');
+    final viewsReceived = AnalyticsMetricRegistry.byId('viewsReceived')!;
 
     expect(
         viewsReceived.localizedLabel(AppLocalizationsEn()), 'Views received');
@@ -23,14 +23,13 @@ void main() {
   });
 
   test('snapshot-only metrics do not advertise series support', () {
-    expect(AnalyticsMetricRegistry.requireById('comments').seriesSupported,
-        isFalse);
+    expect(AnalyticsMetricRegistry.byId('comments')!.seriesSupported, isFalse);
     expect(
-      AnalyticsMetricRegistry.requireById('arEnabledArtworks').seriesSupported,
+      AnalyticsMetricRegistry.byId('arEnabledArtworks')!.seriesSupported,
       isFalse,
     );
     expect(
-      AnalyticsMetricRegistry.requireById('exhibitionArtworks').seriesSupported,
+      AnalyticsMetricRegistry.byId('exhibitionArtworks')!.seriesSupported,
       isFalse,
     );
   });
@@ -38,7 +37,7 @@ void main() {
   test('series support follows backend entity and scope contract', () {
     expect(
       AnalyticsMetricRegistry.supportsSeriesFor(
-        metric: AnalyticsMetricRegistry.requireById('views'),
+        metric: AnalyticsMetricRegistry.byId('views')!,
         entityType: AnalyticsEntityType.platform,
         scope: AnalyticsScope.public,
       ),
@@ -46,7 +45,7 @@ void main() {
     );
     expect(
       AnalyticsMetricRegistry.supportsSeriesFor(
-        metric: AnalyticsMetricRegistry.requireById('views'),
+        metric: AnalyticsMetricRegistry.byId('views')!,
         entityType: AnalyticsEntityType.platform,
         scope: AnalyticsScope.private,
       ),
@@ -54,7 +53,7 @@ void main() {
     );
     expect(
       AnalyticsMetricRegistry.supportsSeriesFor(
-        metric: AnalyticsMetricRegistry.requireById('viewsReceived'),
+        metric: AnalyticsMetricRegistry.byId('viewsReceived')!,
         entityType: AnalyticsEntityType.user,
         scope: AnalyticsScope.public,
       ),
@@ -62,32 +61,30 @@ void main() {
     );
     expect(
       AnalyticsMetricRegistry.supportsSeriesFor(
-        metric: AnalyticsMetricRegistry.requireById('daoTotalProposals'),
+        metric: AnalyticsMetricRegistry.byId('daoTotalProposals')!,
         entityType: AnalyticsEntityType.dao,
         scope: AnalyticsScope.public,
       ),
       isTrue,
     );
     expect(
-      AnalyticsMetricRegistry.requireById('daoTotalProposals').defaultGroupBy,
+      AnalyticsMetricRegistry.byId('daoTotalProposals')!.defaultGroupBy,
       AnalyticsGroupBy.targetType,
     );
     expect(
-      AnalyticsMetricRegistry.requireById('daoTreasuryAmount').seriesSupported,
+      AnalyticsMetricRegistry.byId('daoTreasuryAmount')!.seriesSupported,
       isFalse,
     );
   });
 
   test('private-only metrics are filtered from public profile capabilities',
       () {
-    final publicMetrics = AnalyticsMetricRegistry.forEntity(
-      AnalyticsEntityType.user,
-      includePrivate: false,
-    ).map((metric) => metric.id);
+    bool offeredInPublic(String id) =>
+        AnalyticsMetricRegistry.byId(id)!.supportsScope(AnalyticsScope.public);
 
-    expect(publicMetrics, contains('viewsReceived'));
-    expect(publicMetrics, isNot(contains('engagement')));
-    expect(publicMetrics, isNot(contains('artworksDiscovered')));
+    expect(offeredInPublic('viewsReceived'), isTrue);
+    expect(offeredInPublic('engagement'), isFalse);
+    expect(offeredInPublic('artworksDiscovered'), isFalse);
   });
 
   test('every metric resolves localized copy in EN and SL', () {

@@ -12,7 +12,8 @@ abstract class CollabApi {
     String role,
   );
 
-  Future<List<CollabMember>> listCollaborators(String entityType, String entityId);
+  Future<List<CollabMember>> listCollaborators(
+      String entityType, String entityId);
 
   Future<List<CollabInvite>> listMyCollabInvites();
 
@@ -27,13 +28,12 @@ abstract class CollabApi {
     String role,
   );
 
-  Future<void> removeCollaborator(String entityType, String entityId, String memberUserId);
+  Future<void> removeCollaborator(
+      String entityType, String entityId, String memberUserId);
 }
 
 class BackendCollabApi implements CollabApi {
-  final BackendApiService _backend;
-
-  BackendCollabApi({BackendApiService? backend}) : _backend = backend ?? BackendApiService();
+  final BackendApiService _backend = BackendApiService();
 
   @override
   String? getAuthToken() => _backend.getAuthToken();
@@ -45,11 +45,13 @@ class BackendCollabApi implements CollabApi {
     String invitedIdentifier,
     String role,
   ) {
-    return _backend.inviteCollaborator(entityType, entityId, invitedIdentifier, role);
+    return _backend.inviteCollaborator(
+        entityType, entityId, invitedIdentifier, role);
   }
 
   @override
-  Future<List<CollabMember>> listCollaborators(String entityType, String entityId) {
+  Future<List<CollabMember>> listCollaborators(
+      String entityType, String entityId) {
     return _backend.listCollaborators(entityType, entityId);
   }
 
@@ -75,11 +77,13 @@ class BackendCollabApi implements CollabApi {
     String memberUserId,
     String role,
   ) {
-    return _backend.updateCollaboratorRole(entityType, entityId, memberUserId, role);
+    return _backend.updateCollaboratorRole(
+        entityType, entityId, memberUserId, role);
   }
 
   @override
-  Future<void> removeCollaborator(String entityType, String entityId, String memberUserId) {
+  Future<void> removeCollaborator(
+      String entityType, String entityId, String memberUserId) {
     return _backend.removeCollaborator(entityType, entityId, memberUserId);
   }
 }

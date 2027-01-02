@@ -96,14 +96,6 @@ class _WalletHomeState extends State<WalletHome>
     return HomeSquare(KubusGlyph.back, l10n.commonBack, _leaveWallet);
   }
 
-  Future<void> _handleReadOnlyReconnect(WalletProvider walletProvider) async {
-    await WalletReconnectAction.handleReadOnlyReconnect(
-      context: context,
-      walletProvider: walletProvider,
-      refreshBackendSession: true,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Consumer2<WalletProvider, CollectiblesProvider>(
@@ -721,10 +713,10 @@ class _WalletHomeState extends State<WalletHome>
       WalletCustodyStatusPanel(
         authority: authority,
         summary: true,
-        hasOtherInkAction: true,
         // Reconnect, above, restores it as well.
-        onRestoreSigner:
-            readOnly ? null : () => _handleReadOnlyReconnect(walletProvider),
+        onRestoreSigner: readOnly
+            ? null
+            : () => WalletReconnectAction.reconnect(context, walletProvider),
         onConnectExternalWallet: () =>
             openConnectWallet(context, external: true),
         notice: readOnly
@@ -739,7 +731,8 @@ class _WalletHomeState extends State<WalletHome>
                   ),
                   HomeLink(
                     l10n.commonReconnect,
-                    () => _handleReadOnlyReconnect(walletProvider),
+                    () => WalletReconnectAction.reconnect(
+                        context, walletProvider),
                     start: true,
                   ),
                 ],
@@ -987,7 +980,6 @@ class _WalletHomeState extends State<WalletHome>
                 key: const Key('wallet_home_action_stair'),
                 child: KubusCubeStair(
                   items: items,
-                  slant: KubusSlant.falling,
                   columnWidth: 114 * scale,
                   step: 122 * scale,
                 ),
@@ -1298,7 +1290,8 @@ class _WalletHomeState extends State<WalletHome>
               ? null
               : authority.recoveryNeeded
                   ? _openBackupProtection
-                  : () => _handleReadOnlyReconnect(walletProvider),
+                  : () =>
+                      WalletReconnectAction.reconnect(context, walletProvider),
           roles: roles,
           scale: scale,
         ),
@@ -1707,7 +1700,7 @@ class _WalletHomeState extends State<WalletHome>
 
   void _openSendScreen(WalletProvider walletProvider, bool canTransact) {
     if (!canTransact) {
-      _handleReadOnlyReconnect(walletProvider);
+      WalletReconnectAction.reconnect(context, walletProvider);
       return;
     }
     Navigator.of(
@@ -1717,7 +1710,7 @@ class _WalletHomeState extends State<WalletHome>
 
   void _openSwapScreen(WalletProvider walletProvider, bool canTransact) {
     if (!canTransact) {
-      _handleReadOnlyReconnect(walletProvider);
+      WalletReconnectAction.reconnect(context, walletProvider);
       return;
     }
     Navigator.of(

@@ -16,8 +16,5 @@ class DesktopArtistStudioScreen extends StatelessWidget
   KubusPlace? get desktopPlace => KubusPlace.studio;
 
   @override
-  Widget build(BuildContext context) => const ArtistStudio(
-        embedded: true,
-        showVerificationCard: false,
-      );
+  Widget build(BuildContext context) => const ArtistStudio(embedded: true);
 }

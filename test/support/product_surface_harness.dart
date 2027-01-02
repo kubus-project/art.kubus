@@ -19,7 +19,6 @@ import 'package:art_kubus/providers/community_interactions_provider.dart';
 import 'package:art_kubus/providers/community_subject_provider.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/providers/dao_provider.dart';
-import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/events_provider.dart';
 import 'package:art_kubus/providers/exhibitions_provider.dart';
 import 'package:art_kubus/providers/glass_capabilities_provider.dart';
@@ -189,8 +188,6 @@ Future<List<String>> pumpProductSurface(
             create: (_) => PromotionProvider()),
         ChangeNotifierProvider<CacheProvider>(create: (_) => CacheProvider()),
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
-        ChangeNotifierProvider<DesktopDashboardStateProvider>(
-            create: (_) => DesktopDashboardStateProvider()),
         ...extraProviders,
       ],
       child: Consumer<LocaleProvider>(

@@ -296,7 +296,6 @@ class _CommunityWriteRepostPreview extends StatelessWidget {
         ProfileIdentitySummary(
           identity: quoted.authorIdentityData,
           avatarRadius: 24,
-          allowFabricatedFallback: true,
           fetchMissingAvatar: false,
           onTap: () => openProfileIdentity(context, quoted.authorIdentityData),
           titleStyle: type.body,

@@ -34,9 +34,6 @@ class MapMarkerOverlayLinkedSubjectContext {
   final String? id;
   final String? title;
   final String? subtitle;
-
-  bool get hasContent =>
-      (title ?? '').trim().isNotEmpty || (subtitle ?? '').trim().isNotEmpty;
 }
 
 class MapMarkerOverlayPresentation {

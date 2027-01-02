@@ -1,5 +1,4 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/common/kubus_reading_surface.dart';
 import 'package:art_kubus/widgets/detail/expandable_detail_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,9 +27,7 @@ void main() {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text('Description'),
-                  KubusReadingSurface(
-                    child: const ExpandableDetailText(text: description),
-                  ),
+                  const ExpandableDetailText(text: description),
                 ],
               ),
             ),
@@ -40,13 +37,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final surface = tester.getRect(find.byType(KubusReadingSurface));
+    final column = tester.getRect(find.byType(ExpandableDetailText));
     final descriptionText = tester.getRect(find.byWidgetPredicate(
         (widget) => widget is Text && widget.semanticsLabel == description));
 
-    expect(surface.left, greaterThanOrEqualTo(0));
-    expect(surface.right, lessThanOrEqualTo(viewportWidth));
-    expect(descriptionText.right, lessThanOrEqualTo(surface.right));
+    expect(column.left, greaterThanOrEqualTo(0));
+    expect(column.right, lessThanOrEqualTo(viewportWidth));
+    expect(descriptionText.right, lessThanOrEqualTo(column.right));
     expect(tester.takeException(), isNull);
   });
 }

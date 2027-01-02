@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/config.dart';
 import '../../../models/institution.dart';
+import '../../../utils/app_language.dart';
 import '../../../utils/institution_kind_label.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/pending_action_intent.dart';
@@ -26,7 +27,6 @@ import '../../../services/account_identity.dart';
 import '../../../services/contextual_auth_gate.dart';
 import '../../../core/app_route_observer.dart';
 import '../../../services/share/share_service.dart';
-import '../../../services/share/share_deep_link_parser.dart';
 import '../../../services/share/share_types.dart';
 import '../../../services/telemetry/telemetry_service.dart';
 import '../../desktop/desktop_shell_scope.dart';
@@ -170,7 +170,9 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
         _pendingActionProvider = pendingActions;
         _lastHandledPendingActionRevision = pendingActions.settledRevision;
       }
-    } catch (_) {}
+    } catch (_) {
+      // A missing provider means this route cannot watch pending actions.
+    }
     final route = ModalRoute.of(context);
     if (route is PageRoute<dynamic> && _subscribedRoute != route) {
       if (_subscribedRoute != null) appRouteObserver.unsubscribe(this);
@@ -451,10 +453,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
     final authenticated = await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: l10n.institutionClaimAuthAction,
-      returnRoute: const ShareDeepLinkCodec().canonicalPathFor(
-        ShareEntityType.institution,
-        institution.id,
-      ),
+      returnRoute: ShareEntityType.institution
+          .publicPath(institution.id, AppLanguage.of(context)),
       actionType: PendingActionType.claimInstitution,
       targetType: PendingActionTargetType.institution,
       targetId: institution.id,
@@ -1238,10 +1238,8 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
   ) {
     final name = institution.name.trim();
     final address = institution.address.trim();
-    final locale = Localizations.localeOf(context).languageCode;
-    final institutionRoute = '/${locale == 'sl' ? 'sl' : 'en'}/'
-        '${locale == 'sl' ? 'institucije' : 'institutions'}/'
-        '${Uri.encodeComponent(institution.id)}';
+    final institutionRoute = ShareEntityType.institution
+        .publicPath(institution.id, AppLanguage.of(context));
     final canFollowVenue = AppConfig.enableFollowing &&
         AppConfig.enableInstitutions &&
         AppConfig.enableEvents &&
@@ -1428,13 +1426,11 @@ class _InstitutionDetailScreenState extends State<InstitutionDetailScreen>
               constraints: const BoxConstraints(maxWidth: _readingWidth),
               child: VenueAccountBand(
                 name: accountName,
-                handle: null,
                 onProfile: () => unawaited(
                   UserProfileNavigation.open(context,
                       userId: account.profileId),
                 ),
-                // The handle under the name is the way to the account; an
-                // account without one keeps the link here.
+                // An account without a handle keeps the link here.
                 showProfileLink:
                     ProfileHandle.normalize(account.username) == null,
                 onFollow: followUserId == null

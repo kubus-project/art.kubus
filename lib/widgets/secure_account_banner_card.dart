@@ -12,8 +12,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SecureAccountBannerCard extends StatefulWidget {
   const SecureAccountBannerCard({
     super.key,
-    this.padding = EdgeInsets.zero,
-    this.bottomSpacing = 0,
     this.onVisibilityResolved,
     this.asRow = false,
   });
@@ -21,9 +19,6 @@ class SecureAccountBannerCard extends StatefulWidget {
   /// A quiet row of the profile's account part. It is a place rather than a
   /// prompt, so it stays for as long as there is no password.
   final bool asRow;
-
-  final EdgeInsetsGeometry padding;
-  final double bottomSpacing;
 
   /// Reports whether the banner actually renders once its async state
   /// resolves (and again whenever that changes, e.g. on dismiss), so
@@ -152,7 +147,9 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(PreferenceKeys.secureAccountPromptDismissedV1, true);
-    } catch (_) {}
+    } catch (_) {
+      // The dismissal is local for this view but may return after restart.
+    }
     if (!mounted) return;
     setState(() => _shouldShow = false);
     widget.onVisibilityResolved?.call(false);
@@ -186,7 +183,7 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
       );
     }
 
-    Widget card = ProfileAccountNotice(
+    return ProfileAccountNotice(
       glyph: KubusGlyph.lock,
       title: title,
       text: subtitle,
@@ -194,21 +191,6 @@ class _SecureAccountBannerCardState extends State<SecureAccountBannerCard> {
       onAction: _openSecureAccount,
       dismissLabel: l10n.commonNotNow,
       onDismiss: _dismiss,
-    );
-
-    if (widget.padding != EdgeInsets.zero) {
-      card = Padding(padding: widget.padding, child: card);
-    }
-
-    final bottom = widget.bottomSpacing;
-    if (bottom <= 0) return card;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        card,
-        SizedBox(height: bottom),
-      ],
     );
   }
 }

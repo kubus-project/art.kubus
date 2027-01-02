@@ -108,35 +108,23 @@ void main() {
     expect(find.byType(PopupMenuItem<int>), findsNothing);
   });
 
-  testWidgets(
-      'as a form field it shows its hint and runs the form\u2019s check',
-      (tester) async {
-    final form = GlobalKey<FormState>();
+  testWidgets('as a form field it takes a choice and shows it', (tester) async {
     String? picked;
     await show(
         tester,
-        Form(
-          key: form,
-          child: KubusDropdownField<String>(
-            items: items.take(2).toList(),
-            hint: const Text('Choose'),
-            decoration: const InputDecoration(),
-            validator: (value) => value == null ? 'Needed' : null,
-            onChanged: (value) => picked = value,
-          ),
+        KubusDropdownField<String>(
+          items: items.take(2).toList(),
+          initialValue: 'a',
+          decoration: const InputDecoration(),
+          onChanged: (value) => picked = value,
         ));
-    expect(find.text('Choose'), findsOneWidget);
-    expect(form.currentState!.validate(), isFalse);
-    await tester.pumpAndSettle();
-    expect(find.text('Needed'), findsOneWidget);
 
-    await tester.tap(find.text('Choose'));
+    await tester.tap(find.text('First'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Second'));
     await tester.pumpAndSettle();
     expect(picked, 'b');
     expect(find.text('Second'), findsOneWidget);
-    expect(form.currentState!.validate(), isTrue);
   });
 
   testWidgets('a field follows a choice that changed behind it',

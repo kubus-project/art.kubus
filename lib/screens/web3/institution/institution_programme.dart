@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -15,8 +14,6 @@ import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
-import '../../../utils/programme_clock.dart';
-import '../../../utils/programme_schedule.dart';
 import '../../../widgets/common/kubus_square_title.dart';
 import '../../../widgets/detail/record_columns.dart';
 import '../../../widgets/common/kubus_icon.dart';
@@ -25,6 +22,7 @@ import '../../../widgets/common/programme_cover_fallback.dart';
 import '../../../widgets/common/programme_load_failure.dart';
 import '../../../widgets/common/programme_relation_row.dart';
 import '../../../widgets/common/programme_source_credit.dart';
+import '../../../widgets/detail/record_when.dart';
 import '../../../widgets/detail/place_square.dart' show placeLinkStyle;
 import '../../../widgets/inline_loading.dart';
 import '../../../utils/kubus_date_format.dart';
@@ -352,24 +350,7 @@ class _VenueProgrammeState extends State<VenueProgramme> {
     final l10n = AppLocalizations.of(context)!;
     final localeName = Localizations.localeOf(context).toString();
     final type = KubusFamilyType.of(context);
-    final material = MaterialLocalizations.of(context);
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final schedule = ProgrammeScheduleProjection.forEvent(
-      event,
-      locale: l10n.localeName,
-      now: DateTime.now(),
-      use24HourFormat: use24Hours,
-      formatTime: (value, {required use24HourFormat}) =>
-          material.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: use24HourFormat,
-      ),
-      words: ProgrammeRangeWords.of(l10n),
-      formatZone: l10n.eventDetailScheduleTimeZone,
-    );
+    final schedule = RecordWhen.eventForContext(context, event);
     final start = schedule.start;
     final date = start?.displayValue;
     final time = start?.hasTime == true && !onNow ? start?.timeLabel : null;
@@ -483,17 +464,6 @@ DateTime? _instantOf(KubusEvent event, EventScheduleTime time) {
   if (zone != null) return time.resolve(zone);
   final at = time.value;
   return DateTime(at.year, at.month, at.day, at.hour, at.minute, at.second);
-}
-
-/// The events part of the programme alone.
-class InstitutionProgramme extends StatelessWidget {
-  const InstitutionProgramme({super.key, required this.institutionId});
-
-  final String institutionId;
-
-  @override
-  Widget build(BuildContext context) =>
-      VenueProgramme(institutionId: institutionId, shows: false);
 }
 
 bool _isListed(PublicVenueItemProjection item, DateTime now) {

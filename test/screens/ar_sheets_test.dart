@@ -147,7 +147,7 @@ void main() {
         home: Material(
           child: ArSettingsSheet(
             flashLabel: 'Flash control',
-            flashEnabled: true,
+            flash: ValueNotifier<bool>(true),
             onToggleFlash: () {},
             clearAllLabel: 'Clear all artworks',
             onClearAll: () {},

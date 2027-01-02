@@ -16,6 +16,7 @@ import '../../../providers/wallet_provider.dart';
 import '../../../providers/web3provider.dart';
 import '../../../services/share/share_service.dart';
 import '../../../services/share/share_types.dart';
+import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
@@ -39,7 +40,6 @@ import '../../../widgets/navigation/kubus_page.dart';
 import '../../../widgets/navigation/kubus_place.dart';
 import '../../../widgets/wallet/reads_wallet_editions.dart';
 import '../../desktop/desktop_shell_scope.dart';
-import '../../support_center_screen.dart';
 
 /// "Market.": digital editions, all of them, the newest ones, and the
 /// reader's own. One page for phone and desktop.
@@ -122,17 +122,6 @@ class _MarketplaceState extends State<Marketplace>
         returnRoute: '/marketplace',
       );
 
-  void _openHelp() {
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.pushScreen(const SupportCenterScreen());
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const SupportCenterScreen()),
-    );
-  }
-
   void _openStudio() {
     final shell = DesktopShellScope.of(context);
     if (shell != null) {
@@ -166,7 +155,7 @@ class _MarketplaceState extends State<Marketplace>
           HomeSquare(
             KubusGlyph.help,
             l10n.helpTitle,
-            _openHelp,
+            () => CreatorShellNavigation.openHelp(context),
             key: const ValueKey<String>('market-help'),
           ),
           if (!wide && canFilter)

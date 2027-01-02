@@ -131,9 +131,7 @@ class _AppInitializerState extends State<AppInitializer> {
     _didNavigate = true;
     navigator.pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => OnboardingFlowScreen(
-          forceDesktop: DesktopBreakpoints.isDesktop(navigator.context),
-        ),
+        builder: (_) => OnboardingFlowScreen(),
         settings: RouteSettings(name: _onboardingRouteName),
       ),
     );
@@ -158,16 +156,6 @@ class _AppInitializerState extends State<AppInitializer> {
         settings: RouteSettings(name: mapEntryUri.toString()),
       ),
     );
-  }
-
-  Future<void> _refreshServerVersion(ConfigProvider configProvider) async {
-    final fetched = await BackendApiService().fetchServerVersion(
-      timeout: const Duration(seconds: 3),
-    );
-    final normalized = (fetched ?? '').trim();
-    final nextVersion = normalized.isEmpty ? null : normalized;
-
-    await configProvider.setServerVersion(nextVersion);
   }
 
   ShareDeepLinkTarget? get _pendingShareTarget {
@@ -304,7 +292,6 @@ class _AppInitializerState extends State<AppInitializer> {
         navigator.pushReplacement(
           MaterialPageRoute(
             builder: (_) => OnboardingFlowScreen(
-              forceDesktop: DesktopBreakpoints.isDesktop(navigator.context),
               initialStepId: decision.onboardingInitialStepId,
               requirements: ProtectedActionRequirements.fromStorage(
                     OnboardingStateService.capabilityScopeSync(prefs),
@@ -483,8 +470,6 @@ class _AppInitializerState extends State<AppInitializer> {
       );
       StartupTrace.mark('app_mode init kicked off (deferred)');
       if (!mounted) return;
-
-      unawaited(_refreshServerVersion(configProvider));
 
       // Ensure cache provider is hydrated before any screen depends on it.
       final cacheProvider = Provider.of<CacheProvider>(context, listen: false);
@@ -977,7 +962,9 @@ class _AppInitializerState extends State<AppInitializer> {
               ),
               requirements: resumeScope,
             );
-          } catch (_) {}
+          } catch (_) {
+            // A failed onboarding handoff leaves the action unavailable to resume.
+          }
         }
 
         final decision = const DeepLinkStartupRouting().decide(
@@ -1120,7 +1107,6 @@ class _AppInitializerState extends State<AppInitializer> {
             navigator.pushReplacement(
               MaterialPageRoute(
                 builder: (context) => OnboardingFlowScreen(
-                  forceDesktop: isDesktop,
                   initialStepId: AuthOnboardingService.walletStepId,
                   requiresWalletSetup: true,
                   requirements: ProtectedActionRequirements.wallet,
@@ -1169,7 +1155,6 @@ class _AppInitializerState extends State<AppInitializer> {
           navigator.pushReplacement(
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
                 initialStepId: resumeFullIntroduction
                     ? (pendingAuthOnboardingStepId ?? 'welcome')
                     : startupDecision.onboardingInitialStepId,
@@ -1220,7 +1205,6 @@ class _AppInitializerState extends State<AppInitializer> {
           navigator.pushReplacement(
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
                 initialStepId: pendingAuthOnboardingStepId,
                 requirements: resumeScope,
                 isNewAccountJourney: resumeFullIntroduction,
@@ -1255,7 +1239,6 @@ class _AppInitializerState extends State<AppInitializer> {
           navigator.pushReplacement(
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
                 initialStepId: initialStepId,
                 requiresWalletSetup: AppConfig.web3Enabled &&
                     hasActiveAccountLinkGuard &&
@@ -1284,7 +1267,6 @@ class _AppInitializerState extends State<AppInitializer> {
           navigator.pushReplacement(
             MaterialPageRoute(
               builder: (context) => OnboardingFlowScreen(
-                forceDesktop: isDesktop,
                 initialStepId: pendingAuthOnboardingStepId,
                 requirements: resumeScope,
                 isNewAccountJourney: resumeFullIntroduction,

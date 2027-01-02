@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('an empty page ends the list', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 0,
       newItemCount: 0,
       pageSize: 20,
@@ -15,7 +14,6 @@ void main() {
 
   test('a page with no new rows ends the list', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 0,
       pageSize: 20,
@@ -29,7 +27,6 @@ void main() {
     var progress = const PageProgress();
     for (var droppedPage = 1; droppedPage <= 2; droppedPage++) {
       progress = progress.afterPage(
-        succeeded: true,
         returnedCount: 20,
         newItemCount: 0,
         droppedCount: 20,
@@ -40,7 +37,6 @@ void main() {
     }
 
     progress = progress.afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 0,
       droppedCount: 20,
@@ -56,7 +52,6 @@ void main() {
     var progress = const PageProgress();
     for (var droppedPage = 0; droppedPage < 2; droppedPage++) {
       progress = progress.afterPage(
-        succeeded: true,
         returnedCount: 20,
         newItemCount: 0,
         droppedCount: 20,
@@ -65,7 +60,6 @@ void main() {
     }
 
     progress = progress.afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 1,
       droppedCount: 19,
@@ -75,7 +69,6 @@ void main() {
     expect(progress.consecutiveDroppedPages, 0);
 
     progress = progress.afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 0,
       droppedCount: 20,
@@ -87,7 +80,6 @@ void main() {
 
   test('a partly dropped page with no new item still ends paging', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 0,
       droppedCount: 19,
@@ -100,7 +92,6 @@ void main() {
 
   test('a reached total can end a list before an empty page', () {
     final progress = const PageProgress(consumedCount: 20).afterPage(
-      succeeded: true,
       returnedCount: 4,
       newItemCount: 4,
       total: 24,
@@ -135,7 +126,6 @@ void main() {
 
   test('a verified short offset page ends the list', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 7,
       newItemCount: 7,
       pageSize: 20,
@@ -148,7 +138,6 @@ void main() {
   test('a short page continues when the server page cap is lower than asked',
       () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 10,
       newItemCount: 10,
       pageSize: 20,
@@ -159,7 +148,6 @@ void main() {
 
   test('a short cursor page continues while the server returns a cursor', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 4,
       newItemCount: 4,
       pageSize: 50,
@@ -171,7 +159,6 @@ void main() {
 
   test('an empty cursor page ends even when the server returns a cursor', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 0,
       newItemCount: 0,
       pageSize: 50,
@@ -183,7 +170,6 @@ void main() {
 
   test('a server no-more answer ends the list', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 20,
       pageSize: 20,
@@ -195,14 +181,12 @@ void main() {
 
   test('a total larger than returned rows cannot keep an empty page alive', () {
     final first = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 20,
       pageSize: 20,
       total: 40,
     );
     final empty = first.afterPage(
-      succeeded: true,
       returnedCount: 0,
       newItemCount: 0,
       pageSize: 20,
@@ -215,7 +199,6 @@ void main() {
 
   test('a missing total allows a full page to continue', () {
     final progress = const PageProgress().afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 20,
       pageSize: 20,
@@ -226,7 +209,6 @@ void main() {
 
   test('a reached total can end a full page early', () {
     final progress = const PageProgress(consumedCount: 20).afterPage(
-      succeeded: true,
       returnedCount: 20,
       newItemCount: 20,
       pageSize: 20,
@@ -235,18 +217,6 @@ void main() {
 
     expect(progress.hasMore, isFalse);
     expect(progress.consumedCount, 40);
-  });
-
-  test('a failed request preserves progress for retry', () {
-    final progress = const PageProgress(consumedCount: 20).afterPage(
-      succeeded: false,
-      returnedCount: 0,
-      newItemCount: 0,
-      pageSize: 20,
-    );
-
-    expect(progress.hasMore, isTrue);
-    expect(progress.consumedCount, 20);
   });
 
   test('a new session resets progress', () {

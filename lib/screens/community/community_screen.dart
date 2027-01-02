@@ -41,11 +41,10 @@ import '../../widgets/community/community_post_card.dart';
 import '../../widgets/community/community_post_options_sheet.dart';
 import '../../widgets/community/community_search_institution_tile.dart';
 import '../../widgets/community/community_search_row.dart';
-import '../../widgets/community/community_subject_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/app_mode_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:location/location.dart' as loc;
+import 'package:latlong2/latlong.dart' show LatLng;
 import '../../services/walking_location_service.dart';
 import '../../features/map/navigation/walking_navigation_models.dart';
 import '../../providers/themeprovider.dart';
@@ -63,14 +62,11 @@ import '../../services/block_list_service.dart';
 import '../../services/stored_wallet_address.dart';
 import '../../services/community_post_save_controller.dart';
 import '../../services/contextual_auth_gate.dart';
-import '../../services/profile_package_mutation_tracker.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart' as share_types;
 import '../../community/community_timeline.dart';
-import '../../community/community_reply_draft.dart';
 import '../../community/community_feed_owner_selection.dart';
 import '../../providers/community_session.dart';
-import '../../utils/map_navigation.dart';
 import 'post_detail_screen.dart';
 import 'group_feed_screen.dart';
 import '../desktop/desktop_shell_scope.dart';
@@ -119,7 +115,6 @@ import '../../widgets/community/community_search_bar.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/widgets/community/community_post_delete.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
-import 'package:art_kubus/community/art_discovery.dart';
 import 'package:art_kubus/community/art_discovery_sources.dart';
 import 'package:art_kubus/providers/community_art_discovery_provider.dart';
 import '../../widgets/search/kubus_search_config.dart';
@@ -382,7 +377,9 @@ class _CommunityScreenState extends State<CommunityScreen>
         context,
         listen: false,
       ).isSignedIn;
-    } catch (_) {}
+    } catch (_) {
+      // The feed can render as a guest when the profile provider is absent.
+    }
     _lastObservedProfileSignedIn = isSignedIn;
     // Listen for tab changes to load appropriate content
     _tabController = _createTabController(
@@ -456,7 +453,9 @@ class _CommunityScreenState extends State<CommunityScreen>
             _bufferedIncomingPosts.isNotEmpty) {
           _prependBufferedPosts();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Incoming posts are retried by the next socket or feed refresh.
+      }
     });
 
     // Listen for config provider changes to reload data
@@ -478,7 +477,9 @@ class _CommunityScreenState extends State<CommunityScreen>
             _appRefreshProvider?.communityVersion ?? 0;
         _lastGlobalRefreshVersion = _appRefreshProvider?.globalVersion ?? 0;
         _appRefreshProvider?.addListener(_onAppRefreshTriggered);
-      } catch (_) {}
+      } catch (_) {
+        // The feed keeps its existing refresh state without this optional provider.
+      }
     });
   }
 
@@ -635,16 +636,24 @@ class _CommunityScreenState extends State<CommunityScreen>
         context,
         listen: false,
       ).removeListener(_onNotificationProviderChange);
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues when the notification provider already detached.
+    }
     try {
       _appRefreshProvider?.removeListener(_onAppRefreshTriggered);
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues when the refresh provider already detached.
+    }
     try {
       SocketService().removePostListener(_postListener);
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues when the socket listener already left.
+    }
     try {
       _feedScrollController.dispose();
-    } catch (_) {}
+    } catch (_) {
+      // This controller may already be disposed by its owner.
+    }
     _stopGroupResetListener();
     AccountIdentity.removeAnotherAccountListener(_forgetInlineReplyDrafts);
     _groupSearchDebounce?.cancel();

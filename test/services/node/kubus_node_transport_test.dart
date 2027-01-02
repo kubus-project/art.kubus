@@ -132,19 +132,6 @@ void main() {
         throwsArgumentError,
       );
     });
-
-    test('a random key is unique, valid, and long enough to be unguessable',
-        () {
-      final keys = List.generate(
-        64,
-        (_) => NodeIdempotencyKey.random('job.create').value,
-      );
-      expect(keys.toSet(), hasLength(64));
-      for (final value in keys) {
-        expect(NodeIdempotencyKey.tryParse(value), isNotNull);
-        expect(value.length, greaterThanOrEqualTo(32));
-      }
-    });
   });
 
   group('transport kind semantics', () {

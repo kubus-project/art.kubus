@@ -41,7 +41,6 @@ dependencies:
   url_launcher: ^6.3.1
   image_picker: ^1.1.1
   provider: ^6.1.5
-  location: ^8.0.1
   latlong2: ^0.9.1
   # >=0.26.2 required: from that version `maplibre_gl_web` resolves `assets/...`
   # style strings through `rootBundle` instead of fetching them as plain URLs.
@@ -98,17 +97,13 @@ dependencies:
   # runtime. See docs/node/webrtc-protocol.md.
   flutter_webrtc: ^1.6.0
 
-  # Camera and AR
-  camera: ^0.12.0+1
+  # AR
   flutter_compass: ^0.8.1
   # Native Android AR camera bridge; iOS remains on arkit_plugin.
   kubus_ar_android:
     path: third_party/kubus_ar_android
   arkit_plugin: 1.5.0
   webview_flutter: 4.14.1
-  # Note: ARManager provides unified API for both platforms
-  # Features: Plane detection, object placement, hit testing, GLTF/GLB models
-  # See AR_IMPLEMENTATION.md for setup instructions
 
   # Crypto and Security
   crypto: ^3.0.3
@@ -128,23 +123,17 @@ dependencies:
 
   # Deep links / App Links (Android), Universal Links (iOS)
   app_links: ^7.0.0
-  google_sign_in_web: ^1.1.0
-  google_sign_in_platform_interface: ^3.1.0
   flutter_cache_manager: ^3.4.1
-  url_launcher_platform_interface: ^2.3.2
   flutter_image_compress: ^2.4.0
   video_compress: ^3.1.4
   image: ^4.8.0
   wakelock_plus: ^1.5.2
   video_player: ^2.14.1
 
-# Dependency overrides to fix arkit_plugin compatibility with vector_math 2.1.4
-# The scaleByVector3 method was removed in vector_math 2.1.4
-# This override uses a forked version or we handle it differently
 dependency_overrides:
   # connectivity_plus 7.2+ requires an Xcode 26.1 SDK API unavailable on CI.
   connectivity_plus: 7.0.0
-  # Override vector_math for all packages
+  # Allows a newer version than Flutter's 2.2.0 pin; the lockfile records it.
   vector_math: ^2.1.4
   # Keep PIN hashing on the app's chosen implementation.
   pointycastle: ^4.0.0
@@ -161,10 +150,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  integration_test:
-    sdk: flutter
-  mockito: ^5.6.4
   share_plus_platform_interface: ^6.1.0
+  url_launcher_platform_interface: ^2.3.2
   xml: ^6.6.1
   # Kubus design-token enforcement (packages/kubus_lints).
   custom_lint: ^0.8.1
@@ -186,9 +173,6 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/images/logo.png
-    - assets/images/logo_black.png
-    - assets/images/backgrounds/background_map_light.png
-    - assets/images/backgrounds/background_map_dark.png
     - assets/map_styles/kubus_light.json
     - assets/map_styles/kubus_dark.json
     - assets/profile_covers/

@@ -54,7 +54,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
     required this.discoveryProgress,
     required this.sort,
     required this.useGrid,
-    required this.accentColor,
     required this.onClose,
     required this.onRadiusTap,
     required this.onExpand,
@@ -89,7 +88,6 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
   final double? discoveryProgress;
   final KubusNearbyArtSort sort;
   final bool useGrid;
-  final Color accentColor;
   final VoidCallback? onClose;
   final VoidCallback? onRadiusTap;
   final VoidCallback? onExpand;
@@ -475,7 +473,7 @@ class KubusNearbyArtPanelBody extends StatelessWidget {
                       showGrid: showGrid,
                       availableSorts: availableSorts,
                       sort: effectiveSort,
-                      accentColor: accentColor,
+
                       onClose: onClose,
                       onRadiusTap: onRadiusTap,
                       onExpand: onExpand,

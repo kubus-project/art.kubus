@@ -114,36 +114,6 @@ class MarkerAttributionSection extends StatelessWidget {
         ].whereType<String>().join(' / ');
   }
 
-  /// How many credit rows this section renders for the given values.
-  ///
-  /// Exposed so the marker quick card's height estimator reserves exactly the
-  /// space the section will occupy instead of guessing.
-  static int rowCountFrom({
-    String? artist,
-    String? imageAttribution,
-    String? imageAuthor,
-    String? imageLicense,
-    String? sourceAttribution,
-  }) {
-    var rows = 0;
-    if (_rendersArtist(artist)) rows++;
-    if (_photoLine(
-      imageAttribution: imageAttribution,
-      imageAuthor: imageAuthor,
-      imageLicense: imageLicense,
-    ).isNotEmpty) {
-      rows++;
-    }
-    if (_clean(sourceAttribution) != null) rows++;
-    return rows;
-  }
-
-  /// Row count for the marker + linked artwork combination rendered by
-  /// [MarkerAttributionSection.fromMarkerAndArtwork].
-  static int rowCountForMarkerAndArtwork(ArtMarker? marker, Artwork? artwork) {
-    return rowValuesForMarkerAndArtwork(marker, artwork).length;
-  }
-
   /// The credit values this section renders, in render order.
   ///
   /// Exposed so the marker quick card's height estimator can predict which rows

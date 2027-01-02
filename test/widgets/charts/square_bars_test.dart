@@ -104,4 +104,48 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('words under the columns never overlap and name the newest one',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final labels = <String>[for (var day = 0; day < 90; day++) 'day $day'];
+    final newest = labels[SquareBars.group(
+      List<double>.filled(90, 1),
+      '90d',
+    ).last.startIndex];
+
+    for (final width in const <double>[320, 390, 1024]) {
+      tester.view.physicalSize = Size(width, 844);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(21),
+              child: SquareBars(
+                timeframe: '90d',
+                values: List<double>.filled(90, 1),
+                labels: labels,
+                columnSemantics: const <String>[],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(newest), findsOneWidget, reason: '$width');
+      final words = <Rect>[
+        for (final label in labels)
+          if (find.text(label).evaluate().isNotEmpty)
+            tester.getRect(find.text(label)),
+      ];
+      expect(words, isNotEmpty);
+      for (var i = 1; i < words.length; i++) {
+        expect(words[i - 1].right, lessThanOrEqualTo(words[i].left),
+            reason: '$width');
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

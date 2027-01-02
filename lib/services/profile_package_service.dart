@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/config.dart';
 import '../community/community_interactions.dart';
-import '../models/achievement_progress.dart' as legacy;
+import '../models/achievement_progress.dart';
 import '../models/achievements.dart' as backend;
 import '../models/profile_artworks_page.dart';
 import '../models/profile_package.dart';
@@ -19,14 +19,6 @@ import 'account_identity.dart';
 import 'public_entity_load_outcome.dart';
 import 'stats_api_service.dart';
 import 'user_service.dart';
-
-enum ProfilePackageCacheStatus {
-  none,
-  profileShellOnly,
-  complete,
-  staleComplete,
-  failed,
-}
 
 @immutable
 class ProfilePostAuthorFilter {
@@ -235,7 +227,7 @@ class ProfilePackageService {
   /// profile has overtaken. It is dropped, which says nothing about the
   /// profile: whoever still shows the page asks again.
   static const PublicEntityLoadOutcome<ProfileCriticalPackage> overtaken =
-      PublicEntityTransientFailure<ProfileCriticalPackage>(reason: 'overtaken');
+      PublicEntityTransientFailure<ProfileCriticalPackage>.overtaken();
 
   /// Public-entry variant of [loadPublicProfileCriticalPackage]: a failed
   /// lookup is a [PublicEntityTransientFailure], never a missing profile.
@@ -428,36 +420,6 @@ class ProfilePackageService {
     );
   }
 
-  static Future<ProfilePackage?> loadPublicProfilePackage(
-    String walletAddress, {
-    bool forceRefresh = false,
-    bool includePosts = true,
-    bool includeShowcase = true,
-    String? username,
-  }) async {
-    final critical = await loadPublicProfileCriticalPackage(
-      walletAddress,
-      forceRefresh: forceRefresh,
-      username: username,
-    );
-    if (critical == null || !critical.isComplete) return null;
-
-    final extended = (includePosts || includeShowcase)
-        ? await loadPublicProfileExtendedPackage(
-            critical.user.id,
-            forceRefresh: forceRefresh,
-            includePosts: includePosts,
-            includeShowcase: includeShowcase,
-            user: critical.user,
-          )
-        : getCachedExtendedPackage(critical.user.id, allowStale: true);
-
-    return ProfilePackage.fromParts(
-      critical: critical,
-      extended: extended,
-    );
-  }
-
   static ProfileCriticalPackage? getCachedCriticalPackage(
     String walletAddress, {
     bool allowStale = true,
@@ -545,37 +507,6 @@ class ProfilePackageService {
     );
   }
 
-  static Future<ProfilePackage?> prefetchPublicProfilePackage(
-    String walletAddress, {
-    bool forceRefresh = false,
-    String? username,
-  }) {
-    return loadPublicProfilePackage(
-      walletAddress,
-      forceRefresh: forceRefresh,
-      includePosts: true,
-      includeShowcase: true,
-      username: username,
-    );
-  }
-
-  static ProfilePackageCacheStatus cacheStatus(String walletAddress) {
-    _syncCacheScope();
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return ProfilePackageCacheStatus.none;
-    final critical = _criticalCache[wallet];
-    if (critical != null && critical.isComplete) {
-      return critical.isFresh(cacheTtl)
-          ? ProfilePackageCacheStatus.complete
-          : ProfilePackageCacheStatus.staleComplete;
-    }
-    if (_failedAt.containsKey(wallet)) return ProfilePackageCacheStatus.failed;
-    if (UserService.getCachedUser(wallet) != null) {
-      return ProfilePackageCacheStatus.profileShellOnly;
-    }
-    return ProfilePackageCacheStatus.none;
-  }
-
   static void invalidate(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
@@ -583,31 +514,7 @@ class ProfilePackageService {
     unawaited(_persistCriticalCache());
   }
 
-  static void invalidateMany(Iterable<String> walletAddresses) {
-    var changed = false;
-    for (final walletAddress in walletAddresses) {
-      final wallet = WalletUtils.canonical(walletAddress);
-      if (wallet.isEmpty) continue;
-      _removeKeys(wallet, critical: true, extended: true);
-      changed = true;
-    }
-    if (changed) unawaited(_persistCriticalCache());
-  }
-
-  static void invalidateAchievements(String walletAddress) {
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: true, extended: false);
-    unawaited(_persistCriticalCache());
-  }
-
-  static void invalidatePosts(String walletAddress) {
-    final wallet = WalletUtils.canonical(walletAddress);
-    if (wallet.isEmpty) return;
-    _removeKeys(wallet, critical: false, extended: true);
-  }
-
-  static void invalidateShowcase(String walletAddress) {
+  static void invalidateExtended(String walletAddress) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
     _removeKeys(wallet, critical: false, extended: true);
@@ -622,8 +529,7 @@ class ProfilePackageService {
     if (wallet.isEmpty) return;
     final critical = _criticalCache[wallet];
     if (critical == null) return;
-    final nextUser = patch(critical.user);
-    _storeCriticalPackage(critical.copyWith(user: nextUser));
+    _storeCriticalPackage(critical.patched(user: patch(critical.user)));
   }
 
   static void patchStats(String walletAddress, Map<String, int> patch) {
@@ -632,19 +538,7 @@ class ProfilePackageService {
     if (wallet.isEmpty || patch.isEmpty) return;
     final critical = _criticalCache[wallet];
     if (critical == null) return;
-    final updatedStats = <String, int>{...critical.publicStats, ...patch};
-    _storeCriticalPackage(
-      critical.copyWith(
-        publicStats: updatedStats,
-        user: critical.user.copyWith(
-          postsCount: updatedStats['posts'] ?? critical.user.postsCount,
-          followersCount:
-              updatedStats['followers'] ?? critical.user.followersCount,
-          followingCount:
-              updatedStats['following'] ?? critical.user.followingCount,
-        ),
-      ),
-    );
+    _storeCriticalPackage(critical.patched(stats: patch));
   }
 
   /// Patches every cached critical package of an account known by identity
@@ -657,26 +551,14 @@ class ProfilePackageService {
   ) {
     _patchByIdentity(
       identity,
-      (critical) => critical.copyWith(user: patch(critical.user)),
+      (critical) => critical.patched(user: patch(critical.user)),
     );
   }
 
   /// Identity-keyed variant of [patchStats]; see [patchUserByIdentity].
   static void patchStatsByIdentity(String identity, Map<String, int> patch) {
     if (patch.isEmpty) return;
-    _patchByIdentity(identity, (critical) {
-      final updatedStats = <String, int>{...critical.publicStats, ...patch};
-      return critical.copyWith(
-        publicStats: updatedStats,
-        user: critical.user.copyWith(
-          postsCount: updatedStats['posts'] ?? critical.user.postsCount,
-          followersCount:
-              updatedStats['followers'] ?? critical.user.followersCount,
-          followingCount:
-              updatedStats['following'] ?? critical.user.followingCount,
-        ),
-      );
-    });
+    _patchByIdentity(identity, (critical) => critical.patched(stats: patch));
   }
 
   static void _patchByIdentity(
@@ -703,25 +585,21 @@ class ProfilePackageService {
     unawaited(_persistCriticalCache());
   }
 
-  static void patchPosts(
-    String walletAddress,
-    List<CommunityPost> posts, {
-    bool updateCount = true,
-  }) {
+  /// Puts the rows read so far into a stored package. Their number is not the
+  /// total, and a package of posts alone would report a person without works.
+  static void patchPosts(String walletAddress, List<CommunityPost> posts) {
     _syncCacheScope();
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
     final current = _extendedCache[wallet];
+    if (current == null) return;
     _storeExtendedPackage(
       wallet,
-      (current ?? ProfileExtendedPackage(fetchedAt: DateTime.now())).copyWith(
+      current.copyWith(
         initialPosts: List<CommunityPost>.from(posts),
         fetchedAt: DateTime.now(),
       ),
     );
-    if (updateCount) {
-      patchStats(wallet, <String, int>{'posts': posts.length});
-    }
   }
 
   static void patchAchievementResult(
@@ -734,24 +612,24 @@ class ProfilePackageService {
     final critical = _criticalCache[wallet];
     if (critical == null) return;
 
-    final progressById = <String, legacy.AchievementProgress>{
+    final progressById = <String, AchievementProgress>{
       for (final item in critical.achievementProgress) item.achievementId: item,
     };
     for (final progress in result.progress) {
-      final code = progress.achievementCode.trim();
+      final code = progress.achievementId.trim();
       if (code.isEmpty) continue;
-      progressById[code] = legacy.AchievementProgress(
+      progressById[code] = AchievementProgress(
         achievementId: code,
         currentProgress: progress.currentProgress,
         isCompleted: progress.isCompleted,
-        completedDate: progress.completedAt,
+        completedDate: progress.completedDate,
       );
     }
     for (final unlocked in result.unlocked) {
       final code = unlocked.code.trim();
       if (code.isEmpty) continue;
       final current = progressById[code];
-      progressById[code] = legacy.AchievementProgress(
+      progressById[code] = AchievementProgress(
         achievementId: code,
         currentProgress: current?.currentProgress ?? 1,
         isCompleted: true,
@@ -1121,7 +999,9 @@ class ProfilePackageService {
           limit: limit,
           includeAuth: asOwner,
         );
-      } catch (_) {}
+      } catch (_) {
+        // Documented work is a supplemental read; authored work remains usable.
+      }
       final rawItems = authored
           .take(200)
           .map((artwork) => artwork.toMap())
@@ -1405,7 +1285,9 @@ class ProfilePackageService {
             return;
           }
           _storeCriticalPackage(critical, persist: false);
-        } catch (_) {}
+        } catch (_) {
+          // One malformed persisted entry does not block the rest of the cache.
+        }
       }
     } catch (e) {
       if (kDebugMode) {

@@ -22,7 +22,6 @@ import '../../../widgets/wallet_transaction_card.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'package:art_kubus/utils/wallet_reconnect_action.dart';
 import 'package:art_kubus/utils/wallet_action_guard.dart';
-import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../../widgets/common/kubus_account_watch.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_flat_link.dart';
@@ -111,29 +110,6 @@ class _TokenSwapState extends State<TokenSwap> {
     final list = provider.transferTokens;
     list.sort((a, b) => b.balance.compareTo(a.balance));
     return list;
-  }
-
-  /// "Connect external wallet" opens the external wallets. Without a wallet
-  /// the account needs one first.
-  void _connectExternal() {
-    final walletProvider = context.read<WalletProvider>();
-    if (walletProvider.hasWalletIdentity) {
-      return openConnectWallet(context, external: true);
-    }
-    unawaited(WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: context.read<ProfileProvider>(),
-      walletProvider: walletProvider,
-    ));
-  }
-
-  Future<void> _handleReadOnlyReconnect() async {
-    final walletProvider = context.read<WalletProvider>();
-    await WalletReconnectAction.handleReadOnlyReconnect(
-      context: context,
-      walletProvider: walletProvider,
-      refreshBackendSession: true,
-    );
   }
 
   @override
@@ -252,6 +228,7 @@ class _TokenSwapState extends State<TokenSwap> {
     bool linkagePending = false,
     required bool isSignedIn,
   }) {
+    final walletProvider = context.read<WalletProvider>();
     final canRestore = authority.canRestoreFromEncryptedBackup;
     // Until linkage settles, neither "no wallet" nor "connect one" is shown.
     final title = linkagePending
@@ -308,12 +285,17 @@ class _TokenSwapState extends State<TokenSwap> {
                     const SizedBox(height: KubusSpace.s21),
                     WalletCustodyStatusPanel(
                       authority: authority,
-                      hasOtherInkAction: true,
                       compact: true,
-                      onRestoreSigner:
-                          canRestore ? _handleReadOnlyReconnect : null,
-                      onConnectExternalWallet:
-                          authority.hasWalletIdentity ? _connectExternal : null,
+                      onRestoreSigner: canRestore
+                          ? () => WalletReconnectAction.reconnect(
+                              context, walletProvider)
+                          : null,
+                      onConnectExternalWallet: authority.hasWalletIdentity
+                          ? () => WalletActionGuard.connectExternal(
+                                context: context,
+                                walletProvider: walletProvider,
+                              )
+                          : null,
                     ),
                     const SizedBox(height: KubusSpace.s21),
                     KubusButton(
@@ -328,10 +310,14 @@ class _TokenSwapState extends State<TokenSwap> {
                               : l10n.walletSecurityConnectExternalAction,
                       onPressed: () {
                         if (canRestore) {
-                          _handleReadOnlyReconnect();
+                          WalletReconnectAction.reconnect(
+                              context, walletProvider);
                           return;
                         }
-                        _connectExternal();
+                        WalletActionGuard.connectExternal(
+                          context: context,
+                          walletProvider: walletProvider,
+                        );
                       },
                     ),
                   ],
@@ -474,14 +460,17 @@ class _TokenSwapState extends State<TokenSwap> {
           const SizedBox(height: KubusSpace.s34),
           WalletCustodyStatusPanel(
             authority: walletProvider.authority,
-            hasOtherInkAction: true,
             compact: true,
-            onRestoreSigner:
-                walletProvider.authority.canRestoreFromEncryptedBackup
-                    ? _handleReadOnlyReconnect
-                    : null,
-            onConnectExternalWallet:
-                walletProvider.canTransact ? null : _connectExternal,
+            onRestoreSigner: walletProvider
+                    .authority.canRestoreFromEncryptedBackup
+                ? () => WalletReconnectAction.reconnect(context, walletProvider)
+                : null,
+            onConnectExternalWallet: walletProvider.canTransact
+                ? null
+                : () => WalletActionGuard.connectExternal(
+                      context: context,
+                      walletProvider: walletProvider,
+                    ),
           ),
         ],
       ],

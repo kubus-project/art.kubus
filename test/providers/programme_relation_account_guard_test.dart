@@ -16,8 +16,7 @@ class _Api extends Fake implements BackendApiService {
   final exhibitionBadge = Completer<ExhibitionPoapStatus?>();
 
   @override
-  Future<List<Exhibition>> listEventExhibitions(String eventId,
-          {int limit = 50, int offset = 0}) =>
+  Future<List<Exhibition>> listEventExhibitions(String eventId) =>
       exhibitions.future;
 
   @override
@@ -44,7 +43,7 @@ void main() {
   test('a late event badge is not kept', () async {
     final api = _Api();
     final provider = EventsProvider(api: api);
-    final load = provider.fetchEventPoap('e', force: true);
+    final load = provider.fetchEventPoap('e');
     provider.clearAccountScopedState();
     api.eventBadge.complete(EventPoapStatus.fromJson(_poap));
     expect(await load, isNull);
@@ -65,7 +64,7 @@ void main() {
   test('a late exhibition badge is not kept', () async {
     final api = _Api();
     final provider = ExhibitionsProvider(api: api);
-    final load = provider.fetchExhibitionPoap('x', force: true);
+    final load = provider.fetchExhibitionPoap('x');
     provider.clearAccountScopedState();
     api.exhibitionBadge.complete(ExhibitionPoapStatus.fromJson(_poap));
     expect(await load, isNull);

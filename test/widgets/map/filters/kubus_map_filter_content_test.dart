@@ -9,8 +9,10 @@ import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
+import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/map/filters/kubus_map_filter_content.dart';
+import 'package:art_kubus/widgets/map/glass/kubus_map_platform_backdrop_mount.dart';
 import 'package:art_kubus/widgets/map/map_family_chrome.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_header.dart';
 import 'package:art_kubus/widgets/map/nearby/kubus_nearby_art_panel_types.dart';
@@ -296,7 +298,6 @@ void main() {
             radiusKm: 5,
             useGrid: false,
             sort: KubusNearbyArtSort.nearest,
-            accentColor: Colors.blue,
             onClose: () {},
             onRadiusTap: () {},
             onExpand: null,
@@ -510,6 +511,37 @@ void main() {
       find.byKey(const ValueKey<String>('map_filter_reset')),
       findsNothing,
     );
+  });
+
+  testWidgets('the filter panel lays no blur or backdrop region over the map',
+      (tester) async {
+    final controller = KubusMapBackdropHostController();
+    addTearDown(controller.dispose);
+
+    // The map screens' own composition: a flat plate holding the choices.
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: KubusMapBackdropScope(
+          controller: controller,
+          child: KubusOffsetBlock(
+            child: SingleChildScrollView(
+              child: KubusMapFilterContent(
+                state: KubusMapFilterState.defaults(),
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(KubusMapFilterContent), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(KubusMapBackdropRegionTracker), findsNothing);
+    expect(controller.regionCount, 0);
   });
 
   testWidgets('360px layout scrolls without horizontal overflow', (

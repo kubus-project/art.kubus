@@ -69,8 +69,6 @@ class _VisualArApi implements BackendApiService {
   Future<Map<String, dynamic>?> updateArConfig({
     required String arConfigId,
     required String? walletAddress,
-    String? status,
-    Map<String, dynamic>? markerMeta,
   }) async =>
       updateResponse;
 
@@ -202,7 +200,6 @@ ArtworkArConfigProvider _arProvider({
     state.markerMode = ArMarkerMode.userUploaded;
     state.config = const ArConfig(
       id: 'ar-config-visual',
-      artworkId: _artworkId,
       markerMode: ArMarkerMode.userUploaded,
       markerAssetUrl: 'https://fixture.invalid/marker.png',
     );

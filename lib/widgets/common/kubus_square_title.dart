@@ -44,10 +44,7 @@ class KubusSquareTitle extends StatelessWidget {
     this.evenStair = false,
     this.stopColor,
     this.stopRaise = 0,
-    this.fallbackStyle,
     this.headingFocusNode,
-    @Deprecated('The size follows the measured word; a sheet sets square.')
-    this.fontSize,
   }) : assert(
           besideHighEnd == null || slant == KubusSlant.rising,
           'A falling word has its actions over the low end.',
@@ -117,10 +114,6 @@ class KubusSquareTitle extends StatelessWidget {
 
   /// How far the stop stands above its place, for the one moment it hops.
   final double stopRaise;
-
-  /// The style of a title too long for squares.
-  final TextStyle? fallbackStyle;
-  final double? fontSize;
 
   /// The ramp [title] makes in [room] px, for content that follows the slope
   /// (a gallery whose columns start at the heights of the two ends). Null when
@@ -199,7 +192,7 @@ class KubusSquareTitle extends StatelessWidget {
     return _TitleLayout(
       word: title,
       slant: slant,
-      square: square ?? (fontSize == null ? null : fontSize! * 0.104),
+      square: square,
       gutter: gutter,
       contentGap: labelled ? contentGap : KubusSpace.s21,
       maxWidth: maxWidth ?? double.infinity,
@@ -213,7 +206,7 @@ class KubusSquareTitle extends StatelessWidget {
       ink: colors.ink,
       stop: stopColor ?? colors.stop,
       stopRaise: stopRaise,
-      fallbackStyle: fallbackStyle ?? KubusFamilyType.of(context).heading,
+      fallbackStyle: KubusFamilyType.of(context).heading,
       textScaler: MediaQuery.textScalerOf(context),
       children: <Widget>[
         if (low != null && rising) low,
@@ -435,6 +428,7 @@ class RenderKubusSquareTitle extends RenderBox
   /// Unlike the ramp's own edge, which allows for a descender everywhere, this
   /// counts one only under the letters that have it. Zero for a title set in
   /// Sofia Sans.
+  @visibleForTesting
   double inkBottomFrom(double x) =>
       _ramp == null ? 0 : _inkBottomFrom(_ramp!, _config.word, x);
 
@@ -448,9 +442,6 @@ class RenderKubusSquareTitle extends RenderBox
     _config = config;
     markNeedsLayout();
   }
-
-  /// How far the stop stands above its place now.
-  double get stopRaise => _config.stopRaise;
 
   @override
   void setupParentData(RenderBox child) {

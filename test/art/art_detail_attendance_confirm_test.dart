@@ -52,7 +52,6 @@ class _FakeArtworkBackendApi
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -87,11 +86,6 @@ class _FakeArtworkBackendApi
 
   @override
   Future<int?> unlikeArtwork(String artworkId) {
-    throw UnimplementedError();
-  }
-
-  @override
-  Future<int?> discoverArtworkWithCount(String artworkId) {
     throw UnimplementedError();
   }
 
@@ -249,7 +243,6 @@ void main() {
       );
 
     attendanceProvider.stateFor(markerId).challenge = AttendanceChallengeDto(
-      markerId: markerId,
       alreadyAttended: false,
       challengeToken: 'token',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),

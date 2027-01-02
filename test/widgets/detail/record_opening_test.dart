@@ -1,7 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
-import 'package:art_kubus/widgets/common/kubus_cached_image.dart';
 import 'package:art_kubus/widgets/common/kubus_glyph.dart';
 import 'package:art_kubus/widgets/common/kubus_offset_block.dart';
 import 'package:art_kubus/widgets/detail/first_view_column.dart';
@@ -298,6 +297,7 @@ void main() {
             findsNothing);
         expect(find.text('Official source'),
             record ? findsOneWidget : findsNothing);
+        expect(find.text('Retry'), findsOneWidget);
         if (record && width < 760) {
           // Above the name, where it stands with the photograph too.
           expect(tester.getRect(find.text('Official source')).bottom,
@@ -553,32 +553,6 @@ void main() {
     await tester.pump();
     expect(firstCalls, 1);
     expect(secondCalls, 1);
-  });
-
-  testWidgets('picture request headers reach the shared cached image',
-      (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: RecordOpening(
-          picture: const RecordOpeningPicture(
-            url: 'https://example.test/record.png',
-            headers: <String, String>{'X-Record-Image': 'approved'},
-            semanticLabel: 'Record photograph',
-          ),
-          square: const SizedBox.shrink(),
-          kindLine: const Text('Event'),
-          name: 'A record',
-        ),
-      ),
-    );
-
-    final image = tester.widget<KubusCachedImage>(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('record-opening-picture')),
-        matching: find.byType(KubusCachedImage),
-      ),
-    );
-    expect(image.headers, const <String, String>{'X-Record-Image': 'approved'});
   });
 
   testWidgets('320 px at 200 percent text has no overflow', (tester) async {

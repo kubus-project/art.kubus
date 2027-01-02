@@ -467,7 +467,9 @@ Future<void> _chatProviderSetCurrentWallet(
             ok = await provider._socket.connectAndSubscribe(
                 provider._api.baseUrl, provider._currentWallet!);
           }
-        } catch (_) {}
+        } catch (_) {
+          // A debug-token retry is optional; the ordinary subscription follows.
+        }
       }
       if (abortIfStale()) return;
       if (!ok) provider._socket.subscribeUser(provider._currentWallet!);
@@ -476,7 +478,9 @@ Future<void> _chatProviderSetCurrentWallet(
       if (abortIfStale()) return;
       try {
         provider._socket.subscribeUser(provider._currentWallet!);
-      } catch (_) {}
+      } catch (_) {
+        // The session reset continues if the fallback socket subscription fails.
+      }
     }
     if (abortIfStale()) return;
     try {
@@ -557,5 +561,7 @@ Future<void> _chatProviderCloseConversation(
   }
   try {
     _chatProviderEvaluateConversationPolling(provider, forceRestart: true);
-  } catch (_) {}
+  } catch (_) {
+    // Polling is reevaluated on the next lifecycle or conversation change.
+  }
 }

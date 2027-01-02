@@ -67,14 +67,12 @@ Future<void> _pumpPage(
         ? <AccountPasskey>[
             AccountPasskey(
               id: 'key-1',
-              credentialId: 'credential-1',
               deviceLabel: 'This phone',
               purpose: 'account_sign_in',
               createdAt: DateTime.utc(2026, 12, 10),
             ),
             AccountPasskey(
               id: 'key-2',
-              credentialId: 'credential-2',
               deviceLabel: 'Laptop',
               purpose: 'account_sign_in',
               createdAt: DateTime.utc(2026, 11, 20),

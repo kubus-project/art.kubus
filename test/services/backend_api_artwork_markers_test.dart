@@ -21,7 +21,7 @@ void main() {
   });
 
   test(
-    'getArtMarkersByArtwork uses the typed public marker endpoint',
+    'an artwork\'s markers come from the typed public marker endpoint',
     () async {
       const artworkId = '11111111-1111-4111-8111-111111111111';
       var requestCount = 0;
@@ -59,7 +59,7 @@ void main() {
         }),
       );
 
-      final markers = await BackendApiService().getArtMarkersByArtwork(
+      final markers = await BackendApiService().getArtMarkersByArtworkOrThrow(
         artworkId,
       );
 
@@ -73,7 +73,7 @@ void main() {
   );
 
   test(
-    'getArtMarkersByArtwork never serves marker rows from the public snapshot when the relation endpoint is unavailable',
+    'an artwork\'s markers fail when the relation endpoint is unavailable and never come from the public snapshot',
     () async {
       const artworkId = '11111111-1111-4111-8111-111111111111';
       const markerCid =
@@ -110,7 +110,6 @@ void main() {
       ];
       SharedPreferences.setMockInitialValues(<String, Object>{
         'public_snapshot_registry_cache_v1': jsonEncode(registry),
-        'public_snapshot_registry_raw_cache_v1': jsonEncode(registry),
         'public_snapshot_dataset_raw_cache_v1_markers': jsonEncode(
           snapshotMarkers,
         ),
@@ -127,21 +126,20 @@ void main() {
         }),
       );
 
-      final markers = await BackendApiService().getArtMarkersByArtwork(
-        artworkId,
-      );
-
       // Immutable snapshots cannot prove current marker visibility, so even a
-      // well-formed, cached marker snapshot must be withheld (see
-      // PublicFallbackService.loadDatasetArray). The relation lookup degrades
-      // to the safe empty state instead of resurrecting a possibly revoked row.
+      // well-formed, cached marker snapshot is withheld: the read has failed.
+      await expectLater(
+        BackendApiService().getArtMarkersByArtworkOrThrow(artworkId),
+        throwsA(
+          isA<Exception>().having((error) => '$error', 'text', contains('404')),
+        ),
+      );
       expect(requestCount, 1);
-      expect(markers, isEmpty);
     },
   );
 
   test(
-    'getArtMarkersByArtwork skips transport for a blank identifier',
+    'an artwork\'s markers skip transport for a blank identifier',
     () async {
       var requestCount = 0;
       BackendApiService().setHttpClient(
@@ -151,7 +149,8 @@ void main() {
         }),
       );
 
-      final markers = await BackendApiService().getArtMarkersByArtwork('   ');
+      final markers =
+          await BackendApiService().getArtMarkersByArtworkOrThrow('   ');
 
       expect(markers, isEmpty);
       expect(requestCount, 0);

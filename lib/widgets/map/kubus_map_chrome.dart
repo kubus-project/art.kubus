@@ -11,48 +11,6 @@ import '../common/kubus_icon.dart';
 import '../common/kubus_pressable.dart';
 import '../common/kubus_stock_icon.dart';
 
-/// Geometry shared by the compact map control rail and its Nearby sheet.
-/// [viewportHeight] is the actual Stack extent; [reservedBottom] is shared by
-/// both the sheet and rail.
-@immutable
-class KubusMapMobileRailGeometry {
-  const KubusMapMobileRailGeometry({
-    required this.viewportHeight,
-    required this.reservedBottom,
-    required this.sheetExtent,
-    required this.topChromeBottom,
-    required this.railHeight,
-    this.clearance = KubusMapMetrics.mobileControlSheetGap,
-  });
-
-  final double viewportHeight;
-  final double reservedBottom;
-  final double sheetExtent;
-  final double topChromeBottom;
-  final double railHeight;
-  final double clearance;
-
-  double get sheetTop {
-    final safeViewportHeight = viewportHeight.clamp(0.0, double.infinity);
-    final bottomReservation =
-        reservedBottom.clamp(0.0, safeViewportHeight).toDouble();
-    final usableHeight = safeViewportHeight - bottomReservation;
-    return safeViewportHeight -
-        bottomReservation -
-        usableHeight * sheetExtent.clamp(0.0, 1.0).toDouble();
-  }
-
-  double get railBottomOffset => viewportHeight - sheetTop + clearance;
-
-  double get availableBandHeight => sheetTop - clearance - topChromeBottom;
-
-  bool get fits => availableBandHeight >= railHeight;
-
-  /// A zero extent means the first layout has not measured the real control
-  /// stack yet. Keep that rail hidden until its actual height is known.
-  bool get canShowRail => railHeight > 0 && fits;
-}
-
 /// Credit line for the basemap, shown visibly on the map.
 ///
 /// Mirrors the `attribution` string of the vendored Kubus styles
@@ -92,34 +50,6 @@ Widget buildKubusMapChromeSurface({
     ),
     child: Padding(padding: padding, child: child),
   );
-}
-
-/// Hairline that separates groups inside one chrome cluster.
-class KubusMapChromeRule extends StatelessWidget {
-  const KubusMapChromeRule({
-    super.key,
-    this.axis = Axis.vertical,
-    required this.length,
-  });
-
-  /// [Axis.vertical] draws a divider between buttons in a row; [Axis.horizontal]
-  /// draws one between buttons in a column.
-  final Axis axis;
-
-  /// Extent of the rule along the cluster direction. Explicit so the rule keeps
-  /// its size inside an unbounded column.
-  final double length;
-
-  @override
-  Widget build(BuildContext context) {
-    final rule = KubusColorRoles.of(context).rule;
-    final isVertical = axis == Axis.vertical;
-    return SizedBox(
-      width: isVertical ? KubusSizes.hairline : length,
-      height: isVertical ? length : KubusSizes.hairline,
-      child: ColoredBox(color: rule),
-    );
-  }
 }
 
 /// Square icon control used inside map chrome clusters.
@@ -493,13 +423,4 @@ class _KubusMapCollapsingAttributionState
       compact: !_expanded,
     );
   }
-}
-
-/// Foreground/background contrast ratio (WCAG 2.x) for two opaque colours.
-double kubusMapChromeContrastRatio(Color foreground, Color background) {
-  final a = foreground.computeLuminance();
-  final b = background.computeLuminance();
-  final hi = a > b ? a : b;
-  final lo = a > b ? b : a;
-  return (hi + 0.05) / (lo + 0.05);
 }

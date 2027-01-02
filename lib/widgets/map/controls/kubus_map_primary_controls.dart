@@ -40,7 +40,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
     required this.onCenterOnMe,
     required this.onCreateMarker,
     required this.centerOnMeActive,
-    this.accentColor,
     this.showNearbyToggle = false,
     this.nearbyActive = false,
     this.onToggleNearby,
@@ -48,7 +47,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.nearbyTooltip,
     this.nearbyTooltipWhenActive,
     this.nearbyTooltipWhenInactive,
-    this.nearbyIcon = Icons.view_list,
     this.showIsometricViewToggle = false,
     this.isometricViewActive = false,
     this.onToggleIsometricView,
@@ -65,20 +63,12 @@ class KubusMapPrimaryControls extends StatelessWidget {
     this.zoomInTooltip,
     this.zoomOutTooltip,
     this.resetBearingTooltip,
-    this.resetBearingSemanticLabel,
-    this.bearingVisibleThresholdDegrees = 1.0,
     this.centerOnMeKey,
     this.centerOnMeTooltip,
     this.createMarkerKey,
     this.createMarkerTooltip,
     this.createMarkerHighlighted = false,
-    this.createMarkerIcon,
-    this.createMarkerActiveTint,
-    this.createMarkerActiveIconColor,
     this.gap,
-    this.buttonSize,
-    this.desktopToolbarPadding,
-    this.desktopToolbarRadius,
   });
 
   final KubusMapController controller;
@@ -100,11 +90,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   /// (Maps to `_autoFollow` on mobile/desktop screens.)
   final bool centerOnMeActive;
 
-  /// Accent used for active states on desktop (defaults to theme primary).
-  ///
-  /// Desktop map uses `ThemeProvider.accentColor` to match the selected accent.
-  final Color? accentColor;
-
   // --- Nearby list (desktop only today) ---
 
   /// Whether to show the "nearby" toggle button.
@@ -117,7 +102,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final String? nearbyTooltip;
   final String? nearbyTooltipWhenActive;
   final String? nearbyTooltipWhenInactive;
-  final IconData nearbyIcon;
 
   // --- Isometric view ---
 
@@ -147,8 +131,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   // --- Compass / bearing reset ---
 
   final String? resetBearingTooltip;
-  final String? resetBearingSemanticLabel;
-  final double bearingVisibleThresholdDegrees;
 
   // --- Center on me ---
 
@@ -160,9 +142,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
   final Key? createMarkerKey;
   final String? createMarkerTooltip;
   final bool createMarkerHighlighted;
-  final IconData? createMarkerIcon;
-  final Color? createMarkerActiveTint;
-  final Color? createMarkerActiveIconColor;
 
   // --- Layout tokens ---
 
@@ -178,17 +157,6 @@ class KubusMapPrimaryControls extends StatelessWidget {
 
   /// The column as far as the add square, with its offset block.
   static const double createHeight = 4 * 48 + 24 + 8;
-
-  /// Square button size.
-  ///
-  /// If null, uses the 48px map chrome target on every platform.
-  final double? buttonSize;
-
-  /// Outer padding used by [KubusMapPrimaryControlsLayout.desktopToolbar] around the control row.
-  final EdgeInsets? desktopToolbarPadding;
-
-  /// Outer radius used by [KubusMapPrimaryControlsLayout.desktopToolbar].
-  final double? desktopToolbarRadius;
 
   @override
   Widget build(BuildContext context) {

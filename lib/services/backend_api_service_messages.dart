@@ -6,7 +6,9 @@ Future<Map<String, dynamic>> _backendApiFetchConversationsImpl(
   try {
     try {
       await service._ensureAuthWithStoredWallet();
-    } catch (_) {}
+    } catch (_) {
+      // The request below returns the authoritative authorization result.
+    }
     AppConfig.debugPrint(
       'BackendApiService.fetchConversations: authToken present=${service._authToken != null && service._authToken!.isNotEmpty}',
     );
@@ -43,7 +45,9 @@ Future<Map<String, dynamic>> _backendApiFetchMessagesImpl(
   try {
     try {
       await service._ensureAuthWithStoredWallet();
-    } catch (_) {}
+    } catch (_) {
+      // The request below returns the authoritative authorization result.
+    }
     AppConfig.debugPrint(
       'BackendApiService.fetchMessages: conversationId=$conversationId authToken present=${service._authToken != null && service._authToken!.isNotEmpty}',
     );
@@ -114,7 +118,9 @@ Future<Map<String, dynamic>> _backendApiFetchConversationMembersImpl(
   try {
     try {
       await service._ensureAuthWithStoredWallet();
-    } catch (_) {}
+    } catch (_) {
+      // The request below returns the authoritative authorization result.
+    }
     final response = await service._get(
       Uri.parse('${service.baseUrl}/api/messages/$conversationId/members'),
       headers: service._getHeaders(),
@@ -280,8 +286,6 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
 }) async {
   final writerToken = service._authToken;
   try {
-    var uri =
-        Uri.parse('${service.baseUrl}/api/messages/$conversationId/avatar');
     var uploadBytes = Uint8List.fromList(bytes);
     var uploadFileName = filename;
     var uploadContentType = contentType;
@@ -306,8 +310,11 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
       uploadContentType = compression.contentType ?? uploadContentType;
     }
 
-    http.MultipartRequest buildPrimary() {
-      final request = http.MultipartRequest('POST', uri);
+    http.MultipartRequest buildRequest() {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('${service.baseUrl}/api/messages/$conversationId/avatar'),
+      );
       request.headers.addAll({'Accept': 'application/json'});
       request.files.add(
         http.MultipartFile.fromBytes(
@@ -321,7 +328,7 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
     }
 
     var response = await service._sendMultipart(
-      buildPrimary,
+      buildRequest,
       includeAuth: true,
       writerToken: writerToken,
     );
@@ -329,24 +336,8 @@ Future<Map<String, dynamic>> _backendApiUploadConversationAvatarImpl(
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
 
-    uri = Uri.parse('${service.baseUrl}/api/messages/$conversationId/avatar');
-
-    http.MultipartRequest buildFallback() {
-      final request = http.MultipartRequest('POST', uri);
-      request.headers.addAll({'Accept': 'application/json'});
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          uploadBytes,
-          filename: uploadFileName,
-          contentType: MediaType.parse(uploadContentType),
-        ),
-      );
-      return request;
-    }
-
     response = await service._sendMultipart(
-      buildFallback,
+      buildRequest,
       includeAuth: true,
       writerToken: writerToken,
     );
@@ -417,7 +408,9 @@ Future<Map<String, dynamic>> _backendApiRemoveConversationMemberImpl(
       Object? data;
       try {
         data = (jsonDecode(response.body) as Map)['data'];
-      } catch (_) {}
+      } catch (_) {
+        // Invalid optional response data is omitted.
+      }
       return {'success': true, 'data': data};
     }
     return _refusedMemberAction(response);
@@ -434,7 +427,9 @@ Map<String, dynamic> _refusedMemberAction(http.Response response) {
   try {
     final body = jsonDecode(response.body);
     if (body is Map) code = body['errorCode']?.toString();
-  } catch (_) {}
+  } catch (_) {
+    // The response status still provides the member-action failure result.
+  }
   return {
     'success': false,
     'status': response.statusCode,

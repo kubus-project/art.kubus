@@ -100,8 +100,6 @@ StartupDecision decideStartupRoute({
   required String? pendingVerificationEmail,
   bool hasActiveGoogleOnboardingGuard = false,
   bool hasActiveAccountLinkGuard = false,
-  bool hasWallet = false,
-  String? structuredOnboardingStepId,
 }) {
   // While either onboarding guard is active the account already exists (or a
   // Google registration is mid-flight): never route to /sign-in. Only the
@@ -114,17 +112,13 @@ StartupDecision decideStartupRoute({
         onboardingInitialStepId: 'account',
       );
     }
-    if (hasActiveAccountLinkGuard && !hasWallet) {
+    if (hasActiveAccountLinkGuard) {
       return StartupDecision(
         route: StartupRouteType.onboarding,
         onboardingInitialStepId: AuthOnboardingService.walletStepId,
       );
     }
-    final step = (structuredOnboardingStepId ?? '').trim();
-    return StartupDecision(
-      route: StartupRouteType.onboarding,
-      onboardingInitialStepId: step.isEmpty ? null : step,
-    );
+    return const StartupDecision(route: StartupRouteType.onboarding);
   }
 
   // Pending auth onboarding WITH a valid session: defer to AppInitializer's

@@ -46,7 +46,7 @@ test('the start of the app uses the drawn files', () => {
     const names = [...read(`${res}/${folder}/styles.xml`).matchAll(/<style name="([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual([...names].sort(), ['LaunchTheme', 'NormalTheme'], `${folder}/styles.xml`);
   }
-  for (const folder of ['drawable', 'drawable-v21']) {
+  for (const folder of ['drawable']) {
     assert.match(read(`${res}/${folder}/launch_background.xml`), /@color\/kubus_ground[\s\S]*@drawable\/splash/);
   }
   const storyboard = read('ios/Runner/Base.lproj/LaunchScreen.storyboard');

@@ -1,15 +1,19 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../community/community_interactions.dart';
+import '../../community/community_reply_draft.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/community_comments_provider.dart';
+import '../../providers/community_hub_provider.dart';
 import '../../providers/community_interactions_provider.dart';
 import '../../providers/community_session.dart';
 import '../../services/contextual_auth_gate.dart';
+import '../../services/profile_package_mutation_tracker.dart';
 import '../../utils/design_tokens.dart';
-import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_color_roles.dart';
+import '../../utils/kubus_date_format.dart';
 import '../../utils/profile_identity_navigation.dart';
 import '../common/kubus_family_brand.dart';
 import '../forms/kubus_form.dart';
@@ -43,6 +47,131 @@ class CommunityInlineComments extends StatelessWidget {
   final VoidCallback onCancelReply;
   final VoidCallback onLikeChanged;
 
+  static CommunityInlineComments forPost(
+    BuildContext context,
+    CommunityPost post, {
+    required String sourceScreen,
+    required TextEditingController controller,
+    required String? Function() replyId,
+    required ValueChanged<String?> setReplyId,
+    required VoidCallback onToggle,
+    required bool Function() isCurrent,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final replyTargetId = replyId();
+
+    Future<void> submitInlineComment() async {
+      final commentsProvider = context.read<CommunityCommentsProvider>();
+      final session = commentsProvider.session;
+      final text = controller.text.trim();
+      if (text.isEmpty) return;
+      final parentId = replyId();
+      final parent = parentId == null
+          ? null
+          : commentsProvider.commentById(post.id, parentId);
+      final hub = context.read<CommunityHubProvider>();
+      final authenticated =
+          await const ContextualAuthGate().ensureAuthenticated(
+        context,
+        actionLabel: l10n.commonComments.toLowerCase(),
+        returnRoute: '/p/${Uri.encodeComponent(post.id)}',
+        actionType: PendingActionType.comment,
+        targetType: PendingActionTargetType.post,
+        targetId: post.id,
+        draftText: text,
+        replyToCommentId: parentId,
+        replyToAuthorName: parent?.authorName,
+        sourceScreen: sourceScreen,
+        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
+          post.id,
+          controller.text,
+          replyToCommentId: parentId,
+          replyToAuthorName: parent?.authorName,
+        ),
+      );
+      if (!authenticated ||
+          !context.mounted ||
+          commentsProvider.session != session) {
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await commentsProvider.addComment(
+          postId: post.id,
+          content: text,
+          parentCommentId:
+              parentId != null && parentId.isNotEmpty ? parentId : null,
+        );
+        if (!context.mounted ||
+            commentsProvider.session != session ||
+            !isCurrent()) {
+          return;
+        }
+        post.commentCount = commentsProvider.displayCountForPost(
+          post.id,
+          knownCount: post.commentCount,
+        );
+        ProfilePackageMutationTracker.postUpdated(post: post);
+        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
+        if (controller.text.trim() != text || replyId() != parentId) return;
+        controller.clear();
+        setReplyId(null);
+        onToggle();
+      } on CommentWriteCancelled {
+        return;
+      } catch (e) {
+        if (kDebugMode) {
+          final screen = sourceScreen == 'desktop_community_feed'
+              ? 'DesktopCommunityScreen'
+              : 'CommunityScreen';
+          debugPrint('$screen: inline comment failed: $e');
+        }
+        if (!context.mounted || commentsProvider.session != session) return;
+        messenger.showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              e is CommentSendUnconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.postDetailAddCommentFailedToast,
+            ),
+          ),
+        );
+      }
+    }
+
+    return CommunityInlineComments(
+      post: post,
+      controller: controller,
+      replyTargetId: replyTargetId,
+      onSubmit: submitInlineComment,
+      onReply: (comment) {
+        final previousId = replyId();
+        final previous = previousId == null
+            ? null
+            : context
+                .read<CommunityCommentsProvider>()
+                .commentById(post.id, previousId);
+        final nextText = communityReplyDraftText(
+          currentText: controller.text,
+          previousMention: previous == null ? null : '@${previous.authorName} ',
+          nextMention: '@${comment.authorName} ',
+        );
+        setReplyId(comment.id);
+        controller.text = nextText;
+        controller.selection = TextSelection.collapsed(
+          offset: controller.text.length,
+        );
+        onToggle();
+      },
+      onCancelReply: () {
+        setReplyId(null);
+        controller.clear();
+        onToggle();
+      },
+      onLikeChanged: onToggle,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -72,7 +201,6 @@ class CommunityInlineComments extends StatelessWidget {
             ProfileIdentitySummary(
               identity: comment.authorIdentityData,
               avatarRadius: isReply ? 12 : 14,
-              allowFabricatedFallback: true,
               fetchMissingAvatar: false,
               // Avatars are squares (contract 12).
               cornerRadiusFactor: 0,

@@ -25,8 +25,6 @@ extension SavedItemTypeX on SavedItemType {
         SavedItemType.marker => 'marker',
       };
 
-  String get storageLabel => storageKey;
-
   static SavedItemType? fromStorageKey(String? value) {
     final normalized = (value ?? '').trim().toLowerCase();
     switch (normalized) {

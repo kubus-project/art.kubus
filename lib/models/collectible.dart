@@ -30,6 +30,14 @@ enum CollectibleStatus {
   burned,
 }
 
+double? collectibleDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
 class CollectibleSeries {
   final String id;
   final String name;
@@ -73,8 +81,6 @@ class CollectibleSeries {
   /// a wallet: nobody said how many there are.
   bool get supplyKnown => metadata['supplyKnown'] != false;
   bool get isSoldOut => supplyKnown && mintedCount >= totalSupply;
-  bool get isLimitedEdition => totalSupply <= 100;
-  double get mintProgress => mintedCount / totalSupply;
 
   CollectibleSeries copyWith({
     String? id,
@@ -180,14 +186,6 @@ class CollectibleSeries {
       return fallback;
     }
 
-    double? parseNullableDouble(dynamic value) {
-      if (value == null) return null;
-      if (value is double) return value;
-      if (value is num) return value.toDouble();
-      if (value is String) return double.tryParse(value);
-      return null;
-    }
-
     final metadataRaw = json['metadata'];
     final metadata = metadataRaw is Map<String, dynamic>
         ? Map<String, dynamic>.from(metadataRaw)
@@ -215,8 +213,9 @@ class CollectibleSeries {
       isActive: json['isActive'] == null ? true : json['isActive'] == true,
       requiresARInteraction: json['requiresARInteraction'] == true ||
           json['requires_ar_interaction'] == true,
-      royaltyPercentage: parseNullableDouble(
-          json['royaltyPercentage'] ?? json['royalty_percentage']),
+      royaltyPercentage: collectibleDouble(
+        json['royaltyPercentage'] ?? json['royalty_percentage'],
+      ),
     );
   }
 }
@@ -256,8 +255,6 @@ class Collectible {
 
   bool get isForSale =>
       status == CollectibleStatus.listed && currentListingPrice != null;
-  bool get isOwnedByUser =>
-      status == CollectibleStatus.minted || status == CollectibleStatus.listed;
 
   Collectible copyWith({
     String? id,
@@ -331,14 +328,6 @@ class Collectible {
       return null;
     }
 
-    double? parseNullableDouble(dynamic value) {
-      if (value == null) return null;
-      if (value is double) return value;
-      if (value is num) return value.toDouble();
-      if (value is String) return double.tryParse(value);
-      return null;
-    }
-
     final propertiesRaw = json['properties'];
     final properties = propertiesRaw is Map<String, dynamic>
         ? Map<String, dynamic>.from(propertiesRaw)
@@ -355,8 +344,9 @@ class Collectible {
           '',
       status: parseStatus(json['status']),
       mintedAt: parseDate(json['mintedAt'] ?? json['minted_at']),
-      lastSalePrice:
-          parseNullableDouble(json['lastSalePrice'] ?? json['last_sale_price']),
+      lastSalePrice: collectibleDouble(
+        json['lastSalePrice'] ?? json['last_sale_price'],
+      ),
       lastSaleAt: json['lastSaleAt'] == null && json['last_sale_at'] == null
           ? null
           : parseDate(json['lastSaleAt'] ?? json['last_sale_at']),
@@ -425,13 +415,11 @@ class MarketplaceArtworkEntry {
   String get id => series?.id ?? artwork.id;
   String get title => series?.name ?? artwork.title;
   String get artistName => artwork.artist;
-  bool get hasSeries => series != null;
   bool get isSoldOut => series?.isSoldOut ?? false;
   CollectibleSeries? get _counted =>
       series?.supplyKnown ?? false ? series : null;
   int? get mintedCount => _counted?.mintedCount;
   int? get totalSupply => _counted?.totalSupply;
-  double? get mintProgress => _counted?.mintProgress;
   CollectibleRarity? get rarity => series?.rarity;
   DateTime? get sortTimestamp {
     DateTime? latest = artwork.mediaVersionDate;
@@ -455,20 +443,3 @@ class MarketplaceArtworkEntry {
 }
 
 // Helper class to combine artwork and collectible data
-class ArtworkCollectible {
-  final Artwork artwork;
-  final CollectibleSeries? series;
-  final List<Collectible> collectibles;
-
-  const ArtworkCollectible({
-    required this.artwork,
-    this.series,
-    this.collectibles = const [],
-  });
-
-  bool get hasNFTSeries => series != null;
-  bool get canMintNFT => hasNFTSeries && !series!.isSoldOut && series!.isActive;
-  bool get requiresARForMinting => series?.requiresARInteraction ?? false;
-  int get totalMinted => series?.mintedCount ?? 0;
-  int get availableToMint => (series?.totalSupply ?? 0) - totalMinted;
-}

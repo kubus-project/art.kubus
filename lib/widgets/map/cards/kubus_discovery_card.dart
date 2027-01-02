@@ -16,7 +16,6 @@ class KubusDiscoveryToggleConfig {
     required this.value,
     required this.onChanged,
     this.tooltip,
-    this.accentColor,
   });
 
   final String label;
@@ -24,7 +23,6 @@ class KubusDiscoveryToggleConfig {
   final bool value;
   final ValueChanged<bool> onChanged;
   final String? tooltip;
-  final Color? accentColor;
 }
 
 /// Shared map discovery card wrapper with optional toggle row/footer slots.

@@ -617,6 +617,16 @@ class CreatorLink extends StatelessWidget {
   /// Removes something for good: red, underlined like every other link.
   final bool isDestructive;
 
+  static Widget leading(
+    String label,
+    KubusGlyph icon,
+    VoidCallback onPressed,
+  ) =>
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
+      );
+
   @override
   Widget build(BuildContext context) {
     final colors = KubusFamilyColors.of(context);
@@ -663,6 +673,35 @@ class CreatorLink extends StatelessWidget {
       ),
     );
   }
+}
+
+class CreatorFieldPair extends StatelessWidget {
+  const CreatorFieldPair(this.first, this.second, {super.key});
+
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      first,
+                      const SizedBox(height: KubusSpace.s21),
+                      second,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: first),
+                      const SizedBox(width: KubusSpace.s13),
+                      Expanded(child: second),
+                    ],
+                  ),
+      );
 }
 
 /// What went wrong, in words, beside a 13 px square in the error colour.

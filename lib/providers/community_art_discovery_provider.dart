@@ -278,7 +278,6 @@ class CommunityArtDiscoveryProvider extends CommunitySession {
       if (replacing && (nearbyFailed || _failedSources > 0)) return;
       await interactions?.refreshPostStates(
           ranked.map((item) => item.post).whereType<CommunityPost>(),
-          force: true,
           since: start,
           strict: replacing);
       if (!isCurrent() || _revision != viewer) return;

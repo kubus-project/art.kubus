@@ -15,16 +15,14 @@ class MapTapGating {
     required DateTime? lastFeatureTapAt,
     required math.Point<double>? lastFeatureTapPoint,
     required math.Point<double> clickPoint,
-    Duration maxAge = const Duration(milliseconds: 260),
-    double tolerancePx = 28.0,
   }) {
     if (lastFeatureTapAt == null || lastFeatureTapPoint == null) return false;
 
     final age = DateTime.now().difference(lastFeatureTapAt);
-    if (age.isNegative || age > maxAge) return false;
+    if (age.isNegative || age > const Duration(milliseconds: 260)) return false;
 
     final dx = (clickPoint.x - lastFeatureTapPoint.x).abs();
     final dy = (clickPoint.y - lastFeatureTapPoint.y).abs();
-    return dx <= tolerancePx && dy <= tolerancePx;
+    return dx <= 28.0 && dy <= 28.0;
   }
 }

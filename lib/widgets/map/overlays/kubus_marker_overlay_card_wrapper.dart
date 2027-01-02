@@ -97,7 +97,6 @@ class KubusMarkerOverlayResolvedLayout {
     required this.layout,
     required this.viewportSize,
     required this.mediaQuery,
-    required this.horizontalPadding,
     required this.topPadding,
     required this.bottomPadding,
     required this.markerOffset,
@@ -110,7 +109,6 @@ class KubusMarkerOverlayResolvedLayout {
   final KubusMarkerOverlayLayoutState layout;
   final Size viewportSize;
   final MediaQueryData mediaQuery;
-  final double horizontalPadding;
   final double topPadding;
   final double bottomPadding;
   final double markerOffset;
@@ -320,7 +318,6 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
                   layout: layout,
                   viewportSize: constraints.biggest,
                   mediaQuery: media,
-                  horizontalPadding: horizontalPadding,
                   topPadding: topPadding,
                   bottomPadding: bottomPadding,
                   markerOffset: markerOffset,
@@ -362,7 +359,6 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
                   layout: layout,
                   viewportSize: constraints.biggest,
                   mediaQuery: media,
-                  horizontalPadding: horizontalPadding,
                   topPadding: topPadding,
                   bottomPadding: bottomPadding,
                   markerOffset: markerOffset,
@@ -425,7 +421,6 @@ class KubusMarkerOverlayCardWrapper extends StatelessWidget {
               layout: layout,
               viewportSize: constraints.biggest,
               mediaQuery: media,
-              horizontalPadding: horizontalPadding,
               topPadding: topPadding,
               bottomPadding: bottomPadding,
               markerOffset: markerOffset,

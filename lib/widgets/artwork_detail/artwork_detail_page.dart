@@ -322,23 +322,22 @@ class _ArtworkDetailState extends State<ArtworkDetailPage> {
   bool get _sending => _memory.draft?.sending ?? false;
 
   void _takeUnsaidFailure(RecordPageMemory memory) {
-    if (!identical(memory, _memory)) return;
-    final failure = memory.takeUnsaidFailure();
-    if (failure == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(memory, _memory)) return;
-      final l10n = AppLocalizations.of(context);
-      if (l10n == null) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            failure == RecordPageUnsaidFailure.unconfirmed
-                ? l10n.postDetailCommentSendUnconfirmed
-                : l10n.commonSomethingWentWrong,
+    memory.presentUnsaidFailure(
+      () => mounted && identical(memory, _memory),
+      (failure) {
+        final l10n = AppLocalizations.of(context);
+        if (l10n == null) return;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              failure == RecordPageUnsaidFailure.unconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.commonSomethingWentWrong,
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   bool _isArtworkReadyForView(Artwork? artwork, String artworkId) {

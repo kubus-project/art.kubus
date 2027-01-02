@@ -14,6 +14,8 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../community/community_interactions.dart';
 import '../../community/community_reply_draft.dart';
+import '../../utils/community_screen_utils.dart';
+import '../../utils/community_post_navigation.dart';
 import '../../widgets/common/kubus_inputs_while_busy.dart';
 import '../../community/community_post_text_limits.dart';
 import '../../community/community_post_media.dart';
@@ -71,7 +73,6 @@ import '../../widgets/community/community_subject_picker.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
 import '../../models/community_subject.dart';
-import '../../models/community_group.dart';
 import '../../utils/artwork_navigation.dart';
 import '../../utils/community_subject_navigation.dart';
 import '../../utils/media_url_resolver.dart';
@@ -118,17 +119,9 @@ class PostDetailScreen extends StatefulWidget
   final VoidCallback? onClose;
   final VoidCallback? onPostDeleted;
   final bool isPrivateGroupPost;
-  final Future<List<CommunityLikeUser>> Function(String postId)?
-      postLikesLoader;
-  final Future<List<Map<String, dynamic>>> Function(String postId)?
-      postRepostsLoader;
   final PostDetailInitialAction? initialAction;
   final int initialMediaIndex;
   final String? initialMediaUrl;
-  final ValueChanged<String>? onTagTap;
-  final ValueChanged<String>? onMentionTap;
-  final ValueChanged<CommunityLocation>? onOpenLocation;
-  final ValueChanged<CommunityGroupReference>? onOpenGroup;
 
   const PostDetailScreen({
     super.key,
@@ -137,15 +130,9 @@ class PostDetailScreen extends StatefulWidget
     this.onClose,
     this.onPostDeleted,
     this.isPrivateGroupPost = false,
-    this.postLikesLoader,
-    this.postRepostsLoader,
     this.initialAction,
     this.initialMediaIndex = 0,
     this.initialMediaUrl,
-    this.onTagTap,
-    this.onMentionTap,
-    this.onOpenLocation,
-    this.onOpenGroup,
   }) : assert(post != null || postId != null);
 
   @override
@@ -180,11 +167,6 @@ class PostDetailScreen extends StatefulWidget
     int initialMediaIndex = 0,
     String? initialMediaUrl,
     bool isPrivateGroupPost = false,
-    ValueChanged<String>? onTagTap,
-    ValueChanged<String>? onMentionTap,
-    ValueChanged<CommunityLocation>? onOpenLocation,
-    ValueChanged<CommunityGroupReference>? onOpenGroup,
-    VoidCallback? onClose,
     VoidCallback? onPostDeleted,
   }) {
     final screen = PostDetailScreen(
@@ -193,11 +175,6 @@ class PostDetailScreen extends StatefulWidget
       initialMediaIndex: initialMediaIndex,
       initialMediaUrl: initialMediaUrl,
       isPrivateGroupPost: isPrivateGroupPost,
-      onTagTap: onTagTap,
-      onMentionTap: onMentionTap,
-      onOpenLocation: onOpenLocation,
-      onOpenGroup: onOpenGroup,
-      onClose: onClose,
       onPostDeleted: onPostDeleted,
     );
     final shell = DesktopShellScope.of(context);
@@ -214,20 +191,8 @@ class PostDetailScreen extends StatefulWidget
     BuildContext context,
     CommunityPost post, {
     required PostDetailInitialAction action,
-    ValueChanged<String>? onTagTap,
-    ValueChanged<String>? onMentionTap,
-    ValueChanged<CommunityLocation>? onOpenLocation,
-    ValueChanged<CommunityGroupReference>? onOpenGroup,
   }) =>
-      open(
-        context,
-        post,
-        initialAction: action,
-        onTagTap: onTagTap,
-        onMentionTap: onMentionTap,
-        onOpenLocation: onOpenLocation,
-        onOpenGroup: onOpenGroup,
-      );
+      open(context, post, initialAction: action);
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
@@ -284,12 +249,16 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         _onPendingActionsChanged();
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
-        } catch (_) {}
+        } catch (_) {
+          // A subject preview cache miss does not block the post detail.
+        }
         try {
           context.read<CommunityInteractionsProvider>().hydratePostsFromServer([
             post,
           ]);
-        } catch (_) {}
+        } catch (_) {
+          // Server-state hydration can retry on the next provider refresh.
+        }
         context.read<CommunityCommentsProvider>().loadComments(
               post.id,
               force: true,
@@ -345,7 +314,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final pending = _readPendingActions();
+    final pending = readPendingActionsOrNull(context);
     final pendingChanged = !identical(pending, _pendingActions);
     if (pendingChanged) {
       _pendingActions?.removeListener(_onPendingActionsChanged);
@@ -355,14 +324,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final postId = _requestedPostId;
     if (postId != null) _restoreCommentDraft(postId);
     if (pendingChanged) _onPendingActionsChanged();
-  }
-
-  PendingActionProvider? _readPendingActions() {
-    try {
-      return Provider.of<PendingActionProvider>(context, listen: false);
-    } catch (_) {
-      return null;
-    }
   }
 
   int _selectedMediaIndex(List<String> mediaUrls) {
@@ -466,7 +427,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (_privateGroupClosed) return;
     final interactions = context.read<CommunityInteractionsProvider>();
     try {
-      await interactions.refreshPostStates([post], force: true);
+      await interactions.refreshPostStates([post]);
     } catch (_) {
       // The heart keeps the last known state; the next open re-reads it.
     }
@@ -536,23 +497,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   void _takeUnsaidFailure(RecordPageMemory memory) {
-    if (!identical(memory, _memory)) return;
-    final failure = memory.takeUnsaidFailure();
-    if (failure == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(memory, _memory)) return;
-      final l10n = AppLocalizations.of(context);
-      if (l10n == null) return;
-      ScaffoldMessenger.of(context).showKubusSnackBar(
-        SnackBar(
-          content: Text(
-            failure == RecordPageUnsaidFailure.unconfirmed
-                ? l10n.postDetailCommentSendUnconfirmed
-                : l10n.postDetailAddCommentFailedToast,
+    memory.presentUnsaidFailure(
+      () => mounted && identical(memory, _memory),
+      (failure) {
+        final l10n = AppLocalizations.of(context);
+        if (l10n == null) return;
+        ScaffoldMessenger.of(context).showKubusSnackBar(
+          SnackBar(
+            content: Text(
+              failure == RecordPageUnsaidFailure.unconfirmed
+                  ? l10n.postDetailCommentSendUnconfirmed
+                  : l10n.postDetailAddCommentFailedToast,
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   void _completeKeptCommentAction(Object? keptAction) {
@@ -638,18 +598,24 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         await CommunityService.loadSavedInteractions([
           post,
         ], savedItemsProvider: savedItemsProvider);
-      } catch (_) {}
+      } catch (_) {
+        // Saved interaction hydration can retry on the next provider refresh.
+      }
       if (!mounted || person != owner.session) return;
       if (mounted) {
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
-        } catch (_) {}
+        } catch (_) {
+          // A subject preview cache miss does not block the post detail.
+        }
         try {
           context.read<CommunityInteractionsProvider>().hydratePostsFromServer([
             post,
           ]);
           _revision = -1;
-        } catch (_) {}
+        } catch (_) {
+          // Post-state hydration can retry on the next provider refresh.
+        }
       }
       if (!mounted) return;
       setState(() {
@@ -685,21 +651,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   String _timeAgo(DateTime timestamp) =>
       KubusDateFormat.relative(AppLocalizations.of(context)!, timestamp);
-
-  String _subjectTypeLabel(AppLocalizations l10n, String type) {
-    switch (type.toLowerCase()) {
-      case 'artwork':
-        return l10n.commonArtwork;
-      case 'exhibition':
-        return l10n.commonExhibition;
-      case 'collection':
-        return l10n.commonCollection;
-      case 'institution':
-        return l10n.commonInstitution;
-      default:
-        return l10n.commonDetails;
-    }
-  }
 
   Future<void> _toggleLike() async {
     if (_post == null || _likeInFlight) return;
@@ -775,7 +726,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       // On failure ensure rollback and show retry option
       try {
         if (mounted) setState(() {});
-      } catch (_) {}
+      } catch (_) {
+        // The route may already be leaving, so no local repaint is needed.
+      }
       if (!mounted) return;
       final retryRoles = KubusColorRoles.of(context);
       ScaffoldMessenger.of(context).showKubusSnackBar(
@@ -935,35 +888,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void _showPostLikes() {
     final post = _post;
     if (!mounted || post == null) return;
-    final l10n = AppLocalizations.of(context)!;
-    final loader = widget.postLikesLoader;
-    final interactions = context.read<CommunityInteractionsProvider>();
-    unawaited(
-      showCommunityLikesSheet(
-        context: context,
-        title: l10n.communityPostLikesTitle,
-        loader: () => loader != null
-            ? loader(post.id)
-            : interactions.loadPostLikes(post.id),
-        formatTimeAgo: _timeAgo,
-        unnamedUserLabel: l10n.commonUnnamed,
-      ),
-    );
+    CommunityPostNavigation.showLikes(context, post.id);
   }
 
   void _showPostReposts() {
     final post = _post;
     if (!mounted || post == null) return;
-    final loader = widget.postRepostsLoader;
-    unawaited(
-      showCommunityRepostsSheet(
-        context: context,
-        loader: () => loader != null
-            ? loader(post.id)
-            : BackendApiService().getPostReposts(postId: post.id),
-        formatTimeAgo: _timeAgo,
-      ),
-    );
+    CommunityPostNavigation.reposts(context, post);
   }
 
   bool _isCurrentUserPost(CommunityPost post) {
@@ -1085,7 +1016,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             final hasSubject = preview != null || subjectSet;
             final title = preview?.title ??
                 (hasSubject
-                    ? _subjectTypeLabel(l10n, resolvedType)
+                    ? communitySubjectTypeLabel(l10n, resolvedType)
                     : l10n.communitySubjectSelectTitle);
             return BackdropGlassSheet(
               // Its Close and Back leave, so no grip that promises a pull.
@@ -1281,7 +1212,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                                     if (hasSubject)
                                                       Text(
                                                         l10n.communitySubjectLinkedLabel(
-                                                          _subjectTypeLabel(
+                                                          communitySubjectTypeLabel(
                                                             l10n,
                                                             resolvedType,
                                                           ),
@@ -1385,7 +1316,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   context,
                                   listen: false,
                                 );
-                              } catch (_) {}
+                              } catch (_) {
+                                // The refresh provider is optional for this route.
+                              }
 
                               final content = controller.text.trim();
                               final existingMediaUrls =
@@ -1442,7 +1375,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   subjectType: subjectTypePayload,
                                   subjectId: subjectIdPayload,
                                   artworkId: artworkIdPayload,
-                                  includeSubject: true,
                                 );
                                 ProfilePackageMutationTracker.postUpdated(
                                   post: post,
@@ -1529,7 +1461,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     AppRefreshProvider? appRefresh;
     try {
       appRefresh = Provider.of<AppRefreshProvider>(context, listen: false);
-    } catch (_) {}
+    } catch (_) {
+      // Deletion cleanup still updates the post and discovery providers.
+    }
 
     await confirmAndDeleteCommunityPost(
       context: context,
@@ -1813,7 +1747,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           _revision = owner.viewer;
           await owner.refreshPostStates(
             [row],
-            force: true,
             onDispatch: () => _revision = owner.viewer,
           );
           _postFlagsReady = owner.cachedPostState(row.id) != null;
@@ -1879,7 +1812,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             desktopPostOpening: desktopMedia,
             flatPostDetail: true,
             initialMediaIndex: selectedMediaIndex,
-            initialMediaUrl: widget.initialMediaUrl,
             leadingAuthorAction: !inlineBack
                 ? null
                 : IconButton(
@@ -1923,10 +1855,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               subject: preview.ref,
               titleOverride: preview.title,
             ),
-            onTagTap: widget.onTagTap,
-            onMentionTap: widget.onMentionTap,
-            onOpenLocation: widget.onOpenLocation,
-            onOpenGroup: widget.onOpenGroup,
           );
     final replySection = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2461,7 +2389,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 return CommunityCommentRow(
                   comment: c,
                   isReply: depth > 0,
-                  familyGlyphs: true,
                   flat: desktopMedia,
                   timeLabel: _timeAgo(c.timestamp),
                   onOpenAuthor: () => openProfileIdentity(
@@ -2605,7 +2532,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     vertical: 8.0,
                   ),
                   child: EmptyStateCard(
-                    icon: Icons.comment_bank_outlined,
                     title: l10n.postDetailNoCommentsTitle,
                     description: l10n.postDetailNoCommentsDescription,
                   ),

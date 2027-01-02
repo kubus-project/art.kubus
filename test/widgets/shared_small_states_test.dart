@@ -29,8 +29,7 @@ void main() {
     view(tester, const Size(390, 844));
     await tester.pumpWidget(_app(
         const Scaffold(
-          body: AppModeUnavailableState(
-              featureLabel: 'Sporočila', title: 'Sporočila'),
+          body: AppModeUnavailableState(title: 'Sporočila'),
         ),
         language: 'sl'));
     expect(find.text('To trenutno ni na voljo.'), findsOneWidget);
@@ -63,10 +62,7 @@ void main() {
   // R65: under a rail that carries the page's Back the state draws none.
   for (final (name, state) in <(String, Widget)>[
     ('a removed page', const PublicEntityNotFoundBody()),
-    (
-      'limited mode',
-      const AppModeUnavailableState(featureLabel: 'Feed', title: 'Feed')
-    ),
+    ('limited mode', const AppModeUnavailableState(title: 'Feed')),
     (
       'a failed read',
       UnavailableEntityScaffold(

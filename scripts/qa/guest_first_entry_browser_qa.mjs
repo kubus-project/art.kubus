@@ -531,7 +531,7 @@ function funnelChecks(record, tag, events, ran) {
     );
   }
   const allowlist = new Set([
-    'app_entry', 'guest_app_loaded', 'guest_map_loaded', 'map_opened', 'map_engaged', 'nearby_discovery_used',
+    'app_entry', 'guest_app_loaded', 'guest_map_loaded', 'map_opened', 'map_engaged',
     'artwork_viewed', 'event_viewed', 'exhibition_viewed', 'institution_viewed', 'screen_view', 'screen_duration',
     'protected_action_clicked', 'auth_gate_viewed', 'auth_gate_dismissed', 'auth_method_selected',
     'activation_prompt_viewed', 'activation_prompt_dismissed', 'activation_prompt_accepted',

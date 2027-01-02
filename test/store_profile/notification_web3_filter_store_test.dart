@@ -10,6 +10,7 @@ import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/push_notification_service.dart';
+import 'package:art_kubus/utils/app_language.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -358,7 +359,7 @@ void main() {
     });
     final service = PushNotificationService()
       ..permissionGrantedForTesting = true;
-    service.setAppLanguageCode('en');
+    AppLanguage.code = 'en';
 
     addTearDown(() {
       service.permissionGrantedForTesting = false;
@@ -382,17 +383,6 @@ void main() {
       type: 'offer_received',
       artworkTitle: 'Artwork',
       amount: 42,
-    );
-    await service.showAuctionNotification(
-      auctionId: 'auction-1',
-      type: 'started',
-      artworkTitle: 'Artwork',
-    );
-    await service.showStakingNotification(type: 'reward', rewardAmount: 42);
-    await service.showSystemNotification(
-      title: 'Wallet update',
-      message: 'A wallet transaction arrived.',
-      actionUrl: 'app://rewards',
     );
     await service.showAchievementNotification(
       achievementId: 'masterwork',
@@ -433,15 +423,14 @@ void main() {
     final service = PushNotificationService()
       ..permissionGrantedForTesting = true;
     addTearDown(() {
-      service
-        ..permissionGrantedForTesting = false
-        ..setAppLanguageCode('en');
+      service.permissionGrantedForTesting = false;
+      AppLanguage.code = 'en';
       messenger.setMockMethodCallHandler(channel, null);
       debugDefaultTargetPlatformOverride = null;
     });
 
     for (final language in const ['en', 'sl']) {
-      service.setAppLanguageCode(language);
+      AppLanguage.code = language;
       await service.showRewardNotification(
           title: 'Reward', amount: 4, reasonCode: 'masterwork');
       await service.showNFTMintingNotification(
@@ -454,14 +443,15 @@ void main() {
         await service.showTradingNotification(
             tradeId: 'trade-1', type: type, artworkTitle: 'Artwork', amount: 4);
       }
-      await service.showAuctionNotification(
-          auctionId: 'auction-1', type: 'started', artworkTitle: 'Artwork');
-      await service.showStakingNotification(type: 'reward', rewardAmount: 4);
       await service.showAchievementNotification(
           achievementId: 'first_trade', rewardTokens: 4);
-      // An art collection is not web3: it shows, so the check is not empty.
-      await service.showCollectionNotification(
-          type: 'added', artworkTitle: 'Artwork', collectorName: 'Ana');
+      await service.showCollabInviteNotification(
+        inviteId: 'invite-1',
+        entityType: 'event',
+        entityId: 'event-1',
+        role: 'member',
+        inviterName: 'Ana',
+      );
     }
 
     expect(
@@ -473,7 +463,7 @@ void main() {
     for (final call in shown) {
       final arguments = call.arguments! as Map<Object?, Object?>;
       final android = arguments['platformSpecifics']! as Map<Object?, Object?>;
-      expect(android['channelId'], 'collections');
+      expect(android['channelId'], 'collab_invites');
       expect(
         '${arguments['title']} ${arguments['body']} '
         '${android['channelName']} ${android['channelDescription']}',
@@ -524,9 +514,7 @@ void main() {
         createdAt: DateTime.utc(2026),
         updatedAt: DateTime.utc(2026),
       ));
-    final provider = RecentActivityProvider()
-      ..bindProfileProvider(profile)
-      ..setLanguageCode('en');
+    final provider = RecentActivityProvider()..bindProfileProvider(profile);
     addTearDown(() {
       provider.dispose();
       profile.dispose();
@@ -544,18 +532,12 @@ void main() {
     }
   });
 
-  storeProfileTest('web3 push payloads do not dispatch or notify listeners',
-      () async {
+  storeProfileTest('web3 push payloads reach no tap listener', () async {
     final service = PushNotificationService();
     final taps = <String>[];
-    final received = <String>[];
     void listener(String payload) => taps.add(payload);
     service.addOnNotificationTapListener(listener);
-    service.onNotificationReceived = (type, data) => received.add(type);
-    addTearDown(() {
-      service.removeOnNotificationTapListener(listener);
-      service.onNotificationReceived = null;
-    });
+    addTearDown(() => service.removeOnNotificationTapListener(listener));
 
     service.handleNotificationTapForTesting(
       jsonEncode(<String, Object>{
@@ -566,7 +548,6 @@ void main() {
     );
 
     expect(taps, isEmpty);
-    expect(received, isEmpty);
 
     service.queueLaunchTapForTesting(
       jsonEncode(<String, Object>{
@@ -581,7 +562,6 @@ void main() {
       jsonEncode(<String, Object>{'type': 'future_notice'}),
     );
     expect(taps, hasLength(1));
-    expect(received, <String>['future_notice']);
   });
 
   test('web profile still shows reward, NFT and marketplace notifications',

@@ -69,12 +69,6 @@ class ArtDiscoverySignals {
   final Set<String> savedPostIds;
   final Set<String> savedExhibitionIds;
 
-  bool get isEmpty =>
-      followedWallets.isEmpty &&
-      savedArtworkIds.isEmpty &&
-      savedPostIds.isEmpty &&
-      savedExhibitionIds.isEmpty;
-
   bool follows(String? wallet) {
     final key = WalletUtils.canonical(wallet ?? '');
     return key.isNotEmpty && followedWallets.contains(key);

@@ -17,6 +17,7 @@ class StatsProvider extends ChangeNotifier {
   final StatsApiService _api;
 
   AppRefreshProvider? _refreshProvider;
+  VoidCallback? _refreshListener;
   ConfigProvider? _configProvider;
   VoidCallback? _configListener;
 
@@ -24,8 +25,10 @@ class StatsProvider extends ChangeNotifier {
   int _lastProfileVersion = 0;
   int _lastCommunityVersion = 0;
 
-  final Map<String, _SnapshotEntry> _snapshots = <String, _SnapshotEntry>{};
-  final Map<String, _SeriesEntry> _series = <String, _SeriesEntry>{};
+  final Map<String, _Entry<StatsSnapshot>> _snapshots =
+      <String, _Entry<StatsSnapshot>>{};
+  final Map<String, _Entry<StatsSeries>> _series =
+      <String, _Entry<StatsSeries>>{};
 
   final Map<String, Future<void>> _inFlightSnapshotFetches =
       <String, Future<void>>{};
@@ -47,12 +50,15 @@ class StatsProvider extends ChangeNotifier {
 
   void bindToRefresh(AppRefreshProvider refreshProvider) {
     if (identical(_refreshProvider, refreshProvider)) return;
+
+    _detachRefreshListener();
+
     _refreshProvider = refreshProvider;
     _lastGlobalVersion = refreshProvider.globalVersion;
     _lastProfileVersion = refreshProvider.profileVersion;
     _lastCommunityVersion = refreshProvider.communityVersion;
 
-    refreshProvider.addListener(() {
+    _refreshListener = () {
       try {
         final nextGlobal = refreshProvider.globalVersion;
         final nextProfile = refreshProvider.profileVersion;
@@ -72,7 +78,18 @@ class StatsProvider extends ChangeNotifier {
           debugPrint('StatsProvider: refresh listener error: $e');
         }
       }
-    });
+    };
+    refreshProvider.addListener(_refreshListener!);
+  }
+
+  void _detachRefreshListener() {
+    final provider = _refreshProvider;
+    final listener = _refreshListener;
+    if (provider == null || listener == null) return;
+
+    provider.removeListener(listener);
+    _refreshProvider = null;
+    _refreshListener = null;
   }
 
   void bindConfigProvider(ConfigProvider configProvider) {
@@ -81,7 +98,9 @@ class StatsProvider extends ChangeNotifier {
     if (_configProvider != null && _configListener != null) {
       try {
         _configProvider!.removeListener(_configListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Listener cleanup is best effort while replacing the provider.
+      }
     }
 
     _configProvider = configProvider;
@@ -129,48 +148,6 @@ class StatsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _snapshotKey({
-    required String entityType,
-    required String entityId,
-    required List<String> metrics,
-    required String scope,
-    required String? groupBy,
-  }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedScope = scope.trim().toLowerCase();
-    final sortedMetrics = metrics
-        .map((m) => m.trim())
-        .where((m) => m.isNotEmpty)
-        .toList()
-      ..sort();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'snapshot|$normalizedEntityType|$normalizedEntityId|$normalizedScope|${sortedMetrics.join(",")}|$group';
-  }
-
-  String _seriesKey({
-    required String entityType,
-    required String entityId,
-    required String metric,
-    required String bucket,
-    required String timeframe,
-    required String? from,
-    required String? to,
-    required String scope,
-    required String? groupBy,
-  }) {
-    final normalizedEntityType = entityType.trim().toLowerCase();
-    final normalizedEntityId = entityId.trim();
-    final normalizedMetric = metric.trim();
-    final normalizedBucket = bucket.trim().toLowerCase();
-    final normalizedScope = scope.trim().toLowerCase();
-    final normalizedTimeframe = timeframe.trim().toLowerCase();
-    final normalizedFrom = (from ?? '').trim();
-    final normalizedTo = (to ?? '').trim();
-    final group = (groupBy ?? '').trim().toLowerCase();
-    return 'series|$normalizedEntityType|$normalizedEntityId|$normalizedScope|$normalizedMetric|$normalizedBucket|$normalizedTimeframe|$normalizedFrom|$normalizedTo|$group';
-  }
-
   StatsSnapshot? getSnapshot({
     required String entityType,
     required String entityId,
@@ -178,14 +155,14 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _snapshotKey(
+    final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
       scope: scope,
       groupBy: groupBy,
     );
-    return _snapshots[key]?.snapshot;
+    return _snapshots[key]?.value;
   }
 
   bool isSnapshotLoading({
@@ -195,7 +172,7 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _snapshotKey(
+    final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
@@ -212,7 +189,7 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _snapshotKey(
+    final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
@@ -233,7 +210,7 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _seriesKey(
+    final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
       metric: metric,
@@ -244,7 +221,7 @@ class StatsProvider extends ChangeNotifier {
       scope: scope,
       groupBy: groupBy,
     );
-    return _series[key]?.series;
+    return _series[key]?.value;
   }
 
   bool isSeriesLoading({
@@ -258,7 +235,7 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _seriesKey(
+    final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
       metric: metric,
@@ -283,7 +260,7 @@ class StatsProvider extends ChangeNotifier {
     String scope = 'public',
     String? groupBy,
   }) {
-    final key = _seriesKey(
+    final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
       metric: metric,
@@ -297,12 +274,6 @@ class StatsProvider extends ChangeNotifier {
     return _series[key]?.error;
   }
 
-  _SnapshotEntry _snapshotEntry(String key) =>
-      _snapshots.putIfAbsent(key, () => _SnapshotEntry());
-
-  _SeriesEntry _seriesEntry(String key) =>
-      _series.putIfAbsent(key, () => _SeriesEntry());
-
   bool _isStale(DateTime fetchedAt, Duration ttl) {
     if (fetchedAt.millisecondsSinceEpoch <= 0) return true;
     return DateTime.now().difference(fetchedAt) > ttl;
@@ -313,6 +284,62 @@ class StatsProvider extends ChangeNotifier {
     return DateTime.now().difference(errorAt) > _errorBackoff;
   }
 
+  /// The cached value, or a read of it. Ordinary callers share a running read;
+  /// a forced one starts its own, and only the newest read is kept.
+  Future<T?> _ensure<T>({
+    required _Entry<T> entry,
+    required Map<String, Future<void>> inFlight,
+    required String key,
+    required Duration ttl,
+    required bool forceRefresh,
+    required Future<T> Function() read,
+  }) async {
+    if (!forceRefresh) {
+      if (entry.value != null && !_isStale(entry.fetchedAt, ttl)) {
+        return entry.value;
+      }
+      if (entry.errorAt != null && !_shouldRetryError(entry.errorAt)) {
+        return entry.value;
+      }
+    }
+
+    var future = forceRefresh ? null : inFlight[key];
+    if (future == null) {
+      final revision = ++entry.revision;
+      entry.isLoading = true;
+      entry.error = null;
+      _notifyListenersSafely();
+
+      future = () async {
+        try {
+          final value = await read();
+          if (revision != entry.revision) return;
+          entry.value = value;
+          entry.fetchedAt = DateTime.now();
+          entry.error = null;
+          entry.errorAt = null;
+        } catch (e) {
+          if (revision != entry.revision) return;
+          entry.error = e;
+          entry.errorAt = DateTime.now();
+        } finally {
+          if (revision == entry.revision) {
+            entry.isLoading = false;
+            inFlight.remove(key);
+            _notifyListenersSafely();
+          }
+        }
+      }();
+      inFlight[key] = future;
+    }
+
+    // A newer read may take over meanwhile: its answer is this caller's too.
+    for (Future<void>? read = future; read != null; read = inFlight[key]) {
+      await read;
+    }
+    return entry.value;
+  }
+
   Future<StatsSnapshot?> ensureSnapshot({
     required String entityType,
     required String entityId,
@@ -321,7 +348,7 @@ class StatsProvider extends ChangeNotifier {
     String? groupBy,
     bool forceRefresh = false,
   }) async {
-    final key = _snapshotKey(
+    final key = StatsQuery.snapshotKey(
       entityType: entityType,
       entityId: entityId,
       metrics: metrics,
@@ -329,55 +356,21 @@ class StatsProvider extends ChangeNotifier {
       groupBy: groupBy,
     );
 
-    final entry = _snapshotEntry(key);
-    if (!forceRefresh &&
-        entry.snapshot != null &&
-        !_isStale(entry.fetchedAt, _snapshotTtl)) {
-      return entry.snapshot;
-    }
-
-    if (!forceRefresh &&
-        entry.errorAt != null &&
-        !_shouldRetryError(entry.errorAt)) {
-      return entry.snapshot;
-    }
-
-    final inFlight = _inFlightSnapshotFetches[key];
-    if (inFlight != null) {
-      await inFlight;
-      return entry.snapshot;
-    }
-
-    entry.isLoading = true;
-    entry.error = null;
-    _notifyListenersSafely();
-
-    final future = () async {
-      try {
-        final snapshot = await _api.fetchSnapshot(
-          entityType: entityType,
-          entityId: entityId,
-          metrics: metrics,
-          scope: scope,
-          groupBy: groupBy,
-        );
-        entry.snapshot = snapshot;
-        entry.fetchedAt = DateTime.now();
-        entry.error = null;
-        entry.errorAt = null;
-      } catch (e) {
-        entry.error = e;
-        entry.errorAt = DateTime.now();
-      } finally {
-        entry.isLoading = false;
-        _inFlightSnapshotFetches.remove(key);
-        _notifyListenersSafely();
-      }
-    }();
-
-    _inFlightSnapshotFetches[key] = future;
-    await future;
-    return entry.snapshot;
+    return _ensure(
+      entry: _snapshots.putIfAbsent(key, _Entry<StatsSnapshot>.new),
+      inFlight: _inFlightSnapshotFetches,
+      key: key,
+      ttl: _snapshotTtl,
+      forceRefresh: forceRefresh,
+      read: () => _api.fetchSnapshot(
+        entityType: entityType,
+        entityId: entityId,
+        metrics: metrics,
+        scope: scope,
+        groupBy: groupBy,
+        forceRefresh: forceRefresh,
+      ),
+    );
   }
 
   Future<StatsSeries?> ensureSeries({
@@ -406,7 +399,7 @@ class StatsProvider extends ChangeNotifier {
       );
     }
 
-    final key = _seriesKey(
+    final key = StatsQuery.seriesKey(
       entityType: entityType,
       entityId: entityId,
       metric: metric,
@@ -418,101 +411,47 @@ class StatsProvider extends ChangeNotifier {
       groupBy: groupBy,
     );
 
-    final entry = _seriesEntry(key);
-    if (!forceRefresh &&
-        entry.series != null &&
-        !_isStale(entry.fetchedAt, _seriesTtl)) {
-      return entry.series;
-    }
-
-    if (!forceRefresh &&
-        entry.errorAt != null &&
-        !_shouldRetryError(entry.errorAt)) {
-      return entry.series;
-    }
-
-    final inFlight = _inFlightSeriesFetches[key];
-    if (inFlight != null) {
-      await inFlight;
-      return entry.series;
-    }
-
-    entry.isLoading = true;
-    entry.error = null;
-    _notifyListenersSafely();
-
-    final future = () async {
-      try {
-        final series = await _api.fetchSeries(
-          entityType: entityType,
-          entityId: entityId,
-          metric: metric,
-          bucket: bucket,
-          timeframe: timeframe,
-          from: from,
-          to: to,
-          groupBy: groupBy,
-          scope: scope,
-        );
-        entry.series = series;
-        entry.fetchedAt = DateTime.now();
-        entry.error = null;
-        entry.errorAt = null;
-      } catch (e) {
-        entry.error = e;
-        entry.errorAt = DateTime.now();
-      } finally {
-        entry.isLoading = false;
-        _inFlightSeriesFetches.remove(key);
-        _notifyListenersSafely();
-      }
-    }();
-
-    _inFlightSeriesFetches[key] = future;
-    await future;
-    return entry.series;
-  }
-
-  void invalidateEntity(
-      {required String entityType, required String entityId}) {
-    final prefix = '|${entityType.trim().toLowerCase()}|${entityId.trim()}|';
-    for (final key in _snapshots.keys.toList(growable: false)) {
-      if (key.contains(prefix)) {
-        _snapshots[key]?.fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
-      }
-    }
-    for (final key in _series.keys.toList(growable: false)) {
-      if (key.contains(prefix)) {
-        _series[key]?.fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
-      }
-    }
-    _notifyListenersSafely();
+    return _ensure(
+      entry: _series.putIfAbsent(key, _Entry<StatsSeries>.new),
+      inFlight: _inFlightSeriesFetches,
+      key: key,
+      ttl: _seriesTtl,
+      forceRefresh: forceRefresh,
+      read: () => _api.fetchSeries(
+        entityType: entityType,
+        entityId: entityId,
+        metric: metric,
+        bucket: bucket,
+        timeframe: timeframe,
+        from: from,
+        to: to,
+        groupBy: groupBy,
+        scope: scope,
+        forceRefresh: forceRefresh,
+      ),
+    );
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _detachRefreshListener();
     if (_configProvider != null && _configListener != null) {
       try {
         _configProvider!.removeListener(_configListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Listener cleanup is best effort during provider disposal.
+      }
     }
     super.dispose();
   }
 }
 
-class _SnapshotEntry {
-  StatsSnapshot? snapshot;
+class _Entry<T> {
+  T? value;
   DateTime fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool isLoading = false;
   Object? error;
   DateTime? errorAt;
-}
-
-class _SeriesEntry {
-  StatsSeries? series;
-  DateTime fetchedAt = DateTime.fromMillisecondsSinceEpoch(0);
-  bool isLoading = false;
-  Object? error;
-  DateTime? errorAt;
+  int revision = 0;
 }

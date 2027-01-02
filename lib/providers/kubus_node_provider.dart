@@ -24,8 +24,6 @@ class KubusNodeProvider extends ChangeNotifier {
   KubusNodeConnectionState _state = KubusNodeConnectionState.unpaired;
   KubusNodeSnapshot? _snapshot;
   List<KubusNodeJob> _jobs = const [];
-  List<KubusComputeCandidate> _computeCandidates = const [];
-  KubusRemoteComputeJob? _remoteJob;
   Map<String, dynamic> _computeSettings = const {};
   String? _error;
   Object? _connectionFailure;
@@ -33,8 +31,6 @@ class KubusNodeProvider extends ChangeNotifier {
   KubusNodeConnectionState get state => _state;
   KubusNodeSnapshot? get snapshot => _snapshot;
   List<KubusNodeJob> get jobs => _jobs;
-  List<KubusComputeCandidate> get computeCandidates => _computeCandidates;
-  KubusRemoteComputeJob? get remoteJob => _remoteJob;
   Map<String, dynamic> get computeSettings => _computeSettings;
   bool get computeSettingsAvailable =>
       _computeSettings.isNotEmpty &&
@@ -134,8 +130,6 @@ class KubusNodeProvider extends ChangeNotifier {
     _epoch++;
     _snapshot = null;
     _jobs = const [];
-    _computeCandidates = const [];
-    _remoteJob = null;
     _computeSettings = const {};
     _permissionUpdatePhase = null;
   }
@@ -292,11 +286,6 @@ class KubusNodeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void clearPermissionUpdate() {
-    _permissionUpdatePhase = null;
-    notifyListeners();
-  }
-
   Future<Map<String, dynamic>> requestPublication({
     required String spatialId,
     required String artworkId,
@@ -384,7 +373,9 @@ class KubusNodeProvider extends ChangeNotifier {
       var settings = const <String, dynamic>{};
       try {
         settings = await service.getComputeSettings();
-      } catch (_) {}
+      } catch (_) {
+        // Pairing keeps the empty settings default when this read fails.
+      }
       if (epoch != _epoch) return;
       _computeSettings = settings;
       _state = KubusNodeConnectionState.paired;
@@ -433,17 +424,12 @@ class KubusNodeProvider extends ChangeNotifier {
     required int inputBytes,
     int minimumVramBytes = 0,
   }) async {
-    final epoch = _epoch;
     // A visitor is told to sign in before the server is asked anything.
     _backendAuthorization();
-    final candidates = await BackendApiService().getAvailableComputeNodes(
+    return BackendApiService().getAvailableComputeNodes(
       inputBytes: inputBytes,
       minimumVramBytes: minimumVramBytes,
     );
-    if (epoch != _epoch) return candidates;
-    _computeCandidates = candidates;
-    notifyListeners();
-    return candidates;
   }
 
   Future<KubusRemoteComputeJob> startRemoteReconstruction({
@@ -451,7 +437,7 @@ class KubusNodeProvider extends ChangeNotifier {
     required KubusComputeCandidate provider,
     required Map<String, dynamic> requirements,
   }) async {
-    return _keepRemoteJob(() => service.createRemoteComputeJob(
+    return _askOverAccountRoute(() => service.createRemoteComputeJob(
           backendAuthorization: _backendAuthorization(),
           captureId: captureId,
           provider: provider,
@@ -460,7 +446,7 @@ class KubusNodeProvider extends ChangeNotifier {
   }
 
   Future<KubusRemoteComputeJob> refreshRemoteJob(String id) async {
-    return _keepRemoteJob(
+    return _askOverAccountRoute(
         () => service.getRemoteComputeJob(id, _backendAuthorization()));
   }
 
@@ -474,7 +460,7 @@ class KubusNodeProvider extends ChangeNotifier {
     required bool accepted,
     String? reason,
   }) async {
-    return _keepRemoteJob(() => service.acknowledgeRemoteComputeResult(
+    return _askOverAccountRoute(() => service.acknowledgeRemoteComputeResult(
           id: id,
           backendAuthorization: _backendAuthorization(),
           accepted: accepted,
@@ -502,18 +488,17 @@ class KubusNodeProvider extends ChangeNotifier {
   }
 
   Future<void> cancelRemoteJob(String id) async {
-    await _keepRemoteJob(
+    await _askOverAccountRoute(
         () => service.cancelRemoteComputeJob(id, _backendAuthorization()));
   }
 
-  /// Shows a remote job only to the account and Node it was asked for.
-  Future<KubusRemoteComputeJob> _keepRemoteJob(
+  /// The request may move to another way to the Node, which the screen names.
+  Future<KubusRemoteComputeJob> _askOverAccountRoute(
       Future<KubusRemoteComputeJob> Function() ask) async {
     final epoch = _epoch;
     await _openAccountRoute();
     final job = await ask();
     if (epoch == _epoch) {
-      _remoteJob = job;
       notifyListeners();
     }
     return job;

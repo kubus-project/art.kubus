@@ -28,12 +28,6 @@ abstract class MapLayersController {
     String? promoteId,
   });
 
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  );
-
   Future<void> addSymbolLayer(
     String sourceId,
     String layerId,
@@ -59,12 +53,6 @@ abstract class MapLayersController {
     double? maxzoom,
     dynamic filter,
   });
-
-  Future<void> addFillLayer(
-    String sourceId,
-    String layerId,
-    ml.FillLayerProperties properties,
-  );
 
   Future<void> addLineLayer(
     String sourceId,
@@ -94,19 +82,6 @@ class MapLibreLayersController implements MapLayersController {
   final ml.MapLibreMapController _controller;
 
   @override
-  Future<void> addFillLayer(
-    String sourceId,
-    String layerId,
-    ml.FillLayerProperties properties,
-  ) =>
-      _controller.addFillLayer(
-        sourceId,
-        layerId,
-        properties,
-        enableInteraction: false,
-      );
-
-  @override
   Future<List<dynamic>> getLayerIds() => _controller.getLayerIds();
 
   @override
@@ -122,15 +97,6 @@ class MapLibreLayersController implements MapLayersController {
     String? promoteId,
   }) {
     return _controller.addGeoJsonSource(id, data, promoteId: promoteId);
-  }
-
-  @override
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  ) {
-    return _controller.addFillExtrusionLayer(sourceId, layerId, properties);
   }
 
   @override
@@ -289,24 +255,15 @@ ml.CircleLayerProperties kubusLocationPulseProperties({
 @immutable
 class KubusMarkerLayerStyleState {
   const KubusMarkerLayerStyleState({
-    required this.pressedMarkerId,
-    required this.hoveredMarkerId,
     required this.selectedMarkerId,
-    required this.selectionPopAnimationValue,
     required this.cubeLayerVisible,
     this.markerPulsePhase = 0.0,
     this.reduceMotion = false,
     this.locationAccentColor,
-    this.markerBadgeBobOffsetPx = 0.0,
     this.rasterPixelRatio = 1.0,
   });
 
-  final String? pressedMarkerId;
-  final String? hoveredMarkerId;
   final String? selectedMarkerId;
-
-  /// 0..1 from the marker selection pop animation controller.
-  final double selectionPopAnimationValue;
 
   final bool cubeLayerVisible;
 
@@ -315,8 +272,6 @@ class KubusMarkerLayerStyleState {
   final bool reduceMotion;
   final Color? locationAccentColor;
 
-  /// Current vertical bob offset (screen px) of the floating marker badge.
-  final double markerBadgeBobOffsetPx;
   final double rasterPixelRatio;
 }
 
@@ -1243,21 +1198,6 @@ class MapLayersManager {
     return jsonEncode(canonicalize(value));
   }
 
-  Future<void> upsertUserLocationData(
-    Map<String, dynamic> featureCollection,
-  ) async {
-    if (!hasSource(_ids.locationSourceId)) return;
-    try {
-      _sourceUpdateCalls += 1;
-      await _controller.setGeoJsonSource(
-        _ids.locationSourceId,
-        featureCollection,
-      );
-    } catch (_) {
-      // Best-effort.
-    }
-  }
-
   /// Style epoch the currently installed layers belong to, or null when no
   /// installation has completed yet.
   int? get initializedStyleEpoch => _initializedForStyleEpoch;
@@ -1393,20 +1333,6 @@ class MapLayersManager {
       }
     }
     return const WalkingRouteMutationResult.success();
-  }
-
-  Future<void> upsertPendingMarkerData(
-    Map<String, dynamic> featureCollection,
-  ) async {
-    final sourceId = _ids.pendingSourceId;
-    if (sourceId == null) return;
-    if (!hasSource(sourceId)) return;
-    try {
-      _sourceUpdateCalls += 1;
-      await _controller.setGeoJsonSource(sourceId, featureCollection);
-    } catch (_) {
-      // Best-effort.
-    }
   }
 
   /// Size, step and fade of the animals. The layer is added once; everything
@@ -1576,30 +1502,6 @@ class MapLayersManager {
     await safeSetLayerVisibility(_ids.markerLayerId, !show3d);
   }
 
-  Future<void> setVisibility({
-    bool? markers2d,
-    bool? markers3d,
-    bool? userLocation,
-    bool? pendingMarker,
-  }) async {
-    if (markers2d != null) {
-      await safeSetLayerVisibility(_ids.markerLayerId, markers2d);
-    }
-    if (markers3d != null) {
-      await safeSetLayerVisibility(_ids.cubeLayerId, false);
-      await safeSetLayerVisibility(_ids.cubeIconLayerId, markers3d);
-    }
-    if (userLocation != null) {
-      await safeSetLayerVisibility(_ids.locationLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationAccuracyLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationPulseLayerId, userLocation);
-      await safeSetLayerVisibility(_ids.locationHeadingLayerId, userLocation);
-    }
-    if (pendingMarker != null && _ids.pendingLayerId != null) {
-      await safeSetLayerVisibility(_ids.pendingLayerId!, pendingMarker);
-    }
-  }
-
   Future<void> safeSetLayerVisibility(String layerId, bool visible) async {
     if (!hasLayer(layerId)) return;
     try {
@@ -1620,21 +1522,6 @@ class MapLayersManager {
       await _controller.setLayerProperties(layerId, properties);
     } catch (_) {
       // Best-effort.
-    }
-  }
-
-  /// Best-effort paint property setter. Uses dynamic invocation so it works
-  /// across maplibre_gl plugin versions.
-  Future<void> safeSetPaintProperty(
-    String layerId,
-    String name,
-    Object value,
-  ) async {
-    if (!hasLayer(layerId)) return;
-    try {
-      await _controller.setPaintProperty(layerId, name, value);
-    } catch (_) {
-      // If the plugin doesn't support paint property mutation, ignore.
     }
   }
 

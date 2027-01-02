@@ -48,7 +48,6 @@ class KubusNodeRequest {
     required this.method,
     required this.path,
     this.query = const <String, String>{},
-    this.headers = const <String, String>{},
     this.jsonBody,
     this.timeout = const Duration(seconds: 20),
     this.idempotencyKey,
@@ -61,7 +60,6 @@ class KubusNodeRequest {
   final String path;
 
   final Map<String, String> query;
-  final Map<String, String> headers;
 
   /// Decoded JSON body, or null for bodyless requests. Encoding is the
   /// transport's concern.

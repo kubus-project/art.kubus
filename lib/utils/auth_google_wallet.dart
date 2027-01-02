@@ -11,19 +11,6 @@ bool _isLinkedAuthPlaceholderWallet(String? walletAddress) {
   return normalized.startsWith('linked_auth:');
 }
 
-String? signerBackedGoogleWalletAddress({
-  required bool hasSigner,
-  String? currentWalletAddress,
-}) {
-  final normalizedWallet = (currentWalletAddress ?? '').trim();
-  if (!hasSigner ||
-      normalizedWallet.isEmpty ||
-      _isLinkedAuthPlaceholderWallet(normalizedWallet)) {
-    return null;
-  }
-  return normalizedWallet;
-}
-
 bool isWalletRequiredForNewGoogleAccount(Object error) {
   if (error is! BackendApiRequestException) {
     return false;
@@ -54,16 +41,9 @@ bool isWalletRequiredForNewGoogleAccount(Object error) {
 Future<Map<String, dynamic>> loginWithGoogleWalletRecovery({
   required BackendApiService api,
   required GoogleAuthResult googleResult,
-  required String? walletAddress,
   required Future<String?> Function() createSignerBackedWallet,
   String origin = 'signin',
 }) async {
-  final normalizedWallet = (walletAddress ?? '').trim();
-  final realWallet = normalizedWallet.isNotEmpty &&
-          !_isLinkedAuthPlaceholderWallet(normalizedWallet)
-      ? normalizedWallet
-      : null;
-
   Future<Map<String, dynamic>> login({String? wallet}) {
     return api.loginWithGoogle(
       idToken: googleResult.idToken,
@@ -77,7 +57,7 @@ Future<Map<String, dynamic>> loginWithGoogleWalletRecovery({
   }
 
   try {
-    return await login(wallet: realWallet);
+    return await login();
   } catch (error) {
     if (!isWalletRequiredForNewGoogleAccount(error)) {
       rethrow;

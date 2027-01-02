@@ -32,14 +32,12 @@ typedef ShareMessageSheetFactory = Widget Function(
 class ShareService {
   ShareService({
     BackendApiService? api,
-    ShareLinkBuilder? linkBuilder,
     ShareMessageSheetFactory? messageSheetFactory,
   })  : _api = api ?? BackendApiService(),
-        _linkBuilder = linkBuilder ??
-            ShareLinkBuilder(
-              baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
-              publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
-            ),
+        _linkBuilder = ShareLinkBuilder(
+          baseUri: Uri.parse(AppConfig.publicPagesBaseUrl),
+          publicPagesEnabled: AppConfig.isFeatureEnabled('seoPublicPages'),
+        ),
         _messageSheetFactory = messageSheetFactory;
 
   final BackendApiService _api;
@@ -153,7 +151,9 @@ class ShareService {
               if (target.type != ShareEntityType.post) return;
               try {
                 await _api.sharePost(target.shareId);
-              } catch (_) {}
+              } catch (_) {
+                // The external share can finish without its count sync.
+              }
             }
 
             switch (action) {

@@ -65,10 +65,6 @@ class KubusMarkerRegroupGate {
     return latched;
   }
 
-  /// Whether markers are grouped into grid clusters at camera [zoom].
-  bool clusteringAt(double zoom, {required double clusterMaxZoom}) =>
-      topologyZoomFor(zoom) < clusterMaxZoom;
-
   KubusMarkerRegroup update({
     required double zoom,
     required double clusterMaxZoom,

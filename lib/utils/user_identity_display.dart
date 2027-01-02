@@ -61,9 +61,5 @@ class UserIdentityDisplayUtils {
     return const UserIdentityDisplay(name: 'Unknown artist', username: null);
   }
 
-  static UserIdentityDisplay fromCreatorMap(Map<String, dynamic> raw) {
-    // Creator summaries often use different keys (id/wallet/displayName/username).
-    return fromProfileMap(raw);
-  }
   // Intentionally no derived username helpers.
 }

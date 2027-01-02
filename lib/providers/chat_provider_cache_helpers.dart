@@ -71,7 +71,7 @@ void _chatProviderCacheUser(ChatProvider provider, User user) {
   if (user.id.isEmpty) return;
   provider._userCache[user.id] = user;
   provider._userCacheTouchMs[user.id] = DateTime.now().millisecondsSinceEpoch;
-  provider._upsertUserParticipant(user, notify: false);
+  provider._upsertUserParticipant(user);
   provider._pruneCacheMap<User>(
     provider._userCache,
     provider._userCacheTouchMs,
@@ -107,12 +107,16 @@ void _chatProviderResetSessionState(
     provider._pollTimer?.cancel();
     provider._pollTimer = null;
     provider._pollIntervalCurrent = null;
-  } catch (_) {}
+  } catch (_) {
+    // Session reset continues if the polling timer was already inactive.
+  }
   try {
     provider._subscriptionMonitorTimer?.cancel();
     provider._subscriptionMonitorTimer = null;
     provider._subscriptionMonitorIntervalCurrent = null;
-  } catch (_) {}
+  } catch (_) {
+    // Session reset continues if the monitor timer was already inactive.
+  }
 
   provider._openConversationEpoch += 1;
   provider._openConversationId = null;
@@ -123,7 +127,9 @@ void _chatProviderResetSessionState(
       walletAddress: provider._socket.currentSubscribedWallet,
       accountId: provider._socketAccountId,
     );
-  } catch (_) {}
+  } catch (_) {
+    // Session data is cleared even if the socket room already left.
+  }
   // A same-account reset (wallet change, wallet clear, link session end) leaves
   // the rooms it joined but keeps the account: the next switch or sign-out must
   // still leave the account UUID room. Only a reset that ends the account, or

@@ -157,7 +157,6 @@ class HttpNodeTransport implements KubusNodeTransport {
       if (credential != null) 'Authorization': 'Bearer $credential',
       if (request.idempotencyKey != null)
         'Idempotency-Key': request.idempotencyKey!.value,
-      ...request.headers,
     };
   }
 

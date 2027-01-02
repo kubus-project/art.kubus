@@ -5,7 +5,6 @@ import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
 import 'package:art_kubus/models/task.dart';
-import 'package:art_kubus/services/task_service.dart';
 import 'package:art_kubus/utils/kubus_date_format.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
@@ -69,35 +68,36 @@ void main() {
             label: label,
             tooltip: tooltip,
             isActive: id == 'marker_save',
-            activeColor: Colors.teal,
             onTap: () {});
     return SizedBox(
       width: width,
       height: height,
       child: Align(
         alignment: Alignment.topCenter,
-        child: KubusMarkerOverlayCard(
-          marker: marker(name, ArtMarkerType.artwork),
-          baseColor: KubusFamilyColors.of(context).artMember,
-          displayTitle: name,
-          canPresentExhibition: false,
-          distanceText: '240 m',
-          stackCount: stack,
-          onNextStacked: () {},
-          onPreviousStacked: () {},
-          onClose: () {},
-          onPrimaryAction: () {},
-          primaryActionLabel: l.commonViewDetails,
-          maxWidth: width - 6,
-          maxHeight: height - 40,
-          actions: [
-            action('marker_like', Icons.favorite, '12', l.commonLikes),
-            action('marker_comments', Icons.comment, '3', l.commonComments),
-            action('marker_save', Icons.bookmark, '', l.commonSave),
-            action('marker_share', Icons.share, '', l.commonShare),
-            action('marker_directions', Icons.directions, '',
-                l.commonGetDirections),
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width - 6),
+          child: KubusMarkerOverlayCard(
+            marker: marker(name, ArtMarkerType.artwork),
+            baseColor: KubusFamilyColors.of(context).artMember,
+            displayTitle: name,
+            canPresentExhibition: false,
+            distanceText: '240 m',
+            stackCount: stack,
+            onNextStacked: () {},
+            onPreviousStacked: () {},
+            onClose: () {},
+            onPrimaryAction: () {},
+            primaryActionLabel: l.commonViewDetails,
+            maxHeight: height - 40,
+            actions: [
+              action('marker_like', Icons.favorite, '12', l.commonLikes),
+              action('marker_comments', Icons.comment, '3', l.commonComments),
+              action('marker_save', Icons.bookmark, '', l.commonSave),
+              action('marker_share', Icons.share, '', l.commonShare),
+              action('marker_directions', Icons.directions, '',
+                  l.commonGetDirections),
+            ],
+          ),
         ),
       ),
     );
@@ -120,7 +120,6 @@ void main() {
       height: height,
       child: KubusDetailPanel(
         kind: DetailPanelKind.artwork,
-        presentation: PanelPresentation.sidePanel,
         header: DetailHeader(
           height: 248,
           closeTooltip: l.commonClose,
@@ -167,7 +166,7 @@ void main() {
   }
 
   Widget discovery(BuildContext context, bool expanded) {
-    final task = TaskService().getAllTasks().take(3).toList();
+    final task = allTasks.take(3).toList();
     return SizedBox(
       width: 324,
       child: KubusDiscoveryCard(

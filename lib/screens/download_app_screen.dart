@@ -32,7 +32,9 @@ class DownloadAppScreen extends StatelessWidget
     var opened = false;
     try {
       opened = await launchUrl(releases, mode: LaunchMode.externalApplication);
-    } catch (_) {}
+    } catch (_) {
+      // The existing failure snackbar handles a launcher exception.
+    }
     if (opened || !messenger.mounted) return;
     messenger.showKubusSnackBar(SnackBar(
       content: Text(l10n.downloadAppCouldNotOpenStoreToast('$releases')),

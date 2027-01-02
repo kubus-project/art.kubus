@@ -10,6 +10,8 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// One painted polygon. [ink] is a colour role: `a` the series colour, `s`
 /// stone, `i` ink, `j` grey, `y` gold, with `+` for a top and `-` for a side
 /// face.
@@ -61,6 +63,7 @@ int badgeSteps(String rarity) => switch (rarity.trim().toLowerCase()) {
     };
 
 /// Every badge with a drawing of its own.
+@visibleForTesting
 final Set<String> drawnBadges = Set<String>.unmodifiable(_models.keys);
 
 final Map<(String, int), BadgeGeometry> _cache = {};

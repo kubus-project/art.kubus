@@ -35,8 +35,7 @@ class ShareDeepLinkNavigation {
     }
     StartupTrace.publicEntry('entity_navigation',
         entityType: target.type.name,
-        route: const ShareDeepLinkCodec()
-            .canonicalPathForTarget(target, includeProofTokens: false),
+        route: const ShareDeepLinkCodec().canonicalPathForTarget(target),
         caller: 'ShareDeepLinkNavigation');
     if (kDebugMode) {
       debugPrint(
@@ -81,8 +80,8 @@ class ShareDeepLinkNavigation {
             (target.type == ShareEntityType.marker && mapIntents == null))) {
       final navigator = Navigator.of(context);
       final shellEntry = ShellRoutes.internalShellEntryForTarget(target);
-      final canonicalPath = const ShareDeepLinkCodec()
-          .canonicalPathForTarget(target, includeProofTokens: false);
+      final canonicalPath =
+          const ShareDeepLinkCodec().canonicalPathForTarget(target);
       final shellBuilder = ShellRoutes.builders[shellEntry] ??
           ShellRoutes.builders[ShellRoutes.main]!;
 

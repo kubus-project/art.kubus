@@ -1,11 +1,14 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../utils/avatar_media.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/plain_credit.dart';
 import '../utils/wallet_utils.dart';
 import 'event.dart' show KubusEvent;
 import 'programme_flags.dart';
+import '../utils/record_values.dart';
 
 class InstitutionDiscipline {
   const InstitutionDiscipline(
@@ -202,22 +205,13 @@ class InstitutionImageAttribution {
       other is InstitutionImageAttribution &&
       other.credit == credit &&
       other.author == author &&
-      _sameWorks(other.depictedWorks, depictedWorks) &&
+      listEquals(other.depictedWorks, depictedWorks) &&
       other.sourceUrl == sourceUrl &&
       other.licenseUrl == licenseUrl;
 
   @override
   int get hashCode => Object.hash(
       credit, author, sourceUrl, licenseUrl, Object.hashAll(depictedWorks));
-
-  static bool _sameWorks(
-      List<InstitutionDepictedWork> a, List<InstitutionDepictedWork> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
 
   factory InstitutionImageAttribution.fromJson(Object? value) {
     if (value is! Map) return const InstitutionImageAttribution();
@@ -846,61 +840,6 @@ class Institution {
     };
   }
 
-  Institution copyWith({
-    String? id,
-    String? name,
-    String? description,
-    String? type,
-    String? kind,
-    String? address,
-    double? latitude,
-    double? longitude,
-    String? contactEmail,
-    String? website,
-    String? coverImageUrl,
-    String? logoUrl,
-    String? avatarUrl,
-    InstitutionImageAttribution? coverAttribution,
-    InstitutionImageAttribution? logoAttribution,
-    InstitutionVisitorAccess? visitorAccess,
-    List<InstitutionDiscipline>? disciplines,
-    List<InstitutionDataSource>? dataSources,
-    InstitutionStats? stats,
-    bool? isVerified,
-    VerifiedInstitutionAccountProfile? verifiedAccountProfile,
-    DateTime? createdAt,
-    String? listingOrigin,
-    String? claimState,
-  }) {
-    return Institution(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      description: description ?? this.description,
-      type: type ?? this.type,
-      kind: kind ?? this.kind,
-      address: address ?? this.address,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
-      contactEmail: contactEmail ?? this.contactEmail,
-      website: website ?? this.website,
-      coverImageUrl: coverImageUrl ?? this.coverImageUrl,
-      logoUrl: logoUrl ?? this.logoUrl,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
-      coverAttribution: coverAttribution ?? this.coverAttribution,
-      logoAttribution: logoAttribution ?? this.logoAttribution,
-      visitorAccess: visitorAccess ?? this.visitorAccess,
-      disciplines: disciplines ?? this.disciplines,
-      dataSources: dataSources ?? this.dataSources,
-      stats: stats ?? this.stats,
-      isVerified: isVerified ?? this.isVerified,
-      verifiedAccountProfile:
-          verifiedAccountProfile ?? this.verifiedAccountProfile,
-      createdAt: createdAt ?? this.createdAt,
-      listingOrigin: listingOrigin ?? this.listingOrigin,
-      claimState: claimState ?? this.claimState,
-    );
-  }
-
   static InstitutionImageAttribution? _attribution(Object? value) {
     if (value == null) return null;
     final attribution = InstitutionImageAttribution.fromJson(value);
@@ -1007,24 +946,6 @@ class InstitutionStats {
       'revenueGrowth': revenueGrowth,
     };
   }
-
-  InstitutionStats copyWith({
-    int? totalVisitors,
-    int? activeEvents,
-    int? artworkViews,
-    double? revenue,
-    double? visitorGrowth,
-    double? revenueGrowth,
-  }) {
-    return InstitutionStats(
-      totalVisitors: totalVisitors ?? this.totalVisitors,
-      activeEvents: activeEvents ?? this.activeEvents,
-      artworkViews: artworkViews ?? this.artworkViews,
-      revenue: revenue ?? this.revenue,
-      visitorGrowth: visitorGrowth ?? this.visitorGrowth,
-      revenueGrowth: revenueGrowth ?? this.revenueGrowth,
-    );
-  }
 }
 
 enum EventType {
@@ -1115,17 +1036,6 @@ class Event {
   String? get heroImageRef =>
       MediaUrlResolver.firstSafeRef(<String?>[coverUrl, ...imageUrls]);
 
-  bool get isFree => price == null || price == 0;
-  bool get hasCapacity => capacity == null || currentAttendees < capacity!;
-  bool get isActive =>
-      DateTime.now().isBefore(endDate) && DateTime.now().isAfter(startDate);
-  bool get isUpcoming => DateTime.now().isBefore(startDate);
-
-  String get formattedPrice {
-    if (isFree) return 'Free';
-    return '\$${price!.toStringAsFixed(2)}';
-  }
-
   factory Event.fromJson(Map<String, dynamic> json) {
     return Event(
       id: json['id'],
@@ -1178,11 +1088,11 @@ class Event {
     Map<String, dynamic> raw = const <String, dynamic>{},
     Institution? institution,
   }) {
-    final recordedStart =
-        event.startsAt ?? _eventDate(raw['startDate'] ?? raw['start_date']);
+    final recordedStart = event.startsAt ??
+        RecordValues.date(raw['startDate'] ?? raw['start_date'], trim: true);
     final startDate = recordedStart ?? DateTime.now();
     final endDate = event.endsAt ??
-        _eventDate(raw['endDate'] ?? raw['end_date']) ??
+        RecordValues.date(raw['endDate'] ?? raw['end_date'], trim: true) ??
         startDate.add(kProgrammeEventAssumedDuration);
     final institutionId = _eventString(
       raw['institutionId'] ??
@@ -1249,7 +1159,8 @@ class Event {
       ),
       artistIds: _eventStringList(raw['artistIds'] ?? raw['artist_ids']),
       createdAt: event.createdAt ??
-          _eventDate(raw['createdAt'] ?? raw['created_at']) ??
+          RecordValues.date(raw['createdAt'] ?? raw['created_at'],
+              trim: true) ??
           DateTime.now(),
       createdBy: _eventString(
         raw['createdBy'] ??
@@ -1310,14 +1221,9 @@ class Event {
     double? latitude,
     double? longitude,
     double? price,
-    int? capacity,
-    int? currentAttendees,
     bool? isPublic,
-    bool? allowRegistration,
     List<String>? imageUrls,
     String? coverUrl,
-    List<String>? featuredArtworkIds,
-    List<String>? artistIds,
     DateTime? createdAt,
     String? createdBy,
   }) {
@@ -1337,14 +1243,14 @@ class Event {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       price: price ?? this.price,
-      capacity: capacity ?? this.capacity,
-      currentAttendees: currentAttendees ?? this.currentAttendees,
+      capacity: capacity,
+      currentAttendees: currentAttendees,
       isPublic: isPublic ?? this.isPublic,
-      allowRegistration: allowRegistration ?? this.allowRegistration,
+      allowRegistration: allowRegistration,
       imageUrls: imageUrls ?? this.imageUrls,
       coverUrl: coverUrl ?? this.coverUrl,
-      featuredArtworkIds: featuredArtworkIds ?? this.featuredArtworkIds,
-      artistIds: artistIds ?? this.artistIds,
+      featuredArtworkIds: featuredArtworkIds,
+      artistIds: artistIds,
       createdAt: createdAt ?? this.createdAt,
       createdBy: createdBy ?? this.createdBy,
     );
@@ -1362,14 +1268,6 @@ String _eventString(dynamic value) => (value ?? '').toString().trim();
 String? _nullableEventString(dynamic value) {
   final trimmed = _eventString(value);
   return trimmed.isEmpty ? null : trimmed;
-}
-
-DateTime? _eventDate(dynamic value) {
-  if (value == null) return null;
-  if (value is DateTime) return value;
-  final raw = value.toString().trim();
-  if (raw.isEmpty) return null;
-  return DateTime.tryParse(raw);
 }
 
 double? _eventDouble(dynamic value) {

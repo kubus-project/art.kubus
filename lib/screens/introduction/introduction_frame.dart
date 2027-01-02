@@ -229,7 +229,6 @@ class IntroductionFrame extends StatelessWidget {
               count: stepCount!,
               announcement: stepAnnouncement!,
               titleTop: desktopTitleTop,
-              square: 13,
               titleSquare: titleRamp?.square ?? 13,
               pageTop: 0,
             ),
@@ -331,7 +330,6 @@ class IntroductionFrame extends StatelessWidget {
                 titleTop: ramp == null
                     ? headTop - KubusSpace.s8
                     : headTop + ramp.overshoot + ramp.drop,
-                square: 13,
                 titleSquare: ramp?.square ?? 10,
                 pageTop: KubusFamilySquare.top,
               ),
@@ -355,7 +353,6 @@ class _IntroductionProgress extends StatelessWidget {
     required this.count,
     required this.announcement,
     required this.titleTop,
-    required this.square,
     required this.titleSquare,
     required this.pageTop,
   });
@@ -364,7 +361,6 @@ class _IntroductionProgress extends StatelessWidget {
   final int count;
   final String announcement;
   final double titleTop;
-  final double square;
   final double titleSquare;
   final double pageTop;
 
@@ -378,7 +374,7 @@ class _IntroductionProgress extends StatelessWidget {
       label: announcement,
       child: ExcludeSemantics(
         child: SizedBox(
-          width: 13 + (count - 1) * 26 + square,
+          width: 13 + (count - 1) * 26 + 13,
           height: height,
           child: Stack(
             clipBehavior: Clip.none,
@@ -394,7 +390,6 @@ class _IntroductionProgress extends StatelessWidget {
                       pageTop,
                   child: _IntroductionProgressSquare(
                     key: ValueKey<String>('introduction_progress_square_$i'),
-                    size: square,
                     state: i + 1 < index
                         ? _IntroductionProgressState.done
                         : i + 1 == index
@@ -415,11 +410,9 @@ enum _IntroductionProgressState { done, current, coming }
 class _IntroductionProgressSquare extends StatelessWidget {
   const _IntroductionProgressSquare({
     super.key,
-    required this.size,
     required this.state,
   });
 
-  final double size;
   final _IntroductionProgressState state;
 
   @override
@@ -437,8 +430,8 @@ class _IntroductionProgressSquare extends StatelessWidget {
       alignment: Alignment.center,
       transform: Matrix4.skewY(-math.pi / 6),
       child: Container(
-        width: size,
-        height: size,
+        width: 13,
+        height: 13,
         decoration: BoxDecoration(color: fill, border: border),
       ),
     );

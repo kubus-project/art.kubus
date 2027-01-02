@@ -52,15 +52,11 @@ class KubusCheckRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
-    this.leading,
-    this.trailing,
   });
 
   final String label;
   final Widget title;
   final Widget? subtitle;
-  final Widget? leading;
-  final Widget? trailing;
   final bool value;
   final ValueChanged<bool>? onChanged;
 
@@ -84,10 +80,6 @@ class KubusCheckRow extends StatelessWidget {
               ExcludeSemantics(
                 child: KubusCheckSquare(value: value, enabled: enabled),
               ),
-              if (leading != null) ...[
-                const SizedBox(width: KubusSpace.s13),
-                SizedBox.square(dimension: KubusSpace.s55, child: leading),
-              ],
               const SizedBox(width: KubusSpace.s13),
               Expanded(
                 child: Column(
@@ -106,10 +98,6 @@ class KubusCheckRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: KubusSpace.s13),
-                trailing!,
-              ],
             ],
           ),
         ),

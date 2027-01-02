@@ -84,9 +84,6 @@ class DesktopBreakpoints {
 
   static bool isCompact(BuildContext context) =>
       MediaQuery.of(context).size.width < compact;
-  static bool isMedium(BuildContext context) =>
-      MediaQuery.of(context).size.width >= compact &&
-      MediaQuery.of(context).size.width < medium;
   static bool isExpanded(BuildContext context) =>
       MediaQuery.of(context).size.width >= medium &&
       MediaQuery.of(context).size.width < expanded;
@@ -146,14 +143,6 @@ class DesktopShellFrame extends StatelessWidget {
     final page = hostedPage(screen);
     return page is DesktopMapScreen ||
         page is KubusIslandAware && page is DesktopPageHead && page.fillsWindow;
-  }
-
-  /// The rail's square is this page's Back.
-  static bool usesRailBack(Widget? screen) {
-    final page = hostedPage(screen);
-    return page is KubusIslandAware &&
-        page is DesktopPageHead &&
-        page.ownsDesktopBack;
   }
 
   /// A hosted page without a head of its own takes the whole frame: its title
@@ -1114,7 +1103,9 @@ class _DesktopShellState extends State<DesktopShell> {
       notificationProvider.handleViewVisibilityChanged();
       presenceProvider.handleViewVisibilityChanged();
       collabProvider.handleViewVisibilityChanged();
-    } catch (_) {}
+    } catch (_) {
+      // A visibility failure must not block the shell transition.
+    }
   }
 
   void _deactivateExploreTutorial({required String reason}) {
@@ -1258,6 +1249,7 @@ class _DesktopShellState extends State<DesktopShell> {
             await profileProvider.loadAuthenticatedProfile();
           }
         } catch (_) {
+          // The shell only releases its in-flight hydration guard here.
         } finally {
           _pendingProfileHydration = false;
         }
@@ -1730,10 +1722,8 @@ class _DesktopShellState extends State<DesktopShell> {
         route?.isCurrent == false;
     if (route?.isCurrent == false && !handoffNeedsRouteRemoval) return false;
 
-    final signature = const ShareDeepLinkCodec().canonicalPathForTarget(
-      pending,
-      includeProofTokens: false,
-    );
+    final signature =
+        const ShareDeepLinkCodec().canonicalPathForTarget(pending);
     final now = DateTime.now();
     final lastAt = _lastDeepLinkHandledAt;
     if (_lastDeepLinkSignature == signature &&
@@ -1851,7 +1841,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Canonical guest entry into Web3/Infrastructure/wallet capability.
   ///
-  /// This used to push an informational `Web3OnboardingScreen` straight into
+  /// This used to push an informational Web3 onboarding page straight into
   /// `SignInScreen(openWalletFlowOnStart: true)` — a parallel acquisition
   /// path that bypassed the contextual account/role/profile/wallet gate the
   /// rest of the app uses. The gate now owns capability acquisition; it opens

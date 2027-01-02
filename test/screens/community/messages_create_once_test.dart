@@ -36,7 +36,6 @@ class _CreateOnceChat extends ChatProvider {
   final Completer<ConversationCreateOutcome> createGate =
       Completer<ConversationCreateOutcome>();
   int createOutcomeCalls = 0;
-  int legacyCreateCalls = 0;
   int avatarUploadCalls = 0;
   final List<String> avatarConversationIds = <String>[];
   final List<String> createdTitles = <String>[];
@@ -58,16 +57,6 @@ class _CreateOnceChat extends ChatProvider {
     createdTitles.add(title);
     createdMembers.add(List<String>.from(members));
     return createGate.future;
-  }
-
-  @override
-  Future<Conversation?> createConversation(
-    String title,
-    bool isGroup,
-    List<String> members,
-  ) async {
-    legacyCreateCalls++;
-    return created;
   }
 
   @override
@@ -185,7 +174,6 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    expect(chat.legacyCreateCalls, 0);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -362,6 +350,5 @@ void main() {
       chat.created.id,
     ]);
     expect(chat.createOutcomeCalls, 0);
-    expect(chat.legacyCreateCalls, 0);
   });
 }

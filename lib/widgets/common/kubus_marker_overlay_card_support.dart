@@ -31,12 +31,10 @@ class _CardTapArea extends StatelessWidget {
 
 class _OverlayIconButton extends StatelessWidget {
   const _OverlayIconButton({
-    required this.icon,
     required this.tooltip,
     required this.onTap,
   });
 
-  final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
 

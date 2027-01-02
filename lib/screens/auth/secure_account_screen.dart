@@ -188,7 +188,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
       if (_mode == _SecureAccountMode.addPasswordOnly) {
         try {
           await api.ensureAuthLoaded().timeout(const Duration(seconds: 8));
-        } catch (_) {}
+        } catch (_) {
+          // The authenticated request below performs its own session check.
+        }
         if (!mounted || !attempt.current) return;
         final response = await runWithRecentSignIn(
             context, () => api.addPasswordToCurrentAccount(password: password),
@@ -215,7 +217,9 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
                 walletAddress: walletAddress.isEmpty ? null : walletAddress,
               )
               .timeout(const Duration(seconds: 8));
-        } catch (_) {}
+        } catch (_) {
+          // The authenticated request below performs its own session check.
+        }
 
         if (!mounted || !attempt.current) return;
         var sessionEpoch = api.authSessionEpoch;
@@ -477,9 +481,7 @@ class _SecureAccountScreenState extends State<SecureAccountScreen>
       body = _buildLoadErrorState(l10n);
     } else if (isIpfsFallbackMode) {
       body = AppModeUnavailableState(
-        featureLabel: l10n.authSecureAccountTitle,
         title: l10n.stateUnsupportedTitle,
-        icon: Icons.security_outlined,
       );
     } else if (_verificationSent) {
       title = l10n.authTitleVerify;

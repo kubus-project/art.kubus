@@ -278,7 +278,6 @@ class ArContextualGuidance extends StatefulWidget {
     this.modeLabel,
     this.linkLabel,
     this.onLink,
-    this.liveRegion = false,
   });
 
   final String? message;
@@ -287,7 +286,6 @@ class ArContextualGuidance extends StatefulWidget {
   final String? modeLabel;
   final String? linkLabel;
   final VoidCallback? onLink;
-  final bool liveRegion;
 
   bool get isEmpty =>
       message == null &&
@@ -365,7 +363,7 @@ class _ArContextualGuidanceState extends State<ArContextualGuidance>
             ),
           if (widget.message != null)
             Semantics(
-              liveRegion: widget.liveRegion,
+              liveRegion: true,
               label: widget.message,
               child: ExcludeSemantics(
                 child: Text(

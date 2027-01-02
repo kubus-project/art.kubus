@@ -24,19 +24,16 @@ class ArCameraOrchestrator extends ChangeNotifier {
   ArCameraOrchestrator({
     required CameraOwnershipCoordinator camera,
     required CameraPermissionCoordinator permission,
-    String initialMode = 'scan',
   })  : _camera = camera,
-        _permission = permission,
-        _requestedMode = initialMode,
-        _currentMode = initialMode {
+        _permission = permission {
     _camera.addListener(notifyListeners);
   }
 
   final CameraOwnershipCoordinator _camera;
   final CameraPermissionCoordinator _permission;
 
-  String _requestedMode;
-  String _currentMode;
+  String _requestedMode = 'scan';
+  String _currentMode = 'scan';
   bool _permissionDenied = false;
 
   /// Set once the AR screen is gone.

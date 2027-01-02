@@ -8,8 +8,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-String _readNormalized(String path) =>
+String _read(String path) =>
     File(path).readAsStringSync().replaceAll('\r\n', '\n');
+
+// A map screen is read together with what both screens share.
+String _readNormalized(String path) => !path.endsWith('map_screen.dart')
+    ? _read(path)
+    : <String>[
+        path,
+        for (final part in const ['base', 'reads', 'targets', 'tutorial'])
+          'lib/screens/map_core/map_screen_$part.dart',
+      ].map(_read).join();
 
 void main() {
   group('map tutorial owner lifecycle wiring', () {
@@ -20,24 +29,24 @@ void main() {
       expect(
         source,
         contains(
-          "_deactivateRootTutorialOwner(reason: 'mobile-map-tab-hidden')",
+          "deactivateRootTutorialOwner(reason: 'mobile-map-tab-hidden')",
         ),
       );
       expect(
         source,
         contains(
-          "_deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden')",
+          "deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden')",
         ),
       );
       expect(
         source,
-        contains("_deactivateRootTutorialOwner(reason: 'mobile-map-dispose')"),
+        contains("deactivateRootTutorialOwner(reason: 'mobile-map-dispose')"),
       );
       expect(
         source,
         isNot(contains(
-          "_mapTutorialCoordinator.dismiss();\n"
-          "    _tutorialOverlayController?.unbindDriver",
+          "mapTutorialCoordinator.dismiss();\n"
+          "    tutorialOverlayController?.unbindDriver",
         )),
       );
     });
@@ -45,13 +54,13 @@ void main() {
     test('mobile map removes build-time tutorial mutation', () {
       final source = _readNormalized('lib/screens/map_screen.dart');
 
-      expect(source, contains('_scheduleMapTutorialConfigure('));
-      expect(source, contains('_scheduleMapTutorialStartIfEligible('));
+      expect(source, contains('scheduleMapTutorialConfigure('));
+      expect(source, contains('scheduleMapTutorialStartIfEligible('));
       expect(
         source,
         isNot(contains(
           'final l10n = AppLocalizations.of(context)!;\n'
-          '    _mapTutorialCoordinator.configure(',
+          '    mapTutorialCoordinator.configure(',
         )),
       );
     });
@@ -60,13 +69,13 @@ void main() {
       final source =
           _readNormalized('lib/screens/desktop/desktop_map_screen.dart');
 
-      expect(source, contains('_scheduleMapTutorialConfigure('));
-      expect(source, contains('_scheduleMapTutorialStartIfEligible('));
+      expect(source, contains('scheduleMapTutorialConfigure('));
+      expect(source, contains('scheduleMapTutorialStartIfEligible('));
       expect(
         source,
         isNot(contains(
           'final l10n = AppLocalizations.of(context)!;\n'
-          '    _mapTutorialCoordinator.configure(',
+          '    mapTutorialCoordinator.configure(',
         )),
       );
     });
@@ -92,9 +101,9 @@ void main() {
           _readNormalized('lib/screens/desktop/desktop_map_screen.dart');
 
       for (final source in <String>[mobile, desktop]) {
-        expect(source, contains('if (_hasInitialDirectTarget) return;'));
+        expect(source, contains('if (hasInitialDirectTarget) return;'));
         // A place handed over by another page counts the same.
-        expect(source, contains('if (_askedForPlace) return;'));
+        expect(source, contains('if (askedForPlace) return;'));
         expect(source, contains('request.target.hasIdentity ||'));
         expect(source, contains('widget.initialMarkerId'));
         expect(source, contains('widget.initialArtworkId'));
@@ -151,10 +160,11 @@ void main() {
         () {
       final source = _readNormalized('lib/screens/map_screen.dart');
 
-      expect(source, contains('if (!_isRouteVisible) return false;'));
-      expect(source, contains('if (!_isMapTabVisible) return false;'));
+      expect(source, contains('if (!isRouteVisible) return false;'));
+      expect(source, contains('if (!mapTabShown) return false;'));
+      expect(source, contains('bool get mapTabShown => _isMapTabVisible;'));
       expect(source,
-          contains('if (_tutorialOverlayController == null) return false;'));
+          contains('if (tutorialOverlayController == null) return false;'));
     });
 
     test('pending tutorial starts are cancelled before mobile owner exit', () {
@@ -163,7 +173,7 @@ void main() {
           source.indexOf('_mapTutorialOwnerGeneration += 1;');
       final cancelIndex = source.indexOf('_cancelMapTutorialStartRetry();');
       final deactivateIndex = source.indexOf(
-        '_mapTutorialCoordinator.deactivateForOwnerExit(reason: reason);',
+        'mapTutorialCoordinator.deactivateForOwnerExit(reason: reason);',
       );
 
       expect(generationIndex, isNonNegative);
@@ -176,10 +186,10 @@ void main() {
     test('route invisible deactivates before mobile targets can detach', () {
       final source = _readNormalized('lib/screens/map_screen.dart');
       final routeHiddenIndex = source.indexOf(
-        "_deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden')",
+        "deactivateRootTutorialOwner(reason: 'mobile-map-route-hidden')",
       );
       final routeVisibleAssignIndex = source.indexOf(
-        '_isRouteVisible = isVisible;',
+        'isRouteVisible = isVisible;',
         routeHiddenIndex,
       );
 
@@ -196,13 +206,13 @@ void main() {
       expect(
         source,
         contains(
-          "_deactivateRootTutorialOwner(reason: 'desktop-map-route-hidden')",
+          "deactivateRootTutorialOwner(reason: 'desktop-map-route-hidden')",
         ),
       );
       expect(
         source,
         contains(
-          "_deactivateRootTutorialOwner(reason: 'desktop-map-dispose')",
+          "deactivateRootTutorialOwner(reason: 'desktop-map-dispose')",
         ),
       );
     });
@@ -214,7 +224,7 @@ void main() {
           source.indexOf('_mapTutorialOwnerGeneration += 1;');
       final cancelIndex = source.indexOf('_cancelMapTutorialStartRetry();');
       final deactivateIndex = source.indexOf(
-        '_mapTutorialCoordinator.deactivateForOwnerExit(reason: reason);',
+        'mapTutorialCoordinator.deactivateForOwnerExit(reason: reason);',
       );
 
       expect(generationIndex, isNonNegative);
@@ -232,12 +242,12 @@ void main() {
       expect(
         mobile,
         contains(
-            "_deactivateRootTutorialOwner(reason: 'mobile-map-scope-changed')"),
+            "deactivateRootTutorialOwner(reason: 'mobile-map-scope-changed')"),
       );
       expect(
         desktop,
         contains(
-            "_deactivateRootTutorialOwner(reason: 'desktop-map-scope-changed')"),
+            "deactivateRootTutorialOwner(reason: 'desktop-map-scope-changed')"),
       );
     });
 
@@ -249,7 +259,7 @@ void main() {
         readinessFailureIndex,
       );
       final maybeStartIndex = source.indexOf(
-        '_mapTutorialCoordinator.maybeStart(',
+        'mapTutorialCoordinator.maybeStart(',
         readinessFailureIndex,
       );
 

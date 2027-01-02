@@ -13,12 +13,10 @@ class CommunityComposerCharacterCounter extends StatelessWidget {
   const CommunityComposerCharacterCounter({
     super.key,
     required this.controller,
-    this.warningThreshold = 200,
     this.alwaysVisible = false,
   });
 
   final TextEditingController controller;
-  final int warningThreshold;
   final bool alwaysVisible;
 
   @override
@@ -28,7 +26,7 @@ class CommunityComposerCharacterCounter extends StatelessWidget {
       builder: (context, _) {
         final remaining = kCommunityPostMaxCharacters -
             communityPostCharacterCount(controller.text);
-        if (!alwaysVisible && remaining > warningThreshold) {
+        if (!alwaysVisible && remaining > 200) {
           return const SizedBox.shrink();
         }
 

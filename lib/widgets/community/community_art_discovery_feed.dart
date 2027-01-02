@@ -32,7 +32,6 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
     required this.onUseMyLocation,
     this.matches,
     this.padding = const EdgeInsets.all(KubusSpace.s21),
-    this.maxContentWidth,
     this.columnInset = 0,
   });
 
@@ -49,9 +48,6 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
   final bool Function(ArtDiscoveryItem item)? matches;
 
   final EdgeInsets padding;
-
-  /// Reading column cap for wide layouts.
-  final double? maxContentWidth;
 
   /// Steps everything but the posts in from the left, for a host whose post
   /// row hangs its actions that far outside the column of its words.
@@ -156,22 +152,14 @@ class CommunityArtDiscoveryFeed extends StatelessWidget {
       }
     }
 
-    Widget list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: padding,
-      children: children,
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        children: children,
+      ),
     );
-    final cap = maxContentWidth;
-    if (cap != null) {
-      list = Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: cap),
-          child: list,
-        ),
-      );
-    }
-    return RefreshIndicator(onRefresh: onRefresh, child: list);
   }
 
   void _addResults(

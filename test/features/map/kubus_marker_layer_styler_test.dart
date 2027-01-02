@@ -121,10 +121,7 @@ void main() {
   test('high density icons leave the separately rendered cover at full size',
       () {
     const state = KubusMarkerLayerStyleState(
-        pressedMarkerId: null,
-        hoveredMarkerId: null,
         selectedMarkerId: 'selected',
-        selectionPopAnimationValue: 0,
         cubeLayerVisible: true,
         rasterPixelRatio: 4);
     for (final scale in [1.0, MapMarkerStyleConfig.pitchedSymbolScale]) {
@@ -163,12 +160,7 @@ void main() {
           cubeIconLayerId: 'cube',
           force: true,
           state: KubusMarkerLayerStyleState(
-              pressedMarkerId: null,
-              hoveredMarkerId: null,
-              selectedMarkerId: 'selected',
-              selectionPopAnimationValue: 0,
-              cubeLayerVisible: false,
-              markerBadgeBobOffsetPx: bob),
+              selectedMarkerId: 'selected', cubeLayerVisible: false),
         );
     update(2);
     await controller.completed.future;
@@ -208,12 +200,7 @@ void main() {
         cubeIconLayerId: 'cube',
         force: true,
         state: KubusMarkerLayerStyleState(
-            pressedMarkerId: null,
-            hoveredMarkerId: null,
-            selectedMarkerId: 'selected',
-            selectionPopAnimationValue: 0.6,
-            cubeLayerVisible: cubeVisible,
-            markerBadgeBobOffsetPx: 2),
+            selectedMarkerId: 'selected', cubeLayerVisible: cubeVisible),
       );
       await controller.completed.future.timeout(const Duration(seconds: 10));
       final cover = controller.layers['marker_cover']!;
@@ -253,10 +240,7 @@ void main() {
         cubeIconLayerId: 'cube',
         locationAccuracyLayerId: 'accuracy',
         state: KubusMarkerLayerStyleState(
-          pressedMarkerId: null,
-          hoveredMarkerId: null,
           selectedMarkerId: null,
-          selectionPopAnimationValue: 0,
           cubeLayerVisible: false,
           markerPulsePhase: phase,
           locationAccentColor: const Color(0xff00766a),
@@ -276,10 +260,7 @@ void main() {
   group('KubusMarkerLayerStyler', () {
     test('interactiveIconImageExpression uses base icon when no selection', () {
       const state = KubusMarkerLayerStyleState(
-        pressedMarkerId: null,
-        hoveredMarkerId: null,
         selectedMarkerId: null,
-        selectionPopAnimationValue: 0.0,
         cubeLayerVisible: false,
       );
 
@@ -289,10 +270,7 @@ void main() {
 
     test('selection preserves the same marker artwork', () {
       const state = KubusMarkerLayerStyleState(
-        pressedMarkerId: null,
-        hoveredMarkerId: null,
         selectedMarkerId: 'm1',
-        selectionPopAnimationValue: 0.0,
         cubeLayerVisible: false,
       );
 
@@ -302,10 +280,7 @@ void main() {
 
     test('interactiveIconSizeExpression matches base expression when idle', () {
       const state = KubusMarkerLayerStyleState(
-        pressedMarkerId: null,
-        hoveredMarkerId: null,
         selectedMarkerId: null,
-        selectionPopAnimationValue: 0.0,
         cubeLayerVisible: false,
       );
 
@@ -327,11 +302,9 @@ void main() {
 
     test('selection and pointer feedback keep marker size stable', () {
       const state = KubusMarkerLayerStyleState(
-        pressedMarkerId: 'p',
-        hoveredMarkerId: 'h',
         selectedMarkerId: 's',
         // At rest a selected model returns to its native 44 px body.
-        selectionPopAnimationValue: 0.0,
+
         cubeLayerVisible: false,
       );
 

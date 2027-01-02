@@ -512,30 +512,9 @@ extension _Conversation on _ArtworkDetailState {
     final messenger = ScaffoldMessenger.of(context);
 
     _deleteDialogOpenCommentIds.add(comment.id);
-    final confirmed = await showKubusDialog<bool>(
+    final confirmed = await showArtworkCommentDeleteConfirmation(
       context: context,
-      builder: (dialogContext) {
-        _ownedSurfaces.trackRoute(ModalRoute.of(dialogContext));
-        return KubusAlertDialog(
-          size: KubusDialogSize.compact,
-          title: Text(l10n.commentDeleteConfirmTitle),
-          content: Text(l10n.commentDeleteConfirmMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.commonCancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: KubusColorRoles.of(context).destructive,
-                foregroundColor: KubusColorRoles.of(context).onDestructive,
-              ),
-              child: Text(l10n.commonDelete),
-            ),
-          ],
-        );
-      },
+      onRouteOpened: _ownedSurfaces.trackRoute,
     ).whenComplete(() {
       _deleteDialogOpenCommentIds.remove(comment.id);
     });

@@ -29,7 +29,6 @@ class CollectionPage extends StatefulWidget {
     this.nameKey,
     this.nameProblem,
     this.aboutProblem,
-    this.aboutMaxLength,
     required this.enabled,
     required this.isPublic,
     required this.onPublicChanged,
@@ -48,7 +47,6 @@ class CollectionPage extends StatefulWidget {
   final Key? nameKey;
   final String? nameProblem;
   final String? aboutProblem;
-  final int? aboutMaxLength;
   final bool enabled;
   final bool isPublic;
   final ValueChanged<bool> onPublicChanged;
@@ -139,7 +137,6 @@ class _CollectionPageState extends State<CollectionPage> {
                 controller: widget.aboutController,
                 enabled: widget.enabled,
                 maxLines: 4,
-                maxLength: widget.aboutMaxLength,
                 textCapitalization: TextCapitalization.sentences,
               ),
               if (widget.aboutProblem != null) ...[

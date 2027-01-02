@@ -10,22 +10,20 @@ import 'dart:collection';
 /// continuing to count down against a transfer that has stopped moving.
 class SpatialTransferMeter {
   SpatialTransferMeter({
-    this.window = const Duration(seconds: 10),
     this.minimumSampleSpan = const Duration(seconds: 2),
-    this.stallAfter = const Duration(seconds: 12),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   /// How far back throughput is averaged. Long enough to ride out one slow
   /// chunk, short enough to follow a route that genuinely changed speed.
-  final Duration window;
+  static const Duration _window = Duration(seconds: 10);
 
   /// The span of evidence required before any rate is reported.
   final Duration minimumSampleSpan;
 
   /// How long without a single delivered byte before the transfer is called
   /// stalled rather than slow.
-  final Duration stallAfter;
+  static const Duration _stallAfter = Duration(seconds: 12);
 
   final DateTime Function() _clock;
   final Queue<_Sample> _samples = Queue<_Sample>();
@@ -58,7 +56,7 @@ class SpatialTransferMeter {
   }
 
   void _trim(DateTime now) {
-    final cutoff = now.subtract(window);
+    final cutoff = now.subtract(_window);
     while (_samples.length > 2 && _samples.first.at.isBefore(cutoff)) {
       _samples.removeFirst();
     }
@@ -93,19 +91,12 @@ class SpatialTransferMeter {
     return Duration(milliseconds: (seconds * 1000).round());
   }
 
-  /// Whether no byte has been delivered for longer than [stallAfter].
+  /// Whether no byte has been delivered for longer than [_stallAfter].
   bool get isStalled {
     final last = _lastProgressAt;
     if (last == null) return false;
-    return _clock().difference(last) >= stallAfter;
+    return _clock().difference(last) >= _stallAfter;
   }
-
-  /// Forgets measured history while keeping the delivered total.
-  ///
-  /// Used when the transfer changes route: the old rung's rate says nothing
-  /// about the new one, and carrying it over would produce a confident ETA
-  /// for a transfer that is now moving at a completely different speed.
-  void resetRate() => _samples.clear();
 
   /// Starts measuring afresh for a phase in which bytes are expected to move.
   ///

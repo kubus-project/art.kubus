@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 
 import '../../features/map/controller/kubus_map_controller.dart';
@@ -22,7 +20,7 @@ class MapMarkerInteractionController {
   final bool _isWeb;
 
   Future<void> handleMapClick(Object? rawPoint) {
-    final point = _coercePoint(rawPoint);
+    final point = KubusMapController.screenPoint(rawPoint);
     if (point == null) {
       return Future<void>.value();
     }
@@ -39,31 +37,5 @@ class MapMarkerInteractionController {
       marker,
       stackedMarkers: stackedMarkers.isEmpty ? null : stackedMarkers,
     );
-  }
-
-  void dismissSelection() {
-    _mapController.dismissSelection();
-  }
-
-  math.Point<double>? _coercePoint(Object? rawPoint) {
-    if (rawPoint is math.Point) {
-      final x = (rawPoint.x as num?)?.toDouble();
-      final y = (rawPoint.y as num?)?.toDouble();
-      if (x == null || y == null || !x.isFinite || !y.isFinite) {
-        return null;
-      }
-      return math.Point<double>(x, y);
-    }
-
-    if (rawPoint is Map) {
-      final x = (rawPoint['x'] as num?)?.toDouble();
-      final y = (rawPoint['y'] as num?)?.toDouble();
-      if (x == null || y == null || !x.isFinite || !y.isFinite) {
-        return null;
-      }
-      return math.Point<double>(x, y);
-    }
-
-    return null;
   }
 }

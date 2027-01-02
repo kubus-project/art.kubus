@@ -93,10 +93,6 @@ class WalkingNavigationMapCoordinator {
   static const int _maximumRetryAttempts = 40;
   static const Duration _retryInterval = Duration(milliseconds: 250);
 
-  /// Most recent typed failure, exposed for diagnostics and tests.
-  WalkingRouteMutationResult? get lastFailure => _lastFailure;
-  WalkingRouteMutationResult? _lastFailure;
-
   /// True once geometry and visibility for the active route are confirmed.
   bool get isRouteVisuallyReady =>
       _renderedRoute != null && _renderedVisibility == true;
@@ -107,7 +103,6 @@ class WalkingNavigationMapCoordinator {
     _renderedStyleEpoch = null;
     _fittedRoute = null;
     _pending = null;
-    _lastFailure = null;
     _cancelRetry();
     // A recreated controller must re-render whatever the session still shows.
     final navigation = _pendingNavigation;
@@ -237,10 +232,6 @@ class WalkingNavigationMapCoordinator {
         reason: 'features=$featureCount',
       );
       if (featureCount == 0) {
-        _lastFailure = const WalkingRouteMutationResult(
-          WalkingRouteMutationStatus.invalidGeometry,
-          detail: 'empty_feature_collection',
-        );
         WalkingNavigationDiagnostics.record(
           'route_source_write_failed',
           reason: 'invalidGeometry',
@@ -255,7 +246,6 @@ class WalkingNavigationMapCoordinator {
       expectedStyleEpoch: request.styleEpoch,
     );
     if (!writeResult.isSuccess) {
-      _lastFailure = writeResult;
       WalkingNavigationDiagnostics.record(
         'route_source_write_failed',
         reason: writeResult.status.name,
@@ -276,7 +266,6 @@ class WalkingNavigationMapCoordinator {
       expectedStyleEpoch: request.styleEpoch,
     );
     if (!visibilityResult.isSuccess) {
-      _lastFailure = visibilityResult;
       // Force the next sync to redo both halves rather than trusting a
       // half-applied state.
       _renderedRoute = null;
@@ -290,7 +279,6 @@ class WalkingNavigationMapCoordinator {
     if (request.revision != _latestRevision) return;
 
     _renderedVisibility = request.visible;
-    _lastFailure = null;
     WalkingNavigationDiagnostics.record('route_visibility_succeeded');
 
     if (route != null && request.visible) {

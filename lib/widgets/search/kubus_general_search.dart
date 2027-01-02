@@ -26,32 +26,17 @@ class KubusGeneralSearch extends StatefulWidget {
     required this.controller,
     required this.hintText,
     required this.semanticsLabel,
-    this.focusNode,
     this.autofocus = false,
-    this.enabled = true,
-    this.mouseCursor,
     this.onSubmitted,
-    this.onChanged,
     this.trailingBuilder,
     this.style,
-    this.height,
   });
 
   final KubusSearchController controller;
   final String hintText;
   final String semanticsLabel;
-  final FocusNode? focusNode;
   final bool autofocus;
-  final bool enabled;
-
-  /// Overrides the field height. Defaults to [KubusHeaderMetrics.searchBarHeight]
-  /// when null. The map uses a slightly taller field on small screens so the
-  /// search bar is more usable / easier to tap.
-  final double? height;
-
-  final MouseCursor? mouseCursor;
   final ValueChanged<String>? onSubmitted;
-  final ValueChanged<String>? onChanged;
   final Widget Function(BuildContext context, String query)? trailingBuilder;
   final KubusSearchBarStyle? style;
 
@@ -60,37 +45,13 @@ class KubusGeneralSearch extends StatefulWidget {
 }
 
 class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
-  late FocusNode _focusNode;
-  late bool _ownsFocusNode;
+  final FocusNode _focusNode = FocusNode();
   final LayerLink _fieldLink = LayerLink();
 
   @override
   void initState() {
     super.initState();
-    _bindFocusNode(widget.focusNode);
-  }
-
-  @override
-  void didUpdateWidget(covariant KubusGeneralSearch oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      _unbindFocusNode();
-      _bindFocusNode(widget.focusNode);
-    }
-  }
-
-  void _bindFocusNode(FocusNode? focusNode) {
-    _focusNode = focusNode ?? FocusNode();
-    _ownsFocusNode = focusNode == null;
     _focusNode.addListener(_handleFocusChanged);
-  }
-
-  void _unbindFocusNode() {
-    _focusNode.removeListener(_handleFocusChanged);
-    widget.controller.updateFieldFocus(_fieldLink, false);
-    if (_ownsFocusNode) {
-      _focusNode.dispose();
-    }
   }
 
   void _handleFocusChanged() {
@@ -107,7 +68,9 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
 
   @override
   void dispose() {
-    _unbindFocusNode();
+    _focusNode.removeListener(_handleFocusChanged);
+    widget.controller.updateFieldFocus(_fieldLink, false);
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -138,19 +101,15 @@ class _KubusGeneralSearchState extends State<KubusGeneralSearch> {
         builder: (context, _) {
           final query = widget.controller.state.query;
           return SizedBox(
-            height: widget.height ?? KubusHeaderMetrics.searchBarHeight,
+            height: KubusHeaderMetrics.searchBarHeight,
             child: KubusSearchBar(
               semanticsLabel: widget.semanticsLabel,
               hintText: widget.hintText,
               controller: widget.controller.textController,
               focusNode: _focusNode,
               autofocus: widget.autofocus,
-              enabled: widget.enabled,
-              mouseCursor: widget.mouseCursor,
-              onChanged: (value) {
-                widget.controller.onQueryChanged(context, value);
-                widget.onChanged?.call(value);
-              },
+              onChanged: (value) =>
+                  widget.controller.onQueryChanged(context, value),
               onSubmitted: (value) {
                 widget.controller.onSubmitted();
                 widget.onSubmitted?.call(value);
@@ -173,27 +132,13 @@ class KubusSearchResultsOverlay extends StatelessWidget {
     required this.controller,
     required this.minCharsHint,
     required this.onResultTap,
-    this.onDismiss,
-    this.offset = const Offset(0, KubusSpace.s13),
     this.maxWidth = 520,
-    this.maxHeight = 440,
-    this.width,
-    this.enabled = true,
   });
 
   final KubusSearchController controller;
   final String minCharsHint;
   final ValueChanged<KubusSearchResult> onResultTap;
-  final VoidCallback? onDismiss;
-
-  /// From the lower left corner of the field.
-  final Offset offset;
   final double maxWidth;
-  final double maxHeight;
-
-  /// When set, the panel is exactly this wide instead of as wide as the field.
-  final double? width;
-  final bool enabled;
 
   /// The secondary line of a result row. An artwork names its recorded artist
   /// or says the author is unknown, never the uploader. A collection names its
@@ -231,7 +176,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
       builder: (context, _) {
         final state = controller.state;
         final link = controller.activeFieldLink;
-        if (!enabled || link == null || !state.isOverlayVisible) {
+        if (link == null || !state.isOverlayVisible) {
           return const SizedBox.shrink();
         }
         final media = MediaQuery.of(context);
@@ -247,10 +192,10 @@ class KubusSearchResultsOverlay extends StatelessWidget {
               media.size.height -
                   KubusIslandMetrics.contentClearance(context) -
                   fieldBottom -
-                  offset.dy);
+                  KubusSpace.s13);
         }
         // As wide as its field; [maxWidth] only while the field is unmeasured.
-        final wide = width ?? controller.activeFieldWidth ?? maxWidth;
+        final wide = controller.activeFieldWidth ?? maxWidth;
         return Positioned.fill(
           child: Stack(
             children: [
@@ -258,14 +203,15 @@ class KubusSearchResultsOverlay extends StatelessWidget {
                 link: link,
                 showWhenUnlinked: false,
                 targetAnchor: Alignment.bottomLeft,
-                offset: offset,
+                // From the lower left corner of the field.
+                offset: const Offset(0, KubusSpace.s13),
                 child: MapOverlayBlocker(
                   cursor: SystemMouseCursors.basic,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       minWidth: wide,
                       maxWidth: wide,
-                      maxHeight: math.min(maxHeight, math.max(0, room)),
+                      maxHeight: math.min(440, math.max(0, room)),
                     ),
                     child: KubusOffsetBlock(
                       key:
@@ -307,7 +253,7 @@ class KubusSearchResultsOverlay extends StatelessWidget {
       state.results,
       pictureSize: kubusSearchDropdownPicture,
       onTap: (result) {
-        (onDismiss ?? controller.dismissOverlay)();
+        controller.dismissOverlay();
         FocusManager.instance.primaryFocus?.unfocus();
         onResultTap(result);
       },
@@ -395,18 +341,15 @@ String searchGroupLabel(AppLocalizations l10n, KubusSearchResultKind kind) {
 /// same glyph, so the row keeps one 44 px slot and never shows a broken-image
 /// icon. Image candidates (IPFS gateways) come from [KubusCachedImage].
 ///
-/// With [flat] (the phone Feed's panel) the avatar and the tile are squares
-/// with no border (contract 3.5 and 12).
+/// The avatar and the tile are squares with no border (contract 3.5 and 12).
 class KubusSearchResultLeading extends StatelessWidget {
   const KubusSearchResultLeading({
     super.key,
     required this.result,
-    this.flat = false,
     this.size = 44,
   });
 
   final KubusSearchResult result;
-  final bool flat;
   final double size;
 
   /// The image reference for a non-profile row, resolved for display.
@@ -442,7 +385,6 @@ class KubusSearchResultLeading extends StatelessWidget {
           child: KubusSearchResultPortrait(
             result: result,
             size: size,
-            flat: flat,
           ));
     }
 
@@ -451,14 +393,8 @@ class KubusSearchResultLeading extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: flat
-          ? BoxDecoration(color: roles.surface)
-          : BoxDecoration(
-              color: roles.surface,
-              borderRadius: BorderRadius.circular(KubusRadius.surface),
-              border: Border.all(color: roles.rule, width: KubusSizes.hairline),
-            ),
-      clipBehavior: flat ? Clip.hardEdge : Clip.antiAlias,
+      decoration: BoxDecoration(color: roles.surface),
+      clipBehavior: Clip.hardEdge,
       child: previewUrl == null || previewUrl.isEmpty
           ? KubusSearchResultFallback(result: result)
           : KubusCachedImage(

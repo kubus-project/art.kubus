@@ -14,8 +14,7 @@ class ShellEntryScreen extends StatefulWidget {
     super.key,
     required this.mobileTabIndex,
     required this.desktopInitialIndex,
-    this.initialMapCamera,
-  });
+  }) : initialMapCamera = null;
 
   const ShellEntryScreen.map({super.key, this.initialMapCamera})
       : mobileTabIndex = 0,

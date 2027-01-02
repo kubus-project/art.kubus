@@ -46,12 +46,10 @@ class CommunityGroupSummary extends Equatable {
 
   CommunityGroupSummary copyWith({
     String? name,
-    String? slug,
     String? description,
     String? coverImage,
     bool? isPublic,
     String? ownerWallet,
-    String? ownerUserId,
     int? memberCount,
     bool? isMember,
     bool? isOwner,
@@ -60,12 +58,12 @@ class CommunityGroupSummary extends Equatable {
     return CommunityGroupSummary(
       id: id,
       name: name ?? this.name,
-      slug: slug ?? this.slug,
+      slug: slug,
       description: description ?? this.description,
       coverImage: coverImage ?? this.coverImage,
       isPublic: isPublic ?? this.isPublic,
       ownerWallet: ownerWallet ?? this.ownerWallet,
-      ownerUserId: ownerUserId ?? this.ownerUserId,
+      ownerUserId: ownerUserId,
       memberCount: memberCount ?? this.memberCount,
       isMember: isMember ?? this.isMember,
       isOwner: isOwner ?? this.isOwner,

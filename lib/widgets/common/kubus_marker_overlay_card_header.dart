@@ -73,7 +73,6 @@ extension _KubusMarkerOverlayCardHeaderParts on KubusMarkerOverlayCard {
   Widget _buildClose(AppLocalizations l10n) => FocusTraversalOrder(
         order: const NumericFocusOrder(1),
         child: _OverlayIconButton(
-          icon: Icons.close,
           tooltip: l10n.commonClose,
           onTap: onClose,
         ),

@@ -140,7 +140,8 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
+    // The body does not watch the theme settings itself.
+    context.watch<ThemeProvider>();
     final content = KubusNearbyArtPanelBody(
       controller: widget.controller,
       layout: widget.layout,
@@ -164,7 +165,6 @@ class _KubusNearbyArtPanelState extends State<KubusNearbyArtPanel> {
       discoveryProgress: widget.discoveryProgress,
       sort: _sort,
       useGrid: _useGrid,
-      accentColor: themeProvider.accentColor,
       onClose: widget.onClose,
       onRadiusTap: widget.onRadiusTap,
       onExpand: widget.onExpand,

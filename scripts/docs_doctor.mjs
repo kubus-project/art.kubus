@@ -22,7 +22,6 @@ const requiredFiles = [
   'docs/README.md',
   'docs/LOCAL_VERIFICATION.md',
   'docs/engineering/branching-and-deployment.md',
-  'DESLOPPIFY.md',
 ];
 
 function absolute(relativePath) {
@@ -233,11 +232,6 @@ requireIncludes('docs/engineering/branching-and-deployment.md', [
   'production-web',
   'PR validation required',
   'hotfix',
-]);
-requireIncludes('DESLOPPIFY.md', [
-  '## Harness engineering alignment',
-  '## Suggested cleanup sequence',
-  '## Completed tasks',
 ]);
 
 checkAllTrackedMarkdown();

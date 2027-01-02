@@ -21,6 +21,9 @@ and the user-location marker, owner profile routing and artwork authorship,
 Community video geometry and the Art feed, and the family wordmark. It adds no new
 product surface and needs no backend or admin change.
 
+The pictures, videos and traces under `docs/evidence/0.8.3/` that this note
+names are in the Git history before the change that removed them.
+
 Statuses below are kept separate: **implemented**, **tested**, **browser validated**,
 **exact-head CI**, **integration validated**, **merged**, **staged**, **owner
 accepted** and **released** are never inferred from one another.

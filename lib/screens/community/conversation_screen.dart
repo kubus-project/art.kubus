@@ -64,14 +64,8 @@ import '../../widgets/common/kubus_tap_area.dart';
 /// A sent message's own bubble follows the accent chosen in Settings. The words
 /// on it keep fixed colours.
 @visibleForTesting
-Color conversationMessageBubbleColor(
-  KubusColorRoles roles, {
-  required bool isMine,
-}) =>
-    isMine
-        ? Color.lerp(roles.surfaceRaised,
-            roles.chosenAccentSurface ?? roles.active, 0.12)!
-        : roles.surfaceRaised;
+Color conversationMessageBubbleColor(KubusColorRoles roles) => Color.lerp(
+    roles.surfaceRaised, roles.chosenAccentSurface ?? roles.active, 0.12)!;
 
 @visibleForTesting
 Key conversationMessageRowKey(ChatMessage message) {
@@ -149,7 +143,6 @@ class _QueuedReadMark {
 class ResolvedMessagePresentation {
   const ResolvedMessagePresentation({
     required this.rowKey,
-    required this.senderIdentityKey,
     required this.senderLabel,
     this.senderAvatarUrl,
     required this.senderWallet,
@@ -158,7 +151,6 @@ class ResolvedMessagePresentation {
   });
 
   final Key rowKey;
-  final String senderIdentityKey;
   final String senderLabel;
   final String? senderAvatarUrl;
   final String senderWallet;
@@ -198,7 +190,6 @@ ResolvedMessagePresentation resolveMessagePresentationForTesting({
 
   return ResolvedMessagePresentation(
     rowKey: conversationMessageRowKey(message),
-    senderIdentityKey: participant.identityKey,
     senderLabel: participant.stableDisplayLabel,
     senderAvatarUrl: participant.avatarUrl,
     senderWallet: participant.walletAddress ?? message.senderWallet,
@@ -397,7 +388,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           }
           _scheduleHeaderCacheParticipantSeed();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Header cache seeding is optional; the conversation provider can retry.
+      }
     }
 
     // Load messages and other conversation initialization off the main path
@@ -589,7 +582,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           _isPlaceholderName(_headerDisplayNameCache[wallet], wallet)) {
         _headerDisplayNameCache[wallet] = cachedName;
       }
-    } catch (_) {}
+    } catch (_) {
+      // The conversation header can use its existing name fallback.
+    }
   }
 
   void _syncHeaderCacheScope() {
@@ -796,7 +791,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                 wallets.add(w);
                 break;
               }
-            } catch (_) {}
+            } catch (_) {
+              // Ignore one malformed wallet field and inspect the next member.
+            }
           }
         }
 
@@ -842,7 +839,9 @@ class _ConversationScreenState extends State<ConversationScreen>
               if (!isCurrentConversation()) return;
               try {
                 EventBus().emitProfilesUpdated(users);
-              } catch (_) {}
+              } catch (_) {
+                // Cached profiles are already applied; this event only informs listeners.
+              }
               for (final u in users) {
                 _upsertHeaderFetchedUser(u);
                 final key = u.id;
@@ -867,7 +866,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) {
+            // Participant prefetch can retry on the next conversation update.
+          }
         }
 
         // Prefer conversation display avatar from model if present
@@ -1062,7 +1063,9 @@ class _ConversationScreenState extends State<ConversationScreen>
           userName: AppLocalizations.of(context)!.commonYou,
           comment: text,
         );
-      } catch (_) {}
+      } catch (_) {
+        // Message send completion does not depend on optional activity tracking.
+      }
     } catch (error) {
       // The conversation is gone, and its words with it.
       if (drops != _chatProvider.dropCount(conversationId)) return;
@@ -1265,7 +1268,9 @@ class _ConversationScreenState extends State<ConversationScreen>
                       try {
                         final dt = DateTime.parse(readAtStr);
                         suffix = ' · ${_formatTimeAgo(dt)}';
-                      } catch (_) {}
+                      } catch (_) {
+                        // Malformed read timestamps omit the optional time suffix.
+                      }
                     }
                     return Tooltip(
                       message: '$display$suffix',
@@ -1344,8 +1349,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     );
   }
 
-  Widget _buildAvatar(String? avatarUrl, String wallet,
-      {double radius = 18, bool allowFabricatedFallback = false}) {
+  Widget _buildAvatar(String? avatarUrl, String wallet, {double radius = 18}) {
     // Delegate to safeAvatarWidget which handles network errors and fallbacks.
     final normalized = _normalizeAvatar(avatarUrl) ?? avatarUrl;
     try {
@@ -1356,8 +1360,7 @@ class _ConversationScreenState extends State<ConversationScreen>
           avatarUrl: normalized,
           wallet: wallet,
           radius: radius,
-          isLoading: isLoading,
-          allowFabricatedFallback: allowFabricatedFallback);
+          isLoading: isLoading);
     } catch (e, st) {
       debugPrint(
           'ConversationScreen._buildAvatar: AvatarWidget build failed for $wallet, avatarUrl=$normalized: $e\n$st');
@@ -1725,7 +1728,9 @@ class _ConversationScreenState extends State<ConversationScreen>
               );
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // A disposed scroll controller needs no further position correction.
+        }
       });
     }
 
@@ -2851,7 +2856,7 @@ class _ConversationScreenState extends State<ConversationScreen>
     final ownFill = !isMe
         ? null
         : accented
-            ? conversationMessageBubbleColor(roles, isMine: true)
+            ? conversationMessageBubbleColor(roles)
             : colors.ink;
     final foreground = isMe && !accented ? colors.ground : colors.ink;
 
@@ -3450,7 +3455,9 @@ class _ConversationScreenState extends State<ConversationScreen>
   void dispose() {
     try {
       _chatProvider.removeListener(_onChatProviderUpdated);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when ChatProvider has already been disposed.
+    }
     _chatProvider.removeThreadView(_showsThread);
     WidgetsBinding.instance.removeObserver(this);
     unawaited(
@@ -3463,7 +3470,9 @@ class _ConversationScreenState extends State<ConversationScreen>
     _scrollDebounce?.cancel();
     try {
       _scrollController.removeListener(_onScroll);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the scroll controller is already inactive.
+    }
     _scrollController.dispose();
     _controller.dispose();
     _socketService.removeConnectListener(_onSocketConnected);

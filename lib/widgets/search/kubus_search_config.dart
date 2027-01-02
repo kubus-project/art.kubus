@@ -9,24 +9,20 @@ enum KubusSearchScope {
 class KubusSearchConfig {
   const KubusSearchConfig({
     required this.scope,
-    this.allowedKinds,
     this.limit = 8,
-    this.minChars = 2,
     this.debounceDuration = const Duration(milliseconds: 275),
     this.showOverlayOnFocus = false,
   });
 
   final KubusSearchScope scope;
-  final Set<KubusSearchResultKind>? allowedKinds;
   final int limit;
-  final int minChars;
+
+  /// A shorter query asks nothing.
+  final int minChars = 2;
   final Duration debounceDuration;
   final bool showOverlayOnFocus;
 
-  Set<KubusSearchResultKind> get effectiveKinds =>
-      allowedKinds == null || allowedKinds!.isEmpty
-          ? defaultKindsForScope(scope)
-          : allowedKinds!;
+  Set<KubusSearchResultKind> get effectiveKinds => defaultKindsForScope(scope);
 
   static Set<KubusSearchResultKind> defaultKindsForScope(
     KubusSearchScope scope,

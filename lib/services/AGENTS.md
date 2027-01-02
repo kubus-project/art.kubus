@@ -24,8 +24,7 @@ Only release and emergency hotfix pull requests target `master`.
 
 ## Storage + media rules
 - Storage resolution must go through `StorageConfig.resolveUrl(...)` (`lib/services/storage_config.dart`).
-- UI/media callers should use `MediaUrlResolver.resolve(...)` (`lib/utils/media_url_resolver.dart`).
-- Artwork cover selection must use `ArtworkMediaResolver.resolveCover(...)` (`lib/utils/artwork_media_resolver.dart`).
+- UI and media callers follow [URL resolution](../../docs/ARCHITECTURE.md#url-resolution).
 - IPFS gateway selection + overrides are centralized in `StorageConfig` (`IPFS_GATEWAY`, `IPFS_GATEWAYS`; `STORAGE_HTTP_BACKEND` for the HTTP backend).
 
 ## Backend API access
@@ -50,10 +49,10 @@ Only release and emergency hotfix pull requests target `master`.
 - Do not introduce new domain models that collide with existing ones (`Artwork`, `ArtMarker`, etc.).
 
 ## UI separation
-- Services must not depend on widgets or UI colors. Use the theme system from `lib/utils/design_tokens.dart` at the UI layer instead. (A few older services import widgets; do not copy that.)
+- Services must not depend on widgets or UI colors. (A few older services import widgets; do not copy that.)
 
 ## Audit watchlist (services)
-- Map web style URL normalization (`MapStyleService`) must not double-prefix `assets/` and must have a production-safe fallback.
+- Map web style URLs and fallback (`MapStyleService`): follow the [basemap contract](../../docs/map-system.md#basemap-provider).
 - Auth gating must not treat wallet-only presence as a logged-in account (`AuthGatingService` is token based); app-lock should only activate when PIN/biometric is configured.
 
 ## Keeping this file true

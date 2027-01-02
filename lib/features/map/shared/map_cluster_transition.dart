@@ -75,26 +75,6 @@ String kubusClusterTopologySignature(
   return parts.join('|');
 }
 
-/// Regroup progress (0..1) of one feature from its own entry opacity.
-///
-/// A soft regroup entrance runs from [startOpacity] to 1. Viewport entry state
-/// is intentionally sparse: off-screen features are kept at opacity zero so
-/// they do not animate when panning, and a first-time entrance starts from
-/// zero. A feature below [startOpacity] is therefore not part of the regroup
-/// and is drawn at its target, so it can never pin itself, or anything else,
-/// to an old origin. Each feature progresses on its own, which lets a
-/// dissolving cluster fan out in a staggered wave.
-double kubusClusterRegroupFeatureProgress({
-  required double entryOpacity,
-  required double startOpacity,
-}) {
-  if (startOpacity >= 1.0) return 1.0;
-  if (entryOpacity < startOpacity) return 1.0;
-  return ((entryOpacity - startOpacity) / (1.0 - startOpacity))
-      .clamp(0.0, 1.0)
-      .toDouble();
-}
-
 /// Spatial topology motion owns its clock; a loaded marker's entry opacity is
 /// already one and cannot serve as the clock for a later split or merge.
 class KubusClusterTopologyTransition {

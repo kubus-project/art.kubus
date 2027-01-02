@@ -44,6 +44,7 @@ import 'package:art_kubus/services/telemetry/telemetry_service.dart';
 import 'package:art_kubus/services/wallet_session_sync_dependencies.dart';
 import 'package:art_kubus/services/wallet_session_sync_service.dart';
 import 'package:art_kubus/services/stored_wallet_address.dart';
+import 'package:art_kubus/utils/auth_wallet_result_normalizer.dart';
 import 'package:art_kubus/utils/pending_action_copy.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/auth_entry_controls.dart';
@@ -149,7 +150,6 @@ class _VerificationDraftRecord {
 class OnboardingFlowScreen extends StatefulWidget {
   const OnboardingFlowScreen({
     super.key,
-    this.forceDesktop = false,
     this.initialStepId,
     this.completionRoute,
     this.completionArguments,
@@ -163,7 +163,6 @@ class OnboardingFlowScreen extends StatefulWidget {
         OnboardingCompletionNavigation.replaceWithDestination,
   });
 
-  final bool forceDesktop;
   final String? initialStepId;
   final String? completionRoute;
   final Object? completionArguments;
@@ -1778,15 +1777,12 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     return owner.current;
   }
 
-  void _showVerificationSnack(
-    String message, {
-    KubusSnackBarTone tone = KubusSnackBarTone.neutral,
-  }) {
+  void _showVerificationSnack(String message) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.showKubusSnackBar(
       SnackBar(content: Text(message)),
-      tone: tone,
+      tone: KubusSnackBarTone.warning,
     );
   }
 
@@ -1850,7 +1846,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       profile = null;
     }
     final persona = _selectedPersona ?? profile?.userPersona;
-    final approvalStatus = _introductionApprovalStatus(persona);
     return const IntroductionJourney().describe(
       IntroductionJourneyInput(
         accountState: _isResumingIntroduction
@@ -1859,7 +1854,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         resumeInterruptedJourney: _isResumingIntroduction,
         hasKeptAction: _hasKeptAction,
         personKind: persona,
-        approvalStatus: approvalStatus,
         walletNeeded: widget.requiresWalletSetup ||
             _accountRequiresWalletSetup ||
             _shouldOfferWalletBackupIntro,
@@ -2024,7 +2018,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             permission == LocationPermission.always;
         if (granted) _webLocationGrantedOverride = true;
         if (granted) return true;
-      } catch (_) {}
+      } catch (_) {
+        // The second permission API supplies the browser fallback result.
+      }
 
       // Fallback: keep UI accurate if Geolocator.checkPermission() is stale on
       // some browsers by consulting permission_handler as a secondary signal.
@@ -2113,7 +2109,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     var notificationEnabled = false;
     try {
       locationEnabled = await _isLocationPermissionGranted();
-    } catch (_) {}
+    } catch (_) {
+      // Permission status remains false when its platform query fails.
+    }
 
     if (!owner.current || requestEpoch != _permissionStatusEpoch) return;
     if (kIsWeb) {
@@ -2629,15 +2627,21 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             } else {
               await requestWebNotificationPermission();
             }
-          } catch (_) {}
+          } catch (_) {
+            // Permission denial is reflected by the status reload below.
+          }
         } else {
           try {
             await Permission.notification.request();
-          } catch (_) {}
+          } catch (_) {
+            // Permission denial is reflected by the status reload below.
+          }
           if (!owner.current) return;
           try {
             await PushNotificationService().requestPermission();
-          } catch (_) {}
+          } catch (_) {
+            // Permission denial is reflected by the status reload below.
+          }
         }
       } else if (permission == Permission.location) {
         final result = await GeolocatorWalkingLocationService.shared
@@ -2649,7 +2653,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       } else {
         try {
           await permission.request();
-        } catch (_) {}
+        } catch (_) {
+          // The next status reload records that permission was not granted.
+        }
       }
 
       if (!owner.current) return;
@@ -2945,7 +2951,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
         try {
           await Provider.of<PendingActionProvider>(context, listen: false)
               .waitForEmailConfirmation();
-        } catch (_) {}
+        } catch (_) {
+          // A failed email wait does not cancel the retained onboarding action.
+        }
       }
       if (!owner.current) return;
       if (_steps.contains(_OnboardingStep.account)) {
@@ -2966,23 +2974,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
   }
 
   Future<void> _handleEmbeddedSignInNeedsVerification(String email) async {
-    await _setPendingVerificationAndRoute(
-      email,
-      completeAccountStep: false,
-      pendingAccountCreation: false,
-    );
+    await _setPendingVerificationAndRoute(email);
   }
 
-  Future<void> _setPendingVerificationAndRoute(
-    String email, {
-    required bool completeAccountStep,
-    bool? pendingAccountCreation,
-  }) async {
+  Future<void> _setPendingVerificationAndRoute(String email) async {
     final owner = _actionOwner();
     _setPendingEmailVerification(email);
-    if (pendingAccountCreation != null) {
-      _pendingAccountCreationForVerification = pendingAccountCreation;
-    }
+    _pendingAccountCreationForVerification = false;
     final writeBefore = _draftWrite;
     final accountKey = AccountIdentity.accountKey.trim();
     try {
@@ -2991,7 +2989,9 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.reload();
-      } catch (_) {}
+      } catch (_) {
+        // The stale draft owner check below prevents a cross-account restore.
+      }
     }
     if (!owner.current ||
         !mounted ||
@@ -3005,10 +3005,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     // generation above distinguish it from a cancelled or superseded attempt.
     _refreshAuthDerivedSteps();
     await _jumpToVerifyStep();
-    if (!owner.current) return;
-    if (completeAccountStep && _steps.contains(_OnboardingStep.account)) {
-      await _markCompleted(_OnboardingStep.account);
-    }
   }
 
   Future<void> _handleEmbeddedSignInSuccess(
@@ -3037,15 +3033,10 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       _finishSignInPromptShown = false;
       if (authDecision.isEmailMismatch) {
         _showVerificationSnack(
-          l10n.onboardingFlowVerificationDifferentAccountWarning(
-              authDecision.normalizedPendingEmail ?? ''),
-          tone: KubusSnackBarTone.warning,
-        );
+            l10n.onboardingFlowVerificationDifferentAccountWarning(
+                authDecision.normalizedPendingEmail ?? ''));
       } else if (authDecision.isMissingEmail) {
-        _showVerificationSnack(
-          l10n.onboardingFlowVerifySessionMismatch,
-          tone: KubusSnackBarTone.warning,
-        );
+        _showVerificationSnack(l10n.onboardingFlowVerifySessionMismatch);
       }
       _refreshAuthDerivedSteps();
       if (!await _persistLocalDrafts(owner) || !owner.current) return;
@@ -3396,8 +3387,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             _endCapturedSignIn();
             if (!_finishSignInPromptShown) {
               _finishSignInPromptShown = true;
-              _showVerificationSnack(l10n.onboardingFlowVerifySignInPrompt,
-                  tone: KubusSnackBarTone.warning);
+              _showVerificationSnack(l10n.onboardingFlowVerifySignInPrompt);
             }
             return;
           }
@@ -3621,7 +3611,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
             style: KubusFamilyType.of(dialogContext).heading,
           ),
           content: MnemonicRevealContent(
-            embedded: true,
             onCompleted: () => Navigator.of(dialogContext).pop(true),
             onClose: () => Navigator.of(dialogContext).pop(false),
           ),
@@ -4095,7 +4084,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
                       : l10n.onboardingFlowVerifyLastBody,
                   email: _pendingVerificationEmail,
                   isVerified: _emailVerifiedConfirmed,
-                  isSignedIn: Provider.of<ProfileProvider>(context).isSignedIn,
                   requiresFinishSignIn: _verificationRequired &&
                       _emailVerifiedConfirmed &&
                       !_sessionMatchesPendingVerificationEmail(),
@@ -4311,16 +4299,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
       PendingActionType.supportReply =>
         '',
     };
-    final emailWaitLine = l10n.introActionWaitLine(
-      verb,
-      _keptActionTarget(l10n, action),
-    );
     return PendingActionCopy.accountStep(
-      localeName: l10n.localeName,
-      actionType: action.actionType,
-      status: action.status,
-      beforeMethodLine: l10n.introActionBeforeMethod,
-      emailWaitLine: emailWaitLine,
+      l10n,
+      action,
+      emailWaitLine: l10n.introActionWaitLine(
+        verb,
+        _keptActionTarget(l10n, action),
+      ),
     );
   }
 
@@ -4330,10 +4315,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen>
     String target,
   ) {
     if (action == null) return l10n.introHelloWaitHeadline;
-    final readySentence = PendingActionCopy.ready(
-      l10n.localeName,
-      action.actionType,
-    );
+    final readySentence = PendingActionCopy.ready(l10n, action.actionType);
     if (readySentence != null) return readySentence;
     return switch (action.actionType) {
       PendingActionType.save => l10n.introHelloActionSaved(target),
@@ -4824,7 +4806,6 @@ class _VerifyEmailStep extends StatelessWidget {
     required this.body,
     required this.email,
     required this.isVerified,
-    required this.isSignedIn,
     required this.requiresFinishSignIn,
     required this.isRefreshingVerification,
     required this.onRefreshVerification,
@@ -4837,7 +4818,6 @@ class _VerifyEmailStep extends StatelessWidget {
   final String body;
   final String? email;
   final bool isVerified;
-  final bool isSignedIn;
   final bool requiresFinishSignIn;
   final bool isRefreshingVerification;
   final Future<void> Function() onRefreshVerification;
@@ -4854,7 +4834,6 @@ class _VerifyEmailStep extends StatelessWidget {
         body: body,
         email: normalizedEmail,
         isVerified: isVerified,
-        isSignedIn: isSignedIn,
         requiresFinishSignIn: requiresFinishSignIn,
         isRefreshingVerification: isRefreshingVerification,
         onRefreshVerification: onRefreshVerification,
@@ -4872,7 +4851,6 @@ class _InlineVerificationPanel extends StatefulWidget {
     required this.body,
     required this.email,
     required this.isVerified,
-    required this.isSignedIn,
     required this.requiresFinishSignIn,
     required this.isRefreshingVerification,
     required this.onRefreshVerification,
@@ -4885,7 +4863,6 @@ class _InlineVerificationPanel extends StatefulWidget {
   final String body;
   final String email;
   final bool isVerified;
-  final bool isSignedIn;
   final bool requiresFinishSignIn;
   final bool isRefreshingVerification;
   final Future<void> Function() onRefreshVerification;
@@ -5055,30 +5032,6 @@ class _FinishVerificationSignInPanelState
   bool _submitting = false;
   String? _inlineError;
 
-  bool _isEmailPasswordNotConfigured(BackendApiRequestException error) {
-    if (error.statusCode != 400) {
-      return false;
-    }
-    try {
-      final decoded = jsonDecode((error.body ?? '').toString().trim());
-      if (decoded is Map<String, dynamic>) {
-        final code =
-            (decoded['errorCode'] ?? '').toString().trim().toUpperCase();
-        if (code == 'EMAIL_PASSWORD_NOT_CONFIGURED') {
-          return true;
-        }
-        final rawError =
-            (decoded['error'] ?? '').toString().trim().toLowerCase();
-        if (rawError.contains('password not set for this account')) {
-          return true;
-        }
-      }
-    } catch (_) {
-      // Ignore parse errors and fall back to false.
-    }
-    return false;
-  }
-
   @override
   void dispose() {
     _passwordController.dispose();
@@ -5131,7 +5084,7 @@ class _FinishVerificationSignInPanelState
         return;
       }
       // As on sign-in: never which of the two, nor whether there is a password.
-      if (error.statusCode == 401 || _isEmailPasswordNotConfigured(error)) {
+      if (error.statusCode == 401 || emailPasswordMissing(error)) {
         setState(() {
           _inlineError = AuthEmailSignInAlternatives.fromConfig()
               .refusedEmailSignInMessage(l10n);

@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../widgets/inline_loading.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import 'package:latlong2/latlong.dart';
@@ -34,7 +33,6 @@ import '../../utils/kubus_family_tokens.dart';
 import '../../utils/kubus_entity_semantics.dart';
 import '../../utils/map_coordinate_rules.dart';
 import '../../utils/programme_schedule.dart';
-import '../../utils/programme_clock.dart';
 import '../../utils/poap_eligibility.dart';
 import '../../widgets/creator/creator_poap_section.dart'
     show localizedPoapRarityLabel;
@@ -215,21 +213,20 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     // The event's own POAP and linked exhibitions are independent sections;
     // their failures stay local and never block the page.
     try {
-      await events.fetchEventPoap(widget.eventId, force: true);
+      await events.fetchEventPoap(widget.eventId);
     } catch (e) {
       debugPrint('EventDetailScreen: event POAP load failed: $e');
       if (current()) setState(() => _eventPoapFailed = true);
     }
     if (superseded()) return;
     try {
-      await events.loadEventExhibitions(widget.eventId, refresh: true);
+      await events.loadEventExhibitions(widget.eventId);
       if (superseded()) return;
       final loadedExhibitions = events.exhibitionsForEvent(widget.eventId);
       try {
         await Future.wait(
           loadedExhibitions.map(
-            (exhibition) =>
-                exhibitions.fetchExhibitionPoap(exhibition.id, force: true),
+            (exhibition) => exhibitions.fetchExhibitionPoap(exhibition.id),
           ),
         );
       } catch (e) {
@@ -478,7 +475,7 @@ class _EventDetailScreenState extends State<EventDetailScreen>
     unawaited(
       context
           .read<EventsProvider>()
-          .loadEventExhibitions(widget.eventId, refresh: true)
+          .loadEventExhibitions(widget.eventId)
           .catchError((_) => const <Exhibition>[]),
     );
   }
@@ -976,24 +973,7 @@ class _EventDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final material = MaterialLocalizations.of(context);
-    final use24Hours = programmeUses24HourClock(
-      isBrowser: kIsWeb,
-      devicePreference: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    final schedule = ProgrammeScheduleProjection.forEvent(
-      event,
-      locale: l10n.localeName,
-      now: DateTime.now(),
-      use24HourFormat: use24Hours,
-      formatTime: (value, {required use24HourFormat}) =>
-          material.formatTimeOfDay(
-        TimeOfDay.fromDateTime(value),
-        alwaysUse24HourFormat: use24HourFormat,
-      ),
-      words: ProgrammeRangeWords.of(l10n),
-      formatZone: l10n.eventDetailScheduleTimeZone,
-    );
+    final schedule = RecordWhen.eventForContext(context, event);
     final venue = event.venue;
     final venueInstitutionId = event.hasVerifiedVenue
         ? event.locationProvenance?.institutionId ?? venue?.id
@@ -1436,7 +1416,6 @@ class _EventPoapCard extends StatelessWidget {
     if (status.linkedMarkerCount > 0) {
       contextItems.add(
         DetailContextItem(
-          icon: Icons.route_outlined,
           value: status.linkedMarkerCount.toString(),
           label: l10n.exhibitionDetailPoapLinkedMarkersLabel,
         ),
@@ -1445,7 +1424,6 @@ class _EventPoapCard extends StatelessWidget {
     if (status.latestAttendanceAt != null) {
       contextItems.add(
         DetailContextItem(
-          icon: Icons.schedule_outlined,
           value: MaterialLocalizations.of(
             context,
           ).formatMediumDate(status.latestAttendanceAt!.toLocal()),
@@ -1770,7 +1748,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.proofType?.trim().isNotEmpty == true) {
         items.add(
           DetailContextItem(
-            icon: Icons.verified_outlined,
             value: l10n.exhibitionDetailPoapProofTypeMarkerAttendance,
           ),
         );
@@ -1778,7 +1755,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.linkedMarkerCount > 0) {
         items.add(
           DetailContextItem(
-            icon: Icons.route_outlined,
             value: poap.linkedMarkerCount.toString(),
             label: l10n.exhibitionDetailPoapLinkedMarkersLabel,
           ),
@@ -1787,7 +1763,6 @@ class _LinkedExhibitionPoapSection extends StatelessWidget {
       if (poap.latestAttendanceAt != null) {
         items.add(
           DetailContextItem(
-            icon: Icons.schedule_outlined,
             value: MaterialLocalizations.of(
               context,
             ).formatMediumDate(poap.latestAttendanceAt!.toLocal()),

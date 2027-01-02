@@ -27,9 +27,6 @@ class MetaConversionAdapter {
   bool _initialized = false;
   bool _active = false;
 
-  /// True when the pixel is configured, permitted and loaded.
-  bool get isActive => _active;
-
   /// Configured at build time: `--dart-define=META_PIXEL_ID=<id>`.
   static String get pixelId => AppConfig.metaPixelId;
 

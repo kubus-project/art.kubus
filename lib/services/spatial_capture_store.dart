@@ -97,9 +97,7 @@ class InterruptedSpatialCapture {
     required this.transferred,
     required this.state,
     this.artworkId,
-    this.markerId,
     this.capturedBy,
-    this.byteSize = 0,
     this.draftId,
     this.ownerAccountId,
   });
@@ -116,9 +114,7 @@ class InterruptedSpatialCapture {
 
   final SpatialCaptureDirectoryState state;
   final String? artworkId;
-  final String? markerId;
   final String? capturedBy;
-  final int byteSize;
 
   /// The signed-in account that started the recording. Null for earlier builds.
   final String? ownerAccountId;
@@ -174,11 +170,6 @@ class SpatialCaptureStore {
   @visibleForTesting
   static Future<void> Function(String captureId, String relativePath)?
       beforeAnyAtomicRenameForTesting;
-
-  /// How long a capture directory with no usable samples is kept before it is
-  /// treated as debris. Long enough that a capture opened seconds ago is never
-  /// swept out from under a live session.
-  static const Duration emptyCaptureGrace = Duration(hours: 6);
 
   /// Enough missing paths for the user to act on, bounded so a badly damaged
   /// capture cannot produce an unbounded error.
@@ -667,13 +658,10 @@ class SpatialCaptureStore {
   /// The incremental index already survives a crash; this writes the canonical
   /// `frames.json` the transfer and the node consume.
   Future<void> writeManifest({
-    bool transferred = false,
     Map<String, dynamic> extra = const <String, dynamic>{},
   }) async {
     if (_discarded) return;
-    _state = transferred
-        ? SpatialCaptureDirectoryState.transferred
-        : SpatialCaptureDirectoryState.captured;
+    _state = SpatialCaptureDirectoryState.captured;
     if (extra.isNotEmpty) {
       _manifestExtra = <String, dynamic>{..._manifestExtra, ...extra};
     }
@@ -1026,6 +1014,9 @@ class SpatialCaptureStore {
   /// been finished, because the manifest is written up front. One a session
   /// still holds ([heldCaptureIds]) is found too, but its half-written files
   /// belong to that session and are left alone.
+  ///
+  /// [allAccounts] is for tests that look at every recording on disk; the app
+  /// reads only the recordings of the account that is signed in.
   static Future<List<InterruptedSpatialCapture>> findInterrupted({
     Directory? root,
     bool allAccounts = false,
@@ -1082,12 +1073,8 @@ class SpatialCaptureStore {
             transferred: state == SpatialCaptureDirectoryState.transferred,
             state: state,
             artworkId: json['artworkId']?.toString(),
-            markerId: json['markerId']?.toString(),
             capturedBy:
                 metadata is Map ? metadata['capturedBy']?.toString() : null,
-            byteSize: metadata is Map && metadata['byteSize'] is int
-                ? metadata['byteSize'] as int
-                : 0,
             draftId: json['draftId']?.toString(),
             ownerAccountId: ownerAccountId,
           ),
@@ -1178,57 +1165,6 @@ class SpatialCaptureStore {
     final size = await file.length();
     return size > 0 ? size : null;
   }
-
-  /// Reclaims capture directories that are safe to remove.
-  ///
-  /// The policy, stated once so implementation and comment cannot drift:
-  ///
-  /// - A capture that reached the node is deleted once [retention] has passed.
-  ///   The node holds it; the local copy is a temporary staging artifact.
-  /// - A capture that never reached the node and holds at least one sample is
-  ///   **never** deleted here, at any age. It is unrecoverable user work, and
-  ///   only an explicit discard removes it.
-  /// - A directory with no usable samples is debris — an aborted open, or a
-  ///   capture killed before its first frame — and is removed once
-  ///   [emptyCaptureGrace] has passed so it cannot race a live session.
-  /// - An untransferred directory whose pictures cannot be read is kept: a
-  ///   failed read says nothing about what the directory holds.
-  ///
-  /// Returns the number of directories removed.
-  static Future<int> cleanUp({
-    Directory? root,
-    Duration retention = const Duration(days: 7),
-    DateTime? now,
-  }) async {
-    final at = now ?? DateTime.now().toUtc();
-    var removed = 0;
-    for (final capture
-        in await findInterrupted(root: root, allAccounts: true)) {
-      final age = at.difference(capture.startedAt);
-      final bool deletable;
-      if (capture.transferred) {
-        deletable = age > retention;
-      } else if (capture.sampleCount > 0) {
-        // Untransferred user work is never reclaimed by age.
-        deletable = false;
-      } else if (!capture.picturesReadable) {
-        // A folder that could not be read is not known to be empty.
-        deletable = false;
-      } else {
-        deletable = age > emptyCaptureGrace;
-      }
-      if (!deletable) continue;
-      try {
-        await capture.directory.delete(recursive: true);
-        removed++;
-      } catch (error) {
-        if (kDebugMode) {
-          AppConfig.debugPrint('SpatialCaptureStore: cleanup failed: $error');
-        }
-      }
-    }
-    return removed;
-  }
 }
 
 /// Why a capture cannot be handed to a node.
@@ -1261,8 +1197,6 @@ class SpatialSourceIncomplete implements Exception {
   final List<String> missingPaths;
   final int availableFiles;
   final int expectedFiles;
-
-  int get missingCount => expectedFiles - availableFiles;
 
   /// The code the library record stores and the UI maps to copy.
   String get code => switch (problem) {

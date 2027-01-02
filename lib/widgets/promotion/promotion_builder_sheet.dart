@@ -42,7 +42,7 @@ Future<void> showPromotionBuilderSheet({
 }) async {
   final provider = context.read<PromotionProvider>();
   if (!requestsOnly) await provider.loadRateCards(entityType);
-  if (loadRequests) await provider.loadMyRequests(force: true);
+  if (loadRequests) await provider.loadMyRequests();
   if (!context.mounted) return;
 
   await showAccountModalBottomSheet<void>(

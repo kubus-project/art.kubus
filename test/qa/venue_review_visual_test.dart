@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/product_surface_harness.dart';
 import '../support/qa_font_loader.dart';
+import 'package:art_kubus/widgets/profile/profile_edit_view.dart';
 
 /// Frames of the states changed by the review of 23 December. Set
 /// KUBUS_RUN_VISUAL_QA=1 and KUBUS_FRAMES to the folder.
@@ -121,9 +122,10 @@ void main() {
 
       await surface(RepaintBoundary(
           key: key, child: KubusProductBackground(child: edit)));
-      final dynamic editor = tester.state(find.byWidgetPredicate((w) =>
-          w is mobile.ProfileEditScreen || w is desktop.ProfileEditScreen));
-      editor.debugSetMediaSyncState(isUploadingCover: true);
+      final dynamic editor = tester.state(find.byType(ProfileEditView));
+      editor.debugControllerForTesting.debugSetMediaSyncState(
+        isUploadingCover: true,
+      );
       await tester.pump(const Duration(milliseconds: 300));
       await capture('edit-uploading-$tag');
 

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../providers/glass_capabilities_provider.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/app_color_utils.dart';
 import '../utils/design_tokens.dart';
@@ -7,7 +6,6 @@ import '../utils/kubus_color_roles.dart';
 import 'common/kubus_family_brand.dart';
 import 'common/kubus_icon.dart';
 import 'common/kubus_focus_ring.dart';
-import 'glass_components.dart';
 import 'inline_loading.dart';
 import 'common/kubus_stock_icon.dart';
 
@@ -84,20 +82,18 @@ class _KubusButtonInteractionState extends State<_KubusButtonInteraction> {
 class KubusButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final String label;
-  final IconData? icon;
 
-  /// A drawing of the family set, in place of [icon].
+  /// A drawing of the family set beside the label.
   final KubusGlyph? glyph;
   final bool isLoading;
 
   /// When true (and not loading), the button shows a restrained success
-  /// check next to the label instead of [icon].
+  /// check next to the label instead of [glyph].
   final bool isSuccess;
   final bool isFullWidth;
   final Color? backgroundColor;
   final Color? foregroundColor;
   final KubusButtonVariant variant;
-  final bool useGlassOverlay;
 
   /// The family's flat form control: square, 55 high, 17 px label, and a
   /// 2 px ink outline when it is not the filled action.
@@ -110,7 +106,6 @@ class KubusButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     required this.label,
-    this.icon,
     this.glyph,
     this.isLoading = false,
     this.isSuccess = false,
@@ -118,7 +113,6 @@ class KubusButton extends StatelessWidget {
     this.backgroundColor,
     this.foregroundColor,
     this.variant = KubusButtonVariant.primary,
-    this.useGlassOverlay = false,
     this.form = false,
     this.horizontalPadding,
   });
@@ -135,8 +129,6 @@ class KubusButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final allowBlur = useGlassOverlay &&
-        GlassCapabilitiesProvider.watchAllowBlurEnabled(context);
     final isEnabled = !isLoading && onPressed != null;
     // A running button keeps its full strength; only this one looks off.
     final unavailable = !isLoading && onPressed == null;
@@ -199,8 +191,6 @@ class KubusButton extends StatelessWidget {
         form ? effectiveBackground : Colors.transparent,
     };
 
-    final displayIcon = isSuccess && !isLoading ? Icons.check_rounded : icon;
-
     final text = KubusFamilyBrandText(
       label,
       textAlign: TextAlign.center,
@@ -228,8 +218,8 @@ class KubusButton extends StatelessWidget {
               if (glyph != null && !isSuccess) ...[
                 KubusIcon(glyph!, size: 24, color: effectiveForeground),
                 const SizedBox(width: KubusSpacing.sm),
-              ] else if (displayIcon != null) ...[
-                KubusStockIcon(displayIcon, size: 20),
+              ] else if (isSuccess) ...[
+                const KubusStockIcon(Icons.check_rounded, size: 20),
                 const SizedBox(width: KubusSpacing.sm),
               ],
               // A form's button grows to a second line; the others shrink
@@ -276,25 +266,16 @@ class KubusButton extends StatelessWidget {
       child: content,
     );
 
-    final buttonSurface = allowBlur && !unavailable
-        ? LiquidGlassPanel(
-            padding: EdgeInsets.zero,
-            margin: EdgeInsets.zero,
-            borderRadius: radius,
-            showBorder: false,
-            backgroundColor: effectiveBackground.withValues(alpha: 0.84),
-            child: buttonChild,
-          )
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              // A caller's pale surface must not show what is behind.
-              color: hasFill
-                  ? effectiveBackground.withValues(alpha: 1)
-                  : Colors.transparent,
-              borderRadius: radius,
-            ),
-            child: buttonChild,
-          );
+    final buttonSurface = DecoratedBox(
+      decoration: BoxDecoration(
+        // A caller's pale surface must not show what is behind.
+        color: hasFill
+            ? effectiveBackground.withValues(alpha: 1)
+            : Colors.transparent,
+        borderRadius: radius,
+      ),
+      child: buttonChild,
+    );
 
     final button = KubusFocusRing(
       borderRadius: radius,
@@ -305,9 +286,7 @@ class KubusButton extends StatelessWidget {
           decoration: BoxDecoration(
             // Fill and edge of one colour are one surface: at a fractional
             // width the ground would show between them (N216).
-            color: hasFill &&
-                    borderColor == effectiveBackground &&
-                    !(allowBlur && !unavailable)
+            color: hasFill && borderColor == effectiveBackground
                 ? borderColor.withValues(alpha: 1)
                 : null,
             borderRadius: radius,
@@ -325,256 +304,5 @@ class KubusButton extends StatelessWidget {
       return SizedBox(width: double.infinity, child: button);
     }
     return button;
-  }
-}
-
-class KubusOutlineButton extends StatelessWidget {
-  final VoidCallback? onPressed;
-  final String label;
-  final IconData? icon;
-  final bool isLoading;
-  final bool isFullWidth;
-
-  const KubusOutlineButton({
-    super.key,
-    required this.onPressed,
-    required this.label,
-    this.icon,
-    this.isLoading = false,
-    this.isFullWidth = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final isEnabled = !isLoading && onPressed != null;
-
-    final unavailable = !isLoading && onPressed == null;
-    final contentColor =
-        unavailable ? KubusButton.disabledLabel(context) : roles.foreground;
-    final borderColor =
-        unavailable ? KubusFamilyColors.of(context).secondary : roles.rule;
-
-    final radius = KubusRadius.circular(KubusRadius.control);
-
-    Widget content = isLoading
-        ? Semantics(
-            label: label,
-            child: SizedBox(
-              height: 20,
-              width: 20,
-              child: InlineLoading(tileSize: 4, color: contentColor),
-            ),
-          )
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  KubusStockIcon(icon, size: 20),
-                  const SizedBox(width: KubusSpacing.sm),
-                ],
-                KubusFamilyBrandText(
-                  label,
-                  style: KubusTypography.textTheme.labelLarge?.copyWith(
-                    color: contentColor,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          );
-
-    final button = KubusFocusRing(
-      borderRadius: radius,
-      enabled: isEnabled,
-      child: _KubusButtonInteraction(
-        enabled: isEnabled,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: Border.all(color: borderColor),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: roles.surface,
-              borderRadius: radius,
-            ),
-            child: OutlinedButton(
-              onPressed: isLoading ? null : onPressed,
-              style: ButtonStyle(
-                foregroundColor: WidgetStatePropertyAll(contentColor),
-                backgroundColor:
-                    const WidgetStatePropertyAll(Colors.transparent),
-                overlayColor: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.focused)) {
-                    return roles.focus.withValues(alpha: 0.22);
-                  }
-                  if (states.contains(WidgetState.hovered) ||
-                      states.contains(WidgetState.pressed)) {
-                    return roles.foreground.withValues(alpha: 0.08);
-                  }
-                  return Colors.transparent;
-                }),
-                shadowColor: const WidgetStatePropertyAll(Colors.transparent),
-                side: const WidgetStatePropertyAll(BorderSide.none),
-                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(
-                  horizontal: KubusSpacing.lg,
-                  vertical: KubusSpacing.md,
-                )),
-                shape: WidgetStatePropertyAll(RoundedRectangleBorder(
-                  borderRadius: radius,
-                )),
-              ),
-              child: content,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (isFullWidth) {
-      return SizedBox(width: double.infinity, child: button);
-    }
-    return button;
-  }
-}
-
-/// Icon-only action in the same geometry as [KubusButton]: a restrained
-/// rounded rectangle ([KubusRadius.control]), never a circle.
-///
-/// Use it for compact actions whose meaning is carried by an icon and a
-/// tooltip: Send, attach, copy, more. Variants, hover, focus, pressed,
-/// disabled and loading states match [KubusButton]. Glass icon buttons on the
-/// map keep [KubusGlassIconButton].
-class KubusIconActionButton extends StatelessWidget {
-  const KubusIconActionButton({
-    super.key,
-    required this.icon,
-    required this.onPressed,
-    required this.tooltip,
-    this.variant = KubusButtonVariant.primary,
-    this.isLoading = false,
-    this.size = KubusSizes.iconActionSize,
-    this.iconSize = 20,
-  });
-
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  /// Tooltip and accessible name. Required: an icon alone is not a label.
-  final String tooltip;
-  final KubusButtonVariant variant;
-  final bool isLoading;
-
-  /// Edge length of the square hit area. 48 keeps the touch target the
-  /// composer rows need; never below 44.
-  final double size;
-  final double iconSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    final isEnabled = !isLoading && onPressed != null;
-    final edge = size < 44 ? 44.0 : size;
-    final radius = KubusRadius.circular(KubusRadius.control);
-
-    final background = switch (variant) {
-      KubusButtonVariant.primary => roles.active,
-      KubusButtonVariant.secondary => roles.surfaceRaised,
-      KubusButtonVariant.quiet => Colors.transparent,
-      KubusButtonVariant.contextual => roles.surfaceRaised,
-      KubusButtonVariant.accent => roles.userAccent,
-      KubusButtonVariant.destructive => roles.destructive,
-    };
-    final enabledForeground = switch (variant) {
-      KubusButtonVariant.primary => roles.onActive,
-      KubusButtonVariant.secondary ||
-      KubusButtonVariant.quiet ||
-      KubusButtonVariant.contextual =>
-        roles.foreground,
-      KubusButtonVariant.accent => roles.onUserAccent,
-      KubusButtonVariant.destructive => roles.onDestructive,
-    };
-    final family = KubusFamilyColors.of(context);
-    final unavailable = !isLoading && onPressed == null;
-    final outlined = variant == KubusButtonVariant.secondary;
-    final foreground = unavailable
-        ? KubusButton.disabledLabel(context,
-            filled: !outlined && variant != KubusButtonVariant.quiet)
-        : enabledForeground;
-    final borderColor = !outlined
-        ? Colors.transparent
-        : (unavailable ? family.secondary : roles.rule);
-    final fill = variant == KubusButtonVariant.quiet
-        ? Colors.transparent
-        : (unavailable && !outlined ? family.offset : background);
-
-    Widget button = KubusFocusRing(
-      borderRadius: radius,
-      enabled: isEnabled,
-      child: _KubusButtonInteraction(
-        enabled: isEnabled,
-        child: Material(
-          color: Colors.transparent,
-          child: Ink(
-            width: edge,
-            height: edge,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: radius,
-              border: Border.all(
-                color: borderColor,
-                width: KubusSizes.hairline,
-              ),
-            ),
-            child: InkWell(
-              borderRadius: radius,
-              onTap: isEnabled ? onPressed : null,
-              excludeFromSemantics: true,
-              mouseCursor: isEnabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
-              overlayColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.focused)) {
-                  return roles.focus.withValues(alpha: 0.22);
-                }
-                if (states.contains(WidgetState.pressed)) {
-                  return foreground.withValues(alpha: 0.14);
-                }
-                if (states.contains(WidgetState.hovered)) {
-                  return foreground.withValues(alpha: 0.07);
-                }
-                return Colors.transparent;
-              }),
-              child: Center(
-                child: isLoading
-                    ? SizedBox(
-                        width: iconSize,
-                        height: iconSize,
-                        child: InlineLoading(tileSize: 4, color: foreground),
-                      )
-                    : KubusStockIcon(icon, size: iconSize, color: foreground),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    button = Semantics(
-      button: true,
-      enabled: isEnabled,
-      label: tooltip,
-      onTap: isEnabled ? onPressed : null,
-      child: button,
-    );
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      child: button,
-    );
   }
 }

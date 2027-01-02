@@ -78,8 +78,7 @@ extension _DesktopFeed on _DesktopCommunityScreenState {
                                   hintText: l.desktopCommunitySearchHint,
                                   semanticsLabel: l.commonSearch,
                                   onSubmitted: _handleSearchSubmit,
-                                  autofocus: true,
-                                  flat: true),
+                                  autofocus: true),
                               const SizedBox(height: KubusSpace.s13)
                             ],
                             _composer(theme),

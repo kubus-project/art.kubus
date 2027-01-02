@@ -30,5 +30,6 @@ and network conditions before delivery is committed. Validation must prove first
 meaningful frame, peak memory, bytes transferred, Range/ETag behaviour, capability
 expiry, asset integrity, fallback, disk-capacity replication and cleanup using
 those assets. Unit tests, Docker smoke, real GPU, physical Android and production
-are distinct evidence classes. Product priority and status remain in the
-[Roadmap](ROADMAP.md).
+are distinct evidence classes. The path from a phone capture to an imported
+reconstruction counts as proven only after acceptance on a real Android device.
+Product priority and status remain in the [Roadmap](ROADMAP.md).

@@ -51,10 +51,10 @@ InputDecoration messageFieldDecoration(BuildContext context, {String? hint}) {
 }
 
 /// "Today", "Yesterday", or the date the messages under it were written on.
-String threadDayLabel(BuildContext context, DateTime at, {DateTime? now}) {
+String threadDayLabel(BuildContext context, DateTime at) {
   final l10n = AppLocalizations.of(context)!;
   final local = at.toLocal();
-  final today = now ?? DateTime.now();
+  final today = DateTime.now();
   final days = DateTime.utc(today.year, today.month, today.day)
       .difference(DateTime.utc(local.year, local.month, local.day))
       .inDays;

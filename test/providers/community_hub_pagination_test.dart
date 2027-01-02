@@ -36,13 +36,12 @@ class _ScriptedCommunityApi implements BackendApiService {
   @override
   Future<List<CommunityGroupSummary>> listCommunityGroups({
     int page = 1,
-    int limit = 20,
     String? search,
     void Function()? onDispatch,
   }) async {
     onDispatch?.call();
     requestedSearches.add(search);
-    return _take<List<CommunityGroupSummary>>(_ListKind.groups, page, limit);
+    return _take<List<CommunityGroupSummary>>(_ListKind.groups, page, 20);
   }
 
   @override
@@ -621,7 +620,6 @@ class _LateDispatchApi implements BackendApiService {
   @override
   Future<List<CommunityGroupSummary>> listCommunityGroups({
     int page = 1,
-    int limit = 20,
     String? search,
     void Function()? onDispatch,
   }) async {

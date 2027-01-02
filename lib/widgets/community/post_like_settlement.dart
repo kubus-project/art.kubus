@@ -33,6 +33,33 @@ void applyOptimisticPostLike(CommunityPost post) {
   post.likeCount = post.likeCount + 1;
 }
 
+Iterable<CommunityPost> feedCopiesOf(
+  String id,
+  Iterable<List<CommunityPost>> feeds,
+) sync* {
+  final seen = Set<CommunityPost>.identity();
+  for (final feed in feeds) {
+    for (final post in feed) {
+      if (post.id == id && seen.add(post)) yield post;
+    }
+  }
+}
+
+void applyFeedLike(
+  Iterable<CommunityPost> copies,
+  PostLikeSnapshot? confirmed,
+  ValueChanged<CommunityPost> publish,
+) {
+  for (final post in copies) {
+    if (confirmed == null) {
+      applyOptimisticPostLike(post);
+    } else {
+      applyConfirmedPostLike(post, confirmed);
+    }
+    publish(post);
+  }
+}
+
 /// Reports each like a continuation applies, once, to a feed or post screen.
 ///
 /// Attaching starts from the provider's current revision, so settlements that

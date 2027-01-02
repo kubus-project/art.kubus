@@ -104,16 +104,11 @@ class MapMarkerOverviewNode {
 class MapMarkerOverview {
   const MapMarkerOverview({
     required this.zoom,
-    required this.level,
     required this.total,
     required this.nodes,
   });
 
   final double zoom;
-
-  /// The grid level the server used (it may be coarser than the zoom asked for
-  /// when the viewport was unusually large).
-  final int level;
 
   /// Sum of the node counts: the markers the overview represents.
   final int total;
@@ -129,7 +124,6 @@ class MapMarkerOverview {
     ];
     return MapMarkerOverview(
       zoom: (raw['zoom'] as num?)?.toDouble() ?? 0,
-      level: (raw['level'] as num?)?.toInt() ?? 0,
       total: nodes.fold<int>(0, (sum, node) => sum + node.count),
       nodes: List<MapMarkerOverviewNode>.unmodifiable(nodes),
     );

@@ -31,7 +31,6 @@ class AppRefreshProvider extends ChangeNotifier {
   int get communityVersion => _communityVersion;
   int get portfolioVersion => _portfolioVersion;
   bool get isAppForeground => _isAppForeground;
-  Map<String, int> get debugCounters => Map.unmodifiable(_debugCounters);
 
   void setAppForeground(bool isForeground) {
     if (_isAppForeground == isForeground) return;
@@ -154,14 +153,8 @@ class AppRefreshProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void triggerPortfolio({bool onlyIfActive = false}) {
-    if (!_shouldTrigger(
-      'portfolio',
-      onlyIfActive: onlyIfActive,
-      viewKey: viewPortfolio,
-    )) {
-      return;
-    }
+  void triggerPortfolio() {
+    if (!_shouldTrigger('portfolio')) return;
     _portfolioVersion++;
     _bumpDebug('trigger_portfolio');
     notifyListeners();

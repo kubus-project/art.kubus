@@ -48,10 +48,6 @@ class _MarkerApi extends Fake implements MarkerBackendApi {
   }
 
   @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const <ArtMarker>[];
-
-  @override
   Future<ArtMarker?> createArtMarkerRecord(
           Map<String, dynamic> payload) async =>
       null;

@@ -7,7 +7,6 @@ import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/widgets/community/community_post_card.dart';
-import 'package:art_kubus/widgets/common/kubus_stat_card.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
@@ -39,8 +38,7 @@ void main() {
       }
       var metric = false;
       element.visitAncestorElements((ancestor) {
-        metric = ancestor.widget is KubusStatCard ||
-            ancestor.widget is ProfileFactsStatistics;
+        metric = ancestor.widget is ProfileFactsStatistics;
         return !metric;
       });
       return !metric;

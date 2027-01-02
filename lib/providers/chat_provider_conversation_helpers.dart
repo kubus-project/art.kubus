@@ -73,7 +73,9 @@ Future<List<Map<String, dynamic>>> _chatProviderFetchMembers(
             'ChatProvider: cached ${list.length} members for conversation $conversationId');
         try {
           provider._safeNotifyListeners();
-        } catch (_) {}
+        } catch (_) {
+          // Cached members remain available when a disposed listener rejects notification.
+        }
         try {
           final wallets = <String>[];
           for (final m in list) {
@@ -144,10 +146,14 @@ Future<void> _chatProviderPrefetchUsersForWallets(
     }
     try {
       UserService.setUsersInCache(users);
-    } catch (_) {}
+    } catch (_) {
+      // The provider cache still holds these profiles if the shared cache is unavailable.
+    }
     try {
       provider._safeNotifyListeners(force: true);
-    } catch (_) {}
+    } catch (_) {
+      // Profile prefetch is best effort; the caller can still render the provider cache.
+    }
   } catch (e) {
     debugPrint('ChatProvider._prefetchUsersForWallets failed: $e');
   }
@@ -179,7 +185,9 @@ Future<void> _chatProviderPrefetchUsersForAccountIds(
     }
     try {
       provider._safeNotifyListeners(force: true);
-    } catch (_) {}
+    } catch (_) {
+      // The provider cache still holds these profiles if listeners cannot be notified.
+    }
   } catch (e) {
     debugPrint('ChatProvider._prefetchUsersForAccountIds failed: $e');
   }
@@ -201,10 +209,14 @@ void _chatProviderMergeUserCache(
         'ChatProvider.mergeUserCache: updated ${updated.length} users, sample=${updated.take(5).toList()}');
     try {
       provider._safeNotifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      // The provider cache remains usable if listeners cannot be notified.
+    }
     try {
       UserService.setUsersInCache(users);
-    } catch (_) {}
+    } catch (_) {
+      // This shared-cache write is secondary to the provider's own cache.
+    }
   }
 }
 

@@ -80,10 +80,6 @@ class _FakeWalletProvider extends WalletProvider {
   }
 
   @override
-  EncryptedWalletBackupDefinition? get encryptedWalletBackupDefinition =>
-      backupDefinition;
-
-  @override
   bool get hasEncryptedWalletBackup => backupDefinition != null;
 
   @override
@@ -378,7 +374,7 @@ void main() {
     );
   });
 
-  test('status headline prefers recovery phrase over passkey backup', () {
+  test('status summary prefers recovery phrase over passkey backup', () {
     const snapshot = WalletBackupStatusSnapshot(
       walletAddress: 'wallet123',
       isSignedIn: true,
@@ -391,8 +387,8 @@ void main() {
     );
 
     expect(
-      snapshot.protectionHeadline(l10n),
-      'Recovery phrase backup is still required.',
+      snapshot.settingsSummary(l10n),
+      'Recovery phrase backup still required',
     );
   });
 
@@ -437,24 +433,14 @@ void main() {
       expect(text.toLowerCase(), isNot(contains('restor')));
     }
 
-    test('walletless account is neutral on both surfaces (EN)', () {
+    test('walletless account is neutral (EN)', () {
       final walletless = snapshot();
 
       expect(
         walletless.settingsSummary(l10n),
         'No wallet linked to this account',
       );
-      expect(
-        walletless.protectionHeadline(l10n),
-        'No wallet is linked to this account.',
-      );
-      expect(
-        walletless.protectionBody(l10n),
-        'A wallet is optional. Connect one from the Wallet screen when you need wallet-based ownership or participation.',
-      );
       expectNoRestoreWording(walletless.settingsSummary(l10n));
-      expectNoRestoreWording(walletless.protectionHeadline(l10n));
-      expectNoRestoreWording(walletless.protectionBody(l10n));
     });
 
     test('walletless account is neutral in Slovenian (SL)', () {
@@ -464,11 +450,6 @@ void main() {
         walletless.settingsSummary(sl),
         'Z računom ni povezana nobena denarnica',
       );
-      expect(
-        walletless.protectionHeadline(sl),
-        'S tem računom ni povezana denarnica.',
-      );
-      expect(walletless.protectionBody(sl), isNot(contains('obnov')));
     });
 
     test('unsettled linkage shows the neutral loading copy, not restore', () {
@@ -477,13 +458,6 @@ void main() {
       expect(
         walletless.settingsSummary(l10n, linkagePending: true),
         'Checking wallet status…',
-      );
-      expect(
-        walletless.protectionHeadline(l10n, linkagePending: true),
-        'Checking wallet status…',
-      );
-      expectNoRestoreWording(
-        walletless.protectionBody(l10n, linkagePending: true),
       );
       expect(
         walletless.settingsSummary(sl, linkagePending: true),
@@ -495,8 +469,7 @@ void main() {
       const pending = WalletBackupStatusSnapshot.pending();
 
       expect(pending.settingsSummary(l10n), 'Checking wallet status…');
-      expect(pending.protectionHeadline(l10n), 'Checking wallet status…');
-      expectNoRestoreWording(pending.protectionBody(l10n));
+      expectNoRestoreWording(pending.settingsSummary(l10n));
     });
 
     test('a proven backup without a local key keeps the restore copy', () {
@@ -508,10 +481,6 @@ void main() {
       expect(
         restorable.settingsSummary(l10n),
         'Encrypted backup available to restore signing on this device',
-      );
-      expect(
-        restorable.protectionHeadline(l10n),
-        'Encrypted backup is available, but signing is not restored on this device.',
       );
       // A wallet already known on this account is not hidden by loading.
       expect(
@@ -528,12 +497,7 @@ void main() {
         readOnly.settingsSummary(l10n),
         'Read-only wallet session on this device',
       );
-      expect(
-        readOnly.protectionHeadline(l10n),
-        'This device has read-only wallet access.',
-      );
       expectNoRestoreWording(readOnly.settingsSummary(l10n));
-      expectNoRestoreWording(readOnly.protectionBody(l10n));
     });
 
     test(
@@ -555,10 +519,6 @@ void main() {
         lookupFailed.settingsSummary(l10n),
         'Read-only wallet session on this device. '
         'Backup status is unavailable right now. Try again in a moment.',
-      );
-      expect(
-        lookupFailed.protectionBody(l10n),
-        contains('Backup status is unavailable right now.'),
       );
       expect(
         lookupFailed.settingsSummary(sl),

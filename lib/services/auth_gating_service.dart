@@ -70,13 +70,12 @@ class AuthGatingService {
 
   static bool isAccessTokenValid(
     String token, {
-    Duration clockSkew = const Duration(seconds: 30),
     DateTime? nowUtc,
   }) {
     final expiry = extractJwtExpiryUtc(token);
     if (expiry == null) return true;
     final now = (nowUtc ?? DateTime.now()).toUtc();
-    return expiry.isAfter(now.add(clockSkew));
+    return expiry.isAfter(now.add(const Duration(seconds: 30)));
   }
 
   // A stored-prefs hint for routing before any provider is bound (lock screen,
@@ -114,11 +113,10 @@ class AuthGatingService {
   static StoredSessionStatus evaluateStoredSession({
     required SharedPreferences prefs,
     String? accessToken,
-    DateTime? nowUtc,
   }) {
     if (accessToken != null &&
         accessToken.trim().isNotEmpty &&
-        isAccessTokenValid(accessToken, nowUtc: nowUtc)) {
+        isAccessTokenValid(accessToken)) {
       return StoredSessionStatus.valid;
     }
     return StoredSessionStatus.invalid;

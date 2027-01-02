@@ -377,7 +377,7 @@ class _FakePromotions extends PromotionProvider {
   Future<void> loadConfig({bool force = false}) async {}
 
   @override
-  Future<void> loadMyRequests({bool force = false}) async {}
+  Future<void> loadMyRequests() async {}
 }
 
 void _expectStudioPromotionAction(WidgetTester tester, String label) {

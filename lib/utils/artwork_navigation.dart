@@ -37,7 +37,9 @@ Future<void> openArtwork(
               type: 'collectible', id: publicEntryId, pathname: Uri.base.path);
       final backingId = presentation?['backingArtworkId']?.toString().trim();
       if (backingId != null && backingId.isNotEmpty) id = backingId;
-    } catch (_) {}
+    } catch (_) {
+      // Without takeover data, the canonical route id stays in place.
+    }
   }
 
   if (publicEntityType == ShareEntityType.nft &&
@@ -82,7 +84,6 @@ Future<void> openArtwork(
 
     final screen = DesktopArtworkDetailScreen(
       artworkId: id,
-      showAppBar: true,
       attendanceMarkerId: attendanceMarkerId,
       openedFromMap: fromMap,
       publicEntityType: publicEntityType,

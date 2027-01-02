@@ -124,7 +124,9 @@ class _OnboardingWalletConnectStepState
     if (token.isEmpty) {
       try {
         await backendApi.loadAuthToken();
-      } catch (_) {}
+      } catch (_) {
+        // Without a loaded token the session snapshot below is unavailable.
+      }
       token = (backendApi.getAuthToken() ?? '').trim();
     }
     if ((userId ?? '').isEmpty || token.isEmpty) {
@@ -176,7 +178,9 @@ class _OnboardingWalletConnectStepState
           await prefs.setBool(entry.key, value);
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A partial snapshot restore can leave account preferences stale.
+    }
     // The link service owns guarded credential rollback. A UI snapshot must
     // never resurrect a token after logout or another account's sign-in.
   }
@@ -255,7 +259,9 @@ class _OnboardingWalletConnectStepState
         final prefs = await SharedPreferences.getInstance();
         if (!mounted || !attempt.current) return;
         await prefs.setString('user_id', snapshot.userId);
-      } catch (_) {}
+      } catch (_) {
+        // Backend account linking owns the user identity if this cache write fails.
+      }
 
       if (!mounted || !attempt.current) return;
       setState(() {
@@ -365,7 +371,9 @@ class _OnboardingWalletConnectStepState
           await attempt
               .run(() => profile.loadAuthenticatedProfile())
               .timeout(const Duration(seconds: 5));
-        } catch (_) {}
+        } catch (_) {
+          // The successful link can still finish without a refreshed profile.
+        }
       }
       if (!mounted || !attempt.current) return;
       setState(() {
@@ -585,7 +593,6 @@ class _OnboardingWalletConnectStepState
                           KubusFieldLabel(
                             label: l10n.walletSetupRecoveryPhraseLabel,
                             enabled: !busy,
-                            flat: true,
                           ),
                           const SizedBox(height: KubusSpace.s8),
                           Text(l10n.walletSetupImportBody, style: type.body),

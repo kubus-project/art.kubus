@@ -10,7 +10,7 @@ List<CommunitySubjectPreview> _resolvePostSubjectPreviews(
   final l10n = AppLocalizations.of(context);
   final subjectProvider = context.watch<CommunitySubjectProvider>();
   final subjectPreviews = <CommunitySubjectPreview>[];
-  for (final subjectRef in _resolveSubjectRefs(post)) {
+  for (final subjectRef in subjectRefsFromPost(post)) {
     var preview = subjectProvider.previewFor(subjectRef);
     if (preview != null &&
         preview.startsAt == null &&

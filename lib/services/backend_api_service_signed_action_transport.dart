@@ -28,7 +28,6 @@ Future<void> _backendApiQueuePublicAction(
   required String actionType,
   required String entityType,
   required String entityId,
-  Map<String, dynamic> payload = const <String, dynamic>{},
 }) async {
   owner.throwIfSessionChanged(service);
   if (!owner.canQueueForSession) {
@@ -39,7 +38,6 @@ Future<void> _backendApiQueuePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     ),
     expectedWalletAddress: owner.queueWalletAddress,
     allowSignerFallback: owner.token.isEmpty && owner.accountKey.isEmpty,
@@ -249,11 +247,6 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
   required String actionType,
   required String entityType,
   required String entityId,
-  String? walletAddress,
-  Map<String, dynamic> payload = const <String, dynamic>{},
-  Object? body,
-  Encoding? encoding,
-  bool isIdempotent = false,
 }) async {
   final owner = _BackendPublicActionOwnerSnapshot.capture(service);
   owner.throwIfSessionChanged(service);
@@ -269,13 +262,12 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     );
     return null;
   }
 
   try {
-    await service._ensureAuthBeforeRequest(walletAddress: walletAddress);
+    await service._ensureAuthBeforeRequest();
   } catch (error) {
     if (kDebugMode) {
       AppConfig.debugPrint(
@@ -302,9 +294,7 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       service._buildApiUri(AppConfig.baseApiUrl, path),
       includeAuth: true,
       headers: service._getHeaders(),
-      body: body,
-      encoding: encoding,
-      isIdempotent: isIdempotent,
+      isIdempotent: true,
       abort: requestAbort,
       onDispatch: () => owner.throwIfSessionChanged(service),
     );
@@ -349,7 +339,6 @@ Future<http.Response?> _backendApiSendQueueablePublicAction(
       actionType: actionType,
       entityType: entityType,
       entityId: entityId,
-      payload: payload,
     );
     return response;
   }
@@ -379,12 +368,6 @@ class BackendSignedActionTransport {
     return _service.getCurrentAuthLevel() == BackendAuthLevel.walletSigned;
   }
 
-  Future<WalletAuthChallengeDto> requestWalletChallenge(
-    String walletAddress,
-  ) {
-    return _service.requestWalletAuthChallenge(walletAddress);
-  }
-
   Future<AuthSessionPayload> ensureWalletSignedSession({
     required String walletAddress,
     required Future<String> Function(String message) signMessage,
@@ -397,9 +380,5 @@ class BackendSignedActionTransport {
       expectedEpoch: expectedEpoch,
       allowUnauthenticatedSignIn: allowUnauthenticatedSignIn,
     );
-  }
-
-  Future<bool> issueDebugWalletToken(String walletAddress) {
-    return _service.issueDebugTokenForWallet(walletAddress);
   }
 }

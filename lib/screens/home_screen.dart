@@ -49,7 +49,7 @@ import '../utils/home/home_quick_action_suggestions.dart';
 import '../utils/artwork_navigation.dart';
 import '../utils/home_rail_creator_identity.dart';
 import '../utils/home_activity_cards.dart';
-import '../widgets/home/home_promotion_rail.dart';
+import '../widgets/home/home_rail_identity.dart';
 import '../models/profile_identity_data.dart';
 import '../widgets/home/home_search.dart';
 import '../widgets/search/kubus_search_result.dart';
@@ -106,9 +106,7 @@ class HomeDesktopActions {
       required this.onRail,
       required this.onSearch,
       this.leadCandidates = const <HomeDesktopLead>[],
-      this.leadLoading = false,
-      this.leadFailed = false,
-      this.onRetryLead});
+      this.leadLoading = false});
 
   /// With [quiet], Home has already said that nothing loaded.
   final Widget Function(Widget? activity, bool quiet) panels;
@@ -119,8 +117,6 @@ class HomeDesktopActions {
   final ValueChanged<KubusSearchResult> onSearch;
   final List<HomeDesktopLead> leadCandidates;
   final bool leadLoading;
-  final bool leadFailed;
-  final VoidCallback? onRetryLead;
 }
 
 /// Where the Near read stands; [none] while there is no place to read around,
@@ -793,21 +789,12 @@ class _HomeScreenState extends State<HomeScreen> {
             guest: user == null,
             lead: openingLead,
             leadLoading: desktop.leadLoading || openingPending,
-            leadFailed: desktop.leadFailed,
-            retryLead: desktop.onRetryLead,
             onAccount: user == null ? null : () => _action('profile'),
             onSearch: () => setState(() => searching = true),
-            // The panels say a failed lead, the programme chapter the events,
-            // the first gallery the rails; with all out, Home says it once.
-            saidByPage: true,
             week: HomeDesktopWeek(
               events: stories.events,
               rails: rails.homeRails,
               railsLoading: rails.featuredLoading,
-              railsFailed: !rails.featuredLoading && rails.homeError != null,
-              onRetryEvents: _retryProgrammeEvents,
-              onRetryRails: () =>
-                  unawaited(rails.loadHomeRails(locale: _locale!, force: true)),
               onOpenEvent: _event,
               onOpenRail: _openRail,
             ),

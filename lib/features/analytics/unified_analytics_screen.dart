@@ -252,8 +252,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
 
     final viewerWallet = _resolveViewerWallet(profileProvider);
     final subjectId = _resolveSubjectId(preset, viewerWallet);
-    final currentProfile = profileProvider.currentUser;
-    final isOwner = WalletUtils.equals(viewerWallet, subjectId);
     final capabilities = AnalyticsCapabilityResolver.resolve(
       preset: preset,
       viewer: AnalyticsViewerContext(
@@ -262,10 +260,6 @@ class _UnifiedAnalyticsScreenState extends State<UnifiedAnalyticsScreen> {
         persona: profileProvider.userPersona,
         artistStatus: verification.artistStatus,
         institutionAccess: verification.institutionAccess,
-        profileIsArtist: isOwner && (currentProfile?.isArtist ?? false),
-        profileIsInstitution:
-            isOwner && (currentProfile?.isInstitution ?? false),
-        isAdmin: false,
         analyticsBuildAvailable: statsProvider.analyticsBuildAvailable,
         analyticsPreferenceEnabled: configProvider.enableAnalytics,
       ),

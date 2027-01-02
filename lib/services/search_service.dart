@@ -122,7 +122,7 @@ class SearchService {
       limit: limit,
       page: 1,
     );
-    final rows = _extractSearchResults(response, 'posts');
+    final rows = _extractSearchResults(response);
     return rows
         .map(_communityPostResultFromMap)
         .whereType<KubusSearchResult>()
@@ -520,7 +520,6 @@ class SearchService {
 
   List<Map<String, dynamic>> _extractSearchResults(
     Map<String, dynamic> response,
-    String type,
   ) {
     final rows = <Map<String, dynamic>>[];
 
@@ -537,7 +536,7 @@ class SearchService {
 
     final results = response['results'];
     if (results is Map<String, dynamic>) {
-      addEntries(results[type]);
+      addEntries(results['posts']);
       addEntries(results['results']);
     } else {
       addEntries(results);
@@ -545,7 +544,7 @@ class SearchService {
 
     final data = response['data'];
     if (data is Map<String, dynamic>) {
-      addEntries(data[type]);
+      addEntries(data['posts']);
       addEntries(data['results']);
     } else {
       addEntries(data);
@@ -570,6 +569,19 @@ class SearchService {
         'Post';
 
     final label = trimmedContent.isEmpty ? 'Post' : trimmedContent;
+    final authorAvatar = _stringValue(
+          map,
+          const [
+            'authorAvatar',
+            'author_avatar',
+            'avatarUrl',
+            'avatar_url',
+          ],
+        ) ??
+        _stringValue(
+          map['author'],
+          const ['avatarUrl', 'avatar_url', 'profileImageUrl'],
+        );
     return KubusSearchResult(
       label: label,
       kind: KubusSearchResultKind.post,
@@ -588,34 +600,7 @@ class SearchService {
                 for (final item in map['mediaUrls'] as List) item?.toString(),
             ]) ??
             _stringValue(map['artwork'], const ['imageUrl', 'image_url']),
-        if ((_stringValue(
-                  map,
-                  const [
-                    'authorAvatar',
-                    'author_avatar',
-                    'avatarUrl',
-                    'avatar_url'
-                  ],
-                ) ??
-                _stringValue(
-                  map['author'],
-                  const ['avatarUrl', 'avatar_url', 'profileImageUrl'],
-                ) ??
-                '')
-            .isNotEmpty)
-          'avatarUrl': _stringValue(
-                map,
-                const [
-                  'authorAvatar',
-                  'author_avatar',
-                  'avatarUrl',
-                  'avatar_url'
-                ],
-              ) ??
-              _stringValue(
-                map['author'],
-                const ['avatarUrl', 'avatar_url', 'profileImageUrl'],
-              ),
+        if ((authorAvatar ?? '').isNotEmpty) 'avatarUrl': authorAvatar,
         if ((_stringValue(
                   map,
                   const [

@@ -159,7 +159,6 @@ void main() {
       );
     addTearDown(provider.dispose);
     provider.stateFor('synthetic-marker').challenge = AttendanceChallengeDto(
-      markerId: 'synthetic-marker',
       alreadyAttended: false,
       challengeToken: 'synthetic-challenge',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),
@@ -193,7 +192,6 @@ void main() {
       );
     addTearDown(provider.dispose);
     provider.stateFor('synthetic-marker').challenge = AttendanceChallengeDto(
-      markerId: 'synthetic-marker',
       alreadyAttended: false,
       challengeToken: 'synthetic-challenge',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),
@@ -229,7 +227,6 @@ void main() {
       );
     addTearDown(provider.dispose);
     provider.stateFor('synthetic-marker').challenge = AttendanceChallengeDto(
-      markerId: 'synthetic-marker',
       alreadyAttended: false,
       challengeToken: 'synthetic-challenge',
       expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),

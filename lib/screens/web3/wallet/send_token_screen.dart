@@ -27,7 +27,6 @@ import '../../../services/solana_wallet_service.dart';
 import '../../../services/external_wallet_signer_service.dart';
 import '../../../utils/solana_network_label.dart';
 import '../../../utils/wallet_action_guard.dart';
-import '../../desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/widgets/common/kubus_family_brand.dart';
 import 'qr_scanner_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
@@ -199,7 +198,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                   children: <Widget>[
                     WalletCustodyStatusPanel(
                       authority: walletProvider.authority,
-                      hasOtherInkAction: true,
                       onRestoreSigner:
                           walletProvider.authority.canRestoreFromEncryptedBackup
                               ? () => WalletActionGuard.ensureSignerAccess(
@@ -211,7 +209,10 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                               : null,
                       onConnectExternalWallet: walletProvider.canTransact
                           ? null
-                          : () => _connectExternal(walletProvider),
+                          : () => WalletActionGuard.connectExternal(
+                                context: context,
+                                walletProvider: walletProvider,
+                              ),
                     ),
                     const SizedBox(height: KubusSpace.s21),
                     KubusButton(
@@ -260,7 +261,6 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
           const SizedBox(height: KubusSpace.s34),
           WalletCustodyStatusPanel(
             authority: walletProvider.authority,
-            hasOtherInkAction: true,
             compact: true,
             onRestoreSigner:
                 walletProvider.authority.canRestoreFromEncryptedBackup
@@ -272,24 +272,14 @@ class _SendTokenScreenState extends State<SendTokenScreen> {
                     : null,
             onConnectExternalWallet: walletProvider.canTransact
                 ? null
-                : () => _connectExternal(walletProvider),
+                : () => WalletActionGuard.connectExternal(
+                      context: context,
+                      walletProvider: walletProvider,
+                    ),
           ),
         ],
       ],
     );
-  }
-
-  /// "Connect external wallet" opens the external wallets. Without a wallet
-  /// the account needs one first.
-  void _connectExternal(WalletProvider walletProvider) {
-    if (walletProvider.hasWalletIdentity) {
-      return openConnectWallet(context, external: true);
-    }
-    unawaited(WalletActionGuard.ensureSignerAccess(
-      context: context,
-      profileProvider: context.read<ProfileProvider>(),
-      walletProvider: walletProvider,
-    ));
   }
 
   void _showRecentRecipients(WalletProvider walletProvider) {

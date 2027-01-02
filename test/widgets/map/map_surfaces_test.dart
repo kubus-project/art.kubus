@@ -2,7 +2,6 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/features/map/shared/map_screen_shared_helpers.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
-import 'package:art_kubus/widgets/common/kubus_glass_chip.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/common/marker_attribution_section.dart';
 import 'package:art_kubus/widgets/map/cards/kubus_discovery_card.dart';
@@ -65,7 +64,6 @@ KubusMarkerOverlayCard _card(String category,
             label: '12',
             tooltip: id,
             isActive: false,
-            activeColor: Colors.teal,
             onTap: () {}),
     ],
   );
@@ -148,7 +146,6 @@ void main() {
                 icon: Icons.share,
                 label: '',
                 isActive: false,
-                activeColor: Colors.teal,
                 onTap: () {}),
           ],
         ),
@@ -209,7 +206,6 @@ void main() {
         height: height,
         child: KubusDetailPanel(
           kind: DetailPanelKind.artwork,
-          presentation: PanelPresentation.sidePanel,
           header: DetailHeader(
               closeTooltip: 'Close',
               onClose: () {},
@@ -322,7 +318,6 @@ void main() {
     final toggle = find.byType(KubusMapChromeIconButton);
     expect(tester.getSize(toggle), const Size(48, 48));
     expect(tester.widget<KubusMapChromeIconButton>(toggle).borderRadius, 0);
-    expect(find.byType(KubusGlassChip), findsNothing);
     await tester.tap(find.text('Travel'));
     expect(changed, isTrue);
   });

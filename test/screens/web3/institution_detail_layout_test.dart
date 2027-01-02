@@ -1177,13 +1177,9 @@ class _RecordingInstitutionSavedItems extends SavedItemsProvider {
   Future<void> setInstitutionSaved(
     String institutionId,
     bool isSaved, {
-    DateTime? timestamp,
     String? title,
     String? subtitle,
     String? imageUrl,
-    String? authorId,
-    String? authorName,
-    Map<String, dynamic> metadata = const <String, dynamic>{},
   }) async {
     setCalls += 1;
     saved = isSaved;

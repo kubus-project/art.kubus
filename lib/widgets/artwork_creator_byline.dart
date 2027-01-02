@@ -152,7 +152,9 @@ class _ArtworkCreatorBylineState extends State<ArtworkCreatorByline> {
         );
         final identity = _identityOf(user);
         if (identity != null) _resolvedIdentityByUserId[id] = identity;
-      } catch (_) {}
+      } catch (_) {
+        // A failed profile read leaves the other creator lookups independent.
+      }
     });
 
     await Future.wait(futures);

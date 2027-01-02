@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 
 /// Classifies marker visibility changes without replaying entrance motion.
 ///
@@ -9,13 +8,6 @@ import 'package:flutter/foundation.dart';
 class KubusMarkerEntranceTracker {
   final Set<String> _knownIds = <String>{};
   final Set<String> _pendingTrueEntranceIds = <String>{};
-
-  @visibleForTesting
-  Set<String> get knownIds => Set<String>.unmodifiable(_knownIds);
-
-  @visibleForTesting
-  Set<String> get pendingTrueEntranceIds =>
-      Set<String>.unmodifiable(_pendingTrueEntranceIds);
 
   int get knownCount => _knownIds.length;
   int get pendingTrueEntranceCount => _pendingTrueEntranceIds.length;
@@ -40,10 +32,5 @@ class KubusMarkerEntranceTracker {
     final trueEntrances = enteredIds.intersection(_pendingTrueEntranceIds);
     _pendingTrueEntranceIds.removeAll(eligibleIds);
     return trueEntrances;
-  }
-
-  void clear() {
-    _knownIds.clear();
-    _pendingTrueEntranceIds.clear();
   }
 }

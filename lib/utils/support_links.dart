@@ -23,10 +23,6 @@ class SupportLinks {
 
   static String get paypalDonateUrl => paypalDonateUri.toString();
 
-  /// A compact label suitable for debug logs (never contains PII beyond the
-  /// publicly-shared donation email).
-  static String get paypalRecipientLabel => 'theraxig@gmail.com';
-
   static bool isHttpUrl(String url) {
     final lower = url.trim().toLowerCase();
     return lower.startsWith('http://') || lower.startsWith('https://');

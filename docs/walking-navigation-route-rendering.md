@@ -1,7 +1,6 @@
 # Walking navigation: route rendering and routing source
 
-Status: 2026-07-21. Supersedes the rendering notes in
-`docs/walking-navigation-flow-implementation-note.md`.
+Status: 2026-07-21.
 
 ## Reported defect
 

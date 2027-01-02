@@ -159,7 +159,7 @@ const List<KubusCubeItem> _hubPlaces = <KubusCubeItem>[
 ];
 
 const List<KubusCubeItem> _people = <KubusCubeItem>[
-  KubusCubeItem.person(label: 'Ana Kos', onPressed: _noop, isNew: true),
+  KubusCubeItem.person(label: 'Ana Kos', onPressed: _noop),
   KubusCubeItem.person(label: 'Cukrarna', onPressed: _noop),
   KubusCubeItem.person(label: 'Luka Kos', onPressed: _noop),
   KubusCubeItem.action(label: 'Find', glyph: KubusGlyph.add, onPressed: _noop),
@@ -851,7 +851,7 @@ class _Icons extends StatelessWidget {
                         padding: const EdgeInsets.only(right: KubusSpace.s13),
                         child: direction == null
                             ? KubusIcon(glyph, size: size)
-                            : KubusIcon.arrow(direction, size: size),
+                            : KubusIcon.arrow(direction),
                       ),
                   ],
                 ),
@@ -952,21 +952,12 @@ class _Cubes extends StatelessWidget {
         ),
         _Section(
           'Stairs on their own',
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              for (final slant in KubusSlant.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: KubusSpace.s89),
-                  child: _OnPage(
-                    width: 390,
-                    child: SizedBox(
-                      width: 348,
-                      child: KubusCubeStair(items: _hubPlaces, slant: slant),
-                    ),
-                  ),
-                ),
-            ],
+          _OnPage(
+            width: 390,
+            child: SizedBox(
+              width: 348,
+              child: KubusCubeStair(items: _hubPlaces),
+            ),
           ),
         ),
         _Section(

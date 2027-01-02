@@ -40,6 +40,24 @@ class CreatorPoapConfig {
 
   bool get hasTitle => titleController.text.trim().isNotEmpty;
 
+  void applyPreview({
+    required String title,
+    String? description,
+    required String rarity,
+    String? iconUrl,
+    required int rewardKub8,
+  }) {
+    enabled = true;
+    this.rarity =
+        rarity.trim().isNotEmpty ? rarity.trim().toLowerCase() : 'common';
+    proofType = 'marker_attendance';
+    this.iconUrl = iconUrl;
+    this.rewardKub8 = rewardKub8;
+    if (!kPoapRarities.contains(this.rarity)) this.rarity = 'common';
+    titleController.text = title;
+    descriptionController.text = description ?? '';
+  }
+
   Map<String, dynamic> toPayload({String? uploadedIconUrl}) {
     final icon = (uploadedIconUrl ?? iconUrl ?? '').trim();
     return <String, dynamic>{
@@ -100,7 +118,6 @@ class CreatorPoapSection extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onPickIcon;
   final bool enabled;
-  final Color? accentColor;
   final String? inlineTitle, inlineSubtitle;
 
   const CreatorPoapSection({
@@ -111,7 +128,6 @@ class CreatorPoapSection extends StatelessWidget {
     this.inlineTitle,
     this.inlineSubtitle,
     this.enabled = true,
-    this.accentColor,
   });
 
   @override
@@ -140,8 +156,7 @@ class CreatorPoapSection extends StatelessWidget {
             title: l10n.creatorPoapEnableTitle,
             subtitle: l10n.creatorPoapEnableSubtitle,
             value: config.enabled,
-            onChanged: enabled ? toggle : null,
-            activeColor: accentColor),
+            onChanged: enabled ? toggle : null),
       if (config.enabled) ...[
         const CreatorFieldSpacing(),
         CreatorTextBox(

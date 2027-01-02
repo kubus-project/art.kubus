@@ -29,6 +29,30 @@ String _categoryLabel(BuildContext context, Artwork artwork) {
       : mapCategoryLabel(l, category);
 }
 
+class NearbyItemActivation {
+  NearbyItemActivation({required FocusNode node}) : _node = node;
+
+  final FocusNode _node;
+  Timer? _timer;
+
+  void markActivated({
+    required ValueChanged<bool> keepAlive,
+    required bool Function() mounted,
+  }) {
+    KeyboardActivationTracker.noteInvoker(_node);
+    _timer?.cancel();
+    keepAlive(true);
+    _timer = Timer(const Duration(minutes: 2), () {
+      if (!mounted()) return;
+      keepAlive(false);
+    });
+  }
+
+  void dispose() {
+    _timer?.cancel();
+  }
+}
+
 class _SpatialArchiveBadge extends StatelessWidget {
   const _SpatialArchiveBadge({
     required this.accentColor,
@@ -79,26 +103,15 @@ class _KubusNearbyArtArtworkListItemState
   // closing the card can return focus to it. A lazy list would otherwise release
   // it once the sheet or the list re-sorts and the row scrolls out of view.
   bool _keepAlive = false;
-  Timer? _keepAliveTimer;
+  late final NearbyItemActivation _activation =
+      NearbyItemActivation(node: _focusNode);
 
   @override
   bool get wantKeepAlive => _keepAlive;
 
-  void _markActivated() {
-    KeyboardActivationTracker.noteInvoker(_focusNode);
-    _keepAliveTimer?.cancel();
-    _keepAlive = true;
-    updateKeepAlive();
-    _keepAliveTimer = Timer(const Duration(minutes: 2), () {
-      if (!mounted) return;
-      _keepAlive = false;
-      updateKeepAlive();
-    });
-  }
-
   @override
   void dispose() {
-    _keepAliveTimer?.cancel();
+    _activation.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -113,7 +126,13 @@ class _KubusNearbyArtArtworkListItemState
       distanceText: row.distanceText,
       accentColor: row.accentColor,
       onTap: () {
-        _markActivated();
+        _activation.markActivated(
+          keepAlive: (value) {
+            _keepAlive = value;
+            updateKeepAlive();
+          },
+          mounted: () => mounted,
+        );
         row.onTap();
       },
       focusNode: _focusNode,
@@ -197,26 +216,15 @@ class _KubusNearbyArtArtworkGridItemState
   // closing the card can return focus to it. A lazy list would otherwise release
   // it once the sheet or the list re-sorts and the row scrolls out of view.
   bool _keepAlive = false;
-  Timer? _keepAliveTimer;
+  late final NearbyItemActivation _activation =
+      NearbyItemActivation(node: _focusNode);
 
   @override
   bool get wantKeepAlive => _keepAlive;
 
-  void _markActivated() {
-    KeyboardActivationTracker.noteInvoker(_focusNode);
-    _keepAliveTimer?.cancel();
-    _keepAlive = true;
-    updateKeepAlive();
-    _keepAliveTimer = Timer(const Duration(minutes: 2), () {
-      if (!mounted) return;
-      _keepAlive = false;
-      updateKeepAlive();
-    });
-  }
-
   @override
   void dispose() {
-    _keepAliveTimer?.cancel();
+    _activation.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -231,7 +239,13 @@ class _KubusNearbyArtArtworkGridItemState
       distanceText: row.distanceText,
       accentColor: row.accentColor,
       onTap: () {
-        _markActivated();
+        _activation.markActivated(
+          keepAlive: (value) {
+            _keepAlive = value;
+            updateKeepAlive();
+          },
+          mounted: () => mounted,
+        );
         row.onTap();
       },
       focusNode: _focusNode,

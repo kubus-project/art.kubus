@@ -15,9 +15,7 @@ import '../public_entity_not_found_body.dart';
 /// MERGE: the shared parts lane draws this page as `PublicEntityNotFoundBody`;
 /// then [build] is that one widget, with this sentence and [_openMap].
 class ProfileGoneBody extends StatelessWidget {
-  const ProfileGoneBody({super.key, this.scrolls = true});
-
-  final bool scrolls;
+  const ProfileGoneBody({super.key});
 
   void _openMap(BuildContext context) {
     final shell = DesktopShellScope.of(context)?.openPlace;
@@ -44,7 +42,7 @@ class ProfileGoneBody extends StatelessWidget {
     return PublicEntityNotFoundBody(
       sentence: l10n.publicEntityGoneReason,
       showBack: false,
-      scrolls: scrolls,
+      scrolls: false,
       onOpenMap: () => _openMap(context),
     );
   }

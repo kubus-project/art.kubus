@@ -95,6 +95,7 @@ class EventsProvider extends ChangeNotifier {
   final Set<String> _detailHydratedIds = <String>{};
   final Map<String, List<Exhibition>> _exhibitionsByEventId =
       <String, List<Exhibition>>{};
+  final RecordVersions _badgeVersions = RecordVersions();
   final Map<String, EventPoapStatus> _poapByEventId =
       <String, EventPoapStatus>{};
 
@@ -126,7 +127,6 @@ class EventsProvider extends ChangeNotifier {
   /// status 401 means there is no usable session.
   Object? get managedError => _managedError;
 
-  KubusEvent? get selectedEvent => _byId[_selectedId];
   KubusEvent? eventById(String id) => _byId[id.trim()];
 
   InstitutionProgrammeView? institutionProgramme(String institutionId) {
@@ -225,9 +225,7 @@ class EventsProvider extends ChangeNotifier {
         order.removedAt >= order.factsAt;
   }
 
-  bool get isListLoading => _isListLoading;
   bool get isDetailLoading => _isDetailLoading;
-  bool get isMutating => _isMutating;
   bool get isRelationSyncing => _isRelationSyncing;
   bool get isPoapLoading => _isPoapLoading;
   bool get isPoapClaiming => _isPoapClaiming;
@@ -272,30 +270,13 @@ class EventsProvider extends ChangeNotifier {
 
   Future<void> loadEvents({
     bool refresh = false,
-    String? from,
-    String? to,
-    double? lat,
-    double? lng,
-    double? radiusKm,
-    String? hostUserId,
-    int limit = 20,
-    int offset = 0,
   }) async {
     final epoch = _accountEpoch;
     final request = ++_requestSequence;
     _setFlag(_Flag.list, true);
     _error = null;
     try {
-      final raw = await _api.listEvents(
-        from: from,
-        to: to,
-        lat: lat,
-        lng: lng,
-        radiusKm: radiusKm,
-        hostUserId: hostUserId,
-        limit: limit,
-        offset: offset,
-      );
+      final raw = await _api.listEvents(limit: 20);
       // The response belongs to an account that has since signed out.
       if (epoch != _accountEpoch) return;
       final next = raw.map((e) => KubusEvent.fromJson(e)).toList();
@@ -413,12 +394,9 @@ class EventsProvider extends ChangeNotifier {
     if (id.trim().isEmpty) return;
     try {
       await _api.recordEventView(id, source: source);
-    } catch (_) {}
-  }
-
-  void selectEvent(String? eventId) {
-    _selectedId = _byId.containsKey(eventId) ? eventId : null;
-    notifyListeners();
+    } catch (_) {
+      // View counting is best effort and does not change the opened page.
+    }
   }
 
   /// Creates an event. This is the domain success boundary for the contribution
@@ -558,29 +536,15 @@ class EventsProvider extends ChangeNotifier {
     }
   }
 
-  Future<List<Exhibition>> loadEventExhibitions(
-    String eventId, {
-    bool refresh = true,
-    int limit = 50,
-    int offset = 0,
-  }) async {
+  Future<List<Exhibition>> loadEventExhibitions(String eventId) async {
     final epoch = _accountEpoch;
     _setFlag(_Flag.relation, true);
     try {
-      final list = await _api.listEventExhibitions(
-        eventId,
-        limit: limit,
-        offset: offset,
-      );
+      final list = await _api.listEventExhibitions(eventId);
       // Asked for an account that has since signed out: neither kept nor
       // handed back.
       if (epoch != _accountEpoch) return const <Exhibition>[];
-      if (refresh) {
-        _exhibitionsByEventId[eventId] = list;
-      } else {
-        final existing = _exhibitionsByEventId[eventId] ?? <Exhibition>[];
-        _exhibitionsByEventId[eventId] = <Exhibition>[...existing, ...list];
-      }
+      _exhibitionsByEventId[eventId] = list;
       notifyListeners();
       return list;
     } catch (e) {
@@ -605,7 +569,7 @@ class EventsProvider extends ChangeNotifier {
         relationType: relationType,
       );
       if (epoch != _accountEpoch) return;
-      await loadEventExhibitions(eventId, refresh: true);
+      await loadEventExhibitions(eventId);
     } catch (e) {
       debugPrint('EventsProvider.linkEventExhibitions failed: $e');
       rethrow;
@@ -637,19 +601,16 @@ class EventsProvider extends ChangeNotifier {
     }
   }
 
-  Future<EventPoapStatus?> fetchEventPoap(
-    String eventId, {
-    bool force = false,
-  }) async {
-    if (!force && _poapByEventId.containsKey(eventId)) {
-      return _poapByEventId[eventId];
-    }
-
+  Future<EventPoapStatus?> fetchEventPoap(String eventId) async {
     final epoch = _accountEpoch;
+    final version = _badgeVersions.of(eventId);
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getEventPoap(eventId);
       if (epoch != _accountEpoch) return null;
+      if (version != _badgeVersions.of(eventId)) {
+        return _poapByEventId[eventId];
+      }
       if (status != null) {
         _poapByEventId[eventId] = status;
         notifyListeners();
@@ -681,6 +642,7 @@ class EventsProvider extends ChangeNotifier {
       );
       if (epoch != _accountEpoch) return null;
       if (status != null) {
+        _badgeVersions.advance(eventId);
         _poapByEventId[eventId] = status;
         notifyListeners();
       }
@@ -703,9 +665,14 @@ class EventsProvider extends ChangeNotifier {
     try {
       await _api.upsertEventPoap(eventId, payload);
       if (epoch != _accountEpoch) return;
+      _badgeVersions.advance(eventId);
+      final version = _badgeVersions.of(eventId);
       try {
-        await fetchEventPoap(eventId, force: true);
+        await fetchEventPoap(eventId);
       } catch (_) {
+        if (epoch != _accountEpoch || version != _badgeVersions.of(eventId)) {
+          return;
+        }
         _poapByEventId.remove(eventId);
         notifyListeners();
       }

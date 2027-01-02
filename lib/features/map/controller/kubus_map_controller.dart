@@ -13,6 +13,7 @@ import '../../../services/account_identity.dart';
 import '../map_view_mode_prefs.dart';
 import '../../../models/art_marker.dart';
 import '../../../utils/debouncer.dart';
+import '../../../utils/geo_bounds.dart';
 import '../../../utils/map_tap_gating.dart';
 import '../../../utils/map_touch_witness.dart';
 import '../../../widgets/map_marker_style_config.dart';
@@ -133,9 +134,6 @@ class KubusMarkerSelectionState {
 
   /// Index into [stackedMarkers] for [selectedMarker].
   final int stackIndex;
-
-  bool get hasSelection =>
-      selectedMarkerId != null && selectedMarkerId!.isNotEmpty;
 }
 
 @immutable
@@ -163,7 +161,6 @@ class KubusRenderedMarker {
 class KubusMapTapConfig {
   const KubusMapTapConfig({
     this.sameCoordinateMeters = 0.75,
-    this.tapTolerancePx = 6.0,
     this.clusterIdPrefix = 'cluster:',
     this.sameLocationClusterIdPrefix = 'cluster_same:',
     this.clusterTapZoomDelta = 1.5,
@@ -175,9 +172,6 @@ class KubusMapTapConfig {
 
   /// Distance threshold for considering two markers as "stacked".
   final double sameCoordinateMeters;
-
-  /// Tap query rect size (radius).
-  final double tapTolerancePx;
 
   /// Prefix used by web feature-tap events for clusters.
   final String clusterIdPrefix;
@@ -224,11 +218,11 @@ class KubusMapController {
     required this.debugTracing,
     required this.tapConfig,
     required Distance distance,
-    this.supportsPendingMarker = false,
     this.dismissSelectionOnUserGesture = true,
     this.clusterTopologyZoomFor,
     this.viewPixelRatio,
     this.viewportHeight,
+    this.measureViewport,
     Set<String>? managedLayerIdsOut,
     Set<String>? managedSourceIdsOut,
     Set<String>? registeredMapImagesOut,
@@ -250,7 +244,6 @@ class KubusMapController {
   final KubusMapControllerIds ids;
   final bool debugTracing;
   final KubusMapTapConfig tapConfig;
-  final bool supportsPendingMarker;
 
   /// Whether a user pan/zoom gesture should close an active marker selection.
   ///
@@ -268,6 +261,7 @@ class KubusMapController {
   /// The map's height on screen in logical pixels, null before its first
   /// layout. A target can only be put beside the middle when it is known.
   final double? Function()? viewportHeight;
+  final Size? Function()? measureViewport;
 
   // MapLibre keeps registered images for the controller lifetime. Freeze the
   // density so moving a window to another display cannot resize existing pins.
@@ -288,6 +282,41 @@ class KubusMapController {
       !web && platform == TargetPlatform.android && devicePixelRatio > 0
           ? point / devicePixelRatio
           : point;
+
+  static math.Point<double>? screenPoint(Object? rawPoint) {
+    if (rawPoint is math.Point) {
+      final x = (rawPoint.x as num?)?.toDouble();
+      final y = (rawPoint.y as num?)?.toDouble();
+      if (x == null || y == null || !x.isFinite || !y.isFinite) return null;
+      return math.Point<double>(x, y);
+    }
+
+    if (rawPoint is Map) {
+      final x = (rawPoint['x'] as num?)?.toDouble();
+      final y = (rawPoint['y'] as num?)?.toDouble();
+      if (x == null || y == null || !x.isFinite || !y.isFinite) return null;
+      return math.Point<double>(x, y);
+    }
+
+    return null;
+  }
+
+  Future<GeoBounds?> visibleBounds({GeoBounds? override}) async {
+    if (override != null) return override;
+    final controller = _mapController;
+    if (controller == null) return null;
+    try {
+      final bounds = await controller.getVisibleRegion();
+      return GeoBounds.fromVisibleCorners(
+        LatLng(bounds.southwest.latitude, bounds.southwest.longitude),
+        LatLng(bounds.northeast.latitude, bounds.northeast.longitude),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Size? viewportSize() => measureViewport?.call();
 
   final Distance _distance;
 
@@ -324,7 +353,6 @@ class KubusMapController {
   ml.MapLibreMapController? _mapController;
   MapLayersManager? _layersManager;
 
-  ml.MapLibreMapController? get mapController => _mapController;
   MapLayersManager? get layersManager => _layersManager;
 
   bool _styleInitialized = false;
@@ -347,15 +375,6 @@ class KubusMapController {
   ml.MapLibreMapController? _featureHoverBoundController;
   DateTime? _lastFeatureTapAt;
   math.Point<double>? _lastFeatureTapPoint;
-
-  /// Timestamp of the most recent web feature-tap event.
-  ///
-  /// Used by screens to ignore a subsequent `onMapClick` that MapLibre may fire
-  /// for the same user action (common on web when interactive layers are hit).
-  DateTime? get lastFeatureTapAt => _lastFeatureTapAt;
-
-  /// Screen-space point of the most recent web feature-tap event.
-  math.Point<double>? get lastFeatureTapPoint => _lastFeatureTapPoint;
 
   // Camera state.
   KubusMapCameraState _camera = KubusMapCameraState(
@@ -386,12 +405,6 @@ class KubusMapController {
       target: target,
       zoom: zoom,
     );
-  }
-
-  /// Screens that still own some camera animations can keep gesture detection
-  /// consistent by syncing their programmatic-move flag into this controller.
-  void setProgrammaticCameraMove(bool value) {
-    _programmaticCameraMove = value;
   }
 
   bool _autoFollow = true;
@@ -499,8 +512,6 @@ class KubusMapController {
       _selectedCrowdPagerMemberIds == null
           ? const <ArtMarker>[]
           : _selectedMarkerStack;
-  DateTime? get selectedMarkerAt => _selectedMarkerAt;
-  String? get expandedCoordinateKey => _expandedCoordinateKey;
 
   /// Ids of the markers currently inside the viewport (maintained by the
   /// viewport visibility refresh). Close-level covers are chosen from these.
@@ -647,9 +658,6 @@ class KubusMapController {
       queueOverlayAnchorRefresh(force: true);
     }());
   }
-
-  String? get hoveredMarkerId => _hoveredMarkerId;
-  String? get pressedMarkerId => null;
 
   Map<String, Object?> get debugResourceSnapshot {
     final layersStats = _layersManager?.stats;
@@ -1255,28 +1263,6 @@ class KubusMapController {
     // No-op here; screens can still wire their existing logic.
   }
 
-  math.Point<double>? _coerceScreenPoint(Object? rawPoint) {
-    if (rawPoint is math.Point) {
-      final x = (rawPoint.x as num?)?.toDouble();
-      final y = (rawPoint.y as num?)?.toDouble();
-      if (x == null || y == null || !x.isFinite || !y.isFinite) {
-        return null;
-      }
-      return math.Point<double>(x, y);
-    }
-
-    if (rawPoint is Map) {
-      final x = (rawPoint['x'] as num?)?.toDouble();
-      final y = (rawPoint['y'] as num?)?.toDouble();
-      if (x == null || y == null || !x.isFinite || !y.isFinite) {
-        return null;
-      }
-      return math.Point<double>(x, y);
-    }
-
-    return null;
-  }
-
   LatLng? _coerceLatLng(Object? rawCoordinates) {
     if (rawCoordinates is ml.LatLng) {
       final lat = rawCoordinates.latitude;
@@ -1317,7 +1303,7 @@ class KubusMapController {
       dynamic layerId, dynamic annotation,
       {dynamic clusterMemberIds}) {
     if (MapTouchWitness.clickIsAnEcho) return;
-    final tapPoint = _coerceScreenPoint(point);
+    final tapPoint = screenPoint(point);
     final tappedCoordinates = _coerceLatLng(coordinates);
     final featureId = id?.toString();
     if (tapPoint == null ||
@@ -1372,7 +1358,7 @@ class KubusMapController {
     if (!kIsWeb) return;
     _debugFeatureHoverCount += 1;
 
-    final hoverPoint = _coerceScreenPoint(point);
+    final hoverPoint = screenPoint(point);
     if (hoverPoint != null &&
         _lastHoverPoint != null &&
         _hoveredMarkerId != null) {

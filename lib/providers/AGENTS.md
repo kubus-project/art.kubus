@@ -36,7 +36,7 @@ Only release and emergency hotfix pull requests target `master`.
 
 ## Account, consent and sign-out
 - Account state is independent of wallet presence: wallet-only state is not a signed-in account (sign-in is token based).
-- Optional analytics is an explicit persisted opt-in: `OptionalAnalyticsConsent` is the sole authority and nothing is collected before a grant. The choice is offered once by `AnalyticsConsentHost` (non-modal, `lib/widgets/analytics_consent_prompt.dart`) and stays changeable in Settings. Do not add a second consent path.
+- Optional analytics is an explicit persisted opt-in: `OptionalAnalyticsConsent` is the sole authority and nothing is collected before a grant. Use the single [optional measurement consent path](../../docs/ARCHITECTURE.md#consent-for-optional-measurement); do not add a second consent path.
 - Preserve persisted user choices and clear account-scoped state on sign-out (`SettingsService` clears session keys, profile privacy mirrors, the pending action and map session memory; onboarding state and device preferences stay).
 
 ## Audit watchlist (providers)

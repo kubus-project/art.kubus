@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/spatial/artwork_spatial_upload_screen.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/widgets/collaboration_panel.dart';
-import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,11 +59,6 @@ void _expectFilled(WidgetTester tester, String label, Brightness brightness) {
       find.descendant(of: button, matching: find.byType(Material)).first);
   expect(material.color, _roles(brightness).destructive);
   expect(_labelColor(tester, button, label), _roles(brightness).onDestructive);
-}
-
-void _expectText(WidgetTester tester, String label, Brightness brightness) {
-  expect(_labelColor(tester, _button(label), label),
-      _roles(brightness).destructive);
 }
 
 class _Profile extends ProfileProvider {
@@ -250,25 +244,6 @@ void main() {
       await _settle(tester);
       expect(deletions, 0);
       await tester.pumpWidget(const SizedBox.shrink());
-    });
-
-    testWidgets('remove a picture from a form, ${brightness.name}',
-        (tester) async {
-      var removed = 0;
-      await tester.pumpWidget(_app(
-          Scaffold(
-            body: KubusFormMediaField(
-              label: 'Cover',
-              preview: const SizedBox(height: 40),
-              hasValue: true,
-              onPick: () {},
-              onRemove: () => removed++,
-            ),
-          ),
-          brightness));
-      _expectText(tester, l10n.commonRemove, brightness);
-      await tester.tap(find.text(l10n.commonRemove));
-      expect(removed, 1);
     });
   }
 

@@ -40,7 +40,6 @@ import 'package:art_kubus/widgets/community/community_group_card.dart';
 import 'package:art_kubus/widgets/community/community_art_discovery_feed.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
-import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1882,7 +1881,6 @@ void main() {
       expect(errors, isEmpty);
       await _waitForProfilePosts(tester, api);
       await _precacheVisibleImages(tester);
-      expect(find.byType(KubusGlassAppBarBackdrop), findsNothing);
       final card = tester.widget<CommunityPostCard>(
         find.byType(CommunityPostCard),
       );

@@ -138,7 +138,6 @@ void main() {
       final controller = KubusSearchController(
         config: const KubusSearchConfig(
           scope: KubusSearchScope.map,
-          allowedKinds: {KubusSearchResultKind.event},
           debounceDuration: Duration.zero,
         ),
         searchService: search,
@@ -182,7 +181,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -232,7 +230,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -258,7 +255,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,
@@ -286,7 +282,6 @@ void main() {
     final controller = KubusSearchController(
       config: const KubusSearchConfig(
         scope: KubusSearchScope.map,
-        allowedKinds: {KubusSearchResultKind.event},
         debounceDuration: Duration.zero,
       ),
       searchService: search,

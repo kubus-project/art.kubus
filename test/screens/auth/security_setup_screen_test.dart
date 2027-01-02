@@ -286,7 +286,7 @@ void main() {
         findsOneWidget);
     expect(find.text('PIN / local lock'), findsOneWidget);
     expect(find.text('Account sign-in passkey'), findsOneWidget);
-    expect(find.text('Wallet recovery / unlock passkey'), findsOneWidget);
+    expect(find.text('Wallet recovery passkey'), findsOneWidget);
     expect(find.text('Secure this device'), findsOneWidget);
   });
 
@@ -356,7 +356,7 @@ void main() {
     expect(find.byKey(const ValueKey('security-hub-desktop-layout')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('security-methods-list')), findsOneWidget);
-    expect(find.text('Wallet recovery / unlock passkey'), findsOneWidget);
+    expect(find.text('Wallet recovery passkey'), findsOneWidget);
     expect(find.text('Manage wallet recovery passkeys'), findsOneWidget);
     expect(find.text('Laptop'), findsNothing);
     expect(find.text('Wallet security status'), findsNothing);

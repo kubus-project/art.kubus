@@ -5,7 +5,6 @@ import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/navigation/kubus_family_header.dart';
 import 'package:art_kubus/widgets/avatar_widget.dart';
-import 'package:art_kubus/widgets/detail/profile_identity_block.dart';
 import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -166,7 +165,6 @@ void main() {
     );
     final avatar = tester.getRect(find.byType(AvatarWidget));
     // A visitor reads the family's own profile page, on its page grid.
-    expect(find.byType(ProfileIdentityBlock), findsNothing);
     final identity = tester.getRect(
       find.byKey(const ValueKey<String>('profile-opening-name')),
     );

@@ -23,9 +23,6 @@ class HelloAfterActionPage extends StatelessWidget {
     required this.actionFailureFallback,
     required this.onContinue,
     this.failureSentence,
-    this.stepIndex,
-    this.stepCount,
-    this.stepAnnouncement,
     this.onBack,
   });
 
@@ -41,9 +38,6 @@ class HelloAfterActionPage extends StatelessWidget {
   final String continueLabel;
   final String actionFailureFallback;
   final IntroductionAsyncCallback onContinue;
-  final int? stepIndex;
-  final int? stepCount;
-  final String? stepAnnouncement;
   final VoidCallback? onBack;
 
   @override
@@ -60,9 +54,6 @@ class HelloAfterActionPage extends StatelessWidget {
     return IntroductionFrame(
       title: title,
       desktopChild: _desktopContent(context, line, detail),
-      stepIndex: stepIndex,
-      stepCount: stepCount,
-      stepAnnouncement: stepAnnouncement,
       onBack: onBack,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

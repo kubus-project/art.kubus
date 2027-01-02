@@ -355,7 +355,6 @@ void main() {
     expect(controller.loadingMore, isFalse);
     expect(controller.posts.map((post) => post.id),
         _posts('refreshed', 20).map((post) => post.id));
-    expect(controller.currentPage, 1);
     await controller.loadMorePosts();
     expect(api.requestedPages, <int>[1, 2, 1, 2]);
     expect(controller.posts.map((post) => post.id), <String>[
@@ -370,6 +369,7 @@ void main() {
     final api = _ProfilePostsApi(<Object>[
       firstPage.future,
       _posts('next', 20),
+      <CommunityPost>[],
     ]);
     final controller = ProfilePackageController(
       walletAddress: _wallet,
@@ -384,11 +384,13 @@ void main() {
 
     firstPage.complete(_posts('first', 20));
     await firstLoad;
-    expect(controller.currentPage, 2);
 
     expect(api.requestedPages, <int>[1, 2]);
     expect(controller.posts, hasLength(40));
     expect(controller.posts.last.id, 'next-19');
+
+    await controller.loadMorePosts();
+    expect(api.requestedPages, <int>[1, 2, 3]);
   });
 
   test('load more during a profile-post refresh runs after refreshed page one',

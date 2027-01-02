@@ -32,6 +32,7 @@ import '../../widgets/kubus_auth_method_button.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/auth_entry_shell.dart';
 import '../../widgets/auth_entry_controls.dart';
+import '../../widgets/auth_methods_panel.dart';
 import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/auth/post_auth_loading_screen.dart';
 import '../../widgets/common/kubus_password_visibility_toggle.dart';
@@ -39,7 +40,8 @@ import '../../widgets/auth/account_terms_line.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/auth_google_wallet.dart';
-import '../../utils/auth_wallet_result_normalizer.dart';
+import '../../utils/auth_wallet_result_normalizer.dart'
+    show emailPasswordMissing;
 import '../web3/wallet/connectwallet_screen.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import 'two_factor_challenge_screen.dart';
@@ -53,6 +55,14 @@ String signInCancellationRoute(String? redirectRoute) {
     return '/main';
   }
   return normalized;
+}
+
+void goToSignIn(BuildContext context, String? rawEmail) {
+  final email = (rawEmail ?? '').trim();
+  AuthEntryShell.returnToSignIn(
+    context,
+    arguments: email.isEmpty ? null : <String, Object?>{'email': email},
+  );
 }
 
 @visibleForTesting
@@ -122,7 +132,7 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen>
-    with CloseOnAccountChange<SignInScreen> {
+    with CloseOnAccountChange<SignInScreen>, InlineWalletFlow<SignInScreen> {
   @override
   bool get watchesAccount => widget.confirmingOnly;
   @override
@@ -176,33 +186,18 @@ class _SignInScreenState extends State<SignInScreen>
   bool _isGoogleSubmitting = false;
   bool _isPasskeySubmitting = false;
 
-  /// What stopped the last try with Google, a passkey or a wallet, said above
-  /// the methods until the next try.
-  String? _methodProblem;
-  VoidCallback? _methodProblemRetry;
-
-  void _setMethodProblem(String? problem, {VoidCallback? retry}) {
-    if (!mounted ||
-        (_methodProblem == problem && _methodProblemRetry == retry)) {
-      return;
-    }
-    setState(() {
-      _methodProblem = problem;
-      _methodProblemRetry = retry;
-    });
-  }
+  @override
+  ValueChanged<bool>? get busyListener => widget.onBusyChanged;
+  @override
+  bool get postAuthActive => _postAuthActive;
+  @override
+  void hidePassword() => _obscureEmailPassword = true;
 
   bool _obscureEmailPassword = true;
   int? _googleRateLimitUntilMs;
   String _googleAuthDiagStage = 'idle';
   String? _googleAuthDiagCode;
   bool _showCompactEmailForm = false;
-  bool _walletFlowOpening = false;
-  bool _showInlineWalletFlow = false;
-  int _walletInlineInitialStep = 0;
-  String? _walletInlineRequiredWalletAddress;
-  Completer<Object?>? _walletFlowCompleter;
-  bool _walletSigningIn = false;
   bool _googleWindowOpen = false;
   AuthAttempt? _googlePrompt;
 
@@ -212,15 +207,12 @@ class _SignInScreenState extends State<SignInScreen>
     setState(() {
       _googleWindowOpen = open;
       if (open) {
-        _methodProblem = null;
-        _methodProblemRetry = null;
+        forgetMethodProblem();
       }
     });
   }
 
   bool _postAuthSettled = false;
-  bool _saidBusy = false;
-  final _walletBack = ConnectWalletBack();
 
   // Post-auth state - shows loading screen instead of auth form
   bool _postAuthActive = false;
@@ -280,48 +272,11 @@ class _SignInScreenState extends State<SignInScreen>
 
   @override
   void dispose() {
-    if (_saidBusy) _tellHost(false);
-    final completer = _walletFlowCompleter;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(null);
-    }
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
     super.dispose();
-  }
-
-  /// Told after the frame: the host rebuilds itself on it.
-  void _tellHost(bool busy) {
-    final say = widget.onBusyChanged;
-    if (say == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => say(busy));
-  }
-
-  void _completeInlineWalletFlow([Object? result]) {
-    if (mounted && _showInlineWalletFlow) {
-      setState(() {
-        _showInlineWalletFlow = false;
-        _walletInlineInitialStep = 0;
-        _walletInlineRequiredWalletAddress = null;
-      });
-    }
-    final completer = _walletFlowCompleter;
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(result);
-    }
-  }
-
-  void _returnToAuthOptionsAfterWalletEnd() {
-    if (!mounted || _postAuthActive) return;
-    setState(() {
-      _showInlineWalletFlow = false;
-      _obscureEmailPassword = true;
-      _walletFlowOpening = false;
-      _walletInlineInitialStep = 0;
-      _walletInlineRequiredWalletAddress = null;
-    });
   }
 
   void _setGoogleAuthDiagnostics(String stage, {String? code}) {
@@ -339,35 +294,6 @@ class _SignInScreenState extends State<SignInScreen>
       return 'http_${error.statusCode}';
     }
     return error.runtimeType.toString();
-  }
-
-  bool _isEmailPasswordNotConfigured(Object error) {
-    if (error is! BackendApiRequestException) {
-      return false;
-    }
-    if (error.statusCode != 400) {
-      return false;
-    }
-
-    try {
-      final decoded = jsonDecode((error.body ?? '').toString().trim());
-      if (decoded is Map<String, dynamic>) {
-        final code =
-            (decoded['errorCode'] ?? '').toString().trim().toUpperCase();
-        if (code == 'EMAIL_PASSWORD_NOT_CONFIGURED') {
-          return true;
-        }
-        final rawError =
-            (decoded['error'] ?? '').toString().trim().toLowerCase();
-        if (rawError.contains('password not set for this account')) {
-          return true;
-        }
-      }
-    } catch (_) {
-      // Fall through to false.
-    }
-
-    return false;
   }
 
   Future<void> _handleAuthSuccess(
@@ -410,10 +336,8 @@ class _SignInScreenState extends State<SignInScreen>
       _postAuthOrigin = origin;
       _postAuthWalletAddress = normalizedWalletAddress;
       _postAuthUserId = userId;
-      _showInlineWalletFlow = false;
-      _walletFlowOpening = false;
-      _walletInlineInitialStep = 0;
-      _walletInlineRequiredWalletAddress = null;
+      showInlineWalletFlow = false;
+      walletFlowOpening = false;
     });
 
     // Local build() now owns the post-auth loading presentation so desktop can
@@ -438,19 +362,14 @@ class _SignInScreenState extends State<SignInScreen>
     String? fallbackWalletAddress,
     bool hadAuthBeforeOpen = false,
   }) async {
-    final apiForNormalize = apiOverride ?? BackendApiService();
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final normalized = await normalizeWalletAuthResult(
-      routeResult: routeResult,
-      api: apiForNormalize,
+    final normalized = await readWalletAnswer(
+      routeResult,
       expectedSessionEpoch: expectedSessionEpoch,
-      fallbackWalletAddress: fallbackWalletAddress ??
-          _walletInlineRequiredWalletAddress ??
-          walletProvider.currentWalletAddress,
       hadAuthBeforeOpen: hadAuthBeforeOpen,
+      apiOverride: apiOverride,
+      fallbackWalletAddress: fallbackWalletAddress,
     );
-
-    if (!mounted) return;
+    if (normalized == null) return;
 
     if (normalized.isSuccess) {
       await _handleAuthSuccess(
@@ -461,21 +380,9 @@ class _SignInScreenState extends State<SignInScreen>
       return;
     }
 
-    if (normalized.isFailure) {
-      _returnToAuthOptionsAfterWalletEnd();
-      final l10n = AppLocalizations.of(context)!;
-      _setMethodProblem(l10n.authWalletSignInFailed);
-      unawaited(TelemetryService().trackSignInFailure(
-        method: 'wallet',
-        errorClass: normalized.reason ?? 'wallet_failed',
-      ));
-      return;
-    }
-
-    _returnToAuthOptionsAfterWalletEnd();
     unawaited(TelemetryService().trackSignInFailure(
       method: 'wallet',
-      errorClass: 'wallet_cancelled',
+      errorClass: normalized.reason ?? 'wallet_cancelled',
     ));
   }
 
@@ -514,8 +421,7 @@ class _SignInScreenState extends State<SignInScreen>
     setState(() {
       _isEmailSubmitting = true;
       _emailError = null;
-      _methodProblem = null;
-      _methodProblemRetry = null;
+      forgetMethodProblem();
     });
     try {
       final api = BackendApiService();
@@ -576,7 +482,7 @@ class _SignInScreenState extends State<SignInScreen>
       final minutes =
           e is BackendApiRequestException ? e.retryAfterMinutes : null;
       final refused = e is BackendApiRequestException &&
-          (e.statusCode == 401 || _isEmailPasswordNotConfigured(e));
+          (e.statusCode == 401 || emailPasswordMissing(e));
       setState(() => _emailError = minutes != null
           ? l10n.authSendAgainInMinutes(minutes)
           : !refused
@@ -620,8 +526,7 @@ class _SignInScreenState extends State<SignInScreen>
     unawaited(TelemetryService().trackSignInAttempt(method: 'passkey'));
     setState(() {
       _isPasskeySubmitting = true;
-      _methodProblem = null;
-      _methodProblemRetry = null;
+      forgetMethodProblem();
     });
     final owner = accountAttempt ?? AuthAttempt();
     try {
@@ -653,7 +558,7 @@ class _SignInScreenState extends State<SignInScreen>
         errorClass:
             e is PasskeyAppException ? e.code.name : e.runtimeType.toString(),
       ));
-      _setMethodProblem(message);
+      setMethodProblem(message);
     } finally {
       if (mounted) setState(() => _isPasskeySubmitting = false);
     }
@@ -674,7 +579,7 @@ class _SignInScreenState extends State<SignInScreen>
       return;
     }
     _setGoogleAuthDiagnostics('native_start');
-    _setMethodProblem(null);
+    setMethodProblem(null);
 
     unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
 
@@ -685,7 +590,7 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+        setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
             l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
@@ -729,7 +634,7 @@ class _SignInScreenState extends State<SignInScreen>
       if (!mounted || !_canContinue || e is ConfirmationExpiredException) {
         return;
       }
-      _setMethodProblem(e is DifferentAccountException
+      setMethodProblem(e is DifferentAccountException
           ? l10n.reauthSheetWrongAccount
           : signInFailureMessage(
               e,
@@ -750,7 +655,7 @@ class _SignInScreenState extends State<SignInScreen>
         errorClass: 'timeout',
       ),
     );
-    _setMethodProblem(problem, retry: _signInWithGoogle);
+    setMethodProblem(problem, retry: _signInWithGoogle);
   }
 
   /// False when the person left before the sign-in was finished.
@@ -765,7 +670,7 @@ class _SignInScreenState extends State<SignInScreen>
       if (DateTime.now().isBefore(until)) {
         _setGoogleAuthDiagnostics('blocked', code: 'rate_limited_local');
         final remaining = until.difference(DateTime.now());
-        _setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
+        setMethodProblem(l10n.authGoogleRateLimitedRetryIn(
             l10n.spatialDurationMinutes((remaining.inSeconds / 60).ceil())));
         unawaited(TelemetryService()
             .trackSignInFailure(method: 'google', errorClass: 'rate_limited'));
@@ -791,7 +696,6 @@ class _SignInScreenState extends State<SignInScreen>
         () => loginWithGoogleWalletRecovery(
           api: api,
           googleResult: googleResult,
-          walletAddress: null,
           createSignerBackedWallet: () async => null,
           origin: widget.googleAuthOrigin,
         ),
@@ -813,7 +717,9 @@ class _SignInScreenState extends State<SignInScreen>
       if (!_canContinue) return false;
       await prefs.remove('rate_limit_auth_google_until');
       _googleRateLimitUntilMs = null;
-    } catch (_) {}
+    } catch (_) {
+      // The persisted retry time may remain and block a later Google attempt.
+    }
 
     if (!_canContinue || !owner.current) return false;
     _setGoogleAuthDiagnostics('profile_hydration');
@@ -834,7 +740,7 @@ class _SignInScreenState extends State<SignInScreen>
     }
     if (mounted) setState(() => _isGoogleSubmitting = true);
     _setGoogleAuthDiagnostics('web_auth_event');
-    _setMethodProblem(null);
+    setMethodProblem(null);
     try {
       unawaited(TelemetryService().trackSignInAttempt(method: 'google'));
       if (!await _completeGoogleSignIn(googleResult, owner)) return;
@@ -850,7 +756,7 @@ class _SignInScreenState extends State<SignInScreen>
       ));
       if (mounted && _canContinue && error is! ConfirmationExpiredException) {
         final l10n = AppLocalizations.of(context)!;
-        _setMethodProblem(error is DifferentAccountException
+        setMethodProblem(error is DifferentAccountException
             ? l10n.reauthSheetWrongAccount
             : signInFailureMessage(
                 error,
@@ -869,78 +775,33 @@ class _SignInScreenState extends State<SignInScreen>
     return _handleWebGoogleAuthResult(result);
   }
 
-  Future<void> _showConnectWalletFlow({
-    int initialStep = 0,
-    String? requiredWalletAddress,
-  }) async {
+  Future<void> _showConnectWalletFlow() async {
     if (!AppConfig.web3Enabled) return;
-    if (_walletFlowOpening) {
-      await _walletFlowCompleter?.future;
-      return;
-    }
-    final l10n = AppLocalizations.of(context)!;
     if (!AppConfig.enableWalletConnect || !AppConfig.enableWeb3) {
-      _setMethodProblem(l10n.authWalletConnectionDisabled);
+      setMethodProblem(
+          AppLocalizations.of(context)!.authWalletConnectionDisabled);
       return;
     }
-
-    _walletFlowOpening = true;
-    _setMethodProblem(null);
-    try {
-      FocusManager.instance.primaryFocus?.unfocus();
-      final api = BackendApiService();
-      final hadAuthBeforeOpen = (api.getAuthToken() ?? '').trim().isNotEmpty;
-      final expectedSessionEpoch = api.authSessionEpoch;
-      final completer = Completer<Object?>();
-      _walletFlowCompleter = completer;
-
-      if (mounted) {
-        setState(() {
-          _showInlineWalletFlow = true;
-          _obscureEmailPassword = true;
-          _walletInlineInitialStep = initialStep;
-          _walletInlineRequiredWalletAddress = requiredWalletAddress;
-          _showCompactEmailForm = false;
-        });
-      }
-
-      unawaited(TelemetryService().trackSignInAttempt(method: 'wallet'));
-      final routeResult = await completer.future;
-      if (!mounted) return;
-
-      if (kDebugMode) {
-        AppConfig.debugPrint(
-          'SignInScreen.wallet: flow completed with result type=${routeResult.runtimeType}',
-        );
-      }
-
-      await _handleWalletFlowResult(
-        routeResult,
-        expectedSessionEpoch: expectedSessionEpoch,
-        fallbackWalletAddress: requiredWalletAddress,
-        hadAuthBeforeOpen: hadAuthBeforeOpen,
-      );
-    } finally {
-      // Do not restore wallet UI state if post-auth is active
-      if (!_postAuthActive && mounted && _walletFlowOpening) {
-        setState(() {
-          _walletFlowOpening = false;
-        });
-      }
-      _walletFlowCompleter = null;
-    }
+    await runWalletStep(
+      onOpen: () => _showCompactEmailForm = false,
+      onShown: () =>
+          unawaited(TelemetryService().trackSignInAttempt(method: 'wallet')),
+      onResult: (result, sessionEpoch, hadAuth) => _handleWalletFlowResult(
+        result,
+        expectedSessionEpoch: sessionEpoch,
+        hadAuthBeforeOpen: hadAuth,
+      ),
+    );
   }
 
   /// A sign-in request is out: leaving now would drop its answer and leave a
   /// session nothing has set up. A sheet the person closes ends it.
-  /// The last part is the wallet step's answer being read after it closed.
   bool get _busy =>
       _isEmailSubmitting ||
       _isGoogleSubmitting ||
       _isPasskeySubmitting ||
-      _walletSigningIn ||
       _googleWindowOpen ||
-      (_walletFlowOpening && !_showInlineWalletFlow);
+      walletBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -959,10 +820,7 @@ class _SignInScreenState extends State<SignInScreen>
         (wallet) => wallet?.awaitingSignInSignature ?? false);
     final hostBusy =
         _busy || (_postAuthActive && !_postAuthFailed && !_postAuthSettled);
-    if (hostBusy != _saidBusy) {
-      _saidBusy = hostBusy;
-      _tellHost(hostBusy);
-    }
+    sayBusy(hostBusy);
 
     final postAuthLoading = _postAuthActive ? _buildPostAuthLoading() : null;
 
@@ -997,7 +855,7 @@ class _SignInScreenState extends State<SignInScreen>
       onBack: postAuthLoading == null ? _back : null,
       backHeld: _busy &&
           !widget.confirmingOnly &&
-          !(_walletSigningIn && awaitingSignature),
+          !(walletSigningIn && awaitingSignature),
       footer: postAuthLoading == null && !widget.confirmingOnly
           ? <Widget>[
               TextButton(
@@ -1016,7 +874,7 @@ class _SignInScreenState extends State<SignInScreen>
     // The system's Back does what the page's own does.
     return PopScope(
       canPop: !_busy &&
-          !_showInlineWalletFlow &&
+          !showInlineWalletFlow &&
           (_postAuthActive || !_showCompactEmailForm),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
@@ -1037,7 +895,7 @@ class _SignInScreenState extends State<SignInScreen>
   /// else out of sign-in.
   void _back() {
     if (_postAuthActive) return;
-    if (AppConfig.web3Enabled && _showInlineWalletFlow && _walletBack.step()) {
+    if (AppConfig.web3Enabled && showInlineWalletFlow && walletBack.step()) {
       return;
     }
     if (_busy) {
@@ -1045,8 +903,8 @@ class _SignInScreenState extends State<SignInScreen>
       if (widget.confirmingOnly) Navigator.of(context).pop(false);
       return;
     }
-    if (_showInlineWalletFlow) {
-      _completeInlineWalletFlow();
+    if (showInlineWalletFlow) {
+      completeWalletStep();
     } else if (_showCompactEmailForm) {
       _closeEmailForm();
     } else if (context.read<SecurityGateProvider?>()?.isSigningInFromLock ==
@@ -1086,7 +944,7 @@ class _SignInScreenState extends State<SignInScreen>
           _postAuthActive = false;
           _postAuthFailed = false;
           _obscureEmailPassword = true;
-          _walletFlowOpening = false;
+          walletFlowOpening = false;
         });
       },
       // One run, wherever a resized window puts it.
@@ -1140,11 +998,11 @@ class _SignInScreenState extends State<SignInScreen>
     final authMethods = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!showEmailForm && _methodProblem != null) ...[
+        if (!showEmailForm && methodProblem != null) ...[
           KubusProblemLine(
-            _methodProblem!,
-            retryLabel: _methodProblemRetry == null ? null : l10n.commonRetry,
-            onRetry: _methodProblemRetry,
+            methodProblem!,
+            retryLabel: methodProblemRetry == null ? null : l10n.commonRetry,
+            onRetry: methodProblemRetry,
           ),
           const SizedBox(height: methodGap),
         ],
@@ -1171,7 +1029,7 @@ class _SignInScreenState extends State<SignInScreen>
                 );
                 if (!mounted) return;
                 setState(() => _isGoogleSubmitting = false);
-                _setMethodProblem(signInFailureMessage(
+                setMethodProblem(signInFailureMessage(
                   error,
                   fallbackMessage: l10n.authGoogleSignInFailed,
                   twoStepMessage: l10n.authTwoStepNeedsUpdate,
@@ -1197,8 +1055,7 @@ class _SignInScreenState extends State<SignInScreen>
                       _showCompactEmailForm = true;
                       _obscureEmailPassword = true;
                       _emailError = null;
-                      _methodProblem = null;
-                      _methodProblemRetry = null;
+                      forgetMethodProblem();
                     });
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (mounted) {
@@ -1260,15 +1117,11 @@ class _SignInScreenState extends State<SignInScreen>
           ConnectWallet(
             embedded: true,
             authInline: true,
-            back: widget.embedded ? null : _walletBack,
-            initialStep: _walletInlineInitialStep,
+            back: widget.embedded ? null : walletBack,
             telemetryAuthFlow: 'signin',
-            requiredWalletAddress: _walletInlineRequiredWalletAddress,
-            onRequestClose: () => _completeInlineWalletFlow(),
-            onFlowComplete: (result) => _completeInlineWalletFlow(result),
-            onSigningInChanged: (value) {
-              if (mounted) setState(() => _walletSigningIn = value);
-            },
+            onRequestClose: completeWalletStep,
+            onFlowComplete: completeWalletStep,
+            onSigningInChanged: setWalletSigningIn,
           ),
         const AccountTermsLine(),
       ],
@@ -1280,9 +1133,9 @@ class _SignInScreenState extends State<SignInScreen>
       switchOutCurve: Curves.easeInCubic,
       child: KeyedSubtree(
         key: ValueKey<String>(
-          _showInlineWalletFlow ? 'signin-wallet-inline' : 'signin-auth-forms',
+          showInlineWalletFlow ? 'signin-wallet-inline' : 'signin-auth-forms',
         ),
-        child: _showInlineWalletFlow
+        child: showInlineWalletFlow
             ? inlineWallet
             // A host's box has a fixed height; large text grows past it.
             // Held at the top: the switcher would centre the shorter column.

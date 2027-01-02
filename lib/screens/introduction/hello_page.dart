@@ -39,7 +39,6 @@ class HelloPage extends StatelessWidget {
     required this.onLookAround,
     required this.onAccountClosure,
     required this.desktopModels,
-    this.onBack,
   }) : assert(desktopModels.length == 3);
 
   final String title;
@@ -54,16 +53,13 @@ class HelloPage extends StatelessWidget {
   final VoidCallback onLookAround;
   final VoidCallback onAccountClosure;
   final List<IntroductionMapModel> desktopModels;
-  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     return IntroductionFrame(
       title: title,
       desktopChild: _desktopContent(context),
-      onBack: onBack,
       // The word stands as high as drawn, so that the button is on the first
       // screen; a short phone gives up more of the air above it.
       phoneHeadTop: (window) => window.height < 700 ? 13 : 58,
@@ -105,23 +101,7 @@ class HelloPage extends StatelessWidget {
             onPressed: onLookAround,
           ),
           const SizedBox(height: KubusSpace.s8),
-          TextButton(
-            onPressed: onAccountClosure,
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(44, 44),
-              alignment: AlignmentDirectional.centerStart,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              accountClosureLabel,
-              style: type.small.copyWith(
-                color: colors.active,
-                decoration: TextDecoration.underline,
-                decorationColor: colors.active,
-              ),
-            ),
-          ),
+          _accountClosureLink(context),
         ],
       ),
     );
@@ -137,6 +117,28 @@ class HelloPage extends StatelessWidget {
           onPressed: onMakeAccount,
         ),
       );
+
+  Widget _accountClosureLink(BuildContext context) {
+    final type = KubusFamilyType.of(context);
+    final colors = KubusFamilyColors.of(context);
+    return TextButton(
+      onPressed: onAccountClosure,
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(44, 44),
+        alignment: AlignmentDirectional.centerStart,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(
+        accountClosureLabel,
+        style: type.small.copyWith(
+          color: colors.active,
+          decoration: TextDecoration.underline,
+          decorationColor: colors.active,
+        ),
+      ),
+    );
+  }
 
   /// A line after the first sentence and after the last comma's thought.
   static String _thoughtLines(String text) {
@@ -214,7 +216,6 @@ class HelloPage extends StatelessWidget {
 
   Widget _desktopContentColumn(BuildContext context) {
     final type = KubusFamilyType.of(context);
-    final colors = KubusFamilyColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -245,23 +246,7 @@ class HelloPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: KubusSpace.s8),
-        TextButton(
-          onPressed: onAccountClosure,
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(44, 44),
-            alignment: AlignmentDirectional.centerStart,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            accountClosureLabel,
-            style: type.small.copyWith(
-              color: colors.active,
-              decoration: TextDecoration.underline,
-              decorationColor: colors.active,
-            ),
-          ),
-        ),
+        _accountClosureLink(context),
       ],
     );
   }

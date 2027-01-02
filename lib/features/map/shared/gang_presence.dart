@@ -28,11 +28,9 @@ class GangPresence {
     required this.markerId,
     required this.venueId,
     required this.animals,
-    this.modelKey = '',
   });
 
   final String markerId;
-  final String modelKey;
   final String venueId;
   final List<GangAnimal> animals;
 

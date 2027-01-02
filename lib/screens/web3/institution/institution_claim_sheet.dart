@@ -2,7 +2,6 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/institution.dart';
-import '../../../models/institution_claim.dart';
 import '../../../services/backend_api_service.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/common/kubus_family_brand.dart';
@@ -22,14 +21,6 @@ enum InstitutionClaimSheetResult {
   alreadyOpen,
 }
 
-/// Sends the request. Defaults to the backend; tests substitute their own.
-typedef InstitutionClaimSubmit = Future<InstitutionClaimSummary> Function({
-  required String institutionId,
-  required String message,
-  String? claimantTitle,
-  String? evidenceUrl,
-});
-
 /// Shortest message the form accepts. The backend only caps the length; a
 /// sentence of context is what lets an administrator decide.
 const int kInstitutionClaimMessageMinLength = 10;
@@ -38,7 +29,6 @@ const int kInstitutionClaimMessageMinLength = 10;
 Future<InstitutionClaimSheetResult?> showInstitutionClaimSheet(
   BuildContext context, {
   required Institution institution,
-  InstitutionClaimSubmit? submit,
 }) {
   final title = AppLocalizations.of(context)!
       .institutionClaimSheetTitle(institution.name.trim());
@@ -53,7 +43,6 @@ Future<InstitutionClaimSheetResult?> showInstitutionClaimSheet(
     ),
     builder: (sheetContext) => InstitutionClaimSheet(
       institution: institution,
-      submit: submit,
     ),
   );
 }
@@ -62,11 +51,9 @@ class InstitutionClaimSheet extends StatefulWidget {
   const InstitutionClaimSheet({
     super.key,
     required this.institution,
-    this.submit,
   });
 
   final Institution institution;
-  final InstitutionClaimSubmit? submit;
 
   @override
   State<InstitutionClaimSheet> createState() => _InstitutionClaimSheetState();
@@ -89,9 +76,6 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
     super.dispose();
   }
 
-  InstitutionClaimSubmit get _submit =>
-      widget.submit ?? BackendApiService().submitInstitutionClaim;
-
   String? _validateEvidence(String? value, AppLocalizations l10n) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return null;
@@ -112,7 +96,7 @@ class _InstitutionClaimSheetState extends State<InstitutionClaimSheet> {
       _error = null;
     });
     try {
-      await _submit(
+      await BackendApiService().submitInstitutionClaim(
         institutionId: widget.institution.id,
         message: _messageController.text,
         claimantTitle: _titleController.text,

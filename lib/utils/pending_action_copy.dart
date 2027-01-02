@@ -1,79 +1,50 @@
+import 'package:art_kubus/l10n/app_localizations.dart';
+
 import '../models/pending_action_intent.dart';
 
-/// Local bindings for the new ARB copy in this lane. The generated
-/// AppLocalizations classes are intentionally left for the lead to regenerate.
+/// What the account step and the welcome say about an action that waits for an
+/// account.
 abstract final class PendingActionCopy {
-  static String accountStep({
-    required String localeName,
-    required PendingActionType actionType,
-    required PendingActionStatus status,
-    required String beforeMethodLine,
+  /// The account step says e-mail only while the action waits for e-mail.
+  static String accountStep(
+    AppLocalizations l10n,
+    PendingActionIntent action, {
     required String emailWaitLine,
-  }) {
-    if (status != PendingActionStatus.waitingForEmail) {
-      return beforeMethodLine;
-    }
-    return afterEmail(localeName, actionType) ?? emailWaitLine;
-  }
+  }) =>
+      action.status == PendingActionStatus.waitingForEmail
+          ? afterEmail(l10n, action.actionType) ?? emailWaitLine
+          : l10n.introActionBeforeMethod;
 
-  static String? ready(String localeName, PendingActionType actionType) {
-    final sl = localeName == 'sl';
-    return switch (actionType) {
-      PendingActionType.comment => sl
-          ? 'Zdaj lahko pošlješ svoj komentar.'
-          : 'You can send your comment now.',
-      PendingActionType.contribute => sl
-          ? 'Zdaj lahko dokončaš svoj prispevek.'
-          : 'You can finish your contribution now.',
-      PendingActionType.supportContact => sl
-          ? 'Zdaj lahko pošlješ svoje sporočilo.'
-          : 'You can send your message now.',
-      PendingActionType.supportBug => sl
-          ? 'Zdaj lahko pošlješ svojo prijavo.'
-          : 'You can send your report now.',
-      PendingActionType.supportReply => sl
-          ? 'Zdaj lahko pošlješ svoj odgovor.'
-          : 'You can send your reply now.',
-      PendingActionType.save ||
-      PendingActionType.like ||
-      PendingActionType.follow ||
-      PendingActionType.claimInstitution ||
-      PendingActionType.claimMarker ||
-      PendingActionType.addMarker =>
-        null,
-    };
-  }
+  /// A form that can be sent now; null where the action itself is done.
+  static String? ready(AppLocalizations l10n, PendingActionType actionType) =>
+      switch (actionType) {
+        PendingActionType.comment => l10n.introHelloActionCommented,
+        PendingActionType.contribute => l10n.introHelloActionContributed,
+        PendingActionType.supportContact => l10n.introHelloActionContact,
+        PendingActionType.supportBug => l10n.introHelloActionBug,
+        PendingActionType.supportReply => l10n.introHelloActionReply,
+        _ => null,
+      };
 
-  /// Complete sentences for action entries that open a form after e‑mail
-  /// confirmation. Save, like and follow use the generic ARB wait sentence.
-  static String? afterEmail(String localeName, PendingActionType actionType) {
-    final sl = localeName == 'sl';
-    return switch (actionType) {
-      PendingActionType.comment => sl
-          ? 'Ko potrdiš e‑pošto, lahko pošlješ svoj komentar.'
-          : 'After you confirm your e‑mail, you can send your comment.',
-      PendingActionType.contribute => sl
-          ? 'Ko potrdiš e‑pošto, lahko dokončaš svoj prispevek.'
-          : 'After you confirm your e‑mail, you can finish your contribution.',
-      PendingActionType.supportContact => sl
-          ? 'Ko potrdiš e‑pošto, lahko pošlješ svoje sporočilo.'
-          : 'After you confirm your e‑mail, you can send your message.',
-      PendingActionType.supportBug => sl
-          ? 'Ko potrdiš e‑pošto, lahko pošlješ svojo prijavo.'
-          : 'After you confirm your e‑mail, you can send your report.',
-      PendingActionType.supportReply => sl
-          ? 'Ko potrdiš e‑pošto, lahko pošlješ svoj odgovor.'
-          : 'After you confirm your e‑mail, you can send your reply.',
-      PendingActionType.claimInstitution || PendingActionType.claimMarker => sl
-          ? 'Ko potrdiš e‑pošto, se odpre obrazec za prevzem.'
-          : 'After you confirm your e‑mail, the claim form opens.',
-      PendingActionType.addMarker => sl
-          ? 'Ko potrdiš e‑pošto, se odpre obrazec za nov označevalec.'
-          : 'After you confirm your e‑mail, the new marker form opens.',
-      PendingActionType.save ||
-      PendingActionType.like ||
-      PendingActionType.follow =>
-        null,
-    };
-  }
+  /// For actions that open a form after the e-mail is confirmed; null for
+  /// save, like and follow, which are finished then.
+  static String? afterEmail(
+    AppLocalizations l10n,
+    PendingActionType actionType,
+  ) =>
+      switch (actionType) {
+        PendingActionType.comment => l10n.introActionWaitComment,
+        PendingActionType.contribute => l10n.introActionWaitContribute,
+        PendingActionType.supportContact => l10n.introActionWaitSupportContact,
+        PendingActionType.supportBug => l10n.introActionWaitSupportBug,
+        PendingActionType.supportReply => l10n.introActionWaitSupportReply,
+        PendingActionType.claimInstitution ||
+        PendingActionType.claimMarker =>
+          l10n.introActionWaitClaimInstitution,
+        PendingActionType.addMarker => l10n.introActionWaitAddMarker,
+        PendingActionType.save ||
+        PendingActionType.like ||
+        PendingActionType.follow =>
+          null,
+      };
 }

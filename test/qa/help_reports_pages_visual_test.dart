@@ -38,8 +38,6 @@ class _ReceiptStore extends AuthCredentialStore {
   Future<void> saveClosureReceipt(String value) async => receipt = value;
   @override
   Future<String?> readClosureReceipt() async => receipt;
-  @override
-  Future<void> clearClosureReceipt() async => receipt = null;
 }
 
 class _Reports extends ContentReportService {
@@ -71,7 +69,6 @@ class _Reports extends ContentReportService {
             {String? state, String? reinstatement, bool appealed = false}) =>
         DecisionAboutMe(
           id: id,
-          targetType: 'post',
           outcome: 'content_restricted',
           statementOfReasons:
               'The picture shows a private person who did not agree to be shown. '
@@ -90,8 +87,6 @@ class _Reports extends ContentReportService {
     ], reports: [
       ReporterReport(
         id: 'r',
-        targetType: 'post',
-        reasonCode: 'spam',
         status: 'resolved',
         outcome: 'content_removed',
         outcomeReason: 'Removed after review.',
@@ -101,8 +96,6 @@ class _Reports extends ContentReportService {
       ),
       ReporterReport(
         id: 's',
-        targetType: 'post',
-        reasonCode: 'spam',
         status: 'open',
         outcome: null,
         outcomeReason: null,

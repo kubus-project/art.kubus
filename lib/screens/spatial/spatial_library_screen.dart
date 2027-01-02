@@ -16,7 +16,6 @@ import '../../providers/kubus_node_provider.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../providers/platform_provider.dart';
 import '../../providers/spatial_library_provider.dart';
-import '../../services/kubus_node_service.dart';
 import '../../services/spatial_library_store.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -40,15 +39,12 @@ enum SpatialLibraryFilter { all, captured, processing, ready, published }
 /// The phone's private capture library.
 class SpatialLibraryScreen extends StatefulWidget implements KubusIslandAware {
   const SpatialLibraryScreen({
-    this.viewerNodeService,
     this.markerDirectory,
     this.web,
     super.key,
   });
 
   @visibleForTesting
-  final KubusNodeService? viewerNodeService;
-
   @visibleForTesting
   final SpatialMarkerDirectory? markerDirectory;
 
@@ -296,7 +292,6 @@ class _SpatialLibraryScreenState extends State<SpatialLibraryScreen> {
       MaterialPageRoute<void>(
         builder: (_) => SpatialLibraryDetailScreen(
           localSpatialId: record.localSpatialId,
-          viewerNodeService: widget.viewerNodeService,
           markerDirectory: widget.markerDirectory,
           runOnOpen: run,
         ),

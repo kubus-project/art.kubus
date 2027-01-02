@@ -12,7 +12,6 @@ import 'package:art_kubus/providers/support_center_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/web3provider.dart';
-import 'package:art_kubus/screens/onboarding/web3/web3_onboarding.dart';
 import 'package:art_kubus/screens/support_center_screen.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -189,24 +188,26 @@ void main() {
 
   testWidgets('guest opens the institution hub without Web3 onboarding',
       (tester) async {
-    await _pumpHub(tester, requests: <String>[]);
+    final requests = <String>[];
+    await _pumpHub(tester, requests: requests);
 
     expect(find.byType(InstitutionHub), findsOneWidget);
-    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(requests.where((r) => r.startsWith('route ')), isEmpty);
   });
 
   testWidgets(
       'email-only account opens the institution hub without Web3 onboarding',
       (tester) async {
+    final requests = <String>[];
     await _pumpHub(
       tester,
       user: _emailOnlyUser(),
-      requests: <String>[],
+      requests: requests,
       signedIn: true,
     );
 
     expect(find.byType(InstitutionHub), findsOneWidget);
-    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(requests.where((r) => r.startsWith('route ')), isEmpty);
   });
 
   // The application form is gone. An account without a wallet is a normal
@@ -239,23 +240,25 @@ void main() {
 
   testWidgets('a wallet holder sees the hub itself on the first visit',
       (tester) async {
+    final requests = <String>[];
     await _pumpHub(
       tester,
       user: _walletUser(),
-      requests: <String>[],
+      requests: requests,
       signedIn: true,
     );
 
-    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(requests.where((r) => r.startsWith('route ')), isEmpty);
     expect(find.byType(InstitutionHub), findsOneWidget);
   });
 
   testWidgets('embedded institution hub exposes the help entry',
       (tester) async {
+    final requests = <String>[];
     await _pumpHub(
       tester,
       user: _emailOnlyUser(),
-      requests: <String>[],
+      requests: requests,
       signedIn: true,
       embedded: true,
     );
@@ -263,12 +266,12 @@ void main() {
     // One page at every width: help sits over the page's word.
     final help = find.byKey(const ValueKey<String>('hub-help'));
     expect(help, findsOneWidget);
-    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(requests.where((r) => r.startsWith('route ')), isEmpty);
 
     await tester.tap(help);
     await tester.pumpAndSettle();
 
-    expect(find.byType(Web3OnboardingScreen), findsNothing);
+    expect(requests.where((r) => r.startsWith('route ')), isEmpty);
     expect(find.byType(SupportCenterScreen), findsOneWidget);
   });
 }

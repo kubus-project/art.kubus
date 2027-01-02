@@ -44,7 +44,6 @@ class ProfilePeopleScreen extends StatefulWidget
     required this.pageLoader,
     this.totalCount,
     this.initialRows,
-    this.refreshOnOpen = false,
     this.embedded = false,
     @visibleForTesting this.prefetchPeople = true,
   });
@@ -54,7 +53,6 @@ class ProfilePeopleScreen extends StatefulWidget
   final ProfilePeoplePageLoader pageLoader;
   final int? totalCount;
   final List<Map<String, dynamic>>? initialRows;
-  final bool refreshOnOpen;
   final bool embedded;
   final bool prefetchPeople;
 
@@ -92,7 +90,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
     AccountIdentity.addListener(_identityChanged);
     AccountIdentity.addSessionStartListener(_identityChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_loadFirst(force: widget.refreshOnOpen));
+      if (mounted) unawaited(_loadFirst());
     });
   }
 
@@ -172,7 +170,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
       _nextPage = 1;
       _notPublicCount = 0;
     });
-    unawaited(_loadFirst(force: true));
+    unawaited(_loadFirst());
   }
 
   _ProfilePeopleRequestFence _captureFence() => _ProfilePeopleRequestFence(
@@ -187,7 +185,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
       fence.accountScope.isCurrent &&
       (fence.owner == null || fence.owner!.session == fence.ownerSession);
 
-  Future<void> _loadFirst({required bool force}) async {
+  Future<void> _loadFirst() async {
     final request = ++_requestEpoch;
     final fence = _captureFence();
     setState(() {
@@ -197,7 +195,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
       _failedPage = null;
     });
     try {
-      final page = await widget.pageLoader(1, force: force);
+      final page = await widget.pageLoader(1, force: true);
       if (!_isCurrent(request, fence)) return;
       _notPublicMoments.clear();
       final merged = _merge(const [], page);
@@ -300,7 +298,7 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
 
   Future<void> _retry() async {
     if (_failedPage == 1) {
-      await _loadFirst(force: true);
+      await _loadFirst();
       return;
     }
     final page = _failedPage;
@@ -385,7 +383,6 @@ class _ProfilePeopleScreenState extends State<ProfilePeopleScreen> {
                     widget.walletAddress,
                     '/u/${Uri.encodeComponent(widget.walletAddress)}',
                   ),
-                  shrinkWrap: true,
                   onOpen: _openPerson,
                 ),
                 if (failure && _failedPage != 1) ...[

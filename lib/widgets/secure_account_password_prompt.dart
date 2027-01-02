@@ -1,20 +1,13 @@
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
+import 'package:art_kubus/utils/record_values.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:flutter/material.dart';
 
-Map<String, dynamic>? _mapOrNull(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  if (value is Map) {
-    return Map<String, dynamic>.from(value);
-  }
-  return null;
-}
-
 bool shouldPromptForGooglePasswordUpgrade(Map<String, dynamic> payload) {
-  final data = _mapOrNull(payload['data']) ?? payload;
-  final securityStatus = _mapOrNull(data['securityStatus']) ??
-      _mapOrNull(payload['securityStatus']);
+  final data = RecordValues.mapOrNull(payload['data']) ?? payload;
+  final securityStatus = RecordValues.mapOrNull(data['securityStatus']) ??
+      RecordValues.mapOrNull(payload['securityStatus']);
   if (securityStatus == null) return false;
   return data['isNewUser'] == true &&
       securityStatus['hasEmail'] == true &&

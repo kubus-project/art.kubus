@@ -7,17 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'profile_section_order.dart';
-import '../../utils/kubus_count_format.dart';
 import '../../utils/wallet_utils.dart';
-import '../../utils/artwork_author_key.dart';
 import '../../widgets/states/kubus_product_states.dart';
 import 'package:provider/provider.dart';
 import '../../models/profile_package.dart';
 import '../../models/user.dart';
-import '../../services/pending_action_executor.dart';
-import '../../services/user_service.dart';
 import '../../services/block_list_service.dart';
-import '../../services/account_cache_store.dart';
 import '../../services/public_entity_load_outcome.dart';
 import '../../services/contextual_auth_gate.dart';
 import '../../services/share/share_service.dart';
@@ -26,20 +21,12 @@ import '../../widgets/community/community_block_dialog.dart';
 import '../../utils/user_profile_navigation.dart';
 import '../desktop/desktop_shell_scope.dart';
 import '../../utils/kubus_color_roles.dart';
-import '../../utils/profile_showcase_normalizer.dart';
 import '../../community/community_interactions.dart';
 import '../../providers/themeprovider.dart';
 import '../../providers/profile_provider.dart';
-import '../../providers/stats_provider.dart';
-import '../../providers/app_refresh_provider.dart';
-import '../../providers/community_interactions_provider.dart';
-import '../../providers/saved_items_provider.dart';
 import '../../providers/profile_package_controller.dart';
-import '../../providers/pending_action_provider.dart';
-import '../../providers/public_entity_takeover_provider.dart';
 import '../../widgets/unavailable_entity_scaffold.dart';
 import '../../widgets/profile/profile_page_body.dart';
-import '../../widgets/profile/profile_facts.dart';
 import '../../widgets/profile/profile_opening.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/restoring_scroll_controller.dart';
@@ -47,13 +34,8 @@ import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
 import 'profile_posts_screen.dart';
 import 'post_detail_screen.dart';
-import '../../utils/artwork_navigation.dart';
-import '../../utils/creator_shell_navigation.dart';
 import '../art/collection_detail_screen.dart';
-import '../../providers/wallet_provider.dart';
-import '../../services/socket_service.dart';
 import 'profile_screen_methods.dart';
-import '../../widgets/report_content_dialog.dart';
 import 'package:art_kubus/widgets/kubus_snackbar.dart';
 import '../../widgets/profile/profile_achievements_preview_section.dart';
 import '../../widgets/public_entity_takeover_ready.dart';
@@ -61,7 +43,6 @@ import '../../widgets/navigation/kubus_island.dart' show KubusIslandScope;
 import '../../widgets/navigation/kubus_phone_detail_frame.dart';
 import '../../widgets/navigation/kubus_place.dart';
 import '../../widgets/navigation/kubus_rail_ground.dart';
-import '../../widgets/common/kubus_sheet.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String userId;
@@ -93,25 +74,30 @@ class UserProfileScreen extends StatefulWidget {
 }
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
-  User? user;
   late final ProfilePackageController _profileController;
-  bool isLoading = true;
-  List<CommunityPost> _posts = [];
-  bool _postsLoading = true;
-  String? _postsError;
+  User? get user => _profileController.user;
+  bool get isLoading => _profileController.isLoadingCritical;
+  List<CommunityPost> get _posts => _profileController.posts;
+  bool get _postsLoading => _profileController.postsLoading;
+  String? get _postsError => _profileController.postsError;
   late ScrollController _scrollController;
-  bool _artistDataLoaded = false;
-  int? _publicStreetArtAddedCount;
-  List<Map<String, dynamic>> _artistArtworks = [];
-  List<Map<String, dynamic>> _documentedArtworks = const [];
-  int? _authoredArtworksTotal;
-  int? _authoredArtworksCounter;
-  bool _authoredArtworksUnavailable = false;
-  List<Map<String, dynamic>> _artistCollections = [];
-  List<Map<String, dynamic>> _artistEvents = [];
+  bool get _artistDataLoaded => _profileController.artistDataLoaded;
+  int? get _publicStreetArtAddedCount =>
+      ProfileScreenMethods.documentedArtworkCount(_profileController);
+  List<Map<String, dynamic>> get _artistArtworks =>
+      _profileController.artistArtworks;
+  List<Map<String, dynamic>> get _documentedArtworks =>
+      _profileController.documentedArtworks;
+  int? get _authoredArtworksTotal => _profileController.authoredArtworksTotal;
+  int? get _authoredArtworksCounter =>
+      _profileController.package?.publicStats['authoredArtworks'];
+  bool get _authoredArtworksUnavailable => _profileController.worksLoadFailed;
+  List<Map<String, dynamic>> get _artistCollections =>
+      _profileController.artistCollections;
+  List<Map<String, dynamic>> get _artistEvents =>
+      _profileController.artistEvents;
   bool _isFollowMutationInFlight = false;
-  PendingActionProvider? _pendingActions;
-  int _lastHandledPendingRevision = 0;
+  late final VisitorProfileBinding _visitor;
 
   /// Takes the focus after Retry, whose button is gone once loading starts.
   final _pageFocus = FocusNode(debugLabel: 'profile page');
@@ -133,170 +119,29 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       initialPackageFuture: widget.initialPackageFuture,
       resolveFollowState: !widget.publicPreview,
     );
-    _profileController.addListener(_syncProfileControllerState);
-    _syncProfileControllerState();
+    _visitor = VisitorProfileBinding(
+      this,
+      controller: _profileController,
+      publicPreview: widget.publicPreview,
+      userId: widget.userId,
+      onChanged: () => setState(() {}),
+    );
     unawaited(_profileController.load(forceRefresh: widget.publicPreview));
-    // Listen for incoming posts via socket to update profile feed in real-time.
-    // The try/catch must live *inside* the async closure: wrapping the
-    // invocation instead only guards the synchronous act of starting the
-    // Future, so a connect() failure would escape as an uncaught zone error.
-    if (!widget.publicPreview) {
-      (() async {
-        try {
-          await SocketService().connect();
-          if (!mounted) return;
-          SocketService().addPostListener(_handleIncomingPost);
-        } catch (_) {}
-      })();
-    }
-    if (!widget.publicPreview) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        try {
-          final wp = Provider.of<WalletProvider>(context, listen: false);
-          wp.addListener(_onWalletChanged);
-        } catch (_) {}
-      });
-    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.publicPreview) return;
-    PendingActionProvider? pending;
-    try {
-      pending = context.read<PendingActionProvider>();
-    } catch (_) {}
-    if (identical(pending, _pendingActions)) return;
-    _pendingActions?.removeListener(_onPendingActionsChanged);
-    _pendingActions = pending;
-    _lastHandledPendingRevision = 0;
-    pending?.addListener(_onPendingActionsChanged);
-    _onPendingActionsChanged();
-  }
-
-  void _onPendingActionsChanged() {
-    if (widget.publicPreview) return;
-    final pending = _pendingActions;
-    if (pending == null ||
-        pending.settledRevision <= _lastHandledPendingRevision) {
-      return;
-    }
-    final intent = pending.lastSettled;
-    final target = user;
-    if (target == null) return;
-    _lastHandledPendingRevision = pending.settledRevision;
-    if (intent == null ||
-        intent.actionType != PendingActionType.follow ||
-        pending.lastSettledResult?.outcome != PendingActionOutcome.completed ||
-        !_matchesSettledFollowTarget(intent.targetId, target)) {
-      return;
-    }
-    unawaited(_refreshSettledFollow());
-  }
-
-  bool _matchesSettledFollowTarget(String targetId, User profile) {
-    final settledTarget = targetId.trim();
-    final candidates = <String?>[profile.followTargetId, profile.id];
-    return candidates.any((candidate) {
-      final value = candidate?.trim() ?? '';
-      return value.isNotEmpty &&
-          (value == settledTarget || WalletUtils.equals(value, settledTarget));
-    });
-  }
-
-  Future<void> _refreshSettledFollow() async {
-    if (widget.publicPreview) return;
-    final scope = AccountCacheScope.capture();
-    final statsProvider = context.read<StatsProvider>();
-    await _profileController.refreshFollowStateFromServer();
-    if (!mounted || !scope.isCurrent) return;
-    await _profileController.loadStats(
-      statsProvider: statsProvider,
-      forceRefresh: true,
-    );
+    _visitor.bind();
   }
 
   @override
   void dispose() {
-    _pendingActions?.removeListener(_onPendingActionsChanged);
-    _profileController.removeListener(_syncProfileControllerState);
+    _visitor.dispose();
     _profileController.dispose();
-    try {
-      Provider.of<WalletProvider>(
-        context,
-        listen: false,
-      ).removeListener(_onWalletChanged);
-    } catch (_) {}
-    try {
-      SocketService().removePostListener(_handleIncomingPost);
-    } catch (_) {}
     _scrollController.dispose();
     _pageFocus.dispose();
     super.dispose();
-  }
-
-  void _syncProfileControllerState() {
-    if (!mounted) return;
-    if (_profileController.criticalLoadFailedTransiently) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _signalPublicTakeoverFailed());
-    } else if (_profileController.criticalLoadNotFound) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _signalPublicTakeoverResolved());
-    }
-    setState(() {
-      user = _profileController.user;
-      isLoading = _profileController.isLoadingCritical;
-      _posts = _profileController.posts;
-      _postsLoading = _profileController.postsLoading;
-      _postsError = _profileController.postsError;
-      final publicStats =
-          _profileController.package?.publicStats ?? const <String, int>{};
-      _publicStreetArtAddedCount = _profileController.documentedArtworksTotal ??
-          publicStats['documentedArtworks'] ??
-          publicStats['publicStreetArtAdded'];
-      _artistArtworks = _profileController.artistArtworks;
-      _documentedArtworks = _profileController.documentedArtworks;
-      _authoredArtworksTotal = _profileController.authoredArtworksTotal;
-      _authoredArtworksCounter =
-          _profileController.package?.publicStats['authoredArtworks'];
-      _authoredArtworksUnavailable = _profileController.worksLoadFailed;
-      _artistCollections = _profileController.artistCollections;
-      _artistEvents = _profileController.artistEvents;
-      _artistDataLoaded = _profileController.artistDataLoaded;
-    });
-    _onPendingActionsChanged();
-  }
-
-  /// A critical load that failed without an answer. During a public takeover
-  /// the web host shows its failed state (provider no-ops otherwise); the
-  /// screen's own retry stays available in every case.
-  void _signalPublicTakeoverFailed() {
-    if (!mounted || widget.publicPreview) return;
-    try {
-      unawaited(
-        context.read<PublicEntityTakeoverProvider>().markEntityFailed(
-              ShareEntityType.profile,
-              widget.userId,
-            ),
-      );
-    } catch (_) {}
-  }
-
-  /// The profile does not exist. Its not-found state is on screen after this
-  /// frame, so a pending public takeover can hand the page over to the app. It
-  /// is an answer, not a failure: no Refresh, and the entity URL stays.
-  void _signalPublicTakeoverResolved() {
-    if (!mounted || widget.publicPreview) return;
-    try {
-      unawaited(
-        context.read<PublicEntityTakeoverProvider>().markEntityResolvedNotFound(
-              ShareEntityType.profile,
-              widget.userId,
-            ),
-      );
-    } catch (_) {}
   }
 
   void _retryCriticalLoad() {
@@ -308,39 +153,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   void _retryExtendedLoad() {
     unawaited(_profileController.loadExtended(forceRefresh: true));
-  }
-
-  void _handleIncomingPost(Map<String, dynamic> data) async {
-    if (widget.publicPreview) return;
-    await _profileController.handleIncomingPostData(data);
-  }
-
-  void _onWalletChanged() async {
-    try {
-      final interactionsProvider =
-          context.read<CommunityInteractionsProvider>();
-      final savedItemsProvider = context.read<SavedItemsProvider>();
-      if (!widget.publicPreview) {
-        await _profileController.refreshFollowStateFromServer();
-      }
-      await _profileController.refreshPostInteractions(
-        interactionsProvider: interactionsProvider,
-        savedItemsProvider: savedItemsProvider,
-      );
-    } catch (e) {
-      debugPrint('Failed to refresh post interactions on wallet change: $e');
-    }
-  }
-
-  Future<void> _loadUserStats({
-    bool skipFollowersOverwrite = false,
-    bool forceRefresh = false,
-  }) async {
-    await _profileController.loadStats(
-      statsProvider: context.read<StatsProvider>(),
-      skipFollowersOverwrite: skipFollowersOverwrite,
-      forceRefresh: forceRefresh,
-    );
   }
 
   Future<void> _handleRefresh() async {
@@ -363,235 +175,76 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         force: true,
         prefetchStatsSnapshot: false,
       );
-    } catch (_) {}
+    } catch (_) {
+      // Refreshing cached profile lists is best-effort after the critical load.
+    }
   }
 
   Future<void> _toggleFollow() async {
     if (widget.publicPreview) return;
-    final profile = user;
-    if (profile == null ||
-        _isFollowMutationInFlight ||
-        _profileController.isFollowPending) {
-      return;
-    }
-
-    final scope = AccountCacheScope.capture();
-    bool isCurrentTarget() {
-      final current = mounted &&
-          scope.isCurrent &&
-          user?.stableProfileKey == profile.stableProfileKey;
-      if (!current && mounted) {
-        setState(() => _isFollowMutationInFlight = false);
-      }
-      return current;
-    }
-
-    final l10n = AppLocalizations.of(context)!;
-    final authenticated = await const ContextualAuthGate().ensureAuthenticated(
+    await ProfileScreenMethods.follow(
       context,
-      actionLabel: l10n.commonFollow.toLowerCase(),
-      returnRoute: UserProfileNavigation.profileReturnRoute(
-        context,
-        requestedId: widget.userId,
-        resolvedId: profile.stableProfileKey,
-      ),
-      actionType: PendingActionType.follow,
-      targetType: PendingActionTargetType.user,
-      targetId: profile.followTargetId ?? profile.id,
-      targetLabel: profile.name,
+      controller: _profileController,
+      requestedId: widget.userId,
       sourceScreen: 'user_profile',
+      isCurrentTarget: (target) {
+        final current =
+            mounted && user?.stableProfileKey == target.stableProfileKey;
+        if (!current && mounted) {
+          setState(() => _isFollowMutationInFlight = false);
+        }
+        return current;
+      },
+      setBusy: (isBusy) {
+        if (mounted) setState(() => _isFollowMutationInFlight = isBusy);
+      },
     );
-    if (!mounted || !isCurrentTarget() || !authenticated) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final theme = Theme.of(context);
-    final requestedIsFollowing = !profile.isFollowing;
-
-    setState(() => _isFollowMutationInFlight = true);
-
-    UserFollowMutationResult mutation;
-    try {
-      mutation = await _profileController.toggleFollow() ??
-          (throw StateError('The profile is unavailable for following.'));
-    } catch (e) {
-      if (!isCurrentTarget()) return;
-      debugPrint(
-        'UserProfileScreen: failed to toggle follow for ${profile.id}: $e',
-      );
-      final confirmedState =
-          await _reconcileUncertainFollow(profile, isCurrentTarget);
-      if (!isCurrentTarget()) return;
-      if (confirmedState == requestedIsFollowing) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(requestedIsFollowing
-                ? l10n.userProfileNowFollowingToast(profile.name)
-                : l10n.userProfileUnfollowedToast(profile.name)),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        _triggerCommunityRefresh();
-      } else {
-        final message = e.toString().contains('401')
-            ? l10n.userProfileSignInToFollowToast
-            : l10n.userProfileFollowUpdateFailedToast;
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(message),
-            duration: const Duration(seconds: 3),
-            backgroundColor: theme.colorScheme.error,
-          ),
-        );
-      }
-      if (mounted) {
-        setState(() => _isFollowMutationInFlight = false);
-      }
-      return;
-    }
-
-    if (!isCurrentTarget()) return;
-
-    if (mutation.pending) {
-      if (mounted) {
-        setState(() => _isFollowMutationInFlight = false);
-      }
-      return;
-    }
-
-    if (mutation.isFollowing != requestedIsFollowing) {
-      final requestedTarget =
-          mutation.requestedIsFollowing ?? requestedIsFollowing;
-      final confirmedState =
-          await _reconcileUncertainFollow(profile, isCurrentTarget);
-      if (!isCurrentTarget()) return;
-      if (confirmedState == requestedTarget) {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(requestedTarget
-                ? l10n.userProfileNowFollowingToast(profile.name)
-                : l10n.userProfileUnfollowedToast(profile.name)),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        _triggerCommunityRefresh();
-      } else {
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(l10n.userProfileFollowUpdateFailedToast),
-            duration: const Duration(seconds: 3),
-            backgroundColor: theme.colorScheme.error,
-          ),
-        );
-      }
-      if (mounted) {
-        setState(() => _isFollowMutationInFlight = false);
-      }
-      return;
-    }
-
-    if (!mutation.hasCanonicalCounters) {
-      await _refreshFollowStateFromServer();
-    }
-
-    if (!isCurrentTarget()) return;
-
-    messenger.showKubusSnackBar(
-      SnackBar(
-        content: Text(
-          (user?.isFollowing ?? mutation.isFollowing)
-              ? l10n.userProfileNowFollowingToast(profile.name)
-              : l10n.userProfileUnfollowedToast(profile.name),
-        ),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-
-    _triggerCommunityRefresh();
-
-    await _loadUserStats(forceRefresh: true);
-    if (!mounted || !isCurrentTarget()) return;
-
-    try {
-      unawaited(
-        ProfileScreenMethods.prefetchOtherUserProfileData(
-          context,
-          walletAddress: profile.id,
-          force: true,
-          prefetchStatsSnapshot: false,
-        ),
-      );
-    } catch (_) {}
-
-    if (mounted) {
-      setState(() => _isFollowMutationInFlight = false);
-    }
-  }
-
-  Future<void> _refreshFollowStateFromServer() async {
-    await _profileController.refreshFollowStateFromServer();
-  }
-
-  Future<bool?> _reconcileUncertainFollow(
-    User profile,
-    bool Function() isCurrentTarget,
-  ) async {
-    final state = await _profileController.reconcileFollowState();
-    if (!mounted || !isCurrentTarget()) return null;
-    if (profile.walletAddress != null) {
-      await _loadUserStats(skipFollowersOverwrite: true, forceRefresh: true);
-    }
-    if (!mounted || !isCurrentTarget()) return null;
-    return state;
-  }
-
-  void _triggerCommunityRefresh() {
-    try {
-      context.read<AppRefreshProvider>().triggerCommunity();
-      context.read<AppRefreshProvider>().triggerProfile();
-    } catch (_) {}
   }
 
   /// The states without a profile. One head (R11): the state names the page,
   /// so there is no title above it, only the way back.
   /// The page while its person is read: Back where the loaded page has it, and
   /// the family's mark under it.
-  Widget _waitingPage({required bool canonical}) => _holdProfileUrl(Scaffold(
-        backgroundColor: canonical
-            ? KubusColorRoles.of(context).surface
-            : KubusFamilyColors.of(context).ground,
-        body: LayoutBuilder(
-          builder: (context, box) {
-            final gutter = KubusGrid.forWidth(box.maxWidth).gutter;
-            final top = KubusStatusGround.clear(
-              context,
-              box.maxWidth >= KubusGrid.tabletFrom ? gutter : KubusSpace.s34,
-            );
-            return Stack(
-              children: [
-                if (Navigator.of(context).canPop() &&
-                    !KubusIslandScope.railHasBackOf(context))
+  Widget _waitingPage({required bool canonical}) =>
+      ProfileScreenMethods.holdProfileUrl(
+        child: Scaffold(
+          backgroundColor: canonical
+              ? KubusColorRoles.of(context).surface
+              : KubusFamilyColors.of(context).ground,
+          body: LayoutBuilder(
+            builder: (context, box) {
+              final gutter = KubusGrid.forWidth(box.maxWidth).gutter;
+              final top = KubusStatusGround.clear(
+                context,
+                box.maxWidth >= KubusGrid.tabletFrom ? gutter : KubusSpace.s34,
+              );
+              return Stack(
+                children: [
+                  if (Navigator.of(context).canPop() &&
+                      !KubusIslandScope.railHasBackOf(context))
+                    Positioned(
+                      left: gutter,
+                      top: top,
+                      child: HomeSquare(
+                        KubusGlyph.back,
+                        AppLocalizations.of(context)!.commonBack,
+                        () => unawaited(Navigator.of(context).maybePop()),
+                        key: const Key('page_back'),
+                      ),
+                    ),
                   Positioned(
                     left: gutter,
-                    top: top,
-                    child: HomeSquare(
-                      KubusGlyph.back,
-                      AppLocalizations.of(context)!.commonBack,
-                      () => unawaited(Navigator.of(context).maybePop()),
-                      key: const Key('page_back'),
-                    ),
+                    top: top + 48 + KubusSpace.s34,
+                    child: const KubusPageLoading.mark(),
                   ),
-                Positioned(
-                  left: gutter,
-                  top: top + 48 + KubusSpace.s34,
-                  child: const KubusPageLoading.mark(),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
-      ));
+        publicPreview: widget.publicPreview,
+        userId: widget.userId,
+      );
 
   @override
   Widget build(BuildContext context) => GalleryHostScope(
@@ -621,14 +274,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
     // The lookup may have failed while the profile exists: offer a retry
     // instead of reporting it as gone.
-    final page = _holdProfileUrl(UnavailableEntityScaffold(
-      reason: _profileController.criticalLoadFailedTransiently
-          ? UnavailableEntityReason.loadFailed
-          : UnavailableEntityReason.notFound,
-      onRetry: _retryCriticalLoad,
-      place: KubusPlace.community,
-      island: !widget.publicPreview,
-    ));
+    final page = ProfileScreenMethods.holdProfileUrl(
+      child: UnavailableEntityScaffold(
+        reason: _profileController.criticalLoadFailedTransiently
+            ? UnavailableEntityReason.loadFailed
+            : UnavailableEntityReason.notFound,
+        onRetry: _retryCriticalLoad,
+        place: KubusPlace.community,
+        island: !widget.publicPreview,
+      ),
+      publicPreview: widget.publicPreview,
+      userId: widget.userId,
+    );
     // Public view keeps its way out.
     return widget.publicPreview ? _withPhoneIsland(context, page) : page;
   }
@@ -672,7 +329,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       id: widget.userId,
     );
     final roles = KubusColorRoles.of(context);
-    final facts = _buildProfileFacts(isPublicEntityView);
+    final facts = ProfileScreenMethods.facts(
+      context,
+      profile: user!,
+      controller: _profileController,
+      isOwn: _viewerIsSubject,
+      publicEntityView: isPublicEntityView,
+      requestedId: widget.userId,
+    );
     final toolbarActions = <ProfileHeadAction>[
       if (_shareTarget != null)
         ProfileHeadAction(
@@ -684,7 +348,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ProfileHeadAction(
           glyph: KubusGlyph.more,
           tooltip: l10n.commonMore,
-          onPressed: _showMoreOptions,
+          onPressed: () => unawaited(
+            ProfileScreenMethods.more(
+              context,
+              viewerIsSubject: _viewerIsSubject,
+              isBlocked: _isBlocked,
+              shareTarget: _shareTarget,
+              onBlock: _showBlockConfirmation,
+              onUnblock: () => unawaited(_unblock()),
+              onReport: () {
+                ProfileScreenMethods.report(
+                  context,
+                  profile: user,
+                  requestedId: widget.userId,
+                );
+              },
+            ),
+          ),
         ),
     ];
     final sections = <ProfileSection, List<Widget>>{
@@ -739,48 +419,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Widget _holdProfileUrl(Widget child) {
-    if (widget.publicPreview) return child;
-    return PublicEntityTakeoverReady(
-      type: ShareEntityType.profile,
-      entityId: widget.userId,
-      signalReady: false,
-      child: child,
-    );
-  }
-
-  Future<void> _showMoreOptions() async {
-    if (_viewerIsSubject) return;
-    final shareTarget = _shareTarget;
-    await showKubusSheet<void>(
-      context: context,
-      title: AppLocalizations.of(context)!.profileMoreOptionsTitle,
-      builder: (sheetContext) => ProfileMoreActionsSheet(
-        onBlock: () {
-          Navigator.of(sheetContext).pop();
-          _showBlockConfirmation();
-        },
-        onUnblock: _isBlocked
-            ? () {
-                Navigator.of(sheetContext).pop();
-                unawaited(_unblock());
-              }
-            : null,
-        onReport: () {
-          Navigator.of(sheetContext).pop();
-          _showReportDialog();
-        },
-        onCopyLink: shareTarget == null
-            ? null
-            : () {
-                Navigator.of(sheetContext).pop();
-                unawaited(
-                    ProfileScreenMethods.copyProfileLink(context, shareTarget));
-              },
-      ),
-    );
-  }
-
   void _shareProfile() {
     final target = _shareTarget;
     if (target == null) return;
@@ -809,20 +447,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool get _viewerIsSubject =>
       UserProfileNavigation.isCurrentUser(context, widget.userId) ||
       UserProfileNavigation.isCurrentUser(context, user?.id);
-
-  String? _publicEntryPlaceLabel() {
-    try {
-      return context
-          .read<PublicEntityTakeoverProvider>()
-          .publicPlaceLabelForCanonicalPath(
-            type: 'profile',
-            id: widget.userId,
-            pathname: Uri.base.path,
-          );
-    } catch (_) {
-      return null;
-    }
-  }
 
   List<Widget> _publicSectionWidgets(
     ProfileSection section, {
@@ -865,36 +489,33 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             _profileController.worksLoadFailed ||
             _artistArtworks.isNotEmpty ||
             (_authoredArtworksTotal ?? _authoredArtworksCounter ?? 0) > 0) {
-          return [_buildProfileWorksSection()];
+          return [
+            ProfileScreenMethods.userWorksGallery(
+              context,
+              profile: user!,
+              controller: _profileController,
+              items: _artistArtworks,
+              isOwn: _viewerIsSubject,
+              source: 'user_profile',
+              onRetry: _retryExtendedLoad,
+            ),
+          ];
         }
         return const <Widget>[];
       case ProfileSection.publicArt:
         final sections = <Widget>[];
         final publicArtCount = _publicStreetArtAddedCount;
-        final documentedProfileKey = _documentedArtworksProfileKey;
         if (_profileController.isLoadingExtended ||
             _profileController.publicArtLoadFailed ||
             _documentedArtworks.isNotEmpty ||
             (publicArtCount != null && publicArtCount > 0)) {
           sections.add(
-            ProfileArtworkWallSection(
-              title: l10n.profilePublicArtAddedTitle,
-              items: _documentedArtworks,
-              totalCount: _profileController.documentedArtworksTotal,
-              countLabel:
-                  publicArtCount == null ? null : _formatCount(publicArtCount),
-              slantedTitle: false,
-              isLoading: _profileController.isLoadingExtended,
-              loadFailed: _profileController.publicArtLoadFailed,
+            ProfileScreenMethods.documentedWorksWall(
+              context,
+              profile: user!,
+              controller: _profileController,
+              source: 'user_profile',
               onRetry: _retryExtendedLoad,
-              onViewAll: documentedProfileKey == null
-                  ? null
-                  : () => ProfileScreenMethods.showDocumentedArtworks(
-                        context,
-                        profileKey: documentedProfileKey,
-                        knownTotal: _profileController.documentedArtworksTotal,
-                      ),
-              onOpen: (id) => openArtwork(context, id, source: 'user_profile'),
             ),
           );
         }
@@ -938,83 +559,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
-  String? get _documentedArtworksProfileKey {
-    final profile = user;
-    if (profile == null) return null;
-    final wallet = profile.walletAddress?.trim() ?? '';
-    if (wallet.isNotEmpty) return wallet;
-    final profileId = profile.profileId?.trim() ?? '';
-    return profileId.isNotEmpty ? profileId : profile.id;
-  }
-
-  ProfileFacts _buildProfileFacts(bool isPublicEntityView) {
-    final profile = user!;
-    final wallet = profile.messagingWallet;
-    final publicStats =
-        _profileController.package?.publicStats ?? const <String, int>{};
-    final authorKey = ArtworkAuthorKey.resolve(
-      walletAddress: profile.walletAddress,
-      profileId: profile.profileId,
-    );
-    final worksCount = _authoredArtworksTotal ??
-        _authoredArtworksCounter ??
-        publicStats['authoredArtworks'] ??
-        (!_profileController.worksLoadFailed && _artistDataLoaded
-            ? _artistArtworks.length
-            : null);
-    final publicArtCount = _documentedArtworksTotalOrPublic(publicStats);
-    final hasPublicWork = (worksCount != null && worksCount > 0) ||
-        _documentedArtworks.isNotEmpty;
-    final storedPostsCount = publicStats['posts'] ??
-        (profile.postsCount > 0 ? profile.postsCount : null);
-    final postsCount = _profileController.postsReadSucceeded
-        ? ownerPostsTotal(_profileController.postsReadCount, storedPostsCount,
-            complete: _profileController.postsReadAll)
-        : storedPostsCount;
-
-    return ProfileFacts(
-      user: profile,
-      isOwn: _viewerIsSubject,
-      postsCount: postsCount,
-      followersCount: publicStats['followers'] ??
-          (profile.followersCount > 0 ? profile.followersCount : null),
-      followingCount: publicStats['following'] ??
-          (profile.followingCount > 0 ? profile.followingCount : null),
-      worksCount: worksCount,
-      publicArtCount: publicArtCount,
-      hasPublicWork: hasPublicWork,
-      workAvailabilityKnown: !_profileController.worksLoadFailed &&
-          (_artistDataLoaded ||
-              worksCount != null ||
-              publicStats.containsKey('authoredArtworks')),
-      placeLabel: isPublicEntityView ? _publicEntryPlaceLabel() : null,
-      // The server finds both lists by wallet only.
-      onFollowers: wallet == null
-          ? null
-          : () => ProfileScreenMethods.showFollowers(
-                context,
-                walletAddress: wallet,
-              ),
-      onFollowing: wallet == null
-          ? null
-          : () => ProfileScreenMethods.showFollowing(
-                context,
-                walletAddress: wallet,
-              ),
-      onWorks: authorKey == null
-          ? null
-          : () => ProfileScreenMethods.showArtworks(
-                context,
-                authorKey: authorKey,
-              ),
-    );
-  }
-
-  int? _documentedArtworksTotalOrPublic(Map<String, int> publicStats) =>
-      _profileController.documentedArtworksTotal ??
-      publicStats['documentedArtworks'] ??
-      publicStats['publicStreetArtAdded'];
-
   bool get _hasProfileWorks {
     final galleryHasWorks =
         GalleryHostScope.maybeOf(context)?.published?.artworkIds.isNotEmpty ==
@@ -1026,102 +570,28 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _authoredArtworksUnavailable;
   }
 
-  Widget _buildProfileWorksSection() {
-    final facts = _buildProfileFacts(false);
-    final workCount = facts.worksCount;
-    final countLabel =
-        workCount != null && workCount > 0 ? _formatCount(workCount) : null;
-    final fallback = ProfileArtworkWallSection(
-      items: _artistArtworks,
-      countLabel: countLabel,
-      ownWorks: !(user?.isInstitution ?? false),
-      totalCount: workCount,
-      onViewAll: facts.onWorks,
-      isLoading: _profileController.isLoadingExtended,
-      loadFailed: _profileController.worksLoadFailed,
-      onRetry: _retryExtendedLoad,
-      onOpen: (id) => openArtwork(context, id, source: 'user_profile'),
-    );
-    return GalleryPanel(
-      worksWall: true,
-      titleSquare: 8,
-      hideWhenEmpty: true,
-      topGap: 0,
-      ownWorks: !(user?.isInstitution ?? false),
-      onRetry: _profileController.worksLoadFailed ? _retryExtendedLoad : null,
-      fallback: fallback,
-    );
-  }
-
   Widget _buildProfileCollectionsSection(AppLocalizations l10n) {
-    final rows = <Widget>[];
-    for (final data in _artistCollections) {
-      final collection = ProfileCollectionShowcaseData.fromMap(
-        data,
-        fallbackTitle: l10n.userProfileCollectionFallbackTitle,
-      );
-      rows.add(
-        ProfileCollectionRelationRow(
-          title: collection.title,
-          count: collection.artworkCount,
-          recordId: collection.coverRecordId,
-          imageUrl: collection.imageUrl,
-          onOpen: collection.id == null || collection.id!.isEmpty
-              ? null
-              : () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (context) =>
-                          CollectionDetailScreen(collectionId: collection.id!),
-                    ),
-                  ),
-        ),
-      );
-    }
-    return ProfileRelationSection(
+    return ProfileScreenMethods.collections(
+      context,
+      entries: _artistCollections,
       title: l10n.userProfileCollectionsTitle,
-      rows: rows,
       isLoading: _profileController.isLoadingExtended,
       loadFailed: _profileController.collectionsLoadFailed,
       onRetry: _retryExtendedLoad,
+      openCollection: (id) => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (context) => CollectionDetailScreen(collectionId: id),
+        ),
+      ),
     );
   }
 
   Widget _buildProfileEventsSection(AppLocalizations l10n) {
-    final rows = <Widget>[];
-    for (final data in _artistEvents) {
-      final event = ProfileEventShowcaseData.fromMap(
-        data,
-        fallbackTitle: l10n.userProfileEventFallbackTitle,
-        fallbackLocation: '',
-      );
-      if (event.id == null || event.id!.isEmpty) continue;
-      final location = event.location?.trim();
-      rows.add(
-        ProfileEventRelationRow(
-          title: event.title,
-          dateLabel: event.startWall == null
-              ? null
-              : profileEventDayLabel(
-                  event.startWall!,
-                  Localizations.localeOf(context).toLanguageTag(),
-                ),
-          location: location == null || location.isEmpty ? null : location,
-          recordId: event.id,
-          imageUrl: event.imageUrl,
-          onOpen: () => unawaited(
-            CreatorShellNavigation.openEventDetailWorkspace(
-              context,
-              eventId: event.id!,
-              titleOverride: event.title,
-            ),
-          ),
-        ),
-      );
-    }
-    return ProfileRelationSection(
+    return ProfileScreenMethods.events(
+      context,
+      entries: _artistEvents,
       title: l10n.userProfileEventsTitle,
-      rows: rows,
       isLoading: _profileController.isLoadingExtended,
       loadFailed: _profileController.eventsLoadFailed,
       onRetry: _retryExtendedLoad,
@@ -1146,7 +616,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         resolvedId: profile.stableProfileKey,
       ),
     );
-    if (!authenticated || !mounted) return;
+    if (!authenticated) return;
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final chatAuth =
         Provider.of<ProfileProvider>(context, listen: false).isSignedIn;
@@ -1217,7 +688,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           : _postsError,
       totalCount: ownerPostsTotal(
         _profileController.postsReadCount,
-        _buildProfileFacts(false).postsCount,
+        ProfileScreenMethods.facts(
+          context,
+          profile: user!,
+          controller: _profileController,
+          isOwn: _viewerIsSubject,
+          publicEntityView: false,
+          requestedId: widget.userId,
+        ).postsCount,
         complete: _profileController.postsReadAll,
       ),
       emptyText: l10n.profilePostsEmptySentence,
@@ -1265,35 +743,5 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (profile == null) return;
     confirmCommunityBlock(context,
         name: profile.name, targetId: profile.messageTargetId ?? '');
-  }
-
-  Future<void> _showReportDialog() async {
-    final submitted = await showReportContentDialog(
-      context,
-      targetType: 'user',
-      targetId: user?.id ?? widget.userId,
-      subject: user?.name,
-      detailsFallback: user?.name,
-      returnRoute: UserProfileNavigation.profileReturnRoute(
-        context,
-        requestedId: widget.userId,
-        resolvedId: user?.id ?? '',
-      ),
-    );
-    if (submitted != true || !mounted) return;
-    ScaffoldMessenger.of(context).showKubusSnackBar(
-      SnackBar(
-        content:
-            Text(AppLocalizations.of(context)!.userProfileReportSubmittedToast),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  String _formatCount(int count) {
-    return formatCompactCount(
-      count,
-      locale: Localizations.localeOf(context).toLanguageTag(),
-    );
   }
 }

@@ -130,7 +130,7 @@ class _AlternativeDatesSection extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_formatDate(context, alternative.startDate)),
+                    Text(promotionDate(context, alternative.startDate)),
                     Text(
                       alternative.daysUntilStart == 0
                           ? l10n.promotionBuilderStartImmediately
@@ -145,14 +145,5 @@ class _AlternativeDatesSection extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  String _formatDate(BuildContext context, String dateStr) {
-    try {
-      final date = DateTime.parse(dateStr);
-      return MaterialLocalizations.of(context).formatMediumDate(date);
-    } catch (_) {
-      return dateStr;
-    }
   }
 }

@@ -29,10 +29,10 @@ void main() {
     final pending = const AppBootstrapService()
         .waitForPublicDetail(provider)
         .then((_) => calls++);
-    await provider.markArtworkReady('different');
+    await provider.markEntityReady(ShareEntityType.artwork, 'different');
     await Future<void>.delayed(Duration.zero);
     expect(calls, 0);
-    await provider.markArtworkReady('art-42');
+    await provider.markEntityReady(ShareEntityType.artwork, 'art-42');
     await pending;
     expect(calls, 1);
     await const AppBootstrapService().waitForPublicDetail(provider);
@@ -91,7 +91,7 @@ void main() {
       ),
     );
 
-    expect(provider.returnRouteForArtwork('art-42'),
+    expect(provider.returnRouteFor(ShareEntityType.artwork, 'art-42'),
         '/en/artworks/art-42?ref=launch#details');
 
     provider.seed(
@@ -102,7 +102,7 @@ void main() {
         localeCode: 'en',
       ),
     );
-    expect(provider.returnRouteForArtwork('art-43'),
+    expect(provider.returnRouteFor(ShareEntityType.artwork, 'art-43'),
         '/en/artworks/art-43?ref=next');
     expect(
         navigation.takeStartupBrowserRouteFor('/en/artworks/art-43'), isNull);
@@ -151,7 +151,7 @@ void main() {
     expect(provider.target?.id, 'art-42');
     expect(provider.target?.path, '/en/artworks/art-42');
     expect(
-      provider.returnRouteForArtwork('art-42'),
+      provider.returnRouteFor(ShareEntityType.artwork, 'art-42'),
       '/en/artworks/art-42?ref=search#details',
     );
   });
@@ -295,10 +295,10 @@ void main() {
         ),
       );
 
-      await provider.markArtworkReady('different');
+      await provider.markEntityReady(ShareEntityType.artwork, 'different');
       expect(provider.isReady, isFalse);
 
-      final ready = provider.markArtworkReady('art-42');
+      final ready = provider.markEntityReady(ShareEntityType.artwork, 'art-42');
       expect(provider.isReady, isTrue);
       await ready;
       expect(provider.isReady, isTrue);

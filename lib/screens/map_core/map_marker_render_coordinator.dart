@@ -109,15 +109,6 @@ class MapMarkerRenderCoordinator {
   // Animation helpers
   // ---------------------------------------------------------------------------
 
-  /// Starts the selection pop animation on the marker layer.
-  void startSelectionPopAnimation() {
-    KubusMarkerLayerAnimationHelpers.startSelectionPopAnimation(
-      styleInitialized: _isStyleInitialized(),
-      animationController: _getSelectionController(),
-      requestMarkerLayerStyleUpdate: () => requestStyleUpdate(),
-    );
-  }
-
   /// Enables or disables the ambient marker animation ticker (dot pulse +
   /// floating-badge bob) based on current state. This runs whenever the map is
   /// visible/active, independent of the current marker presentation.
@@ -186,13 +177,9 @@ class MapMarkerRenderCoordinator {
         reduceMotion: kubus.reduceMotion,
         locationAccentColor: _getLocationAccentColor?.call() ??
             _getLayersManager()?.locationAccentColor,
-        pressedMarkerId: kubus.pressedMarkerId,
-        hoveredMarkerId: kubus.hoveredMarkerId,
         selectedMarkerId: kubus.selectedMarkerId,
-        selectionPopAnimationValue: _getSelectionController().value,
         cubeLayerVisible: cubeLayerVisible,
         markerPulsePhase: markerPulsePhase,
-        markerBadgeBobOffsetPx: markerBadgeBobOffsetPx,
       ),
       force: force,
     );

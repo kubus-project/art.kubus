@@ -77,7 +77,6 @@ class _FakeArtworkApi implements ArtworkBackendApi, ArtworkCurrentMediaApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -262,7 +261,6 @@ void main() {
       final preview = tester.widget<ArtworkPrivatePreviewImage>(
         find.byType(ArtworkPrivatePreviewImage).first,
       );
-      expect(preview.isPublic, isFalse, reason: viewer);
       expect(preview.descriptor, isNull, reason: viewer);
 
       AccountIdentity.setAccountKey('account-b');

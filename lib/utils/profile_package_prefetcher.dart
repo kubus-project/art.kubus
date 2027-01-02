@@ -24,12 +24,10 @@ class ProfilePackagePrefetcher {
   static void prefetchVisible(
     String walletAddress, {
     String? username,
-    String? selfWallet,
   }) {
     _enqueue(
       walletAddress,
       username: username,
-      selfWallet: selfWallet,
       includeExtended: false,
     );
   }
@@ -37,12 +35,10 @@ class ProfilePackagePrefetcher {
   static void prefetchHighIntent(
     String walletAddress, {
     String? username,
-    String? selfWallet,
   }) {
     _enqueue(
       walletAddress,
       username: username,
-      selfWallet: selfWallet,
       includeExtended: true,
     );
   }
@@ -59,13 +55,11 @@ class ProfilePackagePrefetcher {
   static void _enqueue(
     String walletAddress, {
     String? username,
-    String? selfWallet,
     required bool includeExtended,
   }) {
     final wallet = WalletUtils.canonical(walletAddress);
     if (wallet.isEmpty) return;
     if (!WalletUtils.looksLikeWallet(wallet)) return;
-    if (selfWallet != null && WalletUtils.equals(wallet, selfWallet)) return;
 
     final now = DateTime.now();
     _recentlyPrefetched.removeWhere(

@@ -381,9 +381,9 @@ class _StaleFollow extends _BothFailed {
       HomeFollowingState(HomeFollowingStatus.failure, items: [
         CommunityPost(
             id: 'kept-post',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-                const {'displayName': 'Maja Novak', 'username': 'maja'},
-                fallbackLabel: 'x'),
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': const {'displayName': 'Maja Novak', 'username': 'maja'}
+            }, fallbackLabel: 'x'),
             content: 'Kept followed post',
             timestamp: DateTime.now())
       ]);
@@ -564,7 +564,6 @@ void main() {
                   final l = AppLocalizations.of(context)!;
                   return KubusSearchResultsOverlay(
                       controller: controller,
-                      maxHeight: 640,
                       minCharsHint: l.mapSearchMinCharsHint,
                       onResultTap: (_) {});
                 }),
@@ -684,9 +683,7 @@ void main() {
       final pages = <String, Widget Function(BuildContext)>{
         'invites': (_) => const InvitesInboxScreen(embedded: true),
         'saved': (_) => const SavedItemsScreen(embedded: true),
-        'history': (context) => DesktopSubScreen(
-            title: AppLocalizations.of(context)!.profileMenuViewHistoryTitle,
-            child: const ViewHistoryScreen(embedded: true)),
+        'history': (_) => const ViewHistoryScreen(),
         'home': (_) => const HomeScreen(),
         'collection': (_) => const DesktopSubScreen(
             title: 'River lights',
@@ -1465,12 +1462,6 @@ void _repairs() {
         const SavedItemsScreen(embedded: true),
         find.byKey(const ValueKey<String>('saved-filter-0'))
       ),
-      'history': (
-        DesktopSubScreen(
-            title: l.viewHistoryHeading,
-            child: const ViewHistoryScreen(embedded: true)),
-        find.text(l.homeBoardToday)
-      ),
       'collection': (
         const DesktopSubScreen(
             title: 'River lights',
@@ -1501,8 +1492,7 @@ void _repairs() {
     final shell = await _shell(tester);
     await tester.tap(find.byKey(const Key('island_profile')));
     await _pumps(tester);
-    shell.pushScreen(const DesktopSubScreen(
-        title: 'History', child: ViewHistoryScreen(embedded: true)));
+    shell.pushScreen(const ViewHistoryScreen());
     await _pumps(tester);
     expect(
         tester
@@ -1539,7 +1529,6 @@ void _repairs() {
                               semanticsLabel: 'Search')),
                       KubusSearchResultsOverlay(
                           controller: controller,
-                          maxHeight: 640,
                           minCharsHint: '',
                           onResultTap: (_) {}),
                     ])),

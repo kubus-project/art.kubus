@@ -5,8 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Source guard for the PRODUCT v5 tile system (0.8.0 visual hardening).
 ///
 /// A destination or shortcut (a thing that goes somewhere) is a
-/// `KubusActionTile`; a metric is a `KubusStatCard`; an empty or error state
-/// is an `EmptyStateCard`. This test keeps three legacy shapes from creeping
+/// `KubusActionTile`; an empty or error state is an `EmptyStateCard`. This test keeps three legacy shapes from creeping
 /// back:
 ///
 /// 1. one-off navigation card classes (`_ActionCard`, `_CreateOptionCard`…),
@@ -48,8 +47,6 @@ void main() {
         // The shared primitives themselves.
         if (const {
           'KubusActionTile',
-          'KubusActionSidebarTile',
-          'KubusWalletActionCard',
           'SharedSettingsDestinationTile',
         }.contains(name)) {
           continue;
@@ -58,9 +55,8 @@ void main() {
       }
     }
     expect(offenders, isEmpty,
-        reason: 'A destination is a KubusActionTile (or '
-            'KubusActionSidebarTile); extend the shared primitive instead of '
-            'writing a local card.');
+        reason: 'A destination is a KubusActionTile; extend the shared '
+            'primitive instead of writing a local card.');
   });
 
   test('no raw Material Card(child: ListTile) destination rows', () {
@@ -74,8 +70,8 @@ void main() {
       }
     }
     expect(offenders, isEmpty,
-        reason: 'Use KubusActionTile for a destination, KubusCard for '
-            'grouped content, or a ruled list row for an entity.');
+        reason: 'Use KubusActionTile for a destination or a ruled list row '
+            'for an entity.');
   });
 
   test('hand-written icon-square rows with a chevron are allowlisted only', () {
@@ -123,8 +119,6 @@ const Map<String, String> _iconSquareRowAllowlist = <String, String>{
       'composer search results: result rows, not destinations',
   'lib/screens/events/exhibition_list_screen.dart':
       'exhibition list: entity rows with their own options menu',
-  'lib/widgets/user_persona_picker_content.dart':
-      'persona choice: a form picker, selection not navigation',
 };
 
 /// Files that keep `Card(child: ListTile(…))` for entity rows.

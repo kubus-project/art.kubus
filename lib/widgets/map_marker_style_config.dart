@@ -2,13 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-enum MapMarkerInteractionState {
-  idle,
-  hovered,
-  pressed,
-  selected,
-}
-
 @immutable
 class MapMarkerStyleConfig {
   /// Source pixel density for the 56 px family sprite. The web bridge registers
@@ -41,16 +34,12 @@ class MapMarkerStyleConfig {
   }
 
   const MapMarkerStyleConfig({
-    required this.subjectColor,
     required this.brightness,
     required this.zoom,
-    required this.interaction,
   });
 
-  final Color subjectColor;
   final Brightness brightness;
   final double zoom;
-  final MapMarkerInteractionState interaction;
 
   // ---------------------------------------------------------------------------
   // Zoom-responsive badge sizing
@@ -106,16 +95,10 @@ class MapMarkerStyleConfig {
       symbolBaseSizePx *
       symbolScale(zoom, institution: institution, pitched: pitched);
 
-  static double maximumSymbolScale({required bool institution}) =>
-      institution ? maxInstitutionSymbolScale : maxArtworkSymbolScale;
-
   /// Building curve stops. The artwork curve uses the same zoom levels, so
   /// both curves and their derived hitbox geometry remain aligned.
   static List<(double, double)> get symbolScaleStops =>
       List<(double, double)>.unmodifiable(_institutionStops);
-
-  static List<(double, double)> get artworkScaleStops =>
-      List<(double, double)>.unmodifiable(_artworkStops);
 
   static double _zoomScale(double zoom, List<(double, double)> stops) {
     if (zoom <= stops.first.$1) return stops.first.$2;
@@ -133,8 +116,6 @@ class MapMarkerStyleConfig {
   // Coordinate dot (precise geospatial point)
   // ---------------------------------------------------------------------------
   static const double dotRadiusPx = 4.5;
-  static const double dotStrokeWidthPx = 1.5;
-  static const double clusterDotRadiusPx = 5.5;
 
   // ---------------------------------------------------------------------------
   // Pulse ring (soft expanding ring emanating from the dot)
@@ -164,12 +145,7 @@ class MapMarkerStyleConfig {
   /// The geographic anchor never moves for animation.
   static List<Object> badgeBobOffset(double bobPx) => <Object>[0.0, 0.0];
 
-  static const Duration interactionDuration = Duration(milliseconds: 140);
   static const Duration selectionPopDuration = Duration(milliseconds: 180);
-
-  static const double hoverScaleFactor = 1.04;
-  static const double pressedScaleFactor = 0.97;
-  static const double selectedPopScaleFactor = 1.06;
 
   /// Zoom-responsive screen-space icon size expression.
   ///
@@ -226,77 +202,14 @@ class MapMarkerStyleConfig {
     ];
   }
 
-  Color get iconForegroundColor => bestForegroundOn(subjectColor, brightness);
-
-  Color get hoverOutlineColor {
-    final isDark = brightness == Brightness.dark;
-    final base = iconForegroundColor;
-    return base.withValues(alpha: isDark ? 0.60 : 0.42);
-  }
-
-  Color get pressOutlineColor {
-    final isDark = brightness == Brightness.dark;
-    final base = iconForegroundColor;
-    return base.withValues(alpha: isDark ? 0.70 : 0.50);
-  }
-
-  Color get selectionPulseColor => subjectColor.withValues(alpha: 0.90);
-
-  double get hoverScale => hoverScaleFactor;
-
-  double get pressedScale => pressedScaleFactor;
-
-  double get selectedPopScale => selectedPopScaleFactor;
-
   // The atlas and its painted details share the same scale on a tilted map.
   static const double pitchedSymbolScale = 0.92;
-  static const double isometricBadgeLiftPx = 0.0;
 
   static List<Object> isometricBadgeOffset(double bobPx) => <Object>[0.0, 0.0];
-
-  static Color bestForegroundOn(Color background, Brightness brightness) {
-    final white = const Color(0xFFFFFFFF);
-    final black = const Color(0xFF000000);
-    final whiteScore = _contrastRatio(background, white);
-    final blackScore = _contrastRatio(background, black);
-
-    // Prefer the theme-appropriate foreground when it has acceptable contrast.
-    // This keeps marker icons feeling consistent when the app toggles between
-    // light/dark themes (e.g. dark mode favors white glyphs).
-    const minPreferredContrast = 2.4;
-    if (brightness == Brightness.dark) {
-      if (whiteScore >= minPreferredContrast) return white;
-      return black;
-    }
-    if (blackScore >= minPreferredContrast) return black;
-    return white;
-  }
 
   static double _lerp(double a, double b, double t) {
     final clamped = t.clamp(0.0, 1.0).toDouble();
     return a + (b - a) * clamped;
-  }
-
-  static double _contrastRatio(Color a, Color b) {
-    final la = _relativeLuminance(a);
-    final lb = _relativeLuminance(b);
-    final lighter = math.max(la, lb);
-    final darker = math.min(la, lb);
-    return (lighter + 0.05) / (darker + 0.05);
-  }
-
-  static double _relativeLuminance(Color c) {
-    double f(double channel) {
-      final v = channel.clamp(0.0, 1.0).toDouble();
-      return v <= 0.03928
-          ? (v / 12.92)
-          : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-    }
-
-    final r = f(c.r);
-    final g = f(c.g);
-    final b = f(c.b);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 }
 

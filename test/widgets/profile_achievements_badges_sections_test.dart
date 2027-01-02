@@ -10,7 +10,6 @@ import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/attestation_badge_panel.dart';
-import 'package:art_kubus/widgets/common/kubus_flat_panel.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:art_kubus/widgets/home/home_parts.dart' show HomeLink;
@@ -171,7 +170,6 @@ void main() {
       find.textContaining(l10n.recognitionBadgePanelMinted),
       findsOneWidget,
     );
-    expect(find.byType(KubusFlatPanel), findsNothing);
     expect(find.byType(KubusIcon), findsNWidgets(2));
     final heading = tester.widget<Text>(
       find.text(l10n.profileBadgesVerificationTitle),

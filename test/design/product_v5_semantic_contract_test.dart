@@ -12,10 +12,8 @@ import 'package:art_kubus/screens/web3/artist/artist_studio.dart';
 import 'package:art_kubus/screens/web3/institution/institution_hub.dart';
 import 'package:art_kubus/screens/web3/wallet/wallet_home.dart';
 import 'package:art_kubus/services/socket_service.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,37 +34,6 @@ void main() {
       'DAO_onboarding_completed': true,
     }),
   );
-
-  group('role badges', () {
-    Future<void> pumpBadge(WidgetTester tester, Widget badge) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: Scaffold(body: Center(child: badge)),
-        ),
-      );
-    }
-
-    testWidgets('labelled pills say the role once, in words', (tester) async {
-      await pumpBadge(tester, const ArtistBadge());
-      expect(find.byType(Icon), findsNothing);
-      expect(find.text('ARTIST'), findsOneWidget);
-      await pumpBadge(tester, const InstitutionBadge());
-      expect(find.byType(Icon), findsNothing);
-      expect(find.text('INSTITUTION'), findsOneWidget);
-    });
-
-    testWidgets('icon-only badges still announce the role', (tester) async {
-      final handle = tester.ensureSemantics();
-      await pumpBadge(tester, const ArtistBadge(iconOnly: true));
-      expect(find.bySemanticsLabel('Artist'), findsOneWidget);
-      await pumpBadge(tester, const InstitutionBadge(iconOnly: true));
-      expect(find.bySemanticsLabel('Institution'), findsOneWidget);
-      handle.dispose();
-    });
-  });
 
   group('screen compositions', () {
     /// Lets the screens' storage/socket timers lapse in fake time.

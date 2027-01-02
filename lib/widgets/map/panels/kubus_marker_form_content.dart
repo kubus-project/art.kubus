@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
@@ -106,9 +104,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
   bool _submitting = false;
   static const _initialRadius = '50';
   final _radius = TextEditingController(text: _initialRadius);
-  Uint8List? _coverImageBytes;
-  String? _coverImageFileName;
-  String? _coverImageFileType;
+  MarkerCoverSelection _coverImage = MarkerCoverSelection.clear();
 
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -186,7 +182,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   /// Whether the person has put something in that the form did not fill itself.
   bool get _hasOwnInput {
-    return _coverImageBytes != null ||
+    return _coverImage.bytes != null ||
         _isEdited(_titleController) ||
         _isEdited(_descriptionController) ||
         _isEdited(_categoryController) ||
@@ -308,11 +304,6 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
 
   bool _subjectSelectionRequired(MarkerSubjectType type) =>
       type != MarkerSubjectType.misc && type != MarkerSubjectType.streetArt;
-  bool _showOptionalArAsset(MarkerSubjectType type) =>
-      type != MarkerSubjectType.artwork &&
-      type != MarkerSubjectType.misc &&
-      type != MarkerSubjectType.streetArt;
-
   MarkerSubjectType _resolveInitialSubjectType(MarkerSubjectType requested) {
     if (_allowedTypes.contains(requested)) {
       return requested;
@@ -434,40 +425,18 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         file.name.trim().isNotEmpty ? file.name.trim() : fallbackFileName;
 
     setState(() {
-      _coverImageBytes = bytes;
-      _coverImageFileName = fileName;
-      _coverImageFileType = _resolveImageMimeType(fileName);
+      _coverImage = MarkerCoverSelection(
+        bytes: bytes,
+        fileName: fileName,
+        mimeType: MarkerCover.mime(fileName),
+      );
     });
   }
 
   void _removeCoverImage() {
     setState(() {
-      _coverImageBytes = null;
-      _coverImageFileName = null;
-      _coverImageFileType = null;
+      _coverImage = MarkerCoverSelection.clear();
     });
-  }
-
-  String _resolveImageMimeType(String fileName) {
-    final lower = fileName.trim().toLowerCase();
-    final dot = lower.lastIndexOf('.');
-    final ext = dot >= 0 ? lower.substring(dot + 1) : '';
-    switch (ext) {
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'gif':
-        return 'image/gif';
-      case 'bmp':
-        return 'image/bmp';
-      case 'svg':
-        return 'image/svg+xml';
-      case 'jpg':
-      case 'jpeg':
-      default:
-        return 'image/jpeg';
-    }
   }
 
   @override
@@ -480,7 +449,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
         _subjectData.failed.contains(_selectedSubjectType);
     // The works that carry a 3D model come from another read than the record.
     final arFailed = !subjectsFailed &&
-        _showOptionalArAsset(_selectedSubjectType) &&
+        showOptionalArAsset(_selectedSubjectType) &&
         !_refreshing &&
         _subjectData.failed.contains(MarkerSubjectType.artwork);
     final street = _isStreetArtSelection();
@@ -558,7 +527,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                             ? l.mapMarkerDialogStreetArtHint
                             : l.mapMarkerDialogMiscHint,
                         style: KubusFamilyType.of(context).body),
-                  if (_showOptionalArAsset(_selectedSubjectType)) ...[
+                  if (showOptionalArAsset(_selectedSubjectType)) ...[
                     const SizedBox(height: KubusSpace.s13),
                     if (arFailed) ...[
                       HomeMessage(l.commonDidNotLoad,
@@ -582,7 +551,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
                 ])),
         cover: street
             ? MarkerCover(
-                bytes: _coverImageBytes,
+                bytes: _coverImage.bytes,
                 pick: _pickCoverImage,
                 remove: _removeCoverImage)
             : null,
@@ -679,7 +648,7 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
     if (_submitting) return;
     final l10n = AppLocalizations.of(context)!;
     if (!_formKey.currentState!.validate()) return;
-    if (_isStreetArtSelection() && _coverImageBytes == null) {
+    if (_isStreetArtSelection() && _coverImage.bytes == null) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(
           content: Text(l10n.mapMarkerDialogStreetArtCoverRequiredError),
@@ -727,9 +696,9 @@ class _KubusMarkerFormContentState extends State<KubusMarkerFormContent> {
           requiresProximity: _nearby,
           activationRadius: double.tryParse(_radius.text.trim()) ?? 50,
           positionOverride: manualPosition,
-          coverImageBytes: _coverImageBytes,
-          coverImageFileName: _coverImageFileName,
-          coverImageFileType: _coverImageFileType,
+          coverImageBytes: _coverImage.bytes,
+          coverImageFileName: _coverImage.fileName,
+          coverImageFileType: _coverImage.mimeType,
           artistName: authoredBySelf
               ? selfName
               : _artistNameController.text.trim().isNotEmpty

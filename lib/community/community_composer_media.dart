@@ -137,8 +137,6 @@ class CommunityComposerMediaController extends ChangeNotifier {
   String? _submissionKey;
   String get submissionKey => _submissionKey ??= TelemetryUuid.v4();
 
-  bool get isUploading => _uploading;
-
   /// True from the first upload until the publish settles. The tray and every
   /// mutator follow this, so the post cannot change while it is being sent.
   bool get isLocked => _uploading || _publishing;

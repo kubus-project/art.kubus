@@ -60,8 +60,6 @@ void main() {
       expect(UsernamePolicy.minLength, 3);
       // users.username / profiles.username are character varying(50).
       expect(UsernamePolicy.maxLength, 50);
-      expect(authMethodsPanelUsernameMinLength, UsernamePolicy.minLength);
-      expect(authMethodsPanelUsernameMaxLength, UsernamePolicy.maxLength);
       expect(ProfileEditFormUtils.usernameMinLength, UsernamePolicy.minLength);
     });
   });

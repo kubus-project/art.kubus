@@ -2,9 +2,8 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/utils/app_color_utils.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/general_background.dart';
+import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/kubus_button.dart';
-import 'package:art_kubus/widgets/kubus_card.dart';
 import 'package:flutter/material.dart';
 
 void main() => runApp(const ProductV5TokenPreview());
@@ -101,7 +100,7 @@ class _TokenPreviewPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Shared token and primitive fixture',
-                          style: KubusTextStyles.lede),
+                          style: KubusTypography.textTheme.bodyLarge),
                       const SizedBox(height: KubusSpacing.xl),
                       _Section(
                         title: 'Ground and surfaces',
@@ -144,32 +143,29 @@ class _TokenPreviewPage extends StatelessWidget {
                       const SizedBox(height: KubusSpacing.lg),
                       _Section(
                         title: 'Foreground and rules',
-                        child: KubusCard(
-                          padding: const EdgeInsets.all(KubusSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Foreground',
-                                  style: KubusTextStyles.body
-                                      .copyWith(color: roles.foreground)),
-                              Text('Muted foreground',
-                                  style: KubusTextStyles.body
-                                      .copyWith(color: roles.foregroundMuted)),
-                              Text('Subtle foreground',
-                                  style: KubusTextStyles.body
-                                      .copyWith(color: roles.foregroundSubtle)),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Divider(color: roles.rule, height: 1),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Container(height: 2, color: roles.ruleStrong),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Text('Active and focus use one family blue',
-                                  style: KubusTypography.structural(
-                                    fontSize: 11,
-                                    color: roles.active,
-                                  )),
-                            ],
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Foreground',
+                                style: KubusTypography.textTheme.bodyMedium!
+                                    .copyWith(color: roles.foreground)),
+                            Text('Muted foreground',
+                                style: KubusTypography.textTheme.bodyMedium!
+                                    .copyWith(color: roles.foregroundMuted)),
+                            Text('Subtle foreground',
+                                style: KubusTypography.textTheme.bodyMedium!
+                                    .copyWith(color: roles.foregroundSubtle)),
+                            const SizedBox(height: KubusSpacing.sm),
+                            Divider(color: roles.rule, height: 1),
+                            const SizedBox(height: KubusSpacing.sm),
+                            Container(height: 2, color: roles.ruleStrong),
+                            const SizedBox(height: KubusSpacing.sm),
+                            Text('Active and focus use one family blue',
+                                style: KubusTypography.structural(
+                                  fontSize: 11,
+                                  color: roles.active,
+                                )),
+                          ],
                         ),
                       ),
                       const SizedBox(height: KubusSpacing.lg),
@@ -182,7 +178,6 @@ class _TokenPreviewPage extends StatelessWidget {
                             KubusButton(
                               onPressed: () {},
                               label: 'Primary',
-                              icon: Icons.arrow_forward,
                             ),
                             KubusButton(
                               onPressed: () {},
@@ -220,16 +215,11 @@ class _TokenPreviewPage extends StatelessWidget {
                       ),
                       const SizedBox(height: KubusSpacing.lg),
                       _Section(
-                        title: 'Chips and semantic status',
+                        title: 'Semantic status',
                         child: Wrap(
                           spacing: KubusSpacing.sm,
                           runSpacing: KubusSpacing.sm,
                           children: [
-                            const KubusChip(label: 'Neutral tag'),
-                            KubusChip(
-                              label: 'Success',
-                              backgroundColor: roles.success,
-                            ),
                             _StatusSample('Warning', roles.warning),
                             _StatusSample('Error', roles.error),
                             _StatusSample('Personal accent', roles.userAccent),
@@ -239,20 +229,18 @@ class _TokenPreviewPage extends StatelessWidget {
                       const SizedBox(height: KubusSpacing.lg),
                       _Section(
                         title: 'Typography registers',
-                        child: KubusCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Sofia Sans carries content and actions.',
-                                  style: KubusTypography.content(fontSize: 20)),
-                              const SizedBox(height: KubusSpacing.sm),
-                              Text('STRUCTURAL LABEL · 03',
-                                  style: KubusTextStyles.structuralLabel),
-                              const SizedBox(height: KubusSpacing.xs),
-                              Text('48.1374, 11.5755 · v5.0.0',
-                                  style: KubusTextStyles.machineValue),
-                            ],
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Sofia Sans carries content and actions.',
+                                style: KubusTypography.content(fontSize: 20)),
+                            const SizedBox(height: KubusSpacing.sm),
+                            Text('STRUCTURAL LABEL · 03',
+                                style: KubusTextStyles.structuralLabel),
+                            const SizedBox(height: KubusSpacing.xs),
+                            Text('48.1374, 11.5755 · v5.0.0',
+                                style: KubusTextStyles.machineValue),
+                          ],
                         ),
                       ),
                       const SizedBox(height: KubusSpacing.lg),
@@ -262,7 +250,7 @@ class _TokenPreviewPage extends StatelessWidget {
                           'ColorScheme.primary remains the family active role. '
                           'The user accent is available only through '
                           'KubusColorRoles.userAccent.',
-                          style: KubusTextStyles.body.copyWith(
+                          style: KubusTypography.textTheme.bodyMedium!.copyWith(
                             color: roles.foregroundMuted,
                           ),
                         ),
@@ -300,34 +288,37 @@ class _SurfaceSample extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: KubusCard(
-        isGlass: glass,
-        color: color,
-        padding: const EdgeInsets.all(KubusSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              name,
-              style: KubusTypography.content(
-                fontWeight: FontWeight.w600,
-                color: foreground,
-              ),
+      child: glass
+          ? LiquidGlassPanel(backgroundColor: color, child: _content())
+          : Container(
+              color: color,
+              padding: const EdgeInsets.all(KubusSpacing.md),
+              child: _content(),
             ),
-            const SizedBox(height: KubusSpacing.sm),
-            Container(height: 1, color: rule),
-            const SizedBox(height: KubusSpacing.sm),
-            Text(
-              '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-              style: KubusTextStyles.metadataRegister.copyWith(
-                color: foreground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
+
+  Widget _content() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: KubusTypography.content(
+              fontWeight: FontWeight.w600,
+              color: foreground,
+            ),
+          ),
+          const SizedBox(height: KubusSpacing.sm),
+          Container(height: 1, color: rule),
+          const SizedBox(height: KubusSpacing.sm),
+          Text(
+            '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+            style: KubusTextStyles.metadataRegister.copyWith(
+              color: foreground,
+            ),
+          ),
+        ],
+      );
 }
 
 class _StatusSample extends StatelessWidget {

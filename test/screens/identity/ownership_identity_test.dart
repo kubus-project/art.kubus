@@ -195,11 +195,10 @@ void main() {
       final v = await viewer(tester, live: live);
       await tester.pumpWidget(app(
         v,
-        ArtworkCollaboratorsExpandableCard(
-          artwork: _artwork(v.wallet),
-          initiallyExpanded: true,
-        ),
+        ArtworkCollaboratorsExpandableCard(artwork: _artwork(v.wallet)),
       ));
+      await settle(tester);
+      await tester.tap(find.text(l10n.collectionSettingsCollaboration));
       await settle(tester);
       final panel =
           tester.widget<CollaborationPanel>(find.byType(CollaborationPanel));

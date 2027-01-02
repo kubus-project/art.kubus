@@ -58,7 +58,7 @@ void main() {
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
     expect(institution.verifiedAccountProfile?.username, 'citymuseum');
     expect(institution.verifiedAccountProfile?.allowMessages, isFalse);
-    expect(institution.copyWith().verifiedAccountProfile?.userId,
+    expect(institution.verifiedAccountProfile?.userId,
         'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
   });
 

@@ -223,7 +223,6 @@ class NodeStatePresentation {
           stageIndex: 4,
           determinate: true,
           fraction: 1,
-          complete: true,
           body: l10n.spatialStageComplete,
         );
       case 'cancelled':
@@ -265,7 +264,6 @@ class NodeStatePresentation {
       return NodeJobProgress(
         stageIndex: stage,
         determinate: false,
-        complete: normalized == 'COMPLETED',
         terminal: normalized == 'COMPLETED',
         body: l10n.spatialProgressRemoteBody,
       );
@@ -279,25 +277,6 @@ class NodeStatePresentation {
           ? l10n.spatialProgressRemoteBody
           : l10n.spatialFailedRemoteBody,
     );
-  }
-
-  /// API and runtime codes become sentences. The raw code stays available to
-  /// the caller for a "technical details" disclosure, but is never the headline.
-  static String translateError(AppLocalizations l10n, String? code) {
-    switch ((code ?? '').trim()) {
-      case 'NETWORK_PARTICIPATION_REQUIRED':
-        return l10n.spatialErrorParticipation;
-      case 'NO_COMPATIBLE_PROVIDER':
-        return l10n.spatialErrorNoProvider;
-      case 'COMPUTE_JOB_EXPIRED':
-        return l10n.spatialErrorExpired;
-      case 'PAYLOAD_RETRIEVAL_FAILED':
-        return l10n.spatialErrorRetrieval;
-      case 'backend_authorization_required':
-        return l10n.spatialErrorSignIn;
-      default:
-        return l10n.spatialErrorGeneric;
-    }
   }
 
   static const List<String> _byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -353,7 +332,6 @@ class NodeJobProgress {
     required this.determinate,
     required this.body,
     this.fraction,
-    this.complete = false,
     this.terminal = false,
     this.failed = false,
   });
@@ -365,7 +343,6 @@ class NodeJobProgress {
   final bool determinate;
   final double? fraction;
   final String body;
-  final bool complete;
   final bool terminal;
   final bool failed;
 }

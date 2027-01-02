@@ -36,23 +36,10 @@ import 'package:intl/intl.dart';
 import '../../models/profile_identity_data.dart';
 import '../../widgets/home/home_panels.dart';
 import '../../widgets/home/home_parts.dart';
-import '../../widgets/home/home_promotion_rail.dart';
+import '../../widgets/home/home_rail_identity.dart';
 import '../../widgets/home/desktop_home_opening.dart';
 import '../../widgets/navigation/kubus_island.dart';
 import '../home_updates_screen.dart';
-
-@visibleForTesting
-int resolveArtworksDiscoveredCount({
-  required int statsCounterValue,
-  required int profileCounterValue,
-  required int localFallbackValue,
-}) {
-  final bestRemote = profileCounterValue > statsCounterValue
-      ? profileCounterValue
-      : statsCounterValue;
-  if (bestRemote > 0) return bestRemote;
-  return localFallbackValue;
-}
 
 @visibleForTesting
 List<HomeNumber> desktopHomePlatformNumbers({
@@ -144,7 +131,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
     double? lat,
     double? lng,
     double? radiusKm,
-    int? limit,
   }) {
     if (_artFeedLoadQueued) return;
     _artFeedLoadQueued = true;
@@ -156,7 +142,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         latitude: lat ?? provider.artFeedCenter?.lat ?? 46.05,
         longitude: lng ?? provider.artFeedCenter?.lng ?? 14.50,
         radiusKm: radiusKm ?? provider.artFeedRadiusKm,
-        limit: limit ?? 20,
+        limit: 50,
         refresh: true,
         loadMore: false,
       ));
@@ -280,7 +266,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         lat: communityProvider.artFeedCenter?.lat,
         lng: communityProvider.artFeedCenter?.lng,
         radiusKm: communityProvider.artFeedRadiusKm,
-        limit: 50,
       ),
     );
   }
@@ -385,9 +370,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         leadLoading: !_leadReadsOver ||
             artworkProvider.isLoading('load_artworks') ||
             communityProvider.artFeedLoading,
-        leadFailed: artworkProvider.artworksReadFailed ||
-            communityProvider.artFeedError != null,
-        onRetryLead: _refreshTrendingArtFeed,
       ),
     );
   }
@@ -437,7 +419,6 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
         lat: result.position!.latitude,
         lng: result.position!.longitude,
         radiusKm: communityProvider.artFeedRadiusKm,
-        limit: 50,
       );
     }
   }
@@ -891,7 +872,6 @@ class _TrendingArtEntry {
     String? title,
     String? subtitle,
     int? likes,
-    bool? hasAR,
     double? score,
     String? creatorWallet,
     String? imageUrl,
@@ -902,7 +882,7 @@ class _TrendingArtEntry {
       title: title ?? this.title,
       subtitle: subtitle ?? this.subtitle,
       likes: likes ?? this.likes,
-      hasAR: hasAR ?? this.hasAR,
+      hasAR: hasAR,
       score: score ?? this.score,
       creatorWallet: creatorWallet ?? this.creatorWallet,
       imageUrl: imageUrl ?? this.imageUrl,

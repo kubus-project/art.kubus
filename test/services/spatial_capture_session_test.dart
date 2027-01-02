@@ -227,7 +227,9 @@ void main() {
       final session = build()..start();
       session.pause(SpatialCapturePauseReason.modeChanged);
 
-      session.resume();
+      // As the camera screen does it.
+      provider.resume();
+      session.start();
 
       expect(session.isSampling, isTrue);
       expect(provider.state, SpatialCaptureState.capturing);

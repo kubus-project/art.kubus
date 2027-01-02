@@ -45,7 +45,6 @@ class _Dao extends DAOProvider {
             description: 'Set aside a small budget to restore two murals.',
             type: ProposalType.rewards,
             status: ProposalStatus.voting,
-            proposer: 'wallet-proposer',
             createdAt: DateTime.utc(2026, 9, 1),
             votingEndDate: DateTime.utc(2027, 1, 14),
             yesVotes: 12,
@@ -58,7 +57,6 @@ class _Dao extends DAOProvider {
             description: 'Let teachers use the public pictures.',
             type: ProposalType.community,
             status: ProposalStatus.passed,
-            proposer: 'wallet-proposer',
             createdAt: DateTime.utc(2026, 8, 1),
           ),
         ];
@@ -85,8 +83,6 @@ class _Dao extends DAOProvider {
             address: 'wallet-delegate',
             votingPower: 1200,
             delegatorCount: 4,
-            participationRate: 0.75,
-            joinedAt: DateTime.utc(2026, 1, 1),
           ),
         ];
 
@@ -101,7 +97,6 @@ class _Dao extends DAOProvider {
             amount: -40,
             currency: 'KUB8',
             timestamp: DateTime.now().subtract(const Duration(days: 3)),
-            txHash: 'hash',
             status: 'confirmed',
           ),
         ];
@@ -128,8 +123,6 @@ class _Dao extends DAOProvider {
   Future<void> castVote({
     required String proposalId,
     required VoteChoice choice,
-    String? reason,
-    String? txHash,
   }) async {
     cast.add((proposalId, choice));
   }
@@ -499,16 +492,6 @@ void main() {
     await tester.tap(find.widgetWithText(KubusButton, 'Delegate'));
     await _settle(tester);
     expect(find.text('Confirm delegation'), findsOneWidget);
-  });
-
-  testWidgets('the old create index opens the page of its own', (tester) async {
-    final notifier = ValueNotifier<int>(0);
-    addTearDown(notifier.dispose);
-    await _pump(tester, child: GovernanceHub(selectedIndexNotifier: notifier));
-    notifier.value = 2;
-    await _settle(tester);
-    expect(find.byType(ProposePage), findsOneWidget);
-    expect(notifier.value, 0);
   });
 
   testWidgets('a proposal open for less than a day is not sent',

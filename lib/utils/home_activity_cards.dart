@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/stats/stats_models.dart';
 import '../models/user_persona.dart';
-import 'app_color_utils.dart';
 import 'kubus_color_roles.dart';
 
 enum HomeActivityRole {
@@ -57,7 +56,6 @@ class HomeActivityCardData {
     required this.label,
     required this.value,
     required this.isLoading,
-    required this.icon,
     required this.color,
     required this.action,
   });
@@ -66,7 +64,6 @@ class HomeActivityCardData {
   final String label;
   final int value;
   final bool isLoading;
-  final IconData icon;
   final Color color;
   final HomeActivityCardAction? action;
 }
@@ -185,7 +182,6 @@ List<HomeActivityCardData> buildHomeActivityCards({
             label: _labelForMetric(metric, l10n),
             value: _valueForMetric(metric, source),
             isLoading: _loadingForMetric(metric, source),
-            icon: _iconForMetric(metric),
             color: _colorForMetric(metric, roles),
             action: _actionForMetric(metric),
           ))
@@ -312,35 +308,6 @@ bool _loadingForMetric(
     case HomeActivityMetric.following:
     case HomeActivityMetric.likesGiven:
       return source.publicLoading;
-  }
-}
-
-IconData _iconForMetric(HomeActivityMetric metric) {
-  switch (metric) {
-    case HomeActivityMetric.artworks:
-      return Icons.image_outlined;
-    case HomeActivityMetric.views:
-      return Icons.visibility_outlined;
-    case HomeActivityMetric.likes:
-      return Icons.favorite_outline;
-    case HomeActivityMetric.followers:
-      return Icons.people_outline;
-    case HomeActivityMetric.visitors:
-      return Icons.groups_outlined;
-    case HomeActivityMetric.eventsHosted:
-      return Icons.event_available_outlined;
-    case HomeActivityMetric.exhibitions:
-      return AppColorUtils.exhibitionIcon;
-    case HomeActivityMetric.programViews:
-      return Icons.insights_outlined;
-    case HomeActivityMetric.discovered:
-      return Icons.explore_outlined;
-    case HomeActivityMetric.arSessions:
-      return Icons.view_in_ar_outlined;
-    case HomeActivityMetric.following:
-      return Icons.person_add_alt_1_outlined;
-    case HomeActivityMetric.likesGiven:
-      return Icons.thumb_up_alt_outlined;
   }
 }
 

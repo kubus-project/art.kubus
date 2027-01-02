@@ -23,7 +23,6 @@ class _FakeBackendApiService implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
-    Iterable<String> artworkIds = const <String>[],
   }) async {
     interactionStateCalls += 1;
     return CommunityInteractionStateBatch(
@@ -80,10 +79,12 @@ class _FakeBackendApiService implements BackendApiService {
     createRepostCalls += 1;
     return CommunityPost(
       id: 'repost-1',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-        const {
-          'displayName': 'Reposter',
-          'walletAddress': 'reposter-wallet',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+        {
+          'author': const {
+            'displayName': 'Reposter',
+            'walletAddress': 'reposter-wallet',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),
@@ -155,11 +156,13 @@ CommunityPost _post({
 }) {
   return CommunityPost(
     id: id,
-    authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-      const {
-        'displayName': 'Feed Author',
-        'username': 'feed_author',
-        'walletAddress': 'feed-author-wallet',
+    authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+      {
+        'author': const {
+          'displayName': 'Feed Author',
+          'username': 'feed_author',
+          'walletAddress': 'feed-author-wallet',
+        }
       },
       fallbackLabel: 'Unknown author',
     ),
@@ -183,7 +186,6 @@ class _GatedInteractionApi extends _FakeBackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
-    Iterable<String> artworkIds = const <String>[],
   }) {
     interactionStateCalls += 1;
     return _gate.future;
@@ -220,15 +222,13 @@ class _GatedLikeListApi extends _FakeBackendApiService {
       Completer<List<CommunityLikeUser>>();
 
   @override
-  Future<List<CommunityLikeUser>> getPostLikes(String postId,
-      {int limit = 50, int offset = 0}) {
+  Future<List<CommunityLikeUser>> getPostLikes(String postId) {
     if (!started.isCompleted) started.complete();
     return result.future;
   }
 
   @override
-  Future<List<CommunityLikeUser>> getCommentLikes(String commentId,
-      {int limit = 50, int offset = 0}) {
+  Future<List<CommunityLikeUser>> getCommentLikes(String commentId) {
     if (!started.isCompleted) started.complete();
     return result.future;
   }
@@ -262,7 +262,7 @@ void main() {
     final post = _post(id: 'post-A', isLiked: true);
     provider.applyServerPostState(post);
 
-    final pending = provider.refreshPostStates([post], force: true);
+    final pending = provider.refreshPostStates([post]);
     AccountIdentity.setAccountKey('account-B');
     AccountIdentity.notifyListenersChanged();
 
@@ -452,7 +452,7 @@ void main() {
     addTearDown(provider.dispose);
     final post = _post(id: 'post-A', isLiked: false);
 
-    final pending = provider.refreshPostStates([post], force: true);
+    final pending = provider.refreshPostStates([post]);
     AccountIdentity.notifyListenersChanged();
     api.release(isLiked: true, likeCount: 8, postId: post.id);
     await pending;
@@ -468,7 +468,7 @@ void main() {
     final post = _post(isLiked: false);
     final write = provider.togglePostLike(post);
     await api.started.future;
-    await provider.refreshPostStates([post], force: true);
+    await provider.refreshPostStates([post]);
     api.result.complete(8);
     await write;
     expect((post.isLiked, post.likeCount), (true, 8));
@@ -539,7 +539,7 @@ void main() {
     final provider = CommunityInteractionsProvider(api: api);
     final post = _post(isLiked: false); // likeCount 7
 
-    final pending = provider.refreshPostStates([post], force: true);
+    final pending = provider.refreshPostStates([post]);
     // The like is confirmed while the read is still out.
     post
       ..isLiked = true
@@ -554,13 +554,12 @@ void main() {
     expect(provider.cachedPostState(post.id)!.likeCount, 8);
   });
 
-  test('prefetchForPosts hydrates feed state without immediate refresh',
-      () async {
+  test('feed posts hydrate their state without an immediate refresh', () async {
     final api = _FakeBackendApiService();
     final provider = CommunityInteractionsProvider(api: api);
     final post = _post();
 
-    await provider.prefetchForPosts([post]);
+    provider.hydratePostsFromServer([post]);
 
     expect(api.interactionStateCalls, 0);
     final cached = provider.cachedPostState(post.id);
@@ -569,37 +568,6 @@ void main() {
     expect(cached.isBookmarked, isTrue);
     expect(cached.likeCount, 7);
     expect(cached.commentCount, 3);
-  });
-
-  test('prefetchForPosts can explicitly reconcile after first paint', () async {
-    final api = _FakeBackendApiService();
-    final provider = CommunityInteractionsProvider(api: api);
-    final post = _post(id: 'post-2');
-
-    await provider.prefetchForPosts([post], reconcile: true);
-    await Future<void>.delayed(Duration.zero);
-
-    expect(api.interactionStateCalls, 1);
-  });
-
-  test('reconcilePostStatesAfterFirstPaint delays interaction-state refresh',
-      () async {
-    final api = _FakeBackendApiService();
-    final provider = CommunityInteractionsProvider(api: api);
-    final post = _post(id: 'post-3');
-
-    provider.hydratePostsFromServer([post]);
-    provider.reconcilePostStatesAfterFirstPaint(
-      [post],
-      delay: const Duration(milliseconds: 20),
-      force: true,
-    );
-
-    expect(api.interactionStateCalls, 0);
-
-    await Future<void>.delayed(const Duration(milliseconds: 40));
-
-    expect(api.interactionStateCalls, 1);
   });
 
   test('createCommunityPost tracks and hydrates created post state', () async {

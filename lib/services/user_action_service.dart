@@ -81,7 +81,6 @@ class UserActionEntry {
   final String? description;
   final DateTime timestamp;
   final Map<String, dynamic>? metadata;
-  final bool isRead;
 
   const UserActionEntry({
     required this.id,
@@ -90,7 +89,6 @@ class UserActionEntry {
     this.description,
     required this.timestamp,
     this.metadata,
-    this.isRead = true,
   });
 
   Map<String, dynamic> toJson() {
@@ -103,25 +101,9 @@ class UserActionEntry {
       'title': title,
       if (description != null) 'description': description,
       'timestamp': timestamp.toIso8601String(),
-      'isRead': isRead,
+      'isRead': true,
       'actorName': 'You',
       if (metadata != null && metadata!.isNotEmpty) 'metadata': metadata,
     };
-  }
-
-  factory UserActionEntry.fromJson(Map<String, dynamic> json) {
-    return UserActionEntry(
-      id: json['id']?.toString() ??
-          'user_action_${DateTime.now().microsecondsSinceEpoch}',
-      type: json['type']?.toString() ?? 'system',
-      title: json['title']?.toString() ?? 'You performed an action',
-      description: json['description']?.toString(),
-      timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? '') ??
-          DateTime.now(),
-      metadata: json['metadata'] is Map<String, dynamic>
-          ? Map<String, dynamic>.from(json['metadata'] as Map<String, dynamic>)
-          : null,
-      isRead: json['isRead'] == true,
-    );
   }
 }

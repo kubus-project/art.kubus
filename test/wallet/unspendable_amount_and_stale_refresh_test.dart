@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:art_kubus/models/wallet.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
@@ -33,7 +32,6 @@ Token _token(int decimals, double balance,
       type: sol ? TokenType.native : TokenType.erc20,
       balance: balance,
       value: 0,
-      changePercentage: 0,
       contractAddress: sol ? 'native' : 'Mint',
       network: 'devnet',
       decimals: decimals,
@@ -77,9 +75,6 @@ class _Service extends SolanaWalletService {
           DerivationPathType pathType = DerivationPathType.standard}) async =>
       SolanaKeyPair(
         publicKey: _address,
-        privateKey: 'fake',
-        privateKeyBytes: Uint8List(0),
-        publicKeyBytes: Uint8List(0),
       );
 
   @override

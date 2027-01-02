@@ -9,10 +9,10 @@ void main() {
     expect(WalletUtils.normalizeRecoveryPhrase('  $twelve  '),
         List<String>.filled(12, 'word').join(' '));
     expect(WalletUtils.recoveryPhraseWordCount(twelve), 12);
-    expect(WalletUtils.hasSupportedRecoveryPhraseWordCount(twelve), isTrue);
+    expect(WalletUtils.recoveryPhraseWordCounts, contains(12));
     expect(WalletUtils.recoveryPhraseWordCount(twentyFour), 24);
-    expect(WalletUtils.hasSupportedRecoveryPhraseWordCount(twentyFour), isTrue);
-    expect(WalletUtils.hasSupportedRecoveryPhraseWordCount('one two three'),
-        isFalse);
+    expect(WalletUtils.recoveryPhraseWordCounts, contains(24));
+    expect(WalletUtils.recoveryPhraseWordCounts,
+        isNot(contains(WalletUtils.recoveryPhraseWordCount('one two three'))));
   });
 }

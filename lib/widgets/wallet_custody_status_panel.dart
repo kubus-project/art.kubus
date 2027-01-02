@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'common/kubus_whole_words.dart';
-import 'kubus_button.dart';
 
 class WalletCustodyStatusPanel extends StatelessWidget {
   const WalletCustodyStatusPanel({
@@ -18,7 +17,6 @@ class WalletCustodyStatusPanel extends StatelessWidget {
     this.onRestoreSigner,
     this.onConnectExternalWallet,
     this.compact = false,
-    this.hasOtherInkAction = false,
     this.summary = false,
     this.notice,
   });
@@ -27,7 +25,6 @@ class WalletCustodyStatusPanel extends StatelessWidget {
   final VoidCallback? onRestoreSigner;
   final VoidCallback? onConnectExternalWallet;
   final bool compact;
-  final bool hasOtherInkAction;
 
   /// On the wallet's own page signing, the backup copy, the passkey and the
   /// address are already said; only what is said nowhere else stays.
@@ -52,9 +49,6 @@ class WalletCustodyStatusPanel extends StatelessWidget {
         authority.canRestoreFromEncryptedBackup && onRestoreSigner != null;
     final showConnectAction =
         !authority.canTransact && onConnectExternalWallet != null;
-    final useRestoreAsPrimary = showRestoreAction && !hasOtherInkAction;
-    final useConnectAsPrimary =
-        showConnectAction && !showRestoreAction && !hasOtherInkAction;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,32 +137,19 @@ class WalletCustodyStatusPanel extends StatelessWidget {
             spacing: KubusSpace.s13,
             runSpacing: KubusSpace.s13,
             children: <Widget>[
+              // Links: the page that holds the panel has its own ink action.
               if (showRestoreAction)
-                if (useRestoreAsPrimary)
-                  KubusButton(
-                    form: true,
-                    onPressed: onRestoreSigner,
-                    label: l10n.walletSecurityRestoreSignerAction,
-                  )
-                else
-                  KubusFlatLink(
-                    onPressed: onRestoreSigner,
-                    label: l10n.walletSecurityRestoreSignerAction,
-                    padding: EdgeInsets.zero,
-                  ),
+                KubusFlatLink(
+                  onPressed: onRestoreSigner,
+                  label: l10n.walletSecurityRestoreSignerAction,
+                  padding: EdgeInsets.zero,
+                ),
               if (showConnectAction)
-                if (useConnectAsPrimary)
-                  KubusButton(
-                    form: true,
-                    onPressed: onConnectExternalWallet,
-                    label: l10n.walletSecurityConnectExternalAction,
-                  )
-                else
-                  KubusFlatLink(
-                    onPressed: onConnectExternalWallet,
-                    label: l10n.walletSecurityConnectExternalAction,
-                    padding: EdgeInsets.zero,
-                  ),
+                KubusFlatLink(
+                  onPressed: onConnectExternalWallet,
+                  label: l10n.walletSecurityConnectExternalAction,
+                  padding: EdgeInsets.zero,
+                ),
             ],
           ),
         ],

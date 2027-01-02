@@ -66,8 +66,6 @@ ReporterReport _report({
 }) =>
     ReporterReport(
       id: id,
-      targetType: 'post',
-      reasonCode: 'spam',
       status: status,
       outcome: outcome,
       outcomeReason: reason,
@@ -86,7 +84,6 @@ DecisionAboutMe _decision({
 }) =>
     DecisionAboutMe(
       id: id,
-      targetType: 'post',
       outcome: 'content_removed',
       statementOfReasons: 'Your post broke the posting rules.',
       decidedAt: decidedAt,

@@ -14,7 +14,6 @@ Token _token(String mint, double balance) => Token(
       type: TokenType.erc20,
       balance: balance,
       value: 0,
-      changePercentage: 0,
       contractAddress: mint,
       decimals: 6,
       network: 'Solana',
@@ -28,7 +27,6 @@ Wallet _wallet(List<Token> tokens) => Wallet(
       tokens: tokens,
       transactions: const <WalletTransaction>[],
       totalValue: 0,
-      lastUpdated: DateTime(2026),
     );
 
 class _Holdings extends WalletProvider {

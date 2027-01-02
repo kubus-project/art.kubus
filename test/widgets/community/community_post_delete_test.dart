@@ -38,11 +38,13 @@ class _DeleteApi implements BackendApiService {
 
 CommunityPost _post() => CommunityPost(
       id: 'post-1',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-        const {
-          'displayName': 'Owner',
-          'username': 'owner',
-          'walletAddress': 'owner-wallet',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+        {
+          'author': const {
+            'displayName': 'Owner',
+            'username': 'owner',
+            'walletAddress': 'owner-wallet',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),

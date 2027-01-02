@@ -7,6 +7,7 @@ import '../core/public_entry_navigation.dart';
 import '../providers/public_entity_takeover_provider.dart';
 import '../screens/desktop/desktop_shell_scope.dart';
 import '../services/share/share_types.dart';
+import '../utils/app_language.dart';
 
 /// Marks a loaded public entity as takeover-ready after [child] has painted.
 ///
@@ -71,10 +72,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
   }
 
   void _refreshUrlClaim() {
-    final languageCode =
-        Localizations.maybeLocaleOf(context)?.languageCode == 'sl'
-            ? 'sl'
-            : 'en';
+    final languageCode = AppLanguage.of(context);
     if (_urlClaim != null && _claimLanguage == languageCode) return;
     _releaseUrlClaim();
     final navigation = PublicEntryNavigation.instance;
@@ -85,11 +83,7 @@ class _PublicEntityTakeoverReadyState extends State<PublicEntityTakeoverReady> {
       shellItemIdentity: DesktopShellScope.read(context)?.currentScreenIdentity,
       pagesAbove: () => DesktopShellScope.read(context)?.pagesAbove ?? 0,
       localizedPath: (languageCode) =>
-          PublicEntityTakeoverProvider.localizedCanonicalPath(
-        widget.type,
-        widget.entityId,
-        languageCode,
-      ),
+          widget.type.publicPath(widget.entityId, languageCode),
     );
     _claimLanguage = languageCode;
   }

@@ -601,7 +601,7 @@ void _measure(WidgetTester tester, Size size, String path, double offset) {
         // A stair interposes a LayoutBuilder between the title and its drawing.
         final title = e.findAncestorWidgetOfExactType<KubusSquareTitle>()!;
         final ramp = b.ramp;
-        final fallback = title.fallbackStyle ?? KubusFamilyType.of(e).heading;
+        final fallback = KubusFamilyType.of(e).heading;
         final painter = ramp == null
             ? (TextPainter(
                 text: TextSpan(text: title.title, style: fallback),

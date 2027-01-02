@@ -136,7 +136,6 @@ Widget _buildEmbeddedApp({
             width: width,
             child: SingleChildScrollView(
               child: MnemonicRevealContent(
-                embedded: true,
                 onCompleted: () {},
                 onClose: () {},
               ),
@@ -195,7 +194,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LiquidGlassCard), findsNothing);
-    expect(find.byType(FrostedContainer), findsNothing);
     expect(find.text('alpha'), findsNothing);
 
     await tester.tap(find.text('Show'));
@@ -329,7 +327,6 @@ void main() {
 
       expect(find.text('alpha'), findsNothing);
       expect(find.byType(LiquidGlassCard), findsNothing);
-      expect(find.byType(FrostedContainer), findsNothing);
       await tester.tap(find.text('Show'));
       await tester.pumpAndSettle();
 
@@ -539,7 +536,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: MnemonicRevealContent(
-              embedded: true,
               onCompleted: () => completed++,
             ),
           ),
@@ -601,7 +597,6 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: MnemonicRevealContent(
-              embedded: true,
               onCompleted: () => completed++,
             ),
           ),

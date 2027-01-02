@@ -44,9 +44,28 @@ $env:QA_API_ORIGIN='http://127.0.0.1:3000'
 npm run qa:web
 ```
 
-Older ad hoc scripts remain under `output/playwright/` for reference, but new
-or maintained browser QA should be added here and exposed through root
+New or maintained browser QA is added here and exposed through root
 `package.json` scripts.
+
+## Run by hand
+
+These are not wired into CI or `package.json`. Build first with
+`flutter build web --release` unless the line says otherwise.
+
+- Map on a real globe (zoom, drag, wheel, theme, selection): `$env:QA_WEB_ROOT='build/web'; node scripts/qa/product_v5_spatial_browser_qa.mjs`
+- Guest to account funnel from an ad link (map, marker, Save, sign-up): `node scripts/qa/activation_funnel_smoke.mjs`
+- Far-zoom map overview keeps geography (needs a backend checkout in `QA_BACKEND_ROOT`): `$env:QA_WEB_ROOT='build/web'; $env:QA_DATASET='synthetic'; node scripts/qa/map_overview_browser_qa.mjs`
+- A cold map-record link selects that marker and finishes the takeover: `$env:QA_WEB_ROOT='build/web'; $env:QA_MARKER_IDS='<id>'; node scripts/qa/map_record_cold_link_browser_qa.mjs`
+- An explicit `/onboarding` URL survives a reload (against a served release build): `$env:WEB_URL='http://127.0.0.1:8090'; node scripts/qa/explicit_onboarding_browser.cjs`
+
+The walking navigation checks need the debug web server on port 49387, started
+with `--dart-define=BACKEND_BASE_URL=http://127.0.0.1:49487`:
+
+- Route, retry and cancel in one run: `node scripts/qa/walking_navigation_browser_all.mjs`
+- A pedestrian route is drawn from a fixture graph: `node scripts/qa/walking_navigation_browser_qa.mjs`
+- A failed graph request can be retried: `node scripts/qa/walking_navigation_retry_browser_qa.mjs`
+- A slow graph request can be cancelled: `node scripts/qa/walking_navigation_cancel_browser_qa.mjs`
+- Leaving the route triggers a new one (also needs a graph listener on `WALKING_QA_GRAPH_PORT`): `node scripts/qa/walking_navigation_reroute_browser_qa.mjs`
 
 ## Local staging (authenticated QA against a disposable backend)
 

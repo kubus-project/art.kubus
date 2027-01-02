@@ -60,7 +60,6 @@ class WalkStageFrame extends StatefulWidget {
     this.onSuperseded,
     this.words = EdgeInsets.zero,
     this.rail = 0,
-    this.beside = 0,
     super.key,
   });
 
@@ -71,10 +70,6 @@ class WalkStageFrame extends StatefulWidget {
   /// Room of an upright rail over the picture's left edge; the scan stands
   /// clear of it.
   final double rail;
-
-  /// Empty room right of a picture narrower than the page. The control stays on
-  /// the picture; the stage takes the room.
-  final double beside;
 
   /// Another stage opened. A closable stage that is told nothing is closed.
   final VoidCallback? onSuperseded;
@@ -819,7 +814,7 @@ class _WalkStageFrameState extends State<WalkStageFrame> {
             if (widget.control != null)
               Positioned(
                 left: math.max(13, widget.rail),
-                right: 13 + widget.beside,
+                right: 13,
                 bottom: 13,
                 child: Align(
                   alignment: Alignment.bottomRight,

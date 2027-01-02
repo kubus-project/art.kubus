@@ -31,8 +31,7 @@ class CollabProvider extends ChangeNotifier {
 
   AppRefreshProvider? _refreshProvider;
   VoidCallback? _refreshListener;
-  ProfileProvider? _profileProvider;
-  VoidCallback? _profileListener;
+  final ProfileBinding _profileBinding = ProfileBinding();
 
   int _lastGlobalVersion = 0;
   int _lastProfileVersion = 0;
@@ -135,7 +134,9 @@ class CollabProvider extends ChangeNotifier {
     if (_refreshProvider != null && _refreshListener != null) {
       try {
         _refreshProvider!.removeListener(_refreshListener!);
-      } catch (_) {}
+      } catch (_) {
+        // The provider may already be disposed while the old listener detaches.
+      }
     }
 
     _refreshProvider = refreshProvider;
@@ -170,20 +171,7 @@ class CollabProvider extends ChangeNotifier {
   }
 
   void bindProfileProvider(ProfileProvider profileProvider) {
-    if (identical(_profileProvider, profileProvider)) return;
-
-    if (_profileProvider != null && _profileListener != null) {
-      try {
-        _profileProvider!.removeListener(_profileListener!);
-      } catch (_) {}
-    }
-
-    _profileProvider = profileProvider;
-    _profileListener = () {
-      _syncAuthState();
-    };
-    profileProvider.addListener(_profileListener!);
-    _syncAuthState();
+    _profileBinding.replace(profileProvider, _syncAuthState);
   }
 
   void _bindSocketOnce() {
@@ -280,7 +268,7 @@ class CollabProvider extends ChangeNotifier {
   void _syncAuthState() {
     if (!AppConfig.isFeatureEnabled('collabInvites')) return;
 
-    final profile = _profileProvider;
+    final profile = _profileBinding.provider;
     final signedIn = profile?.isSignedIn == true;
     // Invites are addressed to the account (collaboration members are account
     // ids), so a walletless artist has an inbox too. The session identity is
@@ -480,13 +468,6 @@ class CollabProvider extends ChangeNotifier {
     _invitePollingTimer?.cancel();
     _invitePollingTimer = null;
     _invitePollingIntervalCurrent = null;
-  }
-
-  Future<void> onAppResumed() async {
-    if (_shouldRefreshOnResumeOrForeground()) {
-      await refreshInvites(showLoadingIndicator: false, notifyOnNew: false);
-    }
-    _evaluateInvitePollingState();
   }
 
   void handleAppForegroundChanged(bool isForeground) {
@@ -756,7 +737,16 @@ class CollabProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> acceptInvite(String inviteId) async {
+  Future<void> acceptInvite(String inviteId) =>
+      _respond(inviteId, _api.acceptInvite);
+
+  Future<void> declineInvite(String inviteId) =>
+      _respond(inviteId, _api.declineInvite);
+
+  Future<void> _respond(
+    String inviteId,
+    Future<void> Function(String) send,
+  ) async {
     final accountKey = AccountIdentity.accountKey;
     final generation = _sessionGeneration;
     _inviteReadGeneration += 1;
@@ -780,54 +770,7 @@ class CollabProvider extends ChangeNotifier {
     _setLoading(true);
     _error = null;
     try {
-      await _api.acceptInvite(inviteId);
-      if (!isCurrent()) return;
-      _invitesInbox.removeWhere((invite) => invite.id.trim() == trimmedId);
-      notifyListeners();
-      await refreshInvites(showLoadingIndicator: false, notifyOnNew: false);
-    } catch (e) {
-      // Do not restore the invite into the current account's inbox.
-      if (!isCurrent()) return;
-      if (removed != null &&
-          !_invitesInbox.any((invite) => invite.id.trim() == trimmedId)) {
-        final idx = (removedIndex >= 0 && removedIndex <= _invitesInbox.length)
-            ? removedIndex
-            : _invitesInbox.length;
-        _invitesInbox.insert(idx, removed);
-      }
-      _error = e.toString();
-      notifyListeners();
-      rethrow;
-    } finally {
-      if (ownsLoading()) _setLoading(false);
-    }
-  }
-
-  Future<void> declineInvite(String inviteId) async {
-    final accountKey = AccountIdentity.accountKey;
-    final generation = _sessionGeneration;
-    _inviteReadGeneration += 1;
-    final visibleGeneration = ++_visibleInviteGeneration;
-    bool isCurrent() =>
-        generation == _sessionGeneration &&
-        accountKey == AccountIdentity.accountKey;
-    bool ownsLoading() =>
-        isCurrent() && visibleGeneration == _visibleInviteGeneration;
-    final trimmedId = inviteId.trim();
-    CollabInvite? removed;
-    int removedIndex = -1;
-    if (trimmedId.isNotEmpty) {
-      removedIndex = _invitesInbox.indexWhere((i) => i.id.trim() == trimmedId);
-      if (removedIndex != -1) {
-        removed = _invitesInbox.removeAt(removedIndex);
-        notifyListeners();
-      }
-    }
-
-    _setLoading(true);
-    _error = null;
-    try {
-      await _api.declineInvite(inviteId);
+      await send(inviteId);
       if (!isCurrent()) return;
       _invitesInbox.removeWhere((invite) => invite.id.trim() == trimmedId);
       notifyListeners();
@@ -918,31 +861,13 @@ class CollabProvider extends ChangeNotifier {
     if (_refreshProvider != null && _refreshListener != null) {
       try {
         _refreshProvider!.removeListener(_refreshListener!);
-      } catch (_) {}
+      } catch (_) {
+        // Disposal continues when the refresh provider already detached.
+      }
     }
     _refreshProvider = null;
     _refreshListener = null;
-    if (_profileProvider != null && _profileListener != null) {
-      try {
-        _profileProvider!.removeListener(_profileListener!);
-      } catch (_) {}
-    }
-    _profileProvider = null;
-    _profileListener = null;
+    _profileBinding.dispose();
     super.dispose();
   }
-
-  Map<String, Object> get debugSnapshot => <String, Object>{
-        'initialized': _initialized,
-        'loading': _isLoading,
-        'lastAuthWallet': _lastAuthWallet,
-        'refreshBound': _refreshListener != null,
-        'profileBound': _profileListener != null,
-        'socketBound': _socketBound,
-        'invitePollingActive': _invitePollingTimer?.isActive ?? false,
-        'invitesInbox': _invitesInbox.length,
-        'membersCacheEntries': _membersByEntityKey.length,
-        'knownInviteIds': _knownInviteIds.length,
-        'readyToNotifyNewInvites': _readyToNotifyNewInvites,
-      };
 }

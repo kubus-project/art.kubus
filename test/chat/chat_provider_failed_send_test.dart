@@ -53,6 +53,19 @@ void main() {
     expect(chat.messages['c'], isEmpty);
   });
 
+  test('send ignores a payload with no renderable message content', () async {
+    final chat = ChatProvider();
+    addTearDown(chat.dispose);
+
+    await chat.sendMessage(
+      'c',
+      '  ',
+      data: const <String, dynamic>{'internalFlag': true},
+    );
+
+    expect(chat.messages['c'], isNull);
+  });
+
   test('failed rows survive eviction of their conversation cache', () async {
     final chat = ChatProvider();
     addTearDown(chat.dispose);

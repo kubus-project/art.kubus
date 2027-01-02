@@ -41,10 +41,7 @@ String? normalizeArtistPortfolioUrl(String raw) {
 /// application endpoint, so it looks and behaves the same for an account with
 /// a wallet and one without. No wallet is ever requested.
 class ArtistVerificationPanel extends StatelessWidget {
-  const ArtistVerificationPanel({super.key, this.onSubmitted});
-
-  /// Called after an application was sent (for example to advance onboarding).
-  final VoidCallback? onSubmitted;
+  const ArtistVerificationPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -106,8 +103,7 @@ class ArtistVerificationPanel extends StatelessWidget {
       }
       if (primary) {
         onPressed = () async {
-          final sent = await showArtistApplicationSheet(context);
-          if (sent) onSubmitted?.call();
+          await showArtistApplicationSheet(context);
         };
       }
     }

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 /// A client-generated key the Node deduplicates a mutating operation against.
 ///
 /// This exists as a type rather than a `String?` field because the difference
@@ -46,10 +44,10 @@ class NodeIdempotencyKey {
 
   /// Derives a stable key from an operation and the thing it acts on.
   ///
-  /// Preferred over [random] whenever the operation already has a natural
-  /// identity — committing draft `d1` is the same intent whether it is retried
-  /// two seconds or two app launches later, so the key must survive a restart
-  /// for the Node's deduplication to be worth anything.
+  /// The operation already has a natural identity: committing draft `d1` is
+  /// the same intent whether it is retried two seconds or two app launches
+  /// later, so the key must survive a restart for the Node's deduplication to
+  /// be worth anything.
   factory NodeIdempotencyKey.forOperation(
     String operation, {
     required String scope,
@@ -62,18 +60,6 @@ class NodeIdempotencyKey {
       );
     }
     return NodeIdempotencyKey(_pad(normalized));
-  }
-
-  /// Mints a fresh key for an operation with no stable natural identity.
-  ///
-  /// The caller must hold the returned key for the whole operation, including
-  /// retries. Generating a new one per attempt defeats deduplication entirely.
-  factory NodeIdempotencyKey.random(String operation, {Random? random}) {
-    final source = random ?? Random.secure();
-    final suffix = List<int>.generate(16, (_) => source.nextInt(256))
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return NodeIdempotencyKey(_pad('${_slug(operation)}.$suffix'));
   }
 
   /// Shortest key accepted. Long enough that a truncated or placeholder value

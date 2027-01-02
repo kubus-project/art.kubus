@@ -535,7 +535,6 @@ void main() {
     await library.recordJob(
       record.localSpatialId,
       jobId: 'job-1',
-      state: SpatialLibraryProcessingState.processing,
     );
     await library.recordFailure(
       record.localSpatialId,

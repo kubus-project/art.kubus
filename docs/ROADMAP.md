@@ -18,7 +18,7 @@ claims here. Revalidate status when the implementing PR merges.
 | Status | Outcome | Dependencies and completion criteria |
 | --- | --- | --- |
 | Implemented | Public MapLibre map, search, filters, nearby discovery, marker details, geographic LOD and supported web globe | Shared controller/manager/engine contracts in [Map system](map-system.md); enabled capabilities must preserve selection, real coordinates and flat-platform fallback. |
-| In progress | Mobile controls follow Nearby Art; stable information control; contextual panel glass; marker/media continuity | [0.8.2 stabilization](https://github.com/kubus-project/art.kubus/pull/282) includes the integrated motion foundation. Remaining UI/performance work requires responsive captures, browser/native regression checks and measured cover/source latency. PR #282 alone does not complete stabilization. |
+| Implemented | Mobile controls follow Nearby Art; stable information control; contextual panels; marker/media continuity | Shipped from the [0.8.2 stabilization](https://github.com/kubus-project/art.kubus/pull/282) onwards. Changes keep responsive captures, browser and native regression checks and measured cover and source latency. |
 | Planned | Reliable routes and nearby exploration across cultural places | [Places and routes](PLACES_ROUTES_FIELD.md); verify route start/completion, location permissions, public place identities and return navigation with representative records. |
 | Exploratory | Dedicated field experience | Several documented real field sessions must establish tasks, capture maturity and device/network constraints before a separate Field Mode is designed. |
 
@@ -27,7 +27,7 @@ claims here. Revalidate status when the implementing PR merges.
 | Status | Outcome | Dependencies and completion criteria |
 | --- | --- | --- |
 | Implemented | Artwork records, media, visibility, creator drafts/publication, profiles and portfolio surfaces | Artwork publication is independent of optional digital editions; source references are in [Features](FEATURES.md). Backend publication policy controls public availability. |
-| In progress | Shared owner/visitor identity hierarchy and authored-cover framing on mobile | Preserve actions, permissions, source media and desktop composition; verify widths 320–430, long names, text scale, failed covers and crop fixtures. |
+| Implemented | Shared owner/visitor identity hierarchy and authored-cover framing on mobile | Preserve actions, permissions, source media and desktop composition; verify widths 320–430, long names, text scale, failed covers and crop fixtures. |
 | Planned | Consistent authorship, attribution, contributor and provenance presentation | Revalidate renderer/client data together. Never infer artist from uploader. Completion requires attributed/unknown authorship and contributor/photographer cases with canonical-ID parity. |
 | Planned | Creator task continuity across drafts, portfolio and public detail | Existing providers/services and real backend contracts; prove save/publish/edit/return journeys, permissions and error recovery without duplicate creation flows. |
 
@@ -62,7 +62,7 @@ claims here. Revalidate status when the implementing PR merges.
 
 | Status | Outcome | Dependencies and completion criteria |
 | --- | --- | --- |
-| In progress | Stable 0.8.2 candidate: mobile composition, Analytics return navigation, map/media performance and documentation consolidation | Reviewable UI, performance and docs PRs; full required exact-head CI; inspected responsive evidence; no P0 blocker. Merge, deployment, owner acceptance and release remain separate gates. |
+| Implemented | Mobile composition, Analytics return navigation, map/media performance and documentation consolidation | Released with 0.8.2 ([record](release-0.8.2.md)). Further releases keep reviewable PRs, full required exact-head CI and inspected responsive evidence. |
 | Implemented | Shared themes/tokens, EN/SL localization, provider-first initialization and feature gating | Preserve these foundations; implementation presence does not establish complete accessibility or localization coverage. |
 | Planned | Accessibility, responsive and navigation regression coverage | Verify light/dark, EN/SL, guest/signed-in, owner/visitor, text scale, reduced motion, portrait/landscape, deep links/refresh and system/browser Back. Browser emulation is distinct from physical-device evidence. |
 | Planned | Measured rendering/media reliability | Measure first usable map, first marker paint, cover latency, p50/p95/p99 frames, misses, fetch/decode/cache behavior, source writes and memory under documented cold/warm conditions. Compare identical fixtures and preserve selection/cache bounds. |

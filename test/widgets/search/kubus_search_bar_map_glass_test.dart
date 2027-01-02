@@ -4,7 +4,6 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/services/search_service.dart';
 import 'package:art_kubus/utils/design_tokens.dart';
 import 'package:art_kubus/utils/kubus_color_roles.dart';
-import 'package:art_kubus/widgets/common/kubus_glass_chip.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_focus_ring.dart';
 import 'package:art_kubus/widgets/map/kubus_map_glass_surface.dart';
@@ -191,7 +190,7 @@ void main() {
             child: KubusSearchBar(
               hintText: 'Search',
               controller: controller,
-              trailing: const Icon(Icons.close),
+              trailingBuilder: (_, __) => const Icon(Icons.close),
             ),
           ),
         ),
@@ -332,86 +331,6 @@ void main() {
       tester.widget<KubusSearchResultRow>(resultTile).onTap();
       await tester.pumpAndSettle();
       expect(tapped?.id, 'art-1');
-    });
-  });
-
-  group('KubusGlassChip map glass fallback', () {
-    testWidgets('quick filter chip gets the sheen when real blur is off',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          KubusGlassChip(
-            label: 'Nearby',
-            icon: Icons.near_me,
-            active: false,
-            enableBlur: false,
-            onPressed: () {},
-          ),
-        ),
-      );
-
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(KubusMapGlassMaterialSheen), findsOneWidget);
-    });
-
-    testWidgets('quick filter chip keeps real blur when available',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          KubusGlassChip(
-            label: 'Nearby',
-            icon: Icons.near_me,
-            active: false,
-            enableBlur: true,
-            onPressed: () {},
-          ),
-        ),
-      );
-
-      expect(find.byType(BackdropFilter), findsOneWidget);
-      expect(find.byType(KubusMapGlassMaterialSheen), findsNothing);
-    });
-
-    // Analytics and spatial chips keep the glass fallback; only the map-aware
-    // chips (filter strip, layer chips, discovery card) are flat.
-    testWidgets('map-aware chip is one flat surface with blur off',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          KubusGlassChip(
-            label: 'Nearby',
-            icon: Icons.near_me,
-            active: false,
-            enableBlur: false,
-            useMapAwareGlass: true,
-            onPressed: () {},
-          ),
-        ),
-      );
-
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(KubusMapGlassMaterialSheen), findsNothing);
-      expect(find.text('Nearby'), findsOneWidget);
-    });
-
-    testWidgets('map-aware chip is flat even when blur is available',
-        (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          KubusGlassChip(
-            label: 'Street Art',
-            icon: Icons.brush,
-            active: true,
-            enableBlur: true,
-            useMapAwareGlass: true,
-            onPressed: () {},
-          ),
-        ),
-      );
-
-      // Map chrome never blurs or sheens, even when the device could blur.
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(find.byType(KubusMapGlassMaterialSheen), findsNothing);
     });
   });
 }

@@ -527,7 +527,9 @@ Future<void> _browserSessionRejectMismatchedRestore(
     service._browserEndedToken = expectedToken;
     try {
       await service.clearAuth();
-    } catch (_) {}
+    } catch (_) {
+      // Browser-session cleanup continues if local auth clearing fails.
+    }
   }
 }
 

@@ -10,6 +10,7 @@ import '../../utils/kubus_color_roles.dart';
 import '../../utils/wallet_utils.dart';
 import '../avatar_widget.dart';
 import '../common/kubus_stock_icon.dart';
+import '../../utils/app_language.dart';
 
 /// The one drawing of an account's artist / institution / verified marks.
 ///
@@ -23,8 +24,7 @@ import '../common/kubus_stock_icon.dart';
 /// Placement hierarchy on one avatar (corners never share a mark):
 ///  * top-right: presence dot, drawn by [AvatarWidget];
 ///  * bottom-right: this role badge (a verified check sits on its upper-right
-///    edge, so verification is always readable beside any role);
-///  * bottom-left: the avatar edit control, drawn by `ProfileAvatarMount`.
+///    edge, so verification is always readable beside any role).
 ///
 /// The badge is click-through: it never takes the avatar's tap target.
 class KubusAvatarRoleBadge extends StatelessWidget {
@@ -70,11 +70,7 @@ class KubusAvatarRoleBadge extends StatelessWidget {
     // A standalone card can have a Material locale without the app delegate.
     // Keep its role announcement in the host language where supported.
     final l10n = AppLocalizations.of(context) ??
-        lookupAppLocalizations(
-          Localizations.localeOf(context).languageCode == 'sl'
-              ? const Locale('sl')
-              : const Locale('en'),
-        );
+        lookupAppLocalizations(Locale(AppLanguage.of(context)));
     final dual = isArtist && isInstitution;
     final height = heightFor(avatarRadius);
     final width = dual ? height * 1.4 : height;
@@ -196,11 +192,7 @@ class KubusIdentityAvatar extends StatefulWidget {
     this.allowFabricatedFallback = false,
     this.fetchMissingAvatar = true,
     this.showStatusIndicator = true,
-    this.isOnline,
     this.isLoading = false,
-    this.heroTag,
-    this.borderWidth = 0,
-    this.borderColor,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     this.speakInitials = true,
     this.showRoleBadge = true,
@@ -215,7 +207,6 @@ class KubusIdentityAvatar extends StatefulWidget {
     ProfileIdentityData identity, {
     required String institutionId,
     required double radius,
-    double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     bool showRoleBadge = true,
   }) =>
       KubusIdentityAvatar(
@@ -228,7 +219,7 @@ class KubusIdentityAvatar extends StatefulWidget {
         isInstitution: true,
         isVerified: identity.isVerified,
         radius: radius,
-        cornerRadiusFactor: cornerRadiusFactor,
+        cornerRadiusFactor: 0,
         fetchMissingAvatar: false,
         resolveCachedRoles: false,
         enableProfileNavigation: false,
@@ -243,13 +234,8 @@ class KubusIdentityAvatar extends StatefulWidget {
     String? wallet,
     String? subjectId,
     double radius = 20,
-    bool allowFabricatedFallback = true,
     bool fetchMissingAvatar = true,
-    bool enableProfileNavigation = false,
-    bool resolveCachedRoles = true,
     bool showStatusIndicator = true,
-    bool? isOnline,
-    String? heroTag,
     double cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     bool speakInitials = true,
   }) {
@@ -276,15 +262,11 @@ class KubusIdentityAvatar extends StatefulWidget {
       isInstitution: identity.isInstitution,
       isVerified: identity.isVerified,
       roleStatements: identity.statedRoles,
-      resolveCachedRoles: resolveCachedRoles,
-      allowFabricatedFallback: allowFabricatedFallback,
+      allowFabricatedFallback: true,
       // A display-only avatar seed is not a profile identifier.
       fetchMissingAvatar: fetchMissingAvatar && identity.canOpenProfile,
-      enableProfileNavigation:
-          enableProfileNavigation && identity.canOpenProfile,
+      enableProfileNavigation: false,
       showStatusIndicator: showStatusIndicator,
-      isOnline: isOnline,
-      heroTag: heroTag,
       cornerRadiusFactor: cornerRadiusFactor,
       speakInitials: speakInitials,
     );
@@ -312,11 +294,7 @@ class KubusIdentityAvatar extends StatefulWidget {
   final bool allowFabricatedFallback;
   final bool fetchMissingAvatar;
   final bool showStatusIndicator;
-  final bool? isOnline;
   final bool isLoading;
-  final String? heroTag;
-  final double borderWidth;
-  final Color? borderColor;
   final double cornerRadiusFactor;
 
   /// See [AvatarWidget.speakInitials]. The role badge keeps its own label.
@@ -416,11 +394,7 @@ class _KubusIdentityAvatarState extends State<KubusIdentityAvatar> {
       allowFabricatedFallback: widget.allowFabricatedFallback,
       fetchMissingAvatar: widget.fetchMissingAvatar,
       showStatusIndicator: widget.showStatusIndicator,
-      isOnline: widget.isOnline,
       isLoading: widget.isLoading,
-      heroTag: widget.heroTag,
-      borderWidth: widget.borderWidth,
-      borderColor: widget.borderColor,
       cornerRadiusFactor: widget.cornerRadiusFactor,
       speakInitials: widget.speakInitials,
       // The avatar's own lookup resolves the profile; take its roles.

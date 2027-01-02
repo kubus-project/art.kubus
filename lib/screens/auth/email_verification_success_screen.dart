@@ -12,7 +12,6 @@ import 'package:art_kubus/providers/pending_action_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
-import 'package:art_kubus/screens/desktop/desktop_shell.dart';
 import 'package:art_kubus/screens/onboarding/onboarding_flow_screen.dart';
 import 'package:art_kubus/services/app_bootstrap_service.dart';
 import 'package:art_kubus/services/auth_gating_service.dart';
@@ -190,7 +189,6 @@ class _EmailVerificationSuccessScreenState
 
     try {
       final navigator = Navigator.of(context);
-      final isDesktop = DesktopBreakpoints.isDesktop(context);
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || !isSessionCurrent() || !isOwnRouteCurrent()) return;
       if (acceptVerificationResponse) {
@@ -484,7 +482,6 @@ class _EmailVerificationSuccessScreenState
         navigator.pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (_) => OnboardingFlowScreen(
-              forceDesktop: isDesktop,
               initialStepId: initialStepId,
               requiresWalletSetup:
                   accountLinkGuardActive && walletAddress.isEmpty,

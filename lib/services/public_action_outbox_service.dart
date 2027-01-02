@@ -141,7 +141,6 @@ class PublicActionOutboxService extends ChangeNotifier {
   int _queuedActionCount = 0;
 
   int get queuedActionCount => _queuedActionCount;
-  AppRuntimeMode get lastSeenMode => _lastSeenMode;
   bool get canQueueSignedActions => _activeSignerWallet != null;
 
   String? get _activeSignerWallet {
@@ -180,10 +179,6 @@ class PublicActionOutboxService extends ChangeNotifier {
             record.actionType.toLowerCase() == 'unfollow') &&
         record.entityId.trim() == target);
   }
-
-  @visibleForTesting
-  bool get hasSignerBindingForTesting =>
-      _walletService != null && _walletAddressResolver != null;
 
   Future<void> initialize() {
     if (!AppConfig.web3Enabled) return Future<void>.value();
@@ -505,6 +500,7 @@ class PublicActionOutboxService extends ChangeNotifier {
     return completer.future;
   }
 
+  @visibleForTesting
   void bindHttpClient(http.Client client) {
     _client = client;
   }
@@ -585,7 +581,9 @@ class PublicActionOutboxService extends ChangeNotifier {
     } catch (_) {
       try {
         await prefs.reload();
-      } catch (_) {}
+      } catch (_) {
+        // The original outbox write failure remains the reported error.
+      }
       rethrow;
     }
   }

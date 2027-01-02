@@ -21,17 +21,11 @@ enum DetailPanelKind {
   markerInfo,
 }
 
-enum PanelPresentation {
-  bottomSheet,
-  sidePanel,
-}
-
 /// The flat side panel over the map: one plate on the offset block.
 class KubusDetailPanel extends StatefulWidget {
   const KubusDetailPanel({
     super.key,
     required this.kind,
-    required this.presentation,
     required this.header,
     required this.sections,
     this.margin = EdgeInsets.zero,
@@ -39,7 +33,6 @@ class KubusDetailPanel extends StatefulWidget {
   });
 
   final DetailPanelKind kind;
-  final PanelPresentation presentation;
   final Widget header;
   final List<Widget> sections;
 

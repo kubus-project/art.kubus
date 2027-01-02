@@ -76,9 +76,6 @@ and uses events that already exist wherever one fits:
 | Account created | `registration_submitted` (not an account), `email_verified`, `account_session_created` | existing |
 | Pending action completed | `pending_action_restored`, `pending_action_confirmation_viewed`, `pending_action_completed`, `pending_action_failed`, `first_save_completed`, `first_follow_completed` | existing |
 
-`nearby_discovery_used` is allowlisted on both sides but has no emitter; it was
-not repurposed, because "used Nearby" is narrower than "used the map".
-
 ### `map_engaged`
 
 The first *deliberate* map interaction of a session, once per session, never a
@@ -161,8 +158,7 @@ not two after a retry.
 
 ### Types deliberately absent
 
-**`artist_profile`.** `TelemetryService.trackArtistProfileCreated` exists and has
-no production call site. It is left that way. Artist standing in this product is
+**`artist_profile`.** There is no such event. Artist standing in this product is
 derived, not created: `is_artist` comes from profile data and DAO review
 approval, and `artistInfo` is computed from `fieldOfWork`/`yearsActive`, which
 are ordinary editable profile fields. There is no moment a user performs "create
@@ -172,9 +168,8 @@ onboarding completion or a display-name change would each measure something
 other than what the name claims. **An artist's activation is measured by their
 first actual artwork or marker.**
 
-**`institution_profile`.** `InstitutionProvider.createInstitution` writes to
-local storage, has no backend call, and has no call site in the app. Institution
-identity is derived from profile/DAO role state (`_derivedInstitution`).
+**`institution_profile`.** There is no such event. Institution identity is
+derived from profile/DAO role state.
 Instrumenting a derived-state rebuild would produce an activation count that
 rises when a role is recomputed. **A gallery's or independent space's activation
 is measured by their first exhibition, event or artwork** — all of which are

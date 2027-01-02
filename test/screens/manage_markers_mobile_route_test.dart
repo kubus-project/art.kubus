@@ -44,10 +44,6 @@ import '../spatial/spatial_test_fixtures.dart' show spatialProfile;
 import '../support/account_session_fixture.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
-  @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) async =>
-      const <ArtMarker>[];
-
   int getMyCalls = 0;
   int createCalls = 0;
   Map<String, dynamic>? createPayload;
@@ -707,6 +703,35 @@ void main() {
     await tester.tap(find.text(l10n.manageMarkersSaveButton));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('the editor reads both community spellings of a marker',
+      (tester) async {
+    for (final (metadata, community) in <(Map<String, dynamic>, bool)>[
+      ({'community': 'community'}, true),
+      ({'isCommunity': 'yes'}, true),
+      // The first spelling decides when the two disagree.
+      ({'isCommunity': false, 'community': 'community'}, false),
+    ]) {
+      final (api, _, l10n) = await openEditor(
+        tester,
+        _marker(
+          'Wall',
+          type: ArtMarkerType.other,
+          metadata: <String, dynamic>{
+            'subjectType': 'misc',
+            ...metadata,
+          },
+        ),
+      );
+      await save(tester, l10n);
+
+      final sent = api.updatePayload!['metadata'] as Map<String, dynamic>;
+      expect(sent['isCommunity'], community ? true : null, reason: '$metadata');
+      expect(sent['community'], community ? 'community' : null,
+          reason: '$metadata');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('a link to an exhibition that was not read survives a save',
       (tester) async {

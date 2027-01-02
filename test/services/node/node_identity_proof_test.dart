@@ -99,13 +99,6 @@ void main() {
         equals(vector['fingerprint']),
       );
     });
-
-    test('formats for on-screen comparison', () {
-      final formatted = formatNodeFingerprint(vector['fingerprint'] as String);
-      expect(formatted, matches(RegExp(r'^[0-9A-F]{4}( [0-9A-F]{4}){3}$')));
-      expect(formatted.replaceAll(' ', '').toLowerCase(),
-          (vector['fingerprint'] as String).substring(0, 16));
-    });
   });
 
   group('verification', () {

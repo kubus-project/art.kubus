@@ -266,6 +266,16 @@ class _LinkBorder extends CustomPainter {
   bool shouldRepaint(_LinkBorder oldDelegate) => oldDelegate.color != color;
 }
 
+class MarkerCoverSelection {
+  const MarkerCoverSelection({this.bytes, this.fileName, this.mimeType});
+
+  final Uint8List? bytes;
+  final String? fileName;
+  final String? mimeType;
+
+  static MarkerCoverSelection clear() => const MarkerCoverSelection();
+}
+
 class MarkerCover extends StatelessWidget {
   const MarkerCover(
       {super.key,
@@ -276,6 +286,29 @@ class MarkerCover extends StatelessWidget {
   final Uint8List? bytes;
   final VoidCallback pick, remove;
   final Widget? existing;
+
+  static String mime(String fileName) {
+    final lower = fileName.trim().toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    final ext = dot >= 0 ? lower.substring(dot + 1) : '';
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'bmp':
+        return 'image/bmp';
+      case 'svg':
+        return 'image/svg+xml';
+      case 'jpg':
+      case 'jpeg':
+      default:
+        return 'image/jpeg';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = KubusFamilyColors.of(context),
@@ -332,6 +365,11 @@ class MarkerCover extends StatelessWidget {
   }
 }
 
+bool showOptionalArAsset(MarkerSubjectType type) =>
+    type != MarkerSubjectType.artwork &&
+    type != MarkerSubjectType.misc &&
+    type != MarkerSubjectType.streetArt;
+
 String markerSubjectLabel(AppLocalizations l10n, MarkerSubjectType type) {
   switch (type) {
     case MarkerSubjectType.artwork:
@@ -348,28 +386,5 @@ String markerSubjectLabel(AppLocalizations l10n, MarkerSubjectType type) {
       return l10n.mapMarkerSubjectTypeGroup;
     case MarkerSubjectType.misc:
       return l10n.mapMarkerSubjectTypeMisc;
-  }
-}
-
-String _layerLabel(AppLocalizations l10n, ArtMarkerType type) {
-  switch (type) {
-    case ArtMarkerType.artwork:
-      return l10n.mapMarkerLayerArtwork;
-    case ArtMarkerType.streetArt:
-      return l10n.analyticsMetricPublicStreetArtAddedLabel;
-    case ArtMarkerType.institution:
-      return l10n.mapMarkerLayerInstitution;
-    case ArtMarkerType.event:
-      return l10n.mapMarkerLayerEvent;
-    case ArtMarkerType.exhibition:
-      return l10n.commonExhibition;
-    case ArtMarkerType.residency:
-      return l10n.mapMarkerLayerResidency;
-    case ArtMarkerType.drop:
-      return l10n.mapMarkerLayerDropReward;
-    case ArtMarkerType.experience:
-      return l10n.mapMarkerLayerArExperience;
-    case ArtMarkerType.other:
-      return l10n.mapMarkerLayerOther;
   }
 }

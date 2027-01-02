@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/profile_identity_data.dart';
 import '../utils/design_tokens.dart';
-import '../utils/profile_package_prefetcher.dart';
-import '../utils/user_profile_navigation.dart';
 import 'avatar_widget.dart';
 import 'common/kubus_family_brand.dart';
 import 'common/kubus_flat_tap.dart';
@@ -22,17 +20,13 @@ class ProfileIdentitySummary extends StatelessWidget {
     required this.identity,
     this.layout = ProfileIdentityLayout.row,
     this.avatarRadius = 20,
-    this.allowFabricatedFallback = true,
     this.fetchMissingAvatar = true,
-    this.enableProfileNavigation = false,
     this.onTap,
     this.titleStyle,
     this.subtitleStyle,
     this.titleSuffix,
     this.titleSuffixControl,
     this.wrapTitle = false,
-    this.trailing,
-    this.textAlign,
     this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
     this.minTapHeight = 0,
   });
@@ -40,9 +34,7 @@ class ProfileIdentitySummary extends StatelessWidget {
   final ProfileIdentityData identity;
   final ProfileIdentityLayout layout;
   final double avatarRadius;
-  final bool allowFabricatedFallback;
   final bool fetchMissingAvatar;
-  final bool enableProfileNavigation;
   final VoidCallback? onTap;
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
@@ -54,8 +46,6 @@ class ProfileIdentitySummary extends StatelessWidget {
   /// Lets a long name take two lines, with [titleSuffix] under it where the
   /// two do not fit side by side.
   final bool wrapTitle;
-  final Widget? trailing;
-  final TextAlign? textAlign;
 
   /// The avatar's corner, as a share of its edge. The family's flat surfaces
   /// pass 0: avatars are squares there.
@@ -80,55 +70,21 @@ class ProfileIdentitySummary extends StatelessWidget {
         theme.textTheme.bodySmall?.copyWith(
           color: scheme.onSurface.withValues(alpha: 0.62),
         );
-    final effectiveTextAlign = textAlign ??
-        (layout == ProfileIdentityLayout.stacked
-            ? TextAlign.center
-            : TextAlign.start);
-    void prefetchHighIntent() {
-      if (!identity.canOpenProfile) return;
-      ProfilePackagePrefetcher.prefetchHighIntent(
-        identity.userId!,
-        username: identity.username,
-      );
-    }
+    final effectiveTextAlign = layout == ProfileIdentityLayout.stacked
+        ? TextAlign.center
+        : TextAlign.start;
 
-    final usesBuiltInNavigation =
-        onTap == null && enableProfileNavigation && identity.canOpenProfile;
-    final resolvedOnTap = onTap ??
-        (usesBuiltInNavigation
-            ? () {
-                prefetchHighIntent();
-                UserProfileNavigation.open(
-                  context,
-                  userId: identity.userId!,
-                  username: identity.username,
-                );
-              }
-            : null);
-    if (enableProfileNavigation && identity.canOpenProfile) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ProfilePackagePrefetcher.prefetchVisible(
-          identity.userId!,
-          username: identity.username,
-        );
-      });
-    }
-
-    final flatTap = minTapHeight > 0 &&
-        trailing == null &&
-        titleSuffixControl == null &&
-        resolvedOnTap != null;
-    final controlTap = minTapHeight > 0 &&
-        trailing == null &&
-        titleSuffixControl != null &&
-        resolvedOnTap != null;
+    final flatTap =
+        minTapHeight > 0 && titleSuffixControl == null && onTap != null;
+    final controlTap =
+        minTapHeight > 0 && titleSuffixControl != null && onTap != null;
 
     final child = switch (layout) {
       ProfileIdentityLayout.row => Row(
           children: [
             // Avatar badge, name and handle are announced as one identity
-            // (name, handle, roles, verification); the trailing control keeps
-            // its own semantics.
+            // (name, handle, roles, verification); the control after the name
+            // keeps its own semantics.
             Expanded(
               child: MergeSemantics(
                 child: Row(
@@ -136,9 +92,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                     KubusIdentityAvatar.fromIdentity(
                       identity,
                       radius: avatarRadius,
-                      allowFabricatedFallback: allowFabricatedFallback,
                       fetchMissingAvatar: fetchMissingAvatar,
-                      enableProfileNavigation: enableProfileNavigation,
                       cornerRadiusFactor: cornerRadiusFactor,
                       speakInitials: !flatTap,
                     ),
@@ -158,10 +112,6 @@ class ProfileIdentitySummary extends StatelessWidget {
                 ),
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 12),
-              trailing!,
-            ],
             if (titleSuffixControl != null) titleSuffixControl!,
           ],
         ),
@@ -175,9 +125,7 @@ class ProfileIdentitySummary extends StatelessWidget {
                   KubusIdentityAvatar.fromIdentity(
                     identity,
                     radius: avatarRadius,
-                    allowFabricatedFallback: allowFabricatedFallback,
                     fetchMissingAvatar: fetchMissingAvatar,
-                    enableProfileNavigation: enableProfileNavigation,
                     cornerRadiusFactor: cornerRadiusFactor,
                     speakInitials: !flatTap,
                   ),
@@ -195,23 +143,13 @@ class ProfileIdentitySummary extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(height: 10),
-              trailing!,
-            ],
           ],
         ),
     };
 
-    if (resolvedOnTap == null) {
+    final open = onTap;
+    if (open == null) {
       return child;
-    }
-
-    void open() {
-      if (usesBuiltInNavigation) {
-        prefetchHighIntent();
-      }
-      resolvedOnTap();
     }
 
     final body = minTapHeight > 0
@@ -222,7 +160,6 @@ class ProfileIdentitySummary extends StatelessWidget {
         : child;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      onEnter: usesBuiltInNavigation ? (_) => prefetchHighIntent() : null,
       child: flatTap
           ? KubusFlatTap(onTap: open, child: body)
           : controlTap

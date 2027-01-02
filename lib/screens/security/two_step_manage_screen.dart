@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -14,7 +12,6 @@ import '../../widgets/security/two_step_code_field.dart';
 import '../../widgets/security/two_step_cube_wall.dart';
 import '../../widgets/security/two_step_entry_page.dart';
 import '../../widgets/security/two_step_messages.dart';
-import 'two_step_codes_view.dart';
 import '../../widgets/security/close_on_account_change.dart';
 import '../../widgets/security/secure_screen.dart';
 
@@ -48,7 +45,6 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
   final _password = TextEditingController();
   final _code = TextEditingController();
   final _recoveryCode = TextEditingController();
-  final _codesView = GlobalKey<TwoStepCodesViewState>();
   late bool _useRecoveryCode = widget.recoveryOnly;
   bool _busy = false;
   AuthAttempt? _confirmed;
@@ -57,39 +53,19 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
 
   /// Whether [_message] says what to do next and reports no problem.
   bool _messageIsNotice = false;
-  DateTime? _cooldownNoticeAt;
-  DateTime? _cooldownUntil;
-  Timer? _cooldownTimer;
+  late final _passwordCooldown = PasswordCooldown(
+    isMounted: () => mounted,
+    updateState: (update) => setState(update),
+  );
   int _rejected = 0;
   List<String>? _codes;
 
   bool get _off => widget.task == TwoStepTask.turnOff;
-  bool get _cooldownActive =>
-      _cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now());
 
   @override
   void initState() {
     super.initState();
-    _setPasswordCooldown(widget.eligibleAt);
-  }
-
-  void _setPasswordCooldown(DateTime? eligibleAt) {
-    _cooldownTimer?.cancel();
-    _cooldownTimer = null;
-    _cooldownNoticeAt = eligibleAt?.toLocal();
-    final local = _cooldownNoticeAt;
-    if (local == null || !local.isAfter(DateTime.now())) {
-      _cooldownUntil = null;
-      return;
-    }
-    _cooldownUntil = local;
-    _cooldownTimer = Timer(local.difference(DateTime.now()), () {
-      if (!mounted) return;
-      setState(() {
-        _cooldownUntil = null;
-        _cooldownTimer = null;
-      });
-    });
+    _passwordCooldown.setDeadline(widget.eligibleAt);
   }
 
   @override
@@ -105,7 +81,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
   @override
   void dispose() {
     _confirmed?.cancel();
-    _cooldownTimer?.cancel();
+    _passwordCooldown.dispose();
     _password.dispose();
     _code.dispose();
     _recoveryCode.dispose();
@@ -122,14 +98,11 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
           : _code.text.length == 6);
 
   Future<void> _submit() async {
-    if (_busy || !_complete || _cooldownActive) return;
+    if (_busy || !_complete || _passwordCooldown.isActive) return;
     setState(() {
       _busy = true;
       _message = null;
-      _cooldownNoticeAt = null;
-      _cooldownUntil = null;
-      _cooldownTimer?.cancel();
-      _cooldownTimer = null;
+      _passwordCooldown.clear();
     });
     final retry = _confirmed;
     _confirmed = null;
@@ -167,7 +140,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
         setState(() {
           _busy = false;
           _message = null;
-          _setPasswordCooldown(cooldown.eligibleAt);
+          _passwordCooldown.setDeadline(cooldown.eligibleAt);
         });
         return;
       }
@@ -198,10 +171,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
       setState(() {
         _busy = false;
         _code.clear();
-        _cooldownNoticeAt = null;
-        _cooldownUntil = null;
-        _cooldownTimer?.cancel();
-        _cooldownTimer = null;
+        _passwordCooldown.clear();
         final failure = TwoFactorFailure.from(error);
         if (failure.kind == TwoFactorFailureKind.invalidCode) _rejected++;
         _messageIsNotice = false;
@@ -227,49 +197,31 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
     return SecureScreen(
       // The password and the codes are typed or shown the whole time.
       active: true,
-      child: PopScope(
-        canPop: !_busy && codes == null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && codes != null) {
-            unawaited(_codesView.currentState?.leave());
-          }
+      child: TwoStepEntryPage.withCodes(
+        step: codes == null ? 0 : 1,
+        solved: _solved || codes != null,
+        title:
+            codes == null ? l.twoStepChallengeHeading : l.twoStepCodesHeading,
+        busy: _busy,
+        codes: codes,
+        share: widget.share,
+        onCodesDone: () {
+          setState(() => _codes = null);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) Navigator.of(context).pop(true);
+          });
         },
-        child: TwoStepEntryPage(
-          entryControls: false,
-          step: codes == null ? 0 : 1,
-          solved: _solved || codes != null,
-          title:
-              codes == null ? l.twoStepChallengeHeading : l.twoStepCodesHeading,
-          onBack: () {
-            if (_busy) return;
-            if (codes != null) {
-              unawaited(_codesView.currentState?.leave());
-            } else {
-              Navigator.of(context).pop();
-            }
-          },
-          children: codes != null
-              ? [
-                  TwoStepCodesView(
-                    key: _codesView,
-                    codes: codes,
-                    share: widget.share,
-                    onDone: () {
-                      setState(() => _codes = null);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (context.mounted) Navigator.of(context).pop(true);
-                      });
-                    },
-                  ),
-                ]
-              : _form(l, type),
-        ),
+        // Read on the press: an answer can be out before the next frame.
+        onBack: () {
+          if (!_busy && _codes == null) Navigator.of(context).pop();
+        },
+        children: codes == null ? _form(l, type) : const <Widget>[],
       ),
     );
   }
 
   List<Widget> _form(AppLocalizations l, KubusFamilyType type) {
-    final cooldownAt = _cooldownNoticeAt;
+    final cooldownAt = _passwordCooldown.noticeAt;
     final cooldown = cooldownAt == null
         ? null
         : l.securityHubTwoStepPasswordCooldown(
@@ -342,7 +294,7 @@ class _TwoStepManageScreenState extends State<TwoStepManageScreen>
         label: _off ? l.securityHubTwoStepTurnOffAction : l.commonContinue,
         isFullWidth: true,
         isLoading: _busy,
-        onPressed: _complete && !_cooldownActive ? _submit : null,
+        onPressed: _complete && !_passwordCooldown.isActive ? _submit : null,
       ),
       if (_off && !widget.recoveryOnly) ...[
         const SizedBox(height: KubusSpace.s21),

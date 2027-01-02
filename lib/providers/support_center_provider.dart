@@ -371,11 +371,6 @@ class SupportCenterProvider extends ChangeNotifier {
   SupportDraft? takeKept(String owner) =>
       _kept.remove(owner) ?? _kept.remove('');
 
-  /// Drops any interrupted draft, e.g. when the visitor cancels the continuation.
-  void clearDraft() {
-    _stash = null;
-  }
-
   /// Settles who is signed in before guest or account is decided. A reload on
   /// the web leaves no bearer in the tab, and this page can be opened by its
   /// address without the app's own start: the browser session is asked then.

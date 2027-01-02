@@ -18,10 +18,8 @@ import '../kubus_data_channel.dart';
 class RtcDataChannelAdapter implements KubusDataChannel {
   RtcDataChannelAdapter(
     this._channel, {
-    int? maxBufferedBytes,
     void Function(RTCDataChannelState state)? onStateChange,
-  })  : _maxBufferedBytes = maxBufferedBytes ?? defaultMaxBufferedBytes,
-        _onExternalStateChange = onStateChange {
+  }) : _onExternalStateChange = onStateChange {
     _channel.onMessage = _onMessage;
     _channel.onDataChannelState = _onStateChange;
     // The channel may already be open by the time we attach: flutter_webrtc
@@ -43,7 +41,6 @@ class RtcDataChannelAdapter implements KubusDataChannel {
   static const Duration bufferDrainTimeout = Duration(seconds: 30);
 
   final RTCDataChannel _channel;
-  final int _maxBufferedBytes;
   final void Function(RTCDataChannelState state)? _onExternalStateChange;
   final StreamController<Uint8List> _messages =
       StreamController<Uint8List>.broadcast();
@@ -80,7 +77,7 @@ class RtcDataChannelAdapter implements KubusDataChannel {
     final deadline = DateTime.now().add(bufferDrainTimeout);
     while (isOpen) {
       final buffered = _bufferedAmount();
-      if (buffered == null || buffered < _maxBufferedBytes) return;
+      if (buffered == null || buffered < defaultMaxBufferedBytes) return;
       if (DateTime.now().isAfter(deadline)) {
         throw const KubusDataChannelClosedException(
           'send buffer did not drain; peer is not reading',

@@ -130,6 +130,7 @@ void main() {
         zoom: 4, duration: Duration.zero);
     expect(map.jumps, 1);
     expect(map.flights, 0);
+    expect(controller.programmaticCameraMove, isTrue);
   });
   test('reduced world zoom jumps without replaying marker selection', () async {
     final map = _ZoomMap();
@@ -497,14 +498,6 @@ void main() {
   test('visibleMarkerIds is empty until a viewport pass has run', () {
     controller.setMarkers(<ArtMarker>[marker('a', 46.05)]);
     expect(controller.visibleMarkerIds, isEmpty);
-  });
-
-  test('a programmatic camera move flag is owned by the controller', () {
-    expect(controller.programmaticCameraMove, isFalse);
-    controller.setProgrammaticCameraMove(true);
-    expect(controller.programmaticCameraMove, isTrue);
-    controller.setProgrammaticCameraMove(false);
-    expect(controller.programmaticCameraMove, isFalse);
   });
 
   test('a background web tap dismisses the selection (explicit user act)',

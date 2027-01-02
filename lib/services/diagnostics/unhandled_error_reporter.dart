@@ -69,16 +69,14 @@ class UnhandledErrorReporter {
     Future<void> Function(UnhandledErrorReport report)? sink,
     void Function(UnhandledErrorReport report)? debugSurface,
     DateTime Function()? clock,
-    bool logInRelease = _logInReleaseDefault,
   })  : _sink = sink ?? _defaultSink,
         _debugSurface = debugSurface,
-        _clock = clock ?? DateTime.now,
-        _logInRelease = logInRelease;
+        _clock = clock ?? DateTime.now;
 
   static const Duration dedupeWindow = Duration(seconds: 2);
   static const Duration debugSurfaceInterval = Duration(seconds: 4);
 
-  static const bool _logInReleaseDefault = bool.fromEnvironment(
+  static const bool _logInRelease = bool.fromEnvironment(
     'ERROR_STACK_LOG',
     defaultValue: false,
   );
@@ -86,7 +84,6 @@ class UnhandledErrorReporter {
   final Future<void> Function(UnhandledErrorReport report) _sink;
   final void Function(UnhandledErrorReport report)? _debugSurface;
   final DateTime Function() _clock;
-  final bool _logInRelease;
 
   String? _lastSignature;
   DateTime? _lastReportedAt;

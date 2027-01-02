@@ -83,26 +83,6 @@ void main() {
     expect(activity.forcedRefreshes, 1);
   });
 
-  testWidgets('opening embedded desktop Lately forces a refresh',
-      (tester) async {
-    final activity = _CountingRecentActivityProvider();
-    addTearDown(activity.dispose);
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<RecentActivityProvider>.value(
-        value: activity,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ActivityScreen(embedded: true),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(activity.forcedRefreshes, 1);
-  });
-
   test('activity date text changes from same-day to yesterday across midnight',
       () {
     final l10n = AppLocalizationsEn();

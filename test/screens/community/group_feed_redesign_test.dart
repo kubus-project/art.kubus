@@ -153,7 +153,7 @@ class _IdleGroupHub extends CommunityHubProvider {
   }
 
   @override
-  Future<void> joinGroup(String groupId) async {
+  Future<void> changeMembership(CommunityGroupSummary group) async {
     joinCalled = true;
   }
 
@@ -200,7 +200,6 @@ class _GroupPostsApi implements BackendApiService {
   @override
   Future<List<CommunityGroupSummary>> listCommunityGroups({
     int page = 1,
-    int limit = 20,
     String? search,
     void Function()? onDispatch,
   }) async {
@@ -234,7 +233,6 @@ class _HeldGroupInteractionRead extends CommunityInteractionsProvider {
   @override
   Future<void> refreshPostStates(
     Iterable<CommunityPost> posts, {
-    bool force = false,
     int? since,
     bool strict = false,
     void Function()? onDispatch,

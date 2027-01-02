@@ -172,8 +172,6 @@ class MapTargetCoordinator {
 
   MapTargetIntent? get pending => _pending;
   MapTargetPhase get phase => _phase;
-  String? get pinnedMarkerId => _pinnedMarkerId;
-  String? get awaitingOverlayMarkerId => _awaitingOverlayMarkerId;
 
   static double focusZoomFor(MapTargetIntent intent) => math.max(
         intent.minZoom,
@@ -445,7 +443,9 @@ class MapTargetCoordinator {
           _isCurrent(intent, generation)) {
         try {
           _showFallback(intent, MapTargetResult.notFound);
-        } catch (_) {}
+        } catch (_) {
+          // A fallback notice cannot prevent the not-found result from finishing.
+        }
         _finish(intent, MapTargetResult.notFound, clearPin: true);
       }
     } finally {
@@ -474,7 +474,9 @@ class MapTargetCoordinator {
   void _finishTransientFailure(MapTargetIntent intent) {
     try {
       _showFallback(intent, MapTargetResult.transientFailure);
-    } catch (_) {}
+    } catch (_) {
+      // A fallback notice cannot prevent the transient failure from finishing.
+    }
     _finish(intent, MapTargetResult.transientFailure, clearPin: true);
   }
 
@@ -550,6 +552,8 @@ class MapTargetCoordinator {
     }
     try {
       _onTerminal(intent, result);
-    } catch (_) {}
+    } catch (_) {
+      // A host terminal callback cannot block intent cleanup.
+    }
   }
 }

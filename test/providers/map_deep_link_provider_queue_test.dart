@@ -6,7 +6,7 @@ void main() {
   test('keeps claimed intent until explicit acknowledgement', () {
     final provider = MapDeepLinkProvider();
     provider.openMarker(markerId: 'm1');
-    provider.openArtwork(
+    provider.openTarget(
       artworkId: 'a2',
       preferredPosition: const LatLng(46.0569, 14.5058),
       minZoom: 15,
@@ -38,8 +38,8 @@ void main() {
 
   test('updates an unclaimed duplicate tail target', () {
     final provider = MapDeepLinkProvider();
-    provider.openMarker(markerId: 'm1', zoom: 12);
-    provider.openMarker(markerId: 'm1', zoom: 14);
+    provider.openTarget(exactMarkerId: 'm1', minZoom: 12);
+    provider.openTarget(exactMarkerId: 'm1', minZoom: 14);
 
     expect(provider.pendingCount, 1);
     expect(provider.claimPending()?.intent.minZoom, 14);

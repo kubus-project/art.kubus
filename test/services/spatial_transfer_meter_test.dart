@@ -130,16 +130,4 @@ void main() {
       expect(subject.isStalled, isFalse);
     });
   });
-
-  test('a route change clears the rate but keeps the delivered total', () {
-    final subject = meter()..record(0);
-    advance(const Duration(seconds: 4));
-    subject.record(4 * 1000 * 1000);
-    expect(subject.bytesPerSecond, isNotNull);
-
-    subject.resetRate();
-
-    expect(subject.bytesPerSecond, isNull);
-    expect(subject.deliveredBytes, 4 * 1000 * 1000);
-  });
 }

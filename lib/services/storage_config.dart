@@ -28,9 +28,9 @@ class StorageConfig {
   static final String defaultHttpBackend = _normalizeBaseUrl(
     _envHttpBackend.isNotEmpty
         ? _envHttpBackend
-      : (AppConfig.baseApiUrl.isNotEmpty
-        ? AppConfig.baseApiUrl
-        : ApiKeys.backendUrl),
+        : (AppConfig.baseApiUrl.isNotEmpty
+            ? AppConfig.baseApiUrl
+            : ApiKeys.backendUrl),
   );
 
   // Custom backend URL (can be overridden at runtime)
@@ -98,13 +98,11 @@ class StorageConfig {
       return _ipfsGatewayCandidatesFor(cid);
     }
     if (url.startsWith('/ipfs/') || url.startsWith('ipfs/')) {
-      final cid =
-          url.split('/ipfs/').last.replaceFirst(RegExp(r'^ipfs/'), '');
+      final cid = url.split('/ipfs/').last.replaceFirst(RegExp(r'^ipfs/'), '');
       return _ipfsGatewayCandidatesFor(cid);
     }
     if (url.contains('/ipfs/') && !url.startsWith('http')) {
-      final cid =
-          url.split('/ipfs/').last.replaceFirst(RegExp(r'^ipfs/'), '');
+      final cid = url.split('/ipfs/').last.replaceFirst(RegExp(r'^ipfs/'), '');
       return _ipfsGatewayCandidatesFor(cid);
     }
 
@@ -115,13 +113,11 @@ class StorageConfig {
       return _ipnsGatewayCandidatesFor(path);
     }
     if (url.startsWith('/ipns/') || url.startsWith('ipns/')) {
-      final path =
-          url.split('/ipns/').last.replaceFirst(RegExp(r'^ipns/'), '');
+      final path = url.split('/ipns/').last.replaceFirst(RegExp(r'^ipns/'), '');
       return _ipnsGatewayCandidatesFor(path);
     }
     if (url.contains('/ipns/') && !url.startsWith('http')) {
-      final path =
-          url.split('/ipns/').last.replaceFirst(RegExp(r'^ipns/'), '');
+      final path = url.split('/ipns/').last.replaceFirst(RegExp(r'^ipns/'), '');
       return _ipnsGatewayCandidatesFor(path);
     }
 
@@ -134,7 +130,9 @@ class StorageConfig {
         // If the URL points to a backend-managed upload path, canonicalize it
         // to the configured storage backend. This avoids stale or unreachable
         // absolute URLs being persisted (e.g. http://localhost/...).
-        if (path.startsWith('/uploads/') || path.startsWith('/profiles/') || path.startsWith('/avatars/')) {
+        if (path.startsWith('/uploads/') ||
+            path.startsWith('/profiles/') ||
+            path.startsWith('/avatars/')) {
           final relative = StringBuffer(path);
           if (uri.hasQuery) relative.write('?${uri.query}');
           if (uri.hasFragment) relative.write('#${uri.fragment}');
@@ -173,6 +171,7 @@ class StorageConfig {
   }
 
   /// Override HTTP backend (useful for QA environments)
+  @foundation.visibleForTesting
   static void setHttpBackend(String url) {
     customHttpBackend = _normalizeBaseUrl(url);
   }
@@ -285,8 +284,9 @@ class StorageConfig {
     if (parsedGateway.host.toLowerCase() != 'dweb.link') return null;
 
     final firstSlash = normalizedPath.indexOf('/');
-    final mutableName =
-        firstSlash >= 0 ? normalizedPath.substring(0, firstSlash) : normalizedPath;
+    final mutableName = firstSlash >= 0
+        ? normalizedPath.substring(0, firstSlash)
+        : normalizedPath;
     if (!_looksLikeDnsLinkName(mutableName)) return null;
 
     final encodedName = _encodeDnsLinkNameForDweb(mutableName);
@@ -294,7 +294,8 @@ class StorageConfig {
 
     final remainingPath =
         firstSlash >= 0 ? normalizedPath.substring(firstSlash + 1) : '';
-    final scheme = parsedGateway.scheme.isEmpty ? 'https' : parsedGateway.scheme;
+    final scheme =
+        parsedGateway.scheme.isEmpty ? 'https' : parsedGateway.scheme;
     final port = parsedGateway.hasPort ? ':${parsedGateway.port}' : '';
     final suffix = remainingPath.isEmpty ? '' : '/$remainingPath';
 

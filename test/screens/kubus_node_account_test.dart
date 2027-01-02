@@ -222,8 +222,7 @@ class _SwapService extends KubusNodeService {
   @override
   bool get isPaired => true;
   @override
-  Future<void> pair(KubusNodePairingPayload payload,
-      {String label = 'art.kubus app'}) async {
+  Future<void> pair(KubusNodePairingPayload payload) async {
     id = 'b';
   }
 

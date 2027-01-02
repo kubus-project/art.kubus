@@ -291,8 +291,7 @@ class _EventCreatorState extends State<EventCreator> {
     final eventsProvider = context.read<EventsProvider>();
 
     try {
-      final linked =
-          await eventsProvider.loadEventExhibitions(initial.id, refresh: true);
+      final linked = await eventsProvider.loadEventExhibitions(initial.id);
       if (!mounted) return;
       final clean = _relationSnapshot() == _relationBaseline;
       setState(() {
@@ -324,9 +323,7 @@ class _EventCreatorState extends State<EventCreator> {
       _poapReadFailed = false;
     });
     try {
-      final poap = await context
-          .read<EventsProvider>()
-          .fetchEventPoap(eventId, force: true);
+      final poap = await context.read<EventsProvider>().fetchEventPoap(eventId);
       if (!mounted) return;
       final badge = poap?.poap;
       final clean = _relationSnapshot() == _relationBaseline;
@@ -337,19 +334,13 @@ class _EventCreatorState extends State<EventCreator> {
             (badge.id.isNotEmpty || badge.title.trim().isNotEmpty) &&
             !_badgeTouched) {
           _poapPreviouslyConfigured = true;
-          _poapConfig
-            ..enabled = true
-            ..rarity = badge.rarity.trim().isNotEmpty
-                ? badge.rarity.trim().toLowerCase()
-                : 'common'
-            ..proofType = 'marker_attendance'
-            ..iconUrl = badge.iconUrl
-            ..rewardKub8 = badge.rewardKub8;
-          if (!kPoapRarities.contains(_poapConfig.rarity)) {
-            _poapConfig.rarity = 'common';
-          }
-          _poapConfig.titleController.text = badge.title;
-          _poapConfig.descriptionController.text = badge.description ?? '';
+          _poapConfig.applyPreview(
+            title: badge.title,
+            description: badge.description,
+            rarity: badge.rarity,
+            iconUrl: badge.iconUrl,
+            rewardKub8: badge.rewardKub8,
+          );
         }
         if (clean) _relationBaseline = _relationSnapshot();
       });
@@ -520,9 +511,10 @@ class _EventCreatorState extends State<EventCreator> {
             metadata: const <String, String>{'folder': 'events/poap'},
           );
           if (!accountIsCurrent()) return true;
-          final url = result['uploadedUrl']?.toString();
-          if (url != null && url.trim().isNotEmpty) {
-            uploadedIconUrl = url.trim();
+          uploadedIconUrl = result['uploadedUrl']?.toString().trim() ?? '';
+          // The badge is not written without the picture that was chosen.
+          if (uploadedIconUrl.isEmpty) {
+            throw StateError('Badge upload returned no address');
           }
         }
         if (!accountIsCurrent()) return true;
@@ -744,7 +736,9 @@ class _EventCreatorState extends State<EventCreator> {
     try {
       final body = jsonDecode(error.body ?? '');
       if (body is Map) code = body['code']?.toString();
-    } catch (_) {}
+    } catch (_) {
+      // Malformed refusal data falls back to the HTTP status copy.
+    }
     return switch (code) {
       'EVENT_REGISTRATION_URL_INVALID' => l10n.eventCreatorLinkInvalid,
       'EVENT_CAPACITY_INVALID' => l10n.eventCreatorCapacityInvalid,
@@ -1232,7 +1226,7 @@ class _EventCreatorState extends State<EventCreator> {
     final localizations = MaterialLocalizations.of(context);
     final date = start ? _startDate : _endDate;
     final time = start ? _startTime : _endTime;
-    return _pair(
+    return CreatorFieldPair(
       CreatorPickBox<DateTime>(
         label: start
             ? l10n.eventCreatorStartDateLabel
@@ -1266,28 +1260,6 @@ class _EventCreatorState extends State<EventCreator> {
       ),
     );
   }
-
-  /// Two short fields side by side, or one under the other when narrow.
-  Widget _pair(Widget first, Widget second) => LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      first,
-                      const SizedBox(height: KubusSpace.s21),
-                      second,
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: first),
-                      const SizedBox(width: KubusSpace.s13),
-                      Expanded(child: second),
-                    ],
-                  ),
-      );
 
   /// Where the pin stands: the chosen place, else the stored one, else (for a
   /// new event) the institution.
@@ -1741,11 +1713,6 @@ class _EventCreatorState extends State<EventCreator> {
     final type = KubusFamilyType.of(context);
     final collab =
         AppConfig.isFeatureEnabled('collabInvites') && event.id.isNotEmpty;
-    Widget action(String label, KubusGlyph icon, VoidCallback onPressed) =>
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
-        );
     return [
       Semantics(
         liveRegion: true,
@@ -1790,7 +1757,7 @@ class _EventCreatorState extends State<EventCreator> {
         ],
       ),
       const SizedBox(height: KubusSpace.s21),
-      action(
+      CreatorLink.leading(
         l10n.eventCreatorShellEditTitle,
         KubusGlyph.edit,
         () => setState(() {
@@ -1799,7 +1766,7 @@ class _EventCreatorState extends State<EventCreator> {
         }),
       ),
       if (AppConfig.isFeatureEnabled('exhibitions'))
-        action(
+        CreatorLink.leading(
           l10n.eventCreatorCreateExhibitionForEvent,
           KubusGlyph.exhibition,
           () => unawaited(

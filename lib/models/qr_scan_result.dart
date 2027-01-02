@@ -22,8 +22,6 @@ class QRScanResult {
     required this.rawValue,
   });
 
-  bool get hasAmount => displayAmountText != null;
-
   /// The exact plain decimal from the QR, or Send's shared fallback format for
   /// a result constructed with a numeric amount.
   String? get displayAmountText {

@@ -7,7 +7,6 @@ import '../core/place_navigation.dart';
 import '../l10n/app_localizations.dart';
 import '../screens/desktop/desktop_shell_scope.dart';
 import '../utils/kubus_family_tokens.dart';
-import 'common/kubus_account_watch.dart';
 import 'common/kubus_square_title.dart';
 import 'detail/record_columns.dart';
 import 'navigation/kubus_page.dart';
@@ -26,14 +25,9 @@ class PublicEntityNotFoundBody extends StatelessWidget {
       {super.key,
       this.sentence,
       this.onOpenMap,
-      this.onAccountChanged,
       this.showBack = true,
       this.reserveCompactRail = false,
       this.scrolls = true});
-
-  /// Reads the record again, once for each change of account: it may be the
-  /// new account's to see.
-  final VoidCallback? onAccountChanged;
 
   /// Replaces the sentence under the heading, for a record that is gone or
   /// private.
@@ -77,7 +71,7 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           : null,
     );
 
-    final page = Semantics(
+    return Semantics(
       container: true,
       liveRegion: true,
       child: LayoutBuilder(
@@ -185,11 +179,6 @@ class PublicEntityNotFoundBody extends StatelessWidget {
           );
         },
       ),
-    );
-    final reread = onAccountChanged;
-    return KubusAccountWatch(
-      onChanged: reread == null ? null : (_, __) => reread(),
-      child: page,
     );
   }
 }

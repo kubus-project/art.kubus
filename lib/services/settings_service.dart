@@ -168,7 +168,9 @@ class SettingsService {
       if (!stored) {
         try {
           await prefs.reload();
-        } catch (_) {}
+        } catch (_) {
+          // A failed refresh cannot turn the preference write into success.
+        }
       }
     }
     return stored;
@@ -203,23 +205,6 @@ class SettingsService {
         backend.hasAuthSession &&
         backend.authAccountKey == accountKey &&
         backend.isSessionOfAccount(accountKey);
-  }
-
-  static Future<bool> hasLegacyPrivateProfileChoiceForSession(
-    ProfileProvider profileProvider, {
-    required String accountKey,
-  }) async {
-    bool isCurrent() => isCurrentAccountProfileSession(
-          profileProvider,
-          accountKey: accountKey,
-        );
-    if (!isCurrent()) return false;
-    try {
-      final resolved = await legacyPrivateProfileResolvedAccounts();
-      return isCurrent() && resolved != null && !resolved.contains(accountKey);
-    } catch (_) {
-      return false;
-    }
   }
 
   /// Settles the device choice for this account only, and only while the
@@ -326,22 +311,6 @@ class SettingsService {
     return SettingsState.fromPrefs(prefs);
   }
 
-  /// Keeps the stored security fields in [state] instead of the values a
-  /// (possibly stale) settings screen holds. Each security field is written only
-  /// by its own change handler, so a generic save never writes it back.
-  static SettingsState withStoredSecurityFields(
-    SettingsState state,
-    SettingsState stored,
-  ) {
-    return state.copyWith(
-      requirePin: stored.requirePin,
-      biometricAuth: stored.biometricAuth,
-      biometricsDeclined: stored.biometricsDeclined,
-      autoLockTime: stored.autoLockTime,
-      autoLockSeconds: stored.autoLockSeconds,
-    );
-  }
-
   /// True when moving the auto-lock from [current] to [next] lengthens the
   /// lock or removes it. Seconds: negative is "immediately", 0 is "never".
   static bool isAutoLockLoosening(int current, int next) =>
@@ -373,7 +342,9 @@ class SettingsService {
     final browserSessionEnded = endBrowserSession
         ? backendApi.endBrowserSessionForLogout()
         : Future<bool>.value(true);
-    unawaited(backendApi.clearAuth().catchError((Object _) {}));
+    unawaited(backendApi.clearAuth().catchError((Object _) {
+      // Sign-out cleanup continues if the token store is unavailable.
+    }));
     final cleanup =
         AccountIdentity.runCleanup(AccountCleanupKind.signOut, () async {
       browserSessionRevoked = await _logoutInCleanup(
@@ -431,7 +402,9 @@ class SettingsService {
       await PushNotificationService()
           .cancelAllNotifications()
           .timeout(const Duration(seconds: 2));
-    } catch (_) {}
+    } catch (_) {
+      // Account cleanup continues when notification cancellation fails.
+    }
     if (!stillOwnsCleanup()) return false;
 
     if (preserveWallet) {
@@ -534,7 +507,9 @@ class SettingsService {
         } catch (error) {
           try {
             await prefs.reload();
-          } catch (_) {}
+          } catch (_) {
+            // The local security purge failure is reported below.
+          }
           AppConfig.debugPrint(
             'SettingsService.logout: local security purge is not finished '
             '(${error.runtimeType})',
@@ -574,7 +549,9 @@ class SettingsService {
     var browserSessionRevoked = false;
     KubusMapSessionMemory.clearAll();
     final browserSessionEnded = backendApi.endBrowserSessionForLogout();
-    unawaited(backendApi.clearAuth().catchError((Object _) {}));
+    unawaited(backendApi.clearAuth().catchError((Object _) {
+      // Reset cleanup continues if the token store is unavailable.
+    }));
     final cleanup =
         AccountIdentity.runCleanup(AccountCleanupKind.reset, () async {
       browserSessionRevoked = await _logoutInCleanup(
@@ -816,8 +793,6 @@ class SettingsState {
     bool? biometricAuth,
     bool? biometricsDeclined,
     bool? useBiometricsOnUnlock,
-    bool? skipOnboarding,
-    bool? autoBackup,
   }) {
     return SettingsState(
       pushNotifications: pushNotifications ?? this.pushNotifications,
@@ -829,8 +804,8 @@ class SettingsState {
       biometricsDeclined: biometricsDeclined ?? this.biometricsDeclined,
       useBiometricsOnUnlock:
           useBiometricsOnUnlock ?? this.useBiometricsOnUnlock,
-      skipOnboarding: skipOnboarding ?? this.skipOnboarding,
-      autoBackup: autoBackup ?? this.autoBackup,
+      skipOnboarding: skipOnboarding,
+      autoBackup: autoBackup,
     );
   }
 }

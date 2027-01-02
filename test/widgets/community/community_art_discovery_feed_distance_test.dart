@@ -17,10 +17,12 @@ final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
 CommunityPost _post(double? distanceKm) => CommunityPost(
       id: 'nearby-post',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-        'displayName': 'w1',
-        'username': 'w1',
-        'walletAddress': 'w1',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+        'author': {
+          'displayName': 'w1',
+          'username': 'w1',
+          'walletAddress': 'w1',
+        }
       }, fallbackLabel: 'x'),
       content: 'nearby post',
       timestamp: _now,

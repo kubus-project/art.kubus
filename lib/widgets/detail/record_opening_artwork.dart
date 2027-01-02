@@ -92,7 +92,6 @@ extension _ArtworkOpening on _RecordOpeningState {
             squareRise: squareRise,
             besideLeft: geometry.contentLeft,
             besideEnd: 40 * scale,
-            besideGap: KubusSpace.s34,
             floor: floor,
             children: [
               words,
@@ -223,7 +222,6 @@ class _ArtworkLayout extends MultiChildRenderObjectWidget {
     required this.squareRise,
     required this.besideLeft,
     required this.besideEnd,
-    required this.besideGap,
     required this.floor,
     required super.children,
   });
@@ -238,7 +236,6 @@ class _ArtworkLayout extends MultiChildRenderObjectWidget {
   final double squareRise;
   final double besideLeft;
   final double besideEnd;
-  final double besideGap;
   final double floor;
 
   @override
@@ -297,7 +294,7 @@ class _RenderArtwork extends RenderBox
       ),
       parentUsesSize: true,
     );
-    final besideTop = math.max(spec.floor, height) + spec.besideGap;
+    final besideTop = math.max(spec.floor, height) + KubusSpace.s34;
     place(beside, spec.besideLeft, besideTop);
     if (beside.size.height > 0) height = besideTop + beside.size.height;
     if (spec.squareWidth > 0) {

@@ -10,7 +10,6 @@ class SecuritySetupScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const SecurityHubScreen(
       mode: SecurityHubMode.requiredSetup,
-      initialSection: SecuritySection.localDevice,
     );
   }
 }

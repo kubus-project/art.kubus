@@ -247,7 +247,7 @@ void main() {
     final walletProvider = WalletProvider(deferInit: true);
 
     expect(walletProvider.authority.state, WalletAuthorityState.noWallet);
-    expect(walletProvider.authority.canReadWallet, isFalse);
+    expect(walletProvider.authority.hasWalletIdentity, isFalse);
     expect(walletProvider.authority.canTransact, isFalse);
   });
 
@@ -518,7 +518,7 @@ void main() {
     );
 
     expect(walletProvider.authority.state, WalletAuthorityState.walletReadOnly);
-    expect(walletProvider.authority.canReadWallet, isTrue);
+    expect(walletProvider.authority.hasWalletIdentity, isTrue);
     expect(walletProvider.authority.hasLocalSigner, isFalse);
     expect(walletProvider.authority.hasExternalSigner, isFalse);
     expect(walletProvider.authority.canTransact, isFalse);
@@ -779,15 +779,16 @@ void main() {
     final web3Provider = Web3Provider()..bindWalletProvider(walletProvider);
 
     expect(walletProvider.authority.canTransact, isFalse);
+    expect(web3Provider.canTransact, isFalse);
     await expectLater(
-      web3Provider.swapSolToKub8(0.1),
-      throwsA(isA<Exception>()),
-    );
-    await expectLater(
-      web3Provider.mintArtworkNFT(const <String, dynamic>{
-        'name': 'Read-only mint',
-      }),
-      throwsA(isA<Exception>()),
+      walletProvider.swapTokens(
+        fromToken: 'native',
+        toToken: 'kub8',
+        fromAmount: 0.1,
+        toAmount: 1,
+      ),
+      throwsA(predicate<Object>((error) =>
+          error.toString().contains('Connect wallet before swapping'))),
     );
   });
 
@@ -842,7 +843,11 @@ void main() {
 
     expect(walletProvider.canTransact, isTrue);
 
-    await walletProvider.connectWalletWithAddress('readonly-wallet-123');
+    await walletProvider.setReadOnlyWalletIdentity(
+      'readonly-wallet-123',
+      loadData: true,
+      syncBackend: true,
+    );
 
     expect(walletProvider.currentWalletAddress, 'readonly-wallet-123');
     expect(walletProvider.hasSigner, isFalse);
@@ -883,7 +888,6 @@ void _registerReview9Tests() {
           name: 'Original wallet',
           network: 'devnet',
           totalValue: 23.5,
-          lastUpdated: DateTime.utc(2026, 12, 24),
         ),
       );
     addTearDown(provider.dispose);

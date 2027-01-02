@@ -23,7 +23,6 @@ import '../../providers/kubus_node_provider.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../providers/spatial_capture_provider.dart';
 import '../../providers/spatial_library_provider.dart';
-import '../../services/kubus_node_service.dart';
 import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../services/spatial_library_store.dart';
@@ -63,7 +62,6 @@ class SpatialLibraryDetailScreen extends StatefulWidget
     implements KubusIslandAware {
   const SpatialLibraryDetailScreen({
     required this.localSpatialId,
-    this.viewerNodeService,
     this.markerDirectory,
     this.runOnOpen,
     super.key,
@@ -72,8 +70,6 @@ class SpatialLibraryDetailScreen extends StatefulWidget
   final String localSpatialId;
 
   @visibleForTesting
-  final KubusNodeService? viewerNodeService;
-
   @visibleForTesting
   final SpatialMarkerDirectory? markerDirectory;
 
@@ -361,8 +357,7 @@ class _SpatialLibraryDetailScreenState
               ? SpatialViewer(
                   key: ValueKey<String>(key),
                   content: snapshot.data!,
-                  nodeService: widget.viewerNodeService ??
-                      context.read<KubusNodeProvider>().service,
+                  nodeService: context.read<KubusNodeProvider>().service,
                 )
               : const Center(child: InlineLoading(width: 55, height: 55)),
         );
@@ -513,7 +508,6 @@ class _SpatialLibraryDetailScreenState
       MaterialPageRoute<void>(
         builder: (_) => SpatialLibraryDetailScreen(
           localSpatialId: created.localSpatialId,
-          viewerNodeService: widget.viewerNodeService,
           markerDirectory: widget.markerDirectory,
         ),
       ),

@@ -143,7 +143,6 @@ void main() {
         await tester.pumpWidget(
           _buildTestApp(
             child: OnboardingFlowScreen(
-              forceDesktop: size.width >= 1024,
               initialStepId: 'walletBackupIntro',
             ),
             size: size,
@@ -247,7 +246,6 @@ void main() {
       await tester.pumpWidget(
         _buildTestApp(
           child: const OnboardingFlowScreen(
-            forceDesktop: true,
             initialStepId: 'walletConnect',
           ),
           size: const Size(1440, 900),
@@ -278,7 +276,6 @@ void main() {
         await tester.pumpWidget(
           _buildTestApp(
             child: OnboardingFlowScreen(
-              forceDesktop: desktop,
               initialStepId: 'walletConnect',
             ),
             size: size,

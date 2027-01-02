@@ -1,196 +1,106 @@
 # Node connectivity threat model
 
-Scope: the transport ladder, WebRTC framing, and signaling. Pairing and the
-Node's own local API have their own existing coverage; this covers what the new
-connectivity work adds.
+Scope: how the app protects its connection to a paired Node across the
+[transport ladder](transport-ladder.md), WebRTC framing and
+[signaling](signaling.md). Pairing and the Node's own local API are not covered
+here.
 
 ## Central invariant
 
 > **Transport success is not Node trust.**
 
-Reaching *a* peer proves packets flow. It proves nothing about *whose* Node it
-is. Identity is cryptographic and independent of route: an IP address, a DNS
-name, a WebRTC peer id and a TURN allocation are all attacker-influenceable and
-none of them are identity.
+Reaching *a* peer proves that packets flow, not *whose* Node it is. An IP address,
+a DNS name, a WebRTC peer id and a TURN allocation are not identity. A Node has
+one cryptographic identity on every route.
 
-This is why there is one Node identity across every rung, and why a new
-identity per transport would be a security regression rather than a
-convenience.
+## Who is responsible for what
 
----
+- **The app** checks the Node's identity and what it receives from it.
+- **The backend** authenticates people and Nodes, introduces them and issues
+  relay credentials.
+- **Whoever runs the relay** is responsible for its quotas, what it keeps and
+  what it logs. The app is not the point that enforces them.
+- **Whoever runs a Node** is responsible for the machine and for keeping its
+  Kubo RPC local.
 
-## Threats and mitigations
+## Threats and protections
 
 ### Node identity substitution
 
-*An attacker answers instead of the user's Node.*
+*Something else answers instead of the user's Node.*
 
-Every signaling envelope binds `nodeId` to the paired Node's stable identity and
-is refused on mismatch. Completing a connection is never sufficient. **Status:
-mitigated at the signaling layer; the peer-connection layer must also verify
-identity after the channel opens, and that check lands with the WebRTC
-implementation.**
+On every WebRTC channel the app sends a fresh challenge, and the peer must sign
+it with the key recorded at pairing before anything else is sent. The direct HTTP
+routes ask for the same proof. There a proof is reused for up to five minutes for
+ordinary requests, dropped when the network changes, and asked again before
+capture, content, spatial and compute transfers.
 
-### Signaling impersonation
+The permanent Node credential is never placed in SDP and is sent only after this
+proof.
 
-*A third party injects offers/answers for someone else's session.*
+### Someone else's session
 
-Messages are bound to `sessionId`, `nodeId` and `deviceId`, and validated
-against the local pairing record. A well-formed message describing another
-party's session is refused. **Status: mitigated.**
+*A third party asks for a Node, injects messages or repeats old ones.*
 
-### Replay
+Only the account a Node is registered to can ask for it, only the two
+connections of a session can send in it, recently delivered messages are refused,
+and sessions end early: see [signaling](signaling.md#who-may-connect). What is
+negotiated still has to pass the identity proof.
 
-*A captured message is re-sent later.*
+### ICE candidates
 
-Single-use `nonce` plus short expiry. Both are checked on receipt; a sender
-cannot grant itself a longer window by claiming one. **Status: mitigated.**
+*Candidates used to probe a network.*
 
-### Credential theft from SDP
+They pass only between the two connections of an accepted session, their size and
+number are limited, they are not logged, and the app hands them to WebRTC's
+standard ICE processing.
 
-*Long-lived secrets leak via session description.*
+### Oversized, endless or mixed-up data
 
-The permanent Node credential is never placed in SDP. Signaling carries session
-identifiers and nonces only. **Status: mitigated by design; enforced when the
-authenticated exchange lands.**
+*A peer tries to exhaust memory or to slip data into another request.*
 
-### Malicious ICE candidates
+A frame carries at most 64 KiB of payload and 16 KiB of metadata, and its
+declared lengths must match its actual size. The app holds at most 4 MiB of one
+API response and tells the peer to stop beyond that. A stream refuses frames of
+another request and frames after its final one. The sender writes the total
+length and a CRC-32 into the [final frame](webrtc-protocol.md#integrity), and the
+receiver checks the values stated there.
 
-*Candidates used to probe or attack internal hosts.*
+### Request duplication on failover
 
-Candidates are exchanged only within a validated, identity-bound session and
-are never persisted or logged. Standard ICE processing applies. **Status:
-partially mitigated — candidate filtering policy belongs with the WebRTC
-implementation.**
+*A change of route repeats a write.*
 
-### Large-message DoS
-
-*A peer sends a frame that exhausts memory.*
-
-Payload capped at 64 KiB and metadata at 16 KiB per frame, enforced at both
-encode and decode. **Status: mitigated, tested.**
-
-### Lying length header
-
-*A frame claims a payload far larger than it carries.*
-
-The decoder verifies declared lengths against actual buffer size and rejects
-mismatches. Trust the buffer, never the claim. **Status: mitigated, tested.**
-
-### Chunk flooding
-
-*A peer sends chunks faster than the receiver can drain them.*
-
-`maxBufferedBytes` bounds accepted-but-undrained bytes; exceeding it terminates
-the stream. Awaiting the sink provides natural backpressure. **Status:
-mitigated, tested.**
-
-### Disk exhaustion
-
-*A peer streams forever, never sending a final frame.*
-
-`maxTotalBytes` bounds a single reassembled stream. **Status: mitigated,
-tested.**
-
-### Stream injection
-
-*Frames appended to a committed stream, or crossed between requests.*
-
-Frames after a final frame are refused; frames whose `requestId` does not match
-are refused. **Status: mitigated, tested.**
-
-### Reassembly corruption
-
-*Dropped, duplicated or reordered chunks produce a silently wrong capture.*
-
-Total length plus order-sensitive CRC-32 in the final frame. Both failure modes
-are tested; a same-length corruption is caught only by the checksum. **Status:
-mitigated, tested.**
-
-### Request duplication via failover
-
-*A transport switch replays a mutation, creating two captures or two jobs.*
-
-Only `isSafeToRetry` requests may move between routes: reads always, mutations
-only with an idempotency key. Non-idempotent writes throw instead. **Status:
-mitigated, tested.**
+A read that fails on one route may be tried on another. A write is tried again
+only when it carries an idempotency key.
 
 ### Network topology disclosure
 
 *An observer learns the operator's internal network.*
 
-Presence records publish identity, capability and freshness only; LAN addresses
-are excluded and enforced by `forbiddenKeys`. SDP and candidates are never
-logged — `toLogSafeJson()` emits payload length only. **Status: mitigated,
-tested.**
+The [presence record](signaling.md#node-presence) holds no address, and SDP and
+candidates are not logged.
 
-### TURN credential theft
+### Relay credential theft
 
-*A credential is extracted and used to relay someone else's traffic.*
+*A credential is copied and used for other traffic.*
 
-`TurnCredentials` cannot represent a non-expiring credential, and the client
-enforces a maximum lifetime **on receipt** rather than trusting what it is
-handed — so a control plane that began issuing long-lived credentials fails
-loudly instead of quietly widening the window in which a leak is useful.
-Expired credentials are dropped from the ICE server list rather than offered.
-The credential never appears in log output. All tested.
+The backend issues relay credentials only to signed-in people, for a limited time
+and at a limited rate. The app never holds the relay's shared secret. It discards
+a credential that would live longer than one hour and then connects without a
+relay. It does not offer an expired one and does not log it.
 
-The client never holds the relay's shared secret, only the short-lived product
-of it. **Status: mitigated client-side; issuance endpoint still to build.**
+### Relay abuse and privacy
 
-### Relay abuse
+*The relay is used as free bandwidth, or reads what it carries.*
 
-*TURN used as free bandwidth by third parties.*
+The relay is a [separate service](turn-and-relay.md). WebRTC encrypts the data
+channel between the app and the Node, so the relay sees addresses, sizes and
+ciphertext. The app ranks the relay last, and far lower still for bulk uploads,
+transfers of 8 MiB or more and metered networks.
 
-The relay is a **separate service** (coturn or equivalent), not part of the
-backend, so abuse controls belong there and on the issuing endpoint — quotas
-per user and per Node, rate-limited issuance, short lifetimes, and
-observability on allocations and bytes relayed. **The client is not the
-enforcement point and must never be treated as one.**
-
-What the client does contribute: it avoids the relay when a better verified
-route exists, penalising it heavily for bulk transfers (≥ 8 MB) and metered
-networks, because a spatial capture is precisely the payload that would turn
-occasional fallback into a standing bill. Tested.
-
-**Status: client-side avoidance done; relay-side quotas and rate limits open.**
-
-### Relay reading private content
-
-*The relay observes captures or processed scenes.*
-
-The relay forwards DTLS-encrypted WebRTC packets and understands no application
-concept — not captures, not libraries, not jobs. It sees ciphertext and packet
-sizes. It stores nothing. This is a consequence of keeping control plane, data
-plane and relay separate rather than of any check in the client. **Status:
-architectural.**
-
-### Public Kubo RPC exposure
+### Public Kubo RPC
 
 *IPFS RPC reachable from the internet.*
 
-Out of scope for this work and unchanged: Kubo RPC stays local-only. No rung
-proxies it. **Status: unchanged, must remain NO.**
-
----
-
-## Open items
-
-These are genuinely not yet built, and are listed so they are not mistaken for
-covered ground:
-
-1. **Post-connection identity proof** — challenge/response over the established
-   channel, binding the session to the Node identity.
-2. **TURN credential issuance endpoint** — authenticated, rate-limited, on the
-   control plane. The client-side credential model and its constraints exist;
-   nothing issues them yet.
-3. **Relay deployment and quotas** — the relay service itself (coturn or
-   equivalent), with per-user and per-Node quotas and observability.
-4. **Signaling rate limiting** — server-side.
-5. **ICE candidate filtering policy**.
-
-## Residual risk
-
-The control plane observes *that* a device wishes to reach a Node, and when.
-Content is never exposed, and retention is bounded to two minutes. This is
-stated plainly rather than described as fully decentralised.
+Over these routes the app asks only for the Node's `/local/v1/` API, never for
+Kubo RPC.

@@ -235,7 +235,6 @@ void main() {
         hasPendingVerificationEmailFlag: false,
         pendingVerificationEmail: null,
         hasActiveGoogleOnboardingGuard: true,
-        hasWallet: false,
       );
 
       expect(decision.route, StartupRouteType.onboarding);
@@ -257,7 +256,7 @@ void main() {
   });
 
   test(
-    'account-link guard with session and no wallet routes to walletConnect',
+    'account-link guard with session routes to walletConnect',
     () {
       final decision = decideStartupRoute(
         hasPendingAuthOnboarding: false,
@@ -265,29 +264,10 @@ void main() {
         hasPendingVerificationEmailFlag: false,
         pendingVerificationEmail: null,
         hasActiveAccountLinkGuard: true,
-        hasWallet: false,
       );
 
       expect(decision.route, StartupRouteType.onboarding);
       expect(decision.onboardingInitialStepId, 'walletConnect');
-    },
-  );
-
-  test(
-    'account-link guard with session and wallet resumes structured onboarding',
-    () {
-      final decision = decideStartupRoute(
-        hasPendingAuthOnboarding: false,
-        hasValidSession: true,
-        hasPendingVerificationEmailFlag: false,
-        pendingVerificationEmail: null,
-        hasActiveAccountLinkGuard: true,
-        hasWallet: true,
-        structuredOnboardingStepId: 'walletBackupIntro',
-      );
-
-      expect(decision.route, StartupRouteType.onboarding);
-      expect(decision.onboardingInitialStepId, 'walletBackupIntro');
     },
   );
 

@@ -42,10 +42,7 @@ abstract class SpatialPublicationClient {
 }
 
 class BackendSpatialPublicationClient implements SpatialPublicationClient {
-  BackendSpatialPublicationClient({BackendApiService? api})
-      : _api = api ?? BackendApiService();
-
-  final BackendApiService _api;
+  final BackendApiService _api = BackendApiService();
 
   @override
   Future<Map<String, dynamic>> publish({
@@ -496,7 +493,6 @@ class SpatialLibraryProvider extends ChangeNotifier {
       await store.recordJob(
         localSpatialId,
         jobId: job.id,
-        state: SpatialLibraryProcessingState.queued,
       );
       while (true) {
         // The result waits on the node until its account is back.
@@ -535,48 +531,6 @@ class SpatialLibraryProvider extends ChangeNotifier {
       await _recordProcessingFailure(localSpatialId, error);
       rethrow;
     }
-  }
-
-  /// Processes on a provider the caller has already chosen, and waits.
-  ///
-  /// Built on the same persisted request as [requestNetworkProcessing] rather
-  /// than beside it, so there is one network state machine: a caller that
-  /// awaits and a caller that walks away see the same durable record.
-  Future<SpatialLibraryRecord> processWithNetwork(
-    String localSpatialId,
-    KubusComputeCandidate provider,
-  ) async {
-    await _owned(localSpatialId);
-    final now = DateTime.now().toUtc();
-    final opened = SpatialNetworkRequest(
-      state: SpatialNetworkRequestState.networkRequested,
-      requestedAt: now,
-      updatedAt: now,
-      requestId: 'netreq-${now.microsecondsSinceEpoch}',
-    );
-    await store.recordNetworkRequest(
-      localSpatialId,
-      opened,
-      processingState: SpatialLibraryProcessingState.waitingForProcessor,
-    );
-    if (!await _startRemoteJob(localSpatialId, opened, provider)) {
-      throw StateError(
-        (await store.get(localSpatialId))?.networkRequest?.failureCode ??
-            'network_compute_failed',
-      );
-    }
-    while (!_disposed) {
-      if (await advanceNetworkRequest(localSpatialId)) break;
-      await Future<void>.delayed(_pollInterval);
-    }
-    final settled = await store.get(localSpatialId);
-    if (settled?.networkRequest?.state != SpatialNetworkRequestState.complete) {
-      throw StateError(
-        settled?.networkRequest?.failureCode ?? 'network_compute_failed',
-      );
-    }
-    await reload();
-    return settled!;
   }
 
   Future<List<KubusComputeCandidate>> loadNetworkCandidates(
@@ -1144,7 +1098,7 @@ class SpatialLibraryProvider extends ChangeNotifier {
       // refused here, before any request, until a projection step has stored
       // the public form and its CID (docs/SPATIAL_RUNTIME.md, Publication).
       final publicManifest = sanitizePublicationManifest(decoded);
-      if (!_deepJsonEquals(publicManifest, decoded)) {
+      if (!spatialJsonEquals(publicManifest, decoded)) {
         throw StateError('local_manifest_not_public_safe');
       }
       final manifestSize = await manifestFile.length();
@@ -1639,26 +1593,6 @@ class SpatialLibraryProvider extends ChangeNotifier {
     if (node == null || !node.isPaired) throw StateError('node_unavailable');
     return node;
   }
-}
-
-bool _deepJsonEquals(Object? left, Object? right) {
-  if (left is Map && right is Map) {
-    if (left.length != right.length) return false;
-    for (final key in left.keys) {
-      if (!right.containsKey(key) || !_deepJsonEquals(left[key], right[key])) {
-        return false;
-      }
-    }
-    return true;
-  }
-  if (left is List && right is List) {
-    if (left.length != right.length) return false;
-    for (var index = 0; index < left.length; index++) {
-      if (!_deepJsonEquals(left[index], right[index])) return false;
-    }
-    return true;
-  }
-  return left == right;
 }
 
 /// A reconstruction job the Node ran and that ended without a result.

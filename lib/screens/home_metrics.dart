@@ -36,6 +36,20 @@ bool homeHasPublicCounter(
   return counters?.containsKey(key) ?? false;
 }
 
+/// The higher of the two counts the server keeps; the count of this device's
+/// own list only where the server has none.
+int resolveArtworksDiscoveredCount({
+  required int statsCounterValue,
+  required int profileCounterValue,
+  required int Function() localFallback,
+}) {
+  final bestRemote = profileCounterValue > statsCounterValue
+      ? profileCounterValue
+      : statsCounterValue;
+  if (bestRemote > 0) return bestRemote;
+  return localFallback();
+}
+
 enum HomeMetricReadSource {
   publicSnapshot,
   privateSnapshot,
@@ -124,19 +138,13 @@ class HomeMetrics extends StatelessWidget {
         ) &&
         privateSnapshot == null;
 
-    final discoveredFromStats =
-        privateSnapshot?.counters['artworksDiscovered'] ?? 0;
-    final discoveredFromProfile =
-        profileProvider.currentUser?.stats?.artworksDiscovered ?? 0;
-    final discoveredFromLocal =
-        (discoveredFromStats == 0 && discoveredFromProfile == 0)
-            ? artworkProvider.artworks.where((a) => a.isDiscovered).length
-            : 0;
-    final discoveredCount = [
-      discoveredFromStats,
-      discoveredFromProfile,
-      discoveredFromLocal,
-    ].reduce((best, value) => value > best ? value : best);
+    final discoveredCount = resolveArtworksDiscoveredCount(
+      statsCounterValue: privateSnapshot?.counters['artworksDiscovered'] ?? 0,
+      profileCounterValue:
+          profileProvider.currentUser?.stats?.artworksDiscovered ?? 0,
+      localFallback: () =>
+          artworkProvider.artworks.where((a) => a.isDiscovered).length,
+    );
     final localArSessions = activityProvider.activities
         .where((activity) => activity.category == ActivityCategory.ar)
         .length;

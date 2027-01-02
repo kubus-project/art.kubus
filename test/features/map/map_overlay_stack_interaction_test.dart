@@ -6,6 +6,7 @@ import 'package:art_kubus/features/map/shared/map_marker_overlay_viewport_planne
 import 'package:art_kubus/features/map/shared/map_passive_chrome_visibility.dart';
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/art_marker.dart';
+import 'package:art_kubus/utils/app_animations.dart';
 import 'package:art_kubus/utils/kubus_map_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_marker_overlay_card.dart';
 import 'package:art_kubus/widgets/map/controls/kubus_map_primary_controls.dart';
@@ -89,7 +90,8 @@ void main() {
         createdAt: DateTime.utc(2024),
         createdBy: 'test-account',
       );
-      final motion = KubusMapMotion.defaults(reduceMotion: true);
+      final motion = KubusMapMotion.resolve(
+          animationTheme: AppAnimationTheme.defaults, reduceMotion: true);
       await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -272,7 +274,8 @@ void main() {
                 content: const Center(child: Text('Preview')),
                 contentKey: const ValueKey<String>('reduced_preview'),
                 onDismiss: () {},
-                transitionMotion: KubusMapMotion.defaults(
+                transitionMotion: KubusMapMotion.resolve(
+                  animationTheme: AppAnimationTheme.defaults,
                   reduceMotion: true,
                 ).overlayEnter,
               ),

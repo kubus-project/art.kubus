@@ -102,7 +102,6 @@ class PromotionProvider extends ChangeNotifier {
   bool _submitting = false;
   bool _cancelling = false;
   String? _error;
-  String _lastFeaturedLocale = '';
 
   PriceQuote? _currentQuote;
   SlotAvailability? _currentSlotAvailability;
@@ -140,14 +139,10 @@ class PromotionProvider extends ChangeNotifier {
   int _quoteGeneration = 0;
   int _quoteInFlight = 0;
   int _availabilityGeneration = 0;
-  int _availabilityInFlight = 0;
   int _alternativesGeneration = 0;
 
-  bool get rateCardsLoading => _rateCardsLoading;
-  bool get requestsLoading => _requestsLoading;
   bool get requestsLoaded => _requestsLoaded;
   bool get featuredLoading => _featuredLoading;
-  bool get homeRailsReadComplete => _homeRailsReadComplete;
   String? get homeError => _homeError;
   int get homeRailsRevision => _homeRailsRevision;
 
@@ -156,20 +151,15 @@ class PromotionProvider extends ChangeNotifier {
   bool homeRailsAnsweredFor(String locale) =>
       _homeRailsAnsweredLocale == locale.trim().toLowerCase();
   HomeOpeningRecord? get homeOpening => _homeOpening;
-  bool get submitting => _submitting;
-  bool get cancelling => _cancelling;
   String? get error => _error;
-  String get lastFeaturedLocale => _lastFeaturedLocale;
 
   /// True while a quote request is outstanding.
   bool get quoteLoading => _quoteInFlight > 0;
-  bool get availabilityLoading => _availabilityInFlight > 0;
 
   PriceQuote? get currentQuote => _currentQuote;
   SlotAvailability? get currentSlotAvailability => _currentSlotAvailability;
   AlternativeDatesResponse? get currentAlternatives => _currentAlternatives;
   PromotionPolicyConfig get config => _config;
-  bool get configLoaded => _configLoaded;
   bool get isOpen => _configLoaded && _config.enabled;
 
   Kub8PaymentStage get kub8Stage => _kub8Stage;
@@ -189,15 +179,6 @@ class PromotionProvider extends ChangeNotifier {
 
   List<PromotionRequest> get myRequests => List.unmodifiable(_myRequests);
   List<HomeRail> get homeRails => List.unmodifiable(_homeRails);
-
-  List<HomeRailItem> railItemsFor(PromotionEntityType entityType) {
-    for (final rail in _homeRails) {
-      if (rail.entityType == entityType) {
-        return List<HomeRailItem>.unmodifiable(rail.items);
-      }
-    }
-    return const <HomeRailItem>[];
-  }
 
   /// Load the backend's scheduling and payment policy. The booking horizon and the canonical
   /// KUB8 mint come from here rather than being duplicated in the client.
@@ -313,12 +294,9 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadRateCards(
-    PromotionEntityType entityType, {
-    bool force = false,
-  }) async {
+  Future<void> loadRateCards(PromotionEntityType entityType) async {
     if (_rateCardsLoading) return;
-    if (!force && (_rateCardsByType[entityType]?.isNotEmpty ?? false)) {
+    if (_rateCardsByType[entityType]?.isNotEmpty ?? false) {
       return;
     }
 
@@ -344,8 +322,6 @@ class PromotionProvider extends ChangeNotifier {
     DateTime? endDate,
   }) async {
     final generation = ++_availabilityGeneration;
-    _availabilityInFlight += 1;
-    notifyListeners();
     try {
       final availability = await _api.getSlotAvailability(
         rateCardId: rateCardId,
@@ -364,7 +340,6 @@ class PromotionProvider extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      _availabilityInFlight -= 1;
       notifyListeners();
     }
   }
@@ -485,7 +460,7 @@ class PromotionProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> loadMyRequests({bool force = false}) {
+  Future<void> loadMyRequests() {
     final accountKey = AccountIdentity.accountKey;
     if (_requestsAccountKey != accountKey) {
       _handleRequestAccountChanged();
@@ -494,7 +469,6 @@ class PromotionProvider extends ChangeNotifier {
     if (_requestsLoading) {
       return _requestsLoadFuture ?? Future<void>.value();
     }
-    if (!force && _requestsLoaded) return Future<void>.value();
 
     final generation = ++_requestsGeneration;
     _requestsAccountKey = accountKey;
@@ -807,7 +781,6 @@ class PromotionProvider extends ChangeNotifier {
       if (generation != _homeRailsGeneration) return;
       _homeRails = response.rails;
       _homeOpening = response.opening;
-      _lastFeaturedLocale = locale;
       _homeOpeningLocale = locale;
       _homeRailsReadComplete = true;
       _homeRailsRevision++;

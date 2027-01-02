@@ -234,7 +234,7 @@ class CommunityHubProvider extends CommunitySession {
             ),
         rawPageCount: () => rawPageCount < 0 ? null : rawPageCount,
         prepare: (posts) async {
-          await _interactions?.refreshPostStates(posts, force: true);
+          await _interactions?.refreshPostStates(posts);
         },
         prime: (rows) => _subjectProvider?.primeFromPosts(rows));
   }
@@ -373,7 +373,6 @@ class CommunityHubProvider extends CommunitySession {
     required String name,
     String? description,
     bool isPublic = true,
-    String? coverImage,
   }) async {
     if (isDisposed) throw const CommunitySessionChanged();
     final epoch = _accountEpoch;
@@ -383,7 +382,6 @@ class CommunityHubProvider extends CommunitySession {
         name: name,
         description: description,
         isPublic: isPublic,
-        coverImage: coverImage,
       );
     } catch (_) {
       if (epoch != _accountEpoch) return null;
@@ -404,41 +402,35 @@ class CommunityHubProvider extends CommunitySession {
     return summary;
   }
 
-  /// A successful join always leaves the caller a member, even when the
-  /// response carries no group row to replace the cached one with.
-  Future<void> joinGroup(String groupId) async {
+  Future<void> changeMembership(CommunityGroupSummary group) async {
     if (isDisposed) throw const CommunitySessionChanged();
+    final groupId = group.id;
+    final joining = !group.isMember;
     final epoch = _accountEpoch;
-    final summary = await _apiService.joinCommunityGroup(groupId);
+    final summary = joining
+        ? await _apiService.joinCommunityGroup(groupId)
+        : await _apiService.leaveCommunityGroup(groupId);
     if (epoch != _accountEpoch) throw const CommunitySessionChanged();
-    if (summary != null) {
+    if (joining && summary != null) {
       _replaceGroupSummary(summary.copyWith(isMember: true));
       return;
     }
     final idx = _groups.indexWhere((g) => g.id == groupId);
-    if (idx != -1 && !_groups[idx].isMember) {
+    if (summary != null) {
+      _replaceGroupSummary(summary);
+      return;
+    }
+    if (idx == -1) return;
+    if (joining) {
+      if (_groups[idx].isMember) return;
       _groups[idx] = _groups[idx].copyWith(
         isMember: true,
         memberCount: _groups[idx].memberCount + 1,
       );
-      notifyListeners();
-    }
-  }
-
-  Future<void> leaveGroup(String groupId) async {
-    if (isDisposed) throw const CommunitySessionChanged();
-    final epoch = _accountEpoch;
-    final summary = await _apiService.leaveCommunityGroup(groupId);
-    if (epoch != _accountEpoch) throw const CommunitySessionChanged();
-    if (summary != null) {
-      _replaceGroupSummary(summary);
     } else {
-      final idx = _groups.indexWhere((g) => g.id == groupId);
-      if (idx != -1) {
-        _groups[idx] = _groups[idx].copyWith(isMember: false);
-        notifyListeners();
-      }
+      _groups[idx] = _groups[idx].copyWith(isMember: false);
     }
+    notifyListeners();
   }
 
   @override
@@ -503,9 +495,7 @@ class CommunityHubProvider extends CommunitySession {
     String groupId, {
     required String content,
     String? idempotencyKey,
-    String? imageUrl,
     List<String>? mediaUrls,
-    List<String>? mediaCids,
     String? artworkId,
     String? subjectType,
     String? subjectId,
@@ -523,9 +513,7 @@ class CommunityHubProvider extends CommunitySession {
       groupId,
       content: content,
       idempotencyKey: idempotencyKey,
-      imageUrl: imageUrl,
       mediaUrls: mediaUrls,
-      mediaCids: mediaCids,
       artworkId: artworkId,
       subjectType: subjectType,
       subjectId: subjectId,
@@ -633,7 +621,6 @@ class CommunityHubProvider extends CommunitySession {
   CommunityLocation? get artFeedCenter => _artFeedCenter;
   double get artFeedRadiusKm => _artFeedRadiusKm;
   bool get artFeedHasMore => _artFeedProgress.hasMore;
-  int get artFeedPageSize => _artFeedPageSize;
 
   void removeArtFeedPost(String postId) {
     if (isDisposed) return;
@@ -762,7 +749,6 @@ class CommunityHubProvider extends CommunitySession {
       _artFeedRadiusKm = radiusKm;
 
       _artFeedProgress = _artFeedProgress.afterPage(
-        succeeded: true,
         returnedCount: rawPageCount < 0 ? incoming.length : rawPageCount,
         newItemCount: newPostCount,
         droppedCount: rawPageCount < 0 ? 0 : rawPageCount - incoming.length,
@@ -882,19 +868,6 @@ class CommunityHubProvider extends CommunitySession {
       subjectId: _draft.subjectId ?? nextId,
       subjects: subjects,
       clearSubject: false,
-    ));
-    notifyListeners();
-  }
-
-  void removeDraftSubject(CommunitySubjectRef ref) {
-    if (isDisposed) return;
-    final subjects =
-        _draft.subjects.where((subject) => subject.key != ref.key).toList();
-    _replaceDraft(_draft.copyWith(
-      subjectType: subjects.isEmpty ? null : subjects.first.normalizedType,
-      subjectId: subjects.isEmpty ? null : subjects.first.id,
-      subjects: subjects,
-      clearSubject: subjects.isEmpty,
     ));
     notifyListeners();
   }
@@ -1045,7 +1018,6 @@ class CommunityHubProvider extends CommunitySession {
   /// optionally pre-seeded with a linked subject.
   void requestComposerOpen({
     String? presetCategory,
-    CommunityGroupSummary? presetGroup,
     CommunityArtworkReference? presetArtwork,
     String? subjectType,
     String? subjectId,
@@ -1054,10 +1026,6 @@ class CommunityHubProvider extends CommunitySession {
     final nextCategory = presetCategory?.trim();
     if (nextCategory != null && nextCategory.isNotEmpty) {
       _replaceDraft(_draft.copyWith(category: nextCategory));
-    }
-    if (presetGroup != null) {
-      _replaceDraft(
-          _draft.copyWith(targetGroup: presetGroup, clearGroup: false));
     }
     if (presetArtwork != null) {
       _replaceDraft(

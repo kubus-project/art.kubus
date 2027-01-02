@@ -166,7 +166,9 @@ class ArtworkProvenanceSection extends StatelessWidget {
             try {
               opened = await launchUrl(Uri.parse(address),
                   mode: LaunchMode.externalApplication);
-            } catch (_) {}
+            } catch (_) {
+              // The localized open-failed message below reports this result.
+            }
             if (!opened && context.mounted) {
               ScaffoldMessenger.of(context).showKubusSnackBar(
                   SnackBar(content: Text(l10n.workOpenFailed)));

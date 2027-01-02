@@ -3,7 +3,7 @@ name: iOS unsigned build
 # membership: sideloading tools (AltStore Classic, Sideloadly) re-sign it on
 # install with the tester's own Apple ID. It needs no secrets or signing
 # environment and never publishes a GitHub Release; the IPA is a workflow
-# artifact only. This is the 0.8.6 iOS channel: sideloaded testing, not the
+# artifact only. This is the iOS channel: sideloaded testing, not the
 # App Store. Signed IPAs would come from mobile-release.yml.
 # Dispatched from master it builds a v* tag, dev or master. Dispatched from an
 # integration/* branch it builds that branch's own head, so a release

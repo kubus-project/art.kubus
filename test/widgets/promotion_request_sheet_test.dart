@@ -63,7 +63,6 @@ Token buildToken({
     type: TokenType.erc20,
     balance: balance,
     value: 0,
-    changePercentage: 0,
     contractAddress: mint,
     decimals: decimals,
     network: 'Solana',
@@ -351,7 +350,7 @@ void main() {
 
     if (requestsOnly) {
       AccountIdentity.setAccountKey('test-account');
-      await provider.loadMyRequests(force: true);
+      await provider.loadMyRequests();
     }
 
     await tester.tap(find.text('Open sheet'));

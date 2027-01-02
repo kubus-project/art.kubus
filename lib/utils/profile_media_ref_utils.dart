@@ -35,15 +35,13 @@ class ProfileMediaRefUtils {
         }
         return raw;
       }
-    } catch (_) {}
+    } catch (_) {
+      // Malformed avatar references keep the existing upload-path fallback.
+    }
 
     return raw.startsWith('/')
         ? raw
         : '/uploads/${raw.replaceFirst(RegExp(r'^/+'), '')}';
-  }
-
-  static bool isPersistableAvatarRef(String? value) {
-    return toPersistableAvatarRef(value) != null;
   }
 
   static String? toPersistableCoverRef(String? value) {
@@ -72,7 +70,9 @@ class ProfileMediaRefUtils {
           return path;
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A malformed cover URL cannot produce a stable persisted path.
+    }
 
     return null;
   }

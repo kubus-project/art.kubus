@@ -183,15 +183,21 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (cached == null) {
             try {
               await UserService.initialize();
-            } catch (_) {}
+            } catch (_) {
+              // Existing ChatProvider entries remain available for the list.
+            }
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Startup cache seeding is optional; the live conversation list follows.
+      }
       if (!mounted || !initialCacheScope.isCurrent) return;
       // After ensuring persisted cache is available, seed our per-screen maps for immediate render
       try {
         _seedInitialConversationMaps();
-      } catch (_) {}
+      } catch (_) {
+        // ChatProvider keeps its own member and profile cache.
+      }
     });
     try {
       final allConvs = _chatProvider.conversations;
@@ -245,10 +251,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
               }
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // One malformed conversation cache entry does not block other rows.
+        }
       }
       if (mounted) setState(() {});
-    } catch (_) {}
+    } catch (_) {
+      // The list remains usable from ChatProvider's conversation state.
+    }
     // Proactively ensure members are loaded only for conversations that matter immediately.
     // Strategy: prefetch for conversations with unread messages plus N most recent conversations.
     try {
@@ -286,7 +296,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
               }
             }
             // Do not set generated safe avatars here; let AvatarWidget render a safe fallback when needed.
-          } catch (_) {}
+          } catch (_) {
+            // One malformed conversation cache entry does not block other rows.
+          }
         }
         final unreadIds = <String>{};
         final unreadMap = _chatProvider.unreadCounts;
@@ -311,7 +323,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
             allConvs.where((c) => toPrefetchIds.contains(c.id)).toList();
         _loadConversationAvatars(targetConvs: toPrefetchConvs);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Avatar prefetch is optional; safe avatar fallbacks remain available.
+    }
   }
 
   Object? _addressClaim;
@@ -602,10 +616,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) {
+            // One malformed conversation cache entry does not block other rows.
+          }
         }
         if (mounted) setState(() {});
-      } catch (_) {}
+      } catch (_) {
+        // The list remains usable from ChatProvider's conversation state.
+      }
       if (allConvs.isNotEmpty) {
         final unreadIds = <String>{};
         final unreadMap = _chatProvider.unreadCounts;
@@ -618,7 +636,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
             allConvs.where((c) => toPrefetchIds.contains(c.id)).toList();
         _loadConversationAvatars(targetConvs: toPrefetchConvs);
       }
-    } catch (_) {}
+    } catch (_) {
+      // Avatar prefetch is optional; safe avatar fallbacks remain available.
+    }
   }
 
   void _seedInitialConversationMaps() {
@@ -667,10 +687,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
               }
             }
           }
-        } catch (_) {}
+        } catch (_) {
+          // One malformed conversation cache entry does not block other rows.
+        }
       }
       if (mounted) setState(() {});
-    } catch (_) {}
+    } catch (_) {
+      // The list remains usable from ChatProvider's conversation state.
+    }
   }
 
   void _setConversationMembers(
@@ -695,16 +719,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return normalized;
   }
 
-  String _resolveMemberWallet(dynamic entry, {String? fallback}) {
-    if (entry == null) return WalletUtils.normalize(fallback);
+  String _resolveMemberWallet(dynamic entry) {
+    if (entry == null) return '';
     if (entry is String) return WalletUtils.normalize(entry);
     if (entry is Map<String, dynamic>) {
-      return WalletUtils.resolveFromMap(entry, fallback: fallback);
+      return WalletUtils.resolveFromMap(entry);
     }
     try {
       return WalletUtils.normalize(entry.toString());
     } catch (_) {
-      return WalletUtils.normalize(fallback);
+      return '';
     }
   }
 
@@ -787,7 +811,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           url == UserService.safeAvatarUrl(normalizedWallet)) {
         return true;
       }
-    } catch (_) {}
+    } catch (_) {
+      // An unknown avatar URL is treated as non-fabricated by this optional check.
+    }
     return false;
   }
 
@@ -830,7 +856,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 }
               }
             }
-          }).catchError((_) {}),
+          }).catchError((_) {
+            // A failed member read leaves this conversation on its avatar fallback.
+          }),
         );
       }
       // Limit concurrency: process in batches of 6
@@ -845,7 +873,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (!mounted || !cacheScope.isCurrent) return;
       try {
         EventBus().emitProfilesUpdated(users);
-      } catch (_) {}
+      } catch (_) {
+        // Fetched profiles are already applied; this event only informs listeners.
+      }
       for (final c in convToWallet.keys) {
         final walletsForConv = convToWallet[c]!;
         _setConversationMembers(c, walletsForConv);
@@ -888,7 +918,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
-  Widget _buildGroupAvatar(List<String> wallets, double size) {
+  Widget _buildGroupAvatar(List<String> wallets) {
+    const size = 55.0;
     // Build a composite avatar widget from up to 4 member avatars.
     final count = wallets.length;
     if (count == 0) {
@@ -1504,7 +1535,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
             avatar = avatars[firstKey];
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Invalid preloaded avatars leave the safe widget fallback in place.
+      }
     }
     avatar = _normalizeAvatarUrl(avatar);
     if (_isFabricatedAvatar(avatar, widgetWallet)) {
@@ -1529,7 +1562,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       );
     } else if (c.isGroup) {
       if (memberWallets.isNotEmpty) {
-        leading = _buildGroupAvatar(memberWallets, 55);
+        leading = _buildGroupAvatar(memberWallets);
       } else {
         leading = _defaultPicture(c);
       }
@@ -1550,7 +1583,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
             if (avatars.containsKey(otherWallet)) {
               fallbackAvatar = avatars[otherWallet];
             }
-          } catch (_) {}
+          } catch (_) {
+            // Invalid preloaded avatars leave the safe widget fallback in place.
+          }
           // As a last-resort, check persisted UserService cache synchronously
           if (fallbackAvatar == null || fallbackAvatar.isEmpty) {
             final persisted = UserService.getCachedUser(
@@ -1753,7 +1788,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
         if (inferred.isNotEmpty) {
           finalMembers = inferred;
         }
-      } catch (_) {}
+      } catch (_) {
+        // Missing preloaded membership lets ConversationScreen use its provider cache.
+      }
     }
     // As last-resort, try screen-level conv->wallet mapping
     if ((finalMembers == null || finalMembers.isEmpty) &&
@@ -1877,7 +1914,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
           if (!mounted || !cacheScope.isCurrent) return;
           try {
             EventBus().emitProfilesUpdated(users);
-          } catch (_) {}
+          } catch (_) {
+            // Fetched profiles are already applied; this event only informs listeners.
+          }
           if (users.isNotEmpty) {
             final u = users.firstWhere(
               (x) => wallets.contains(x.id),
@@ -1979,7 +2018,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
     PublicEntryNavigation.instance.releasePageAddress(_addressClaim);
     try {
       _chatProvider.removeListener(_onChatProviderChanged);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when ChatProvider has already been disposed.
+    }
     _search.dispose();
     super.dispose();
   }
@@ -2162,13 +2203,17 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           for (final d in profiles) {
             try {
               list.add(d as Map<String, dynamic>);
-            } catch (_) {}
+            } catch (_) {
+              // Skip malformed profile rows and retain the other results.
+            }
           }
         } else if (resp['data'] is List) {
           for (final d in resp['data']) {
             try {
               list.add(d as Map<String, dynamic>);
-            } catch (_) {}
+            } catch (_) {
+              // Skip malformed profile rows and retain the other results.
+            }
           }
         } else if (resp['data'] is Map<String, dynamic>) {
           final data = resp['data'] as Map<String, dynamic>;
@@ -2176,7 +2221,9 @@ class _CreateConversationDialogState extends State<_CreateConversationDialog> {
           for (final d in profiles) {
             try {
               list.add(d as Map<String, dynamic>);
-            } catch (_) {}
+            } catch (_) {
+              // Skip malformed profile rows and retain the other results.
+            }
           }
         }
       }

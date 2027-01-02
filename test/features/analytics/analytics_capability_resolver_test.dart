@@ -15,7 +15,6 @@ void main() {
     InstitutionAccessStatus institutionAccess = InstitutionAccessStatus.none,
     bool profileIsArtist = false,
     bool profileIsInstitution = false,
-    bool isAdmin = false,
     bool analyticsBuildAvailable = true,
     bool analyticsPreferenceEnabled = true,
   }) {
@@ -26,9 +25,6 @@ void main() {
       persona: persona,
       artistStatus: artistStatus,
       institutionAccess: institutionAccess,
-      profileIsArtist: profileIsArtist,
-      profileIsInstitution: profileIsInstitution,
-      isAdmin: isAdmin,
       analyticsBuildAvailable: analyticsBuildAvailable,
       analyticsPreferenceEnabled: analyticsPreferenceEnabled,
     );
@@ -190,14 +186,5 @@ void main() {
       viewer: viewer(subjectId: 'global'),
     );
     expect(blocked.canView, isFalse);
-
-    final allowed = AnalyticsCapabilityResolver.resolve(
-      preset: AnalyticsPresets.platform,
-      viewer: viewer(subjectId: 'global', isAdmin: true),
-    );
-    expect(allowed.canView, isTrue);
-    expect(allowed.scope, AnalyticsScope.private);
-    expect(
-        allowed.allowedMetrics.map((metric) => metric.id), contains('views'));
   });
 }

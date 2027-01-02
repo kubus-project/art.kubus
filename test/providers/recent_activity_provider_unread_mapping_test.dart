@@ -11,6 +11,7 @@ import 'package:art_kubus/providers/recent_activity_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
 import 'package:art_kubus/services/recent_activity_read_state_store.dart';
+import 'package:art_kubus/utils/app_language.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,12 +73,12 @@ Future<String> _likeDescriptionFor({
 
   final provider = signedInActivityProvider();
   await provider.refresh(force: true);
-  provider.setLanguageCode(appLocale.languageCode);
   return provider.activities.single.description;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  tearDown(() => AppLanguage.code = 'en');
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
@@ -270,7 +271,6 @@ void main() {
       });
 
       await provider.refresh(force: true);
-      provider.setLanguageCode(appLocale.languageCode);
 
       final AppLocalizations l10n = selectedLanguageCode == 'sl'
           ? AppLocalizationsSl()
@@ -439,8 +439,8 @@ void main() {
         },
       ]);
 
-      final provider = signedInActivityProvider()
-        ..setLanguageCode(selectedLanguageCode);
+      AppLanguage.code = selectedLanguageCode;
+      final provider = signedInActivityProvider();
       await provider.refresh(force: true);
 
       final byId = {for (final item in provider.activities) item.id: item};
@@ -589,8 +589,8 @@ void main() {
         },
       ]);
 
-      final provider = signedInActivityProvider()
-        ..setLanguageCode(selectedLanguageCode);
+      AppLanguage.code = selectedLanguageCode;
+      final provider = signedInActivityProvider();
       await provider.refresh(force: true);
       final byId = {for (final item in provider.activities) item.id: item};
 
@@ -717,8 +717,8 @@ void main() {
         },
       ]);
 
-      final provider = signedInActivityProvider()
-        ..setLanguageCode(selectedLanguageCode);
+      AppLanguage.code = selectedLanguageCode;
+      final provider = signedInActivityProvider();
       await provider.refresh(force: true);
       final l10n = selectedLanguageCode == 'sl'
           ? AppLocalizationsSl()
@@ -890,7 +890,8 @@ void main() {
     expect(english['old-cache-announcement']!.description,
         en.recentActivitySystemFallbackDescription);
 
-    provider.setLanguageCode('sl');
+    AppLanguage.code = 'sl';
+    provider.onLanguageChanged();
     final slovenian = {for (final item in provider.activities) item.id: item};
     final sl = AppLocalizationsSl();
     expect(slovenian['cached-auction']!.description,
@@ -1059,8 +1060,8 @@ void main() {
         },
       ]);
 
-      final provider = signedInActivityProvider()
-        ..setLanguageCode(selectedLanguageCode);
+      AppLanguage.code = selectedLanguageCode;
+      final provider = signedInActivityProvider();
       await provider.refresh(force: true);
       final l10n = selectedLanguageCode == 'sl'
           ? AppLocalizationsSl()

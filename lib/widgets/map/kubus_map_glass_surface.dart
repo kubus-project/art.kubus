@@ -205,7 +205,9 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
   GlassCapabilitiesProvider? provider;
   try {
     provider = context.read<GlassCapabilitiesProvider>();
-  } catch (_) {}
+  } catch (_) {
+    // The map surface can render without the optional capability provider.
+  }
   final reduceEffects = provider?.reduceEffects ?? false;
   final reduceEffectsUserTouched = provider?.reduceEffectsUserTouched ?? false;
   final heuristicTriggered = provider?.heuristicTriggered ?? false;
@@ -427,20 +429,6 @@ KubusMapBlurDecision resolveKubusMapBlurDecision(
   );
 }
 
-bool kubusMapBlurEnabled(
-  BuildContext context, {
-  KubusMapBlurPolicy policy = KubusMapBlurPolicy.automatic,
-  bool overMapPlatformView = true,
-}) {
-  final decision = resolveKubusMapBlurDecision(
-    context,
-    policy: policy,
-    overMapPlatformView: overMapPlatformView,
-  );
-  return decision.enabled &&
-      decision.strategy == KubusMapBackdropStrategy.flutterBackdropFilter;
-}
-
 @immutable
 class KubusMapGlassSurfacePreset {
   const KubusMapGlassSurfacePreset({
@@ -452,7 +440,6 @@ class KubusMapGlassSurfacePreset {
     required this.shadowOffset,
     required this.useBlur,
     required this.usePlatformBackdropHost,
-    required this.blurSigma,
     required this.blurReason,
     required this.backdropStrategy,
     this.requireRealBlur = false,
@@ -467,7 +454,6 @@ class KubusMapGlassSurfacePreset {
   final Offset shadowOffset;
   final bool useBlur;
   final bool usePlatformBackdropHost;
-  final double blurSigma;
   final String blurReason;
   final KubusMapBackdropStrategy backdropStrategy;
   final bool requireRealBlur;
@@ -572,7 +558,6 @@ KubusMapGlassSurfacePreset resolveKubusMapGlassSurfacePreset(
     },
     useBlur: resolvedBlur,
     usePlatformBackdropHost: resolvedPlatformBackdrop,
-    blurSigma: style.blurSigma,
     blurReason: useBlur
         ? '${blurDecision.reason}; providerAllows=${blurDecision.providerAllowsBlur}; '
             'reduce=${blurDecision.reduceEffects}; touched=${blurDecision.reduceEffectsUserTouched}; '
@@ -644,9 +629,7 @@ Widget buildKubusMapGlassSurface({
 
     Widget surface = GlassSurface(
       borderRadius: effectiveRadius,
-      blurSigma: preset.style.blurSigma,
       tintColor: preset.style.tintColor,
-      fallbackMinOpacity: preset.style.fallbackMinOpacity,
       showBorder: showBorder,
       border: effectiveBorder,
       enableBlur: preset.useBlur,
@@ -747,7 +730,6 @@ Widget buildKubusMapGlassSurface({
       surface = _KubusMapGlassBackdropTrackedSurface(
         regionId: backdropRegionId,
         borderRadius: effectiveRadius,
-        blurSigma: preset.blurSigma,
         child: surface,
       );
     }
@@ -869,13 +851,11 @@ class _KubusMapGlassBackdropTrackedSurface extends StatefulWidget {
   const _KubusMapGlassBackdropTrackedSurface({
     required this.regionId,
     required this.borderRadius,
-    required this.blurSigma,
     required this.child,
   });
 
   final String? regionId;
   final BorderRadius borderRadius;
-  final double blurSigma;
   final Widget child;
 
   @override
@@ -894,7 +874,7 @@ class _KubusMapGlassBackdropTrackedSurfaceState
       id: widget.regionId ?? _generatedRegionId,
       enabled: true,
       borderRadius: widget.borderRadius,
-      blurSigma: widget.blurSigma,
+      blurSigma: KubusGlassEffects.blurSigmaLight,
       child: widget.child,
     );
   }

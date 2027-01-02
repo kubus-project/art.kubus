@@ -92,9 +92,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   late String _savedSnapshot;
   final Set<String> _deleteDialogOpenMarkerIds = <String>{};
   final Set<String> _deleteInFlightMarkerIds = <String>{};
-  Uint8List? _coverImageBytes;
-  String? _coverImageFileName;
-  String? _coverImageFileType;
+  MarkerCoverSelection _coverImage = MarkerCoverSelection.clear();
   String? _existingCoverImageUrl;
 
   MarkerSubjectData? _subjectData;
@@ -146,7 +144,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
     _isPublic = marker?.isPublic ?? true;
     _isActive = marker?.isActive ?? true;
     _requiresProximity = marker?.requiresProximity ?? true;
-    _isCommunity = _readCommunityFlag(marker?.metadata);
+    _isCommunity = ArtMarker.communityFlag(
+      marker?.metadata?['isCommunity'] ?? marker?.metadata?['community'],
+    );
     _existingCoverImageUrl = _readCoverImageUrl(marker?.metadata);
     if (marker?.type == ArtMarkerType.institution) {
       final resolved = MarkerModel.forMarker(marker!).key;
@@ -259,9 +259,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         _subject?.id,
         _linkedArtworkId,
         _linkedArtworkCleared,
-        _coverImageFileName,
-        _coverImageFileType,
-        _coverImageBytes == null ? null : identityHashCode(_coverImageBytes),
+        _coverImage.fileName,
+        _coverImage.mimeType,
+        _coverImage.bytes == null ? null : identityHashCode(_coverImage.bytes),
         _markerVariantKey,
       ].join('\u001f');
 
@@ -289,20 +289,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
   bool _validateLatLng(double lat, double lng) =>
       lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-
-  bool _readCommunityFlag(Map<String, dynamic>? metadata) {
-    final raw = metadata?['isCommunity'] ?? metadata?['community'];
-    if (raw is bool) return raw;
-    if (raw is num) return raw != 0;
-    if (raw is String) {
-      final normalized = raw.trim().toLowerCase();
-      return normalized == 'true' ||
-          normalized == '1' ||
-          normalized == 'yes' ||
-          normalized == 'community';
-    }
-    return false;
-  }
 
   String? _readCoverImageUrl(Map<String, dynamic>? metadata) {
     final raw = metadata?['coverImageUrl'] ?? metadata?['cover_image_url'];
@@ -335,40 +321,18 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         file.name.trim().isEmpty ? 'street-art-cover.png' : file.name.trim();
 
     setState(() {
-      _coverImageBytes = bytes;
-      _coverImageFileName = fileName;
-      _coverImageFileType = _resolveImageMimeType(fileName);
+      _coverImage = MarkerCoverSelection(
+        bytes: bytes,
+        fileName: fileName,
+        mimeType: MarkerCover.mime(fileName),
+      );
     });
   }
 
   void _clearCoverImageSelection() {
     setState(() {
-      _coverImageBytes = null;
-      _coverImageFileName = null;
-      _coverImageFileType = null;
+      _coverImage = MarkerCoverSelection.clear();
     });
-  }
-
-  String _resolveImageMimeType(String fileName) {
-    final lower = fileName.trim().toLowerCase();
-    final dot = lower.lastIndexOf('.');
-    final ext = dot >= 0 ? lower.substring(dot + 1) : '';
-    switch (ext) {
-      case 'png':
-        return 'image/png';
-      case 'webp':
-        return 'image/webp';
-      case 'gif':
-        return 'image/gif';
-      case 'bmp':
-        return 'image/bmp';
-      case 'svg':
-        return 'image/svg+xml';
-      case 'jpg':
-      case 'jpeg':
-      default:
-        return 'image/jpeg';
-    }
   }
 
   bool get _isStreetArtSelection =>
@@ -431,11 +395,6 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
 
   bool _subjectSelectionRequired(MarkerSubjectType type) =>
       type != MarkerSubjectType.misc && type != MarkerSubjectType.streetArt;
-
-  bool _showOptionalArAsset(MarkerSubjectType type) =>
-      type != MarkerSubjectType.artwork &&
-      type != MarkerSubjectType.misc &&
-      type != MarkerSubjectType.streetArt;
 
   static const int _subjectSubtitleMetadataMaxLength = 600;
 
@@ -816,11 +775,11 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
       }
 
       String? coverImageUrl = _existingCoverImageUrl;
-      if (_coverImageBytes != null && _coverImageBytes!.isNotEmpty) {
+      if (_coverImage.bytes != null && _coverImage.bytes!.isNotEmpty) {
         coverImageUrl = await BackendApiService().uploadMarkerCoverImage(
-          fileBytes: _coverImageBytes!,
-          fileName: _coverImageFileName ?? 'street-art-cover.png',
-          fileType: _coverImageFileType ?? 'image',
+          fileBytes: _coverImage.bytes!,
+          fileName: _coverImage.fileName ?? 'street-art-cover.png',
+          fileType: _coverImage.mimeType ?? 'image',
           walletAddress: context.read<WalletProvider>().currentWalletAddress,
           source:
               widget.isNew ? 'marker_editor_create' : 'marker_editor_update',
@@ -1358,7 +1317,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
         required && !_refreshingSubjects && failed.contains(_subjectType);
     // The works that carry a 3D model come from another read than the record.
     final arReadFailed = !readFailed &&
-        _showOptionalArAsset(_subjectType) &&
+        showOptionalArAsset(_subjectType) &&
         !_refreshingSubjects &&
         failed.contains(MarkerSubjectType.artwork);
     // The marker's own word for its linked work, while that work is not among
@@ -1439,7 +1398,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                 : l10n.mapMarkerDialogMiscHint,
             style: KubusFamilyType.of(context).body,
           ),
-        if (_showOptionalArAsset(_subjectType)) ...[
+        if (showOptionalArAsset(_subjectType)) ...[
           const SizedBox(height: KubusSpace.s13),
           if (_arEnabledArtworks.isEmpty) ...[
             if (storedArTitle.isNotEmpty) ...[
@@ -1519,9 +1478,9 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
   Widget _coverFields(AppLocalizations l10n) {
     final colors = KubusFamilyColors.of(context);
     Widget? existing;
-    if (_coverImageBytes != null) {
+    if (_coverImage.bytes != null) {
       existing = Image.memory(
-        _coverImageBytes!,
+        _coverImage.bytes!,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
       );
@@ -1557,7 +1516,7 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   CreatorLink(
-                    label: _coverImageBytes == null &&
+                    label: _coverImage.bytes == null &&
                             _existingCoverImageUrl == null
                         ? l10n.mapMarkerDialogUploadCover
                         : l10n.commonChange,
@@ -1565,10 +1524,10 @@ class _MarkerEditorViewState extends State<MarkerEditorView> {
                     onPressed: _pickCoverImage,
                     icon: KubusGlyph.camera,
                   ),
-                  if (_coverImageFileName != null)
-                    Text(_coverImageFileName!,
+                  if (_coverImage.fileName != null)
+                    Text(_coverImage.fileName!,
                         style: KubusFamilyType.of(context).small),
-                  if (_coverImageBytes != null)
+                  if (_coverImage.bytes != null)
                     CreatorLink(
                       label: l10n.commonRemove,
                       isInkAction: true,

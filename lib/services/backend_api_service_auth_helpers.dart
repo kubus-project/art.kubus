@@ -219,14 +219,6 @@ Map<String, dynamic> _backendApiResponsePayload(Map<String, dynamic> body) {
       : body;
 }
 
-Map<String, dynamic>? _backendApiMapOrNull(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  if (value is Map) {
-    return Map<String, dynamic>.from(value);
-  }
-  return null;
-}
-
 /// Preference keys that describe the signed-in account's email and security
 /// status. They are account data: every sign-out removes them, and the next
 /// sign-in repopulates them from the backend.
@@ -378,8 +370,8 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
             !service.hasAuthSession)) {
       return;
     }
-    final securityStatus = service._mapOrNull(payload['securityStatus']) ??
-        service._mapOrNull(body['securityStatus']);
+    final securityStatus = RecordValues.mapOrNull(payload['securityStatus']) ??
+        RecordValues.mapOrNull(body['securityStatus']);
     if (securityStatus != null) {
       if (!_statusMatchesAccount(securityStatus, service.authAccountKey)) {
         return;
@@ -396,8 +388,8 @@ Future<void> _backendApiSyncSecureAccountStatusFromResponse(
       return;
     }
 
-    final user =
-        service._mapOrNull(payload['user']) ?? service._mapOrNull(body['user']);
+    final user = RecordValues.mapOrNull(payload['user']) ??
+        RecordValues.mapOrNull(body['user']);
     if (user != null) {
       final email = (user['email'] ?? '').toString().trim();
       final hasEmail = email.isNotEmpty;

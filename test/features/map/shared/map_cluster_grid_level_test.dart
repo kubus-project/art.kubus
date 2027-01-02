@@ -34,7 +34,8 @@ void main() {
           zoom < MapScreenConstants.clusterMaxZoom;
           zoom += 0.25) {
         final level = MapScreenConstants.clusterGridLevelForZoom(zoom);
-        final spacingPx = GridUtils.screenSpacingForLevel(zoom, level);
+        // Pixel spacing of the grid at this camera zoom.
+        final spacingPx = GridUtils.tileSize * math.pow(2.0, zoom - level);
         final target = MapScreenConstants.clusterTargetSpacingPx(zoom);
         // The level is an integer, so a cell is within one grid step of the
         // target; never a viewport-wide mega-cell.

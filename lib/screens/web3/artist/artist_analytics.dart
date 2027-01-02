@@ -5,15 +5,13 @@ import '../../../features/analytics/analytics_presets.dart';
 import '../../../features/analytics/unified_analytics_screen.dart';
 
 class ArtistAnalytics extends StatelessWidget with DesktopPageHead {
-  const ArtistAnalytics({super.key, this.embedded = true});
-
-  final bool embedded;
+  const ArtistAnalytics({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return UnifiedAnalyticsScreen(
+    return const UnifiedAnalyticsScreen(
       presetKind: AnalyticsPresetKind.artist,
-      embedded: embedded || DesktopPagePresentation.maybeOf(context) != null,
+      embedded: true,
     );
   }
 }

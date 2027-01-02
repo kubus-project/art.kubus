@@ -119,8 +119,7 @@ void main() {
       expect(const PublicEntityFound<String>('a').valueOrNull, 'a');
       expect(const PublicEntityNotFound<String>().valueOrNull, isNull);
       expect(
-        const PublicEntityTransientFailure<String>(reason: 'rate limited')
-            .valueOrNull,
+        const PublicEntityTransientFailure<String>().valueOrNull,
         isNull,
       );
     });

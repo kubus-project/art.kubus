@@ -44,7 +44,7 @@ class CommunityVideoAudio extends ChangeNotifier {
   static double _sessionVolume = 1;
   static bool _sessionMuted = false;
 
-  /// Forgets the viewer's choice. For tests and sign-out.
+  /// Forgets the viewer's choice between tests.
   @visibleForTesting
   static void resetSession() {
     _sessionVolume = 1;

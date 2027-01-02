@@ -75,7 +75,6 @@ class _QuickCardHarnessState extends State<_QuickCardHarness> {
             tooltip: name,
             semanticsLabel: name,
             isActive: false,
-            activeColor: Colors.teal,
             onTap: () => widget.log.add('action:$name'),
           ),
       ];

@@ -6,14 +6,9 @@ import 'kubus_offset_block.dart';
 /// The plate of a dialog that lays out its own content: square, on the ground
 /// colour, standing on the offset block as every dialog does.
 class KubusDialogPlate extends StatelessWidget {
-  const KubusDialogPlate({
-    super.key,
-    required this.child,
-    this.insetPadding = const EdgeInsets.all(KubusSpace.s21),
-  });
+  const KubusDialogPlate({super.key, required this.child});
 
   final Widget child;
-  final EdgeInsets insetPadding;
 
   @override
   Widget build(BuildContext context) => Dialog(
@@ -21,7 +16,7 @@ class KubusDialogPlate extends StatelessWidget {
         elevation: 0,
         shape: const RoundedRectangleBorder(),
         clipBehavior: Clip.none,
-        insetPadding: insetPadding,
+        insetPadding: const EdgeInsets.all(KubusSpace.s21),
         child: KubusOffsetBlock(
           child: Material(type: MaterialType.transparency, child: child),
         ),

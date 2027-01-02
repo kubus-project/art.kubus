@@ -112,7 +112,6 @@ Future<void> _snapshotWithout() async {
   ]);
   SharedPreferences.setMockInitialValues(<String, Object>{
     'public_snapshot_registry_cache_v1': registry,
-    'public_snapshot_registry_raw_cache_v1': registry,
     for (final key in const ['events', 'exhibitions']) ...{
       'public_snapshot_dataset_raw_cache_v1_$key': other,
       'public_snapshot_dataset_cid_cache_v1_$key': cid,

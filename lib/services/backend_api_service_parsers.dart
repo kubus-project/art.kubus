@@ -31,17 +31,6 @@ class FollowMutationRecord {
   final bool fromFallback;
   final bool pending;
 
-  bool get hasCanonicalCounters =>
-      followersCount != null ||
-      followingCount != null ||
-      actorFollowingCount != null;
-
-  bool get hasCanonicalMutationFlags =>
-      changed != null ||
-      followCreated != null ||
-      unfollowed != null ||
-      removed != null;
-
   bool get hasCanonicalPayload => !fromFallback;
 
   factory FollowMutationRecord.fallback({
@@ -166,7 +155,9 @@ Map<String, dynamic>? _backendApiDecodeJsonMap(String? raw) {
     if (decoded is Map) {
       return Map<String, dynamic>.from(decoded);
     }
-  } catch (_) {}
+  } catch (_) {
+    // Invalid optional response JSON is treated as absent.
+  }
   return null;
 }
 
@@ -229,7 +220,7 @@ Iterable<Map<String, dynamic>> _backendApiFollowMutationCandidates(
       'targetUser',
       'actor',
     ]) {
-      final nested = _backendApiMapOrNull(current[key]);
+      final nested = RecordValues.mapOrNull(current[key]);
       if (nested != null) {
         queue.add(nested);
       }

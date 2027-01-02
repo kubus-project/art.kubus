@@ -151,17 +151,17 @@ void main() {
       expect(coordinator.value.contextSurface, MapContextSurface.none);
     });
 
-    test('toggle opens a surface, replaces another, and closes itself', () {
+    test('open replaces a surface and close removes the active surface', () {
       final coordinator = MapUiStateCoordinator();
       addTearDown(coordinator.dispose);
 
-      coordinator.toggleSurface(MapContextSurface.filters);
+      coordinator.openSurface(MapContextSurface.filters);
       expect(coordinator.value.contextSurface, MapContextSurface.filters);
 
-      coordinator.toggleSurface(MapContextSurface.discovery);
+      coordinator.openSurface(MapContextSurface.discovery);
       expect(coordinator.value.contextSurface, MapContextSurface.discovery);
 
-      coordinator.toggleSurface(MapContextSurface.discovery);
+      coordinator.closeSurface(MapContextSurface.discovery);
       expect(coordinator.value.contextSurface, MapContextSurface.none);
     });
 

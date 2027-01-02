@@ -202,10 +202,7 @@ void main() {
       final results = await SearchService(backendApi: backend).fetchResults(
         snapshot: const SearchContextSnapshot(),
         query: 'cl',
-        config: const KubusSearchConfig(
-          scope: KubusSearchScope.community,
-          allowedKinds: <KubusSearchResultKind>{KubusSearchResultKind.post},
-        ),
+        config: const KubusSearchConfig(scope: KubusSearchScope.community),
       );
       return results.single.data;
     }
@@ -232,6 +229,16 @@ void main() {
         'mediaUrls': <String>[hinted],
       });
       expect(data['imageUrl'], 'https://cdn.kubus.site/uploads/one.jpg');
+    });
+
+    test('a post keeps its first available author avatar', () async {
+      final data = await rowData(<String, dynamic>{
+        'avatarUrl': 'https://cdn.kubus.site/uploads/author.jpg',
+        'author': <String, dynamic>{
+          'avatarUrl': 'https://cdn.kubus.site/uploads/profile.jpg',
+        },
+      });
+      expect(data['avatarUrl'], 'https://cdn.kubus.site/uploads/author.jpg');
     });
   });
 
@@ -319,21 +326,6 @@ void main() {
         expect(collection.collectionArtworkCount, 4);
       });
     }
-
-    test('a client that does not list collections never asks for them',
-        () async {
-      final backend = _FakeBackendApiService(payload);
-      await SearchService(backendApi: backend).fetchResults(
-        snapshot: const SearchContextSnapshot(),
-        query: 'fo',
-        config: const KubusSearchConfig(
-          scope: KubusSearchScope.home,
-          allowedKinds: <KubusSearchResultKind>{KubusSearchResultKind.artwork},
-        ),
-      );
-
-      expect(backend.lastIncludeCollections, isFalse);
-    });
 
     test('a result type this client does not know is dropped, not an artwork',
         () async {

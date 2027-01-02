@@ -39,7 +39,6 @@ class _TestDaoProvider extends DAOProvider {
           description: 'Proposal body',
           type: ProposalType.governance,
           status: proposalStatus,
-          proposer: 'wallet-proposer',
           createdAt: DateTime.utc(2026, 8, 1),
           votingEndDate: DateTime.utc(2026, 9, 1),
         );

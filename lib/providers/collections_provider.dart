@@ -597,38 +597,6 @@ class CollectionsProvider extends ChangeNotifier {
     return null;
   }
 
-  Future<CollectionRecord?> addArtwork({
-    required String collectionId,
-    required String artworkId,
-    String? notes,
-  }) async {
-    final id = collectionId.trim();
-    if (id.isEmpty || artworkId.trim().isEmpty) return null;
-
-    final epoch = _accountEpoch;
-    _setLoading(id, true);
-    _errorsById.remove(id);
-    try {
-      await _api.addArtworkToCollection(
-        collectionId: id,
-        artworkId: artworkId,
-        notes: notes,
-      );
-      if (epoch != _accountEpoch) return null;
-      final record = await _loadCollection(id);
-      if (epoch != _accountEpoch || record == null) return null;
-      notifyListeners();
-      return record;
-    } catch (e) {
-      if (epoch != _accountEpoch) return null;
-      _errorsById[id] = e;
-      notifyListeners();
-      rethrow;
-    } finally {
-      if (epoch == _accountEpoch) _setLoading(id, false);
-    }
-  }
-
   Future<CollectionRecord?> addArtworks({
     required String collectionId,
     required List<String> artworkIds,
@@ -664,16 +632,7 @@ class CollectionsProvider extends ChangeNotifier {
         if (epoch != _accountEpoch) return null;
         record = _bumpArtworkCount(previous, unique.length);
       }
-      if (epoch != _accountEpoch) return null;
-      _upsertCollection(record);
-      if (record.walletAddress.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.collectionChanged(
-          record,
-          kind: ProfilePackageMutationKind.collectionMembershipChanged,
-        );
-      }
-      notifyListeners();
-      return record;
+      return _publishMembershipMutation(epoch, record);
     } catch (e) {
       if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
@@ -711,16 +670,7 @@ class CollectionsProvider extends ChangeNotifier {
         if (epoch != _accountEpoch) return null;
         record = _removeArtworkLocally(previous, artworkId);
       }
-      if (epoch != _accountEpoch) return null;
-      _upsertCollection(record);
-      if (record.walletAddress.trim().isNotEmpty) {
-        ProfilePackageMutationTracker.collectionChanged(
-          record,
-          kind: ProfilePackageMutationKind.collectionMembershipChanged,
-        );
-      }
-      notifyListeners();
-      return record;
+      return _publishMembershipMutation(epoch, record);
     } catch (e) {
       if (epoch != _accountEpoch) return null;
       _errorsById[id] = e;
@@ -729,6 +679,22 @@ class CollectionsProvider extends ChangeNotifier {
     } finally {
       if (epoch == _accountEpoch) _setLoading(id, false);
     }
+  }
+
+  CollectionRecord? _publishMembershipMutation(
+    int epoch,
+    CollectionRecord record,
+  ) {
+    if (epoch != _accountEpoch) return null;
+    _upsertCollection(record);
+    if (record.walletAddress.trim().isNotEmpty) {
+      ProfilePackageMutationTracker.collectionChanged(
+        record,
+        kind: ProfilePackageMutationKind.collectionMembershipChanged,
+      );
+    }
+    notifyListeners();
+    return record;
   }
 
   Future<void> deleteCollection(String collectionId) async {

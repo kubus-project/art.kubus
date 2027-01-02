@@ -6,7 +6,7 @@ the branch head. Intermediate runs, APKs, emulator logs and the A/B fixture are
 not kept. Every number in the design document comes from a file here or from the
 scripts that produced it.
 
-What was run, where, and with what:
+What was run, where, and with what (scripts since removed are in the Git history):
 
 | Evidence | Where it came from | Script |
 | --- | --- | --- |
@@ -14,9 +14,9 @@ What was run, where, and with what:
 | UI flows: search constraint, Reset all, marker preview, entity and Back, layout swap in both directions, EN and SL | same | `QA_FLOW=ui` (`results/browser-qa-*-ui.txt`) |
 | Responsive openings at 320, 390, 768, 1440, 1920 | same | `QA_FLOW=responsive` (`results/browser-qa-*-resp.txt`) |
 | Real 200 % browser zoom | Chromium headed with the browser's own zoom level (the page reports ~712 CSS px at 2x); Firefox at the 720x450 CSS px, 2x density equivalent because Playwright cannot set Firefox's page zoom | `QA_FLOW=zoom200` (`results/browser-qa-zoom200.txt`) |
-| Web frame pacing, dev against Wave 5B, before and after the cover-work fix | one machine, quiet (emulator stopped), pinned marker dataset, every external read replayed from disk, 5 runs per cell, configurations interleaved | `scripts/qa/product_v5_spatial_perf_ab.mjs` (`results/web-frame-pacing-real-gpu.txt`, `results/web-frame-pacing-software-gl.txt`) |
-| Android emulator frame pacing | API 34 x86_64 emulator, host GPU, signed release APKs; EMULATOR ONLY | `scripts/qa/android_emulator_map_perf.sh` (`android/*-frames.txt`) |
-| Android rotation reproduction | fresh emulator boot per run, 20 portrait to landscape cycles, two states, two runs each, baseline against branch | `scripts/qa/android_rotation_repro.sh` (`android/rotation-*-summary.txt`) |
+| Web frame pacing, dev against Wave 5B, before and after the cover-work fix | one machine, quiet (emulator stopped), pinned marker dataset, every external read replayed from disk, 5 runs per cell, configurations interleaved | `product_v5_spatial_perf_ab.mjs` (in the Git history) (`results/web-frame-pacing-real-gpu.txt`, `results/web-frame-pacing-software-gl.txt`) |
+| Android emulator frame pacing | API 34 x86_64 emulator, host GPU, signed release APKs; EMULATOR ONLY | `android_emulator_map_perf.sh` (in the Git history) (`android/*-frames.txt`) |
+| Android rotation reproduction | fresh emulator boot per run, 20 portrait to landscape cycles, two states, two runs each, baseline against branch | `android_rotation_repro.sh` (in the Git history) (`android/rotation-*-summary.txt`) |
 
 ## Captures (`browser/`)
 

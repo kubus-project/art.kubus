@@ -63,8 +63,7 @@ class DeepLinkStartupRouting {
 
     final preferredShellRoute =
         pending.type == ShareEntityType.marker ? '/map' : '/main';
-    final internalRoutePath =
-        _codec.canonicalPathForTarget(pending, includeProofTokens: false);
+    final internalRoutePath = _codec.canonicalPathForTarget(pending);
     final accessPolicy = accessPolicyFor(pending);
     final browserRoutePath = _publicBrowserRoute(
           pending: pending,
@@ -103,23 +102,9 @@ class DeepLinkStartupRouting {
   }) {
     if (initialUri == null) return null;
     final locale = pending.localeCode;
-    if (locale != 'en' && locale != 'sl') return null;
+    if (locale == null || (locale != 'en' && locale != 'sl')) return null;
 
-    final segment = switch (pending.type) {
-      ShareEntityType.artwork => locale == 'sl' ? 'umetnine' : 'artworks',
-      ShareEntityType.profile => locale == 'sl' ? 'profili' : 'profiles',
-      ShareEntityType.marker => locale == 'sl' ? 'zemljevid' : 'map',
-      ShareEntityType.event => locale == 'sl' ? 'dogodki' : 'events',
-      ShareEntityType.exhibition => locale == 'sl' ? 'razstave' : 'exhibitions',
-      ShareEntityType.collection => locale == 'sl' ? 'zbirke' : 'collections',
-      ShareEntityType.post => locale == 'sl' ? 'objave' : 'posts',
-      ShareEntityType.nft =>
-        locale == 'sl' ? 'zbirateljski-predmeti' : 'collectibles',
-      ShareEntityType.institution =>
-        locale == 'sl' ? 'institucije' : 'institutions',
-    };
-
-    final expected = '/$locale/$segment/${Uri.encodeComponent(pending.id)}';
+    final expected = pending.type.publicPath(pending.id, locale);
     if (initialUri.path != expected) return null;
     return Uri(
       path: expected,

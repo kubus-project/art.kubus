@@ -113,6 +113,77 @@ void main() {
     svc.dispose();
   });
 
+  test('activation and auth failures retain event names and payloads',
+      () async {
+    final queue = InMemoryTelemetryEventQueue();
+    final svc = TelemetryService.createForTest(
+      queue: queue,
+      sender: FakeTelemetrySender(<TelemetrySendResult>[]),
+    );
+
+    await svc.trackProtectedActionClicked(
+      actionType: 'save',
+      targetType: 'artwork',
+      sourceScreen: 'profile',
+    );
+    await svc.trackProtectedActionClicked(
+      actionType: 'save',
+      targetType: 'artwork',
+      sourceScreen: 'profile',
+    );
+    await svc.trackAuthGateViewed(
+      actionType: 'save',
+      targetType: 'artwork',
+      sourceScreen: 'profile',
+    );
+    await svc.trackAuthGateViewed(
+      actionType: 'save',
+      targetType: 'artwork',
+      sourceScreen: 'other',
+    );
+    await svc.trackAuthGateViewed(
+      actionType: 'save',
+      targetType: 'event',
+      sourceScreen: 'profile',
+    );
+    await svc.trackAuthGateViewed(actionType: '', targetType: '');
+    await svc.trackAuthGateDismissed(
+      actionType: 'save',
+      targetType: 'artwork',
+    );
+    await svc.trackSignInFailure(method: 'm' * 40, errorClass: 'E' * 70);
+    await svc.trackSignUpFailure(method: 'email', errorClass: 'invalid');
+
+    final events = await queue.peekBatch(20);
+    expect(
+      events.map((event) => event.eventType),
+      <String>[
+        AppTelemetryEventTypes.protectedActionClicked,
+        AppTelemetryEventTypes.protectedActionClicked,
+        // The same action on the same kind of thing counts once, whatever page.
+        AppTelemetryEventTypes.authGateViewed,
+        AppTelemetryEventTypes.authGateViewed,
+        AppTelemetryEventTypes.authGateViewed,
+        AppTelemetryEventTypes.authGateDismissed,
+        AppTelemetryEventTypes.signInFailure,
+        AppTelemetryEventTypes.signUpFailure,
+      ],
+    );
+    expect(events[0].metadata['action_type'], 'save');
+    expect(events[0].metadata['target_type'], 'artwork');
+    expect(events[0].metadata['source_screen'], 'profile');
+    expect(events[2].metadata['source_screen'], 'profile');
+    expect(events[3].metadata['target_type'], 'event');
+    expect(events[4].metadata['source_screen'], isNull);
+    expect(events[6].metadata['method'], 'm' * 32);
+    expect(events[6].metadata['error_class'], 'E' * 64);
+    expect(events[6].metadata['success'], isFalse);
+    expect(events[7].metadata['method'], 'email');
+    expect(events[7].metadata['error_class'], 'invalid');
+
+    svc.dispose();
+  });
+
   testWidgets('TelemetryService backs off then retries flush', (tester) async {
     final queue = InMemoryTelemetryEventQueue();
     final sender = FakeTelemetrySender(<TelemetrySendResult>[

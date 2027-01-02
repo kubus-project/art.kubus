@@ -79,12 +79,6 @@ class _PrivacyProfileApi implements ProfileBackendApi {
   String profilePrivacy = 'public';
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() async {
     final gate = nextProfileReadGate;
     nextProfileReadGate = null;
@@ -136,9 +130,6 @@ class _PrivacyProfileApi implements ProfileBackendApi {
       profileData;
 
   @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<Map<String, dynamic>> updateProfile(
     String walletAddress,
     Map<String, dynamic> updates,
@@ -164,9 +155,6 @@ class _PrivacyProfileApi implements ProfileBackendApi {
       <String, dynamic>{
         'uploadedUrl': '/uploads/profiles/avatars/$fileName',
       };
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
 }
 
 Widget _wrapWithApp({

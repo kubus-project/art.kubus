@@ -160,7 +160,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// from "Continue capture" rather than from a fresh start.
   String? _continuingLocalSpatialId;
 
-  String? _capturedBy;
   String? _captureId;
   String? _jobId;
   String? _error;
@@ -263,7 +262,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
     _heldAccount = null;
     _continuingLocalSpatialId = null;
     _target = null;
-    _capturedBy = null;
     _captureId = null;
     _jobId = null;
     _spatialId = null;
@@ -433,9 +431,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   SpatialCapturePolicy get policy => _policy;
   SpatialCapturePauseReason? get pauseReason => _pauseReason;
 
-  /// True for a capture that was recorded earlier and taken up again.
-  bool get isResumed => _resumed;
-
   /// Whether the capture can take no more views at all. The time limit is not
   /// one of these: going on starts a new sitting.
   bool get _outOfRoom =>
@@ -474,7 +469,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   double get coverage => _coverage.progress;
   SpatialCoverageGrade get coverageGrade => _coverage.grade;
   int get viewpointCount => _coverage.viewpointCount;
-  double get baselineMeters => _coverage.baselineMeters;
 
   /// Measured progress of the streaming transfer to the paired node.
   SpatialTransferProgress get transfer => _transfer;
@@ -487,10 +481,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   bool get isCapturing => _state == SpatialCaptureState.capturing;
   bool get isPaused => _state == SpatialCaptureState.paused;
 
-  /// Who the capture belongs to, used to scope restart recovery to the
-  /// signed-in account.
-  String? get capturedBy => _capturedBy;
-
   /// Whether the capture has enough volume *and* viewpoint diversity to make a
   /// usable reconstruction.
   bool get canFinish =>
@@ -500,7 +490,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _coverage.isReadyToFinish;
 
   String? get captureId => _captureId;
-  String? get jobId => _jobId;
   String? get error => _error;
   String? get spatialId => _spatialId;
 
@@ -518,7 +507,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
   /// Non-null while this session is adding samples to an existing record.
   String? get continuingLocalSpatialId => _continuingLocalSpatialId;
   bool get isContinuingExistingCapture => _continuingLocalSpatialId != null;
-  Map<String, dynamic>? get remoteResult => _remoteResult;
   String? get remoteJobState => _remoteJobState;
   String? get localJobState => _localJobState;
   double? get localJobProgress => _localJobProgress;
@@ -607,7 +595,6 @@ class SpatialCaptureProvider extends ChangeNotifier {
       _resumed = false;
       _target = target;
       _continuingLocalSpatialId = null;
-      _capturedBy = capturedBy;
       _lastAcceptedPose = null;
       _lastAcceptedAt = null;
       _requestInFlight = false;
@@ -703,6 +690,28 @@ class SpatialCaptureProvider extends ChangeNotifier {
     return owner == account;
   }
 
+  void _resetResumedCaptureState() {
+    _newSitting();
+    _resumed = true;
+    _lastAcceptedPose = null;
+    _lastAcceptedAt = null;
+    _requestInFlight = false;
+    _lastOutcome = null;
+    _skippedSamples = 0;
+    _captureId = null;
+    _jobId = null;
+    _error = null;
+    _spatialId = null;
+    _remoteResult = null;
+    _remoteJobState = null;
+    _localJobState = null;
+    _localJobProgress = 0;
+    _transfer = const SpatialTransferProgress();
+    _state = SpatialCaptureState.paused;
+    _pauseReason = SpatialCapturePauseReason.user;
+    notifyListeners();
+  }
+
   /// Adopts an interrupted capture so the user can keep working on it.
   ///
   /// The capture returns as `paused`, never as `capturing`: sampling only
@@ -748,26 +757,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       markerId: store.markerId,
     );
     _continuingLocalSpatialId = null;
-    _capturedBy = store.capturedBy;
-    _newSitting();
-    _resumed = true;
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _lastOutcome = null;
-    _skippedSamples = 0;
-    _captureId = null;
-    _jobId = null;
-    _error = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _transfer = const SpatialTransferProgress();
-    _state = SpatialCaptureState.paused;
-    _pauseReason = SpatialCapturePauseReason.user;
-    notifyListeners();
+    _resetResumedCaptureState();
     return true;
   }
 
@@ -842,27 +832,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       markerLabelSnapshot: record.markerLabelSnapshot,
     );
     _continuingLocalSpatialId = record.localSpatialId;
-    _capturedBy = record.ownerId ?? store.capturedBy;
-    _newSitting();
-    _resumed = true;
-    _lastAcceptedPose = null;
-    _lastAcceptedAt = null;
-    _requestInFlight = false;
-    _lastOutcome = null;
-    _skippedSamples = 0;
-    _captureId = null;
-    _jobId = null;
-    _error = null;
-    _spatialId = null;
-    _remoteResult = null;
-    _remoteJobState = null;
-    _localJobState = null;
-    _localJobProgress = 0;
-    _transfer = const SpatialTransferProgress();
-    // Paused, not capturing: sampling only restarts once AR has tracking.
-    _state = SpatialCaptureState.paused;
-    _pauseReason = SpatialCapturePauseReason.user;
-    notifyListeners();
+    _resetResumedCaptureState();
     return true;
   }
 
@@ -1023,16 +993,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
   ///
   /// Cheap and synchronous, so the sampling loop can consult it every tick
   /// without touching the camera.
-  SpatialSampleOutcome evaluateCandidate({
-    required bool isTracking,
-    SpatialPose? candidatePose,
-  }) {
+  SpatialSampleOutcome evaluateCandidate({required bool isTracking}) {
     return _gate.evaluate(
       isCapturing: _state == SpatialCaptureState.capturing,
       isTracking: isTracking,
       hasRequestInFlight: _requestInFlight,
       progress: _progressSnapshot(),
-      candidatePose: candidatePose,
     );
   }
 
@@ -1380,8 +1346,7 @@ class SpatialCaptureProvider extends ChangeNotifier {
       );
     }
     _captureId = captureId;
-    // Delivered: restart recovery stops offering it, and cleanup may reclaim
-    // the directory.
+    // Delivered: restart recovery stops offering it.
     await store.markTransferred();
     _transfer = SpatialTransferProgress(
       phase: SpatialTransferPhase.complete,
@@ -1479,15 +1444,12 @@ class SpatialCaptureProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> rejectRemoteResult(
-    KubusNodeProvider node, {
-    String reason = 'requester_rejected_result',
-  }) async {
+  Future<void> rejectRemoteResult(KubusNodeProvider node) async {
     if ((_jobId ?? '').isEmpty) return;
     await node.acknowledgeRemoteResult(
       _jobId!,
       accepted: false,
-      reason: reason,
+      reason: 'requester_rejected_result',
     );
     _state = SpatialCaptureState.complete;
     notifyListeners();

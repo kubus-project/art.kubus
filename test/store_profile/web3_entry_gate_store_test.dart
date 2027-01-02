@@ -166,7 +166,7 @@ void main() {
       isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
     );
     expect(
-      navigation.getFrequentScreensData().map((screen) => screen.key),
+      navigation.frequentScreens,
       isNot(contains(anyOf('wallet', 'marketplace', 'dao_hub'))),
     );
     final prefs = await SharedPreferences.getInstance();
@@ -267,9 +267,8 @@ void main() {
     wallet.dispose();
   });
 
-  storeProfileTest('main and Labs route owners use the central gate', () {
+  storeProfileTest('main and route owners use the central gate', () {
     final main = File('lib/main.dart').readAsStringSync();
-    final labs = File('lib/utils/kubus_labs_feature.dart').readAsStringSync();
     final notification =
         File('lib/services/notification_handler.dart').readAsStringSync();
     final deepLinks = File(
@@ -278,7 +277,6 @@ void main() {
 
     expect(main, contains('Web3EntryGate.failClosedDestination(name)'));
     expect(main, contains('if (!AppConfig.allowsDestination(destination))'));
-    expect(labs, contains('feature?.isAvailable == true ? feature : null'));
     expect(
       notification,
       contains('directNotificationDestination(data)'),

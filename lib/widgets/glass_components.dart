@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import '../providers/glass_capabilities_provider.dart';
 import '../utils/design_tokens.dart';
 import 'common/kubus_scroll_edges.dart';
 import 'common/kubus_account_watch.dart';
@@ -10,7 +8,6 @@ import 'common/kubus_offset_block.dart';
 import '../utils/kubus_family_tokens.dart';
 import '../utils/kubus_color_roles.dart';
 import 'common/keyboard_inset_padding.dart';
-import 'general_background.dart';
 import 'glass/glass_surface.dart';
 import 'common/kubus_whole_words.dart';
 
@@ -18,8 +15,6 @@ export 'general_background.dart';
 export 'glass/glass_surface.dart';
 
 enum KubusGlassSurfaceType {
-  header,
-  sidebarBackground,
   panelBackground,
   card,
   button,
@@ -28,14 +23,8 @@ enum KubusGlassSurfaceType {
 @immutable
 class KubusGlassStyle {
   final Color tintColor;
-  final double blurSigma;
-  final double fallbackMinOpacity;
 
-  const KubusGlassStyle({
-    required this.tintColor,
-    required this.blurSigma,
-    required this.fallbackMinOpacity,
-  });
+  const KubusGlassStyle({required this.tintColor});
 
   static KubusGlassStyle resolve(
     BuildContext context, {
@@ -48,9 +37,6 @@ class KubusGlassStyle {
     final base = tintBase ?? scheme.surface;
 
     final profile = switch (surfaceType) {
-      KubusGlassSurfaceType.header => KubusGlassSurfaceTokens.header,
-      KubusGlassSurfaceType.sidebarBackground =>
-        KubusGlassSurfaceTokens.sidebar,
       KubusGlassSurfaceType.panelBackground => KubusGlassSurfaceTokens.panel,
       KubusGlassSurfaceType.card => KubusGlassSurfaceTokens.card,
       KubusGlassSurfaceType.button => KubusGlassSurfaceTokens.button,
@@ -59,48 +45,6 @@ class KubusGlassStyle {
     return KubusGlassStyle(
       tintColor: base.withValues(
         alpha: isDark ? profile.tintAlphaDark : profile.tintAlphaLight,
-      ),
-      blurSigma: profile.blurSigma,
-      fallbackMinOpacity: KubusGlassEffects.fallbackOpaqueOpacity,
-    );
-  }
-}
-
-class KubusGlassAppBarBackdrop extends StatelessWidget {
-  final Color? tintBase;
-  final bool showBottomDivider;
-
-  const KubusGlassAppBarBackdrop({
-    super.key,
-    this.tintBase,
-    this.showBottomDivider = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final style = KubusGlassStyle.resolve(
-      context,
-      surfaceType: KubusGlassSurfaceType.header,
-      tintBase: tintBase,
-    );
-    final scheme = Theme.of(context).colorScheme;
-    final divider = showBottomDivider
-        ? Border(
-            bottom: BorderSide(
-              color: scheme.outline.withValues(alpha: 0.06),
-              width: KubusSizes.hairline,
-            ),
-          )
-        : null;
-    return IgnorePointer(
-      child: GlassSurface(
-        borderRadius: BorderRadius.zero,
-        blurSigma: style.blurSigma,
-        tintColor: style.tintColor,
-        fallbackMinOpacity: style.fallbackMinOpacity,
-        showBorder: false,
-        border: divider,
-        child: const SizedBox.expand(),
       ),
     );
   }
@@ -125,8 +69,6 @@ Future<T?> showKubusDialog<T>({
   Duration transitionDuration = const Duration(milliseconds: 180),
   bool useSafeArea = true,
   Offset? anchorPoint,
-  // The family dialog has no backdrop blur; kept so callers still compile.
-  bool useBackdropFilterOverride = true,
   // For content that is not a [KubusAlertDialog] (which does this itself) and
   // shows private things or acts for an account.
   bool closesWithAccount = false,
@@ -185,64 +127,6 @@ Future<T?> showKubusDialog<T>({
   );
 }
 
-/// Legacy animated full-screen gradient background.
-///
-/// Prefer [KubusProductBackground] for ordinary PRODUCT pages. Retain this
-/// only for explicit media, spatial, or transitional contexts during migration.
-@Deprecated(
-  'Use KubusProductBackground for ordinary PRODUCT pages; reserve gradients '
-  'for deliberate media or spatial contexts.',
-)
-class AnimatedGradientBackground extends StatelessWidget {
-  final Widget child;
-
-  /// Duration of one full animation cycle
-  final Duration duration;
-
-  /// Whether to animate the gradient (set to false for static)
-  final bool animate;
-
-  /// Optional custom colors (defaults to theme-appropriate colors)
-  final List<Color>? colors;
-
-  /// Duration for smooth transitions when [colors] (or theme brightness)
-  /// changes.
-  final Duration paletteTransitionDuration;
-
-  /// Optional hue shift in degrees applied subtly over time.
-  ///
-  /// This helps gradients feel more "alive" without requiring hardcoded
-  /// multi-palette animations.
-  final double hueShiftDegrees;
-
-  /// Intensity of the animation (0.0 - 1.0)
-  final double intensity;
-
-  const AnimatedGradientBackground({
-    super.key,
-    required this.child,
-    this.duration = const Duration(seconds: 8),
-    this.animate = true,
-    this.colors,
-    this.intensity = 0.3,
-    this.paletteTransitionDuration = const Duration(milliseconds: 900),
-    this.hueShiftDegrees = 10.0,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GeneralBackground(
-      duration: duration,
-      animate: animate,
-      colors: colors,
-      intensity: intensity,
-      paletteTransitionDuration: paletteTransitionDuration,
-      hueShiftDegrees: hueShiftDegrees,
-      child: child,
-    );
-  }
-}
-
 /// A glassmorphism panel widget with blur backdrop and semi-transparent surface.
 /// Perfect for cards, sidebars, and content containers that need depth.
 class LiquidGlassPanel extends StatelessWidget {
@@ -251,14 +135,8 @@ class LiquidGlassPanel extends StatelessWidget {
   /// Padding inside the glass panel
   final EdgeInsetsGeometry? padding;
 
-  /// Margin around the glass panel
-  final EdgeInsetsGeometry? margin;
-
   /// Border radius of the panel
   final BorderRadius? borderRadius;
-
-  /// Blur intensity (defaults to standard)
-  final double blurSigma;
 
   /// Whether to show the border
   final bool showBorder;
@@ -269,29 +147,19 @@ class LiquidGlassPanel extends StatelessWidget {
   /// Callback when tapped
   final VoidCallback? onTap;
 
-  /// Minimum tint opacity to keep in low-power fallback mode.
-  final double fallbackMinOpacity;
-
   /// Force the panel onto the opaque fallback path while preserving canonical
   /// kubus glass tint, border, and shadow handling.
   final bool enableBlur;
-
-  /// Lower bound for both gradient stops; forwarded to [GlassSurface].
-  final double? minimumStopOpacity;
 
   const LiquidGlassPanel({
     super.key,
     required this.child,
     this.padding,
-    this.margin,
     this.borderRadius,
-    this.blurSigma = KubusGlassEffects.blurSigma,
     this.showBorder = true,
     this.backgroundColor,
     this.onTap,
-    this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
     this.enableBlur = true,
-    this.minimumStopOpacity,
   });
 
   @override
@@ -299,20 +167,14 @@ class LiquidGlassPanel extends StatelessWidget {
     final effectiveRadius =
         borderRadius ?? BorderRadius.circular(KubusRadius.lg);
 
-    Widget panel = Container(
-      margin: margin,
-      child: GlassSurface(
-        borderRadius: effectiveRadius,
-        blurSigma: blurSigma,
-        showBorder: showBorder,
-        tintColor: backgroundColor,
-        fallbackMinOpacity: fallbackMinOpacity,
-        enableBlur: enableBlur,
-        minimumStopOpacity: minimumStopOpacity,
-        child: Padding(
-          padding: padding ?? const EdgeInsets.all(KubusSpacing.md),
-          child: child,
-        ),
+    final panel = GlassSurface(
+      borderRadius: effectiveRadius,
+      showBorder: showBorder,
+      tintColor: backgroundColor,
+      enableBlur: enableBlur,
+      child: Padding(
+        padding: padding ?? const EdgeInsets.all(KubusSpacing.md),
+        child: child,
       ),
     );
 
@@ -331,96 +193,17 @@ class LiquidGlassPanel extends StatelessWidget {
   }
 }
 
-/// A card-flavored alias of [LiquidGlassPanel] that uses the app's card radius
-/// and a slightly calmer blur by default.
-///
-/// This is intentionally a thin wrapper so the glass logic stays in one place.
+/// A card-flavored alias of [LiquidGlassPanel], so a surface can be told from
+/// a panel.
 class LiquidGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
-  final EdgeInsetsGeometry? margin;
-  final BorderRadius? borderRadius;
-  final double blurSigma;
-  final bool showBorder;
-  final Color? backgroundColor;
-  final VoidCallback? onTap;
-  final double fallbackMinOpacity;
-  final bool enableBlur;
 
-  const LiquidGlassCard({
-    super.key,
-    required this.child,
-    this.padding,
-    this.margin,
-    this.borderRadius,
-    this.blurSigma = KubusGlassEffects.blurSigmaLight,
-    this.showBorder = true,
-    this.backgroundColor,
-    this.onTap,
-    this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
-    this.enableBlur = true,
-  });
+  const LiquidGlassCard({super.key, required this.child, this.padding});
 
   @override
-  Widget build(BuildContext context) {
-    return LiquidGlassPanel(
-      padding: padding,
-      margin: margin,
-      borderRadius: borderRadius ?? BorderRadius.circular(KubusRadius.md),
-      blurSigma: blurSigma,
-      showBorder: showBorder,
-      backgroundColor: backgroundColor,
-      onTap: onTap,
-      fallbackMinOpacity: fallbackMinOpacity,
-      enableBlur: enableBlur,
-      child: child,
-    );
-  }
-}
-
-/// A lightweight frosted container used for small floating UI (badges, chips,
-/// info panels). Defaults are tuned for compact content.
-class FrostedContainer extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry? padding;
-  final EdgeInsetsGeometry? margin;
-  final BorderRadius? borderRadius;
-  final double blurSigma;
-  final bool showBorder;
-  final Color? backgroundColor;
-  final VoidCallback? onTap;
-  final double fallbackMinOpacity;
-  final bool enableBlur;
-
-  const FrostedContainer({
-    super.key,
-    required this.child,
-    this.padding,
-    this.margin,
-    this.borderRadius,
-    this.blurSigma = KubusGlassEffects.blurSigmaLight,
-    this.showBorder = true,
-    this.backgroundColor,
-    this.onTap,
-    this.fallbackMinOpacity = KubusGlassEffects.fallbackOpaqueOpacity,
-    this.enableBlur = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return LiquidGlassPanel(
-      padding: padding ?? const EdgeInsets.all(KubusSpacing.sm),
-      margin: margin,
-      borderRadius: borderRadius ?? BorderRadius.circular(KubusRadius.sm),
-      blurSigma: blurSigma,
-      showBorder: showBorder,
-      backgroundColor: backgroundColor,
-      onTap: onTap,
-      fallbackMinOpacity: fallbackMinOpacity,
-      enableBlur: enableBlur,
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) =>
+      LiquidGlassPanel(padding: padding, child: child);
 }
 
 /// The content of a sheet on a window wider than a phone: the family panel, as
@@ -485,14 +268,13 @@ class _InSheetPanel extends InheritedWidget {
 /// 21 px gutter, above the keyboard. Use inside `showModalBottomSheet` with a
 /// transparent background, or through `showKubusSheet`.
 ///
-/// [borderRadius], [blurSigma], [showBorder], [fallbackMinOpacity],
-/// [enableBlur] and [backgroundColor] belonged to the glass panel. They are
+/// [borderRadius], [showBorder], [fallbackMinOpacity], [enableBlur] and
+/// [backgroundColor] belonged to the glass panel. They are
 /// accepted and no longer change anything.
 class BackdropGlassSheet extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final BorderRadius? borderRadius;
-  final double blurSigma;
   final Color? backgroundColor;
   final bool showBorder;
   final bool showHandle;
@@ -507,7 +289,6 @@ class BackdropGlassSheet extends StatelessWidget {
     required this.child,
     this.padding,
     this.borderRadius,
-    this.blurSigma = KubusGlassEffects.blurSigmaHeavy,
     this.backgroundColor,
     this.showBorder = true,
     this.showHandle = true,
@@ -561,75 +342,6 @@ class BackdropGlassSheet extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class FrostedModal extends StatelessWidget {
-  final Widget child;
-
-  /// Maximum width of the modal content
-  final double? maxWidth;
-
-  /// Padding inside the modal
-  final EdgeInsetsGeometry? padding;
-
-  /// Whether to close on tap outside
-  final bool barrierDismissible;
-
-  /// Callback when barrier is tapped
-  final VoidCallback? onBarrierTap;
-
-  const FrostedModal({
-    super.key,
-    required this.child,
-    this.maxWidth = 500,
-    this.padding,
-    this.barrierDismissible = true,
-    this.onBarrierTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final useBackdropFilter =
-        GlassCapabilitiesProvider.allowBlurEnabled(context);
-
-    Widget content = Center(
-      child: GestureDetector(
-        onTap: () {}, // Absorb taps on content
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: maxWidth ?? double.infinity,
-          ),
-          child: LiquidGlassPanel(
-            padding: padding ?? const EdgeInsets.all(KubusSpacing.lg),
-            blurSigma: KubusGlassEffects.blurSigmaHeavy,
-            child: child,
-          ),
-        ),
-      ),
-    );
-
-    if (useBackdropFilter) {
-      content = BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: KubusGlassEffects.blurSigmaLight,
-          sigmaY: KubusGlassEffects.blurSigmaLight,
-        ),
-        child: content,
-      );
-    }
-
-    return GestureDetector(
-      onTap: barrierDismissible
-          ? (onBarrierTap ?? () => Navigator.of(context).pop())
-          : null,
-      child: Container(
-        color:
-            scheme.scrim.withValues(alpha: KubusGlassEffects.backdropDimming),
-        child: content,
       ),
     );
   }
@@ -720,10 +432,7 @@ enum KubusDialogSize {
   compact(KubusSizes.dialogWidthMd),
 
   /// Typical forms, settings and report dialogs.
-  standard(532),
-
-  /// Two-column or tabular content that genuinely needs room.
-  wide(KubusSizes.dialogWidthXl);
+  standard(532);
 
   const KubusDialogSize(this.maxWidth);
 
@@ -737,11 +446,9 @@ enum KubusDialogSize {
 /// It closes, with no result, when the account it was opened for leaves
 /// (ruling R55.4). One opened by a guest stays through signing in.
 ///
-/// [backgroundColor], [shape], [blurSigma], [showBorder] and [opaque] belonged
-/// to the glass panel. They are accepted and no longer change anything.
+/// [backgroundColor], [shape] and [opaque] belonged to the glass panel. They are accepted and no longer change anything.
 class KubusAlertDialog extends StatelessWidget {
   final Widget? icon;
-  final EdgeInsetsGeometry? iconPadding;
   final Widget? title;
   final Widget? content;
   final List<Widget>? actions;
@@ -749,17 +456,8 @@ class KubusAlertDialog extends StatelessWidget {
   final ShapeBorder? shape;
   final EdgeInsets? insetPadding;
   final EdgeInsetsGeometry? titlePadding;
-  final EdgeInsetsGeometry? contentPadding;
-  final EdgeInsetsGeometry? actionsPadding;
-  final MainAxisAlignment actionsAlignment;
   final bool scrollable;
-  final double blurSigma;
-  final bool showBorder;
-  final Clip clipBehavior;
   final String? semanticLabel;
-  final double? elevation;
-  final TextStyle? titleTextStyle;
-  final TextStyle? contentTextStyle;
   final bool opaque;
 
   /// False only for a dialog that belongs to sign-in or sign-out itself.
@@ -772,7 +470,6 @@ class KubusAlertDialog extends StatelessWidget {
   const KubusAlertDialog({
     super.key,
     this.icon,
-    this.iconPadding,
     this.title,
     this.content,
     this.actions,
@@ -780,17 +477,8 @@ class KubusAlertDialog extends StatelessWidget {
     this.shape,
     this.insetPadding,
     this.titlePadding,
-    this.contentPadding,
-    this.actionsPadding,
-    this.actionsAlignment = MainAxisAlignment.end,
     this.scrollable = false,
-    this.blurSigma = KubusGlassEffects.blurSigmaHeavy,
-    this.showBorder = true,
-    this.clipBehavior = Clip.hardEdge,
     this.semanticLabel,
-    this.elevation,
-    this.titleTextStyle,
-    this.contentTextStyle,
     this.size = KubusDialogSize.standard,
     this.opaque = false,
     this.closesWithAccount = true,
@@ -824,20 +512,16 @@ class KubusAlertDialog extends StatelessWidget {
             child: Row(
               children: [
                 if (icon != null) ...[
-                  Padding(
-                    padding: iconPadding ?? EdgeInsets.zero,
-                    child: IconTheme(
-                      data: IconThemeData(color: colors.ink, size: 24),
-                      child: icon!,
-                    ),
+                  IconTheme(
+                    data: IconThemeData(color: colors.ink, size: 24),
+                    child: icon!,
                   ),
                   if (title != null) const SizedBox(width: KubusSpace.s13),
                 ],
                 if (title != null)
                   Expanded(
                     child: DefaultTextStyle.merge(
-                      style: titleTextStyle ??
-                          type.body.copyWith(fontWeight: FontWeight.w800),
+                      style: type.body.copyWith(fontWeight: FontWeight.w800),
                       child: Semantics(
                         namesRoute:
                             named && theme.platform != TargetPlatform.iOS,
@@ -856,11 +540,10 @@ class KubusAlertDialog extends StatelessWidget {
             fit: FlexFit.loose,
             child: KubusScrollEdges(
               child: SingleChildScrollView(
-                padding: contentPadding ??
-                    EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0, pad,
-                        hasActions ? 0 : pad),
+                padding: EdgeInsets.fromLTRB(pad, titleWidget == null ? pad : 0,
+                    pad, hasActions ? 0 : pad),
                 child: DefaultTextStyle.merge(
-                  style: contentTextStyle ?? type.body,
+                  style: type.body,
                   child: content!,
                 ),
               ),
@@ -870,19 +553,15 @@ class KubusAlertDialog extends StatelessWidget {
     final actionsWidget = !hasActions
         ? null
         : Padding(
-            padding: actionsPadding ??
-                EdgeInsets.fromLTRB(
-                    pad,
-                    content == null ? KubusSpace.s21 : KubusSpace.s34,
-                    pad,
-                    pad),
+            padding: EdgeInsets.fromLTRB(pad,
+                content == null ? KubusSpace.s21 : KubusSpace.s34, pad, pad),
             child: Theme(
               data: actionTheme(context),
               // OverflowBar keeps actions on one row while they fit and stacks
               // them when they do not, so a long localized label on a phone is
               // never clipped by the dialog edge.
               child: OverflowBar(
-                alignment: actionsAlignment,
+                alignment: MainAxisAlignment.end,
                 overflowAlignment: OverflowBarAlignment.end,
                 spacing: KubusSpace.s13,
                 overflowSpacing: KubusSpace.s8,
@@ -945,7 +624,7 @@ class KubusAlertDialog extends StatelessWidget {
             onTap: () {},
             child: Material(
               color: colors.ground,
-              clipBehavior: clipBehavior,
+              clipBehavior: Clip.hardEdge,
               child: body,
             ),
           ),

@@ -75,14 +75,12 @@ product URL.
 Refactor `art.kubus-backend/src/services/seoPublicPagesService.js` so entity
 responses render the same hierarchy as the corresponding app detail.
 
-Current implementation evidence: `seoPublicPagesService.js` uses Inter, an
-independent header/footer, rounded hero/related cards and strings such as
-“Explore this artwork” and “Open interactive artist profile”. The target is
-PRODUCT composition, not WORLD's editorial two-thirds layout. The current
-backend `seoPublicPagesRepository.js` can select
-`COALESCE(profile.display_name, profile.username, artwork.artist_name)`;
-that can show an uploader as artist. The normalized presentation must keep
-**artwork authorship** (artist/attributed/unknown), **platform contribution**
+Today the server page is set in Sofia Sans. Artwork pages have their own compact
+header; the other pages use the shared family header and footer. The artist shown
+is the linked artist's credited name, then the recorded artist name, then the
+linked artist profile's name, never the uploader's. The target is PRODUCT
+composition, not WORLD's editorial two-thirds layout. The normalized presentation
+must keep **artwork authorship** (artist/attributed/unknown), **platform contribution**
 (uploaded/documented/managed by) and **provenance** (source URL/ID,
 verification, image photographer/Commons credit) separate. Missing authorship
 stays unknown; do not infer it from the account.

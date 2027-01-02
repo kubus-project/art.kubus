@@ -1,11 +1,9 @@
-import 'package:flutter/material.dart';
 
 /// Task model representing a discovery task tied to achievements
 class Task {
   final String id;
   final String name;
   final String description;
-  final IconData icon;
   final String category;
   final List<String>
       achievementIds; // Achievements that contribute to this task
@@ -17,37 +15,12 @@ class Task {
     required this.id,
     required this.name,
     required this.description,
-    required this.icon,
     required this.category,
     required this.achievementIds,
     this.priority = 0,
     this.isUnlocked = true,
     this.unlockedByTaskId,
   });
-
-  Task copyWith({
-    String? id,
-    String? name,
-    String? description,
-    IconData? icon,
-    String? category,
-    List<String>? achievementIds,
-    int? priority,
-    bool? isUnlocked,
-    String? unlockedByTaskId,
-  }) {
-    return Task(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      description: description ?? this.description,
-      icon: icon ?? this.icon,
-      category: category ?? this.category,
-      achievementIds: achievementIds ?? this.achievementIds,
-      priority: priority ?? this.priority,
-      isUnlocked: isUnlocked ?? this.isUnlocked,
-      unlockedByTaskId: unlockedByTaskId ?? this.unlockedByTaskId,
-    );
-  }
 }
 
 /// Task progress model
@@ -99,7 +72,6 @@ const List<Task> allTasks = [
     id: 'discover_local_art',
     name: 'Discover Local Art',
     description: 'Find and explore artworks in your area',
-    icon: Icons.explore,
     category: 'Exploration',
     achievementIds: ['first_discovery', 'art_explorer'],
     priority: 1,
@@ -108,7 +80,6 @@ const List<Task> allTasks = [
     id: 'visit_museums',
     name: 'Visit Museums',
     description: 'Explore different galleries and museums',
-    icon: Icons.museum,
     category: 'Exploration',
     achievementIds: ['gallery_visitor', 'event_attendee'],
     priority: 2,
@@ -117,7 +88,6 @@ const List<Task> allTasks = [
     id: 'ar_experiences',
     name: 'AR Experiences',
     description: 'View artworks using augmented reality',
-    icon: Icons.view_in_ar,
     category: 'AR Exploration',
     achievementIds: ['first_ar_view', 'ar_enthusiast'],
     priority: 3,
@@ -126,7 +96,6 @@ const List<Task> allTasks = [
     id: 'artist_interactions',
     name: 'Artist Interactions',
     description: 'Connect and interact with artists',
-    icon: Icons.people,
     category: 'Community',
     achievementIds: ['first_post', 'first_comment'],
     priority: 4,
@@ -135,7 +104,6 @@ const List<Task> allTasks = [
     id: 'build_collection',
     name: 'Build Collection',
     description: 'Create your personal art collection',
-    icon: Icons.collections,
     category: 'Collection',
     achievementIds: ['first_nft_mint', 'nft_collector'],
     priority: 5,
@@ -146,7 +114,6 @@ const List<Task> allTasks = [
     id: 'become_ar_master',
     name: 'Become AR Master',
     description: 'Master augmented reality art viewing',
-    icon: Icons.auto_awesome,
     category: 'AR Exploration',
     achievementIds: ['ar_pro'],
     priority: 6,
@@ -157,7 +124,6 @@ const List<Task> allTasks = [
     id: 'world_traveler',
     name: 'Become an Art Master',
     description: 'Discover 50 artworks',
-    icon: Icons.public,
     category: 'Exploration',
     achievementIds: ['art_master'],
     priority: 7,
@@ -168,7 +134,6 @@ const List<Task> allTasks = [
     id: 'community_leader',
     name: 'Community Leader',
     description: 'Become a leader in the art community',
-    icon: Icons.star,
     category: 'Community',
     achievementIds: ['community_builder', 'influencer'],
     priority: 8,
@@ -179,7 +144,6 @@ const List<Task> allTasks = [
     id: 'mega_collector',
     name: 'Archive Supporter',
     description: 'Complete 5 digital edition interactions',
-    icon: Icons.collections_bookmark,
     category: 'Collection',
     achievementIds: ['nft_trader'],
     priority: 9,
@@ -190,7 +154,6 @@ const List<Task> allTasks = [
     id: 'web3_patron',
     name: 'Web3 Art Patron',
     description: 'Support artists through Web3 technologies',
-    icon: Icons.volunteer_activism,
     category: 'Web3',
     achievementIds: ['art_supporter'],
     priority: 10,

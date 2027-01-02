@@ -1,3 +1,5 @@
+import '../utils/record_values.dart';
+
 class UserPresenceLastVisited {
   final String type; // artwork | exhibition | collection | event
   final String id;
@@ -21,8 +23,14 @@ class UserPresenceLastVisited {
     return UserPresenceLastVisited(
       type: (json['type'] ?? '').toString(),
       id: (json['id'] ?? '').toString(),
-      visitedAt: _parseDate(json['visitedAt'] ?? json['visited_at']),
-      expiresAt: _parseDate(json['expiresAt'] ?? json['expires_at']),
+      visitedAt: RecordValues.date(
+        json['visitedAt'] ?? json['visited_at'],
+        trim: true,
+      ),
+      expiresAt: RecordValues.date(
+        json['expiresAt'] ?? json['expires_at'],
+        trim: true,
+      ),
     );
   }
 
@@ -42,7 +50,6 @@ class UserPresenceLastVisited {
 
 enum PresenceSource {
   unknown,
-  cache,
   api,
   socket,
   localOptimistic,
@@ -86,14 +93,21 @@ class UserPresenceEntry {
       exists: json['exists'] == true,
       visible: json['visible'] == true,
       isOnline: _parseBoolNullable(json['isOnline'] ?? json['is_online']),
-      lastSeenAt: _parseDate(json['lastSeenAt'] ?? json['last_seen_at']),
-      observedAt: _parseDate(
+      lastSeenAt: RecordValues.date(
+        json['lastSeenAt'] ?? json['last_seen_at'],
+        trim: true,
+      ),
+      observedAt: RecordValues.date(
             json['observedAt'] ??
                 json['observed_at'] ??
                 json['updatedAt'] ??
                 json['updated_at'],
+            trim: true,
           ) ??
-          _parseDate(json['lastSeenAt'] ?? json['last_seen_at']),
+          RecordValues.date(
+            json['lastSeenAt'] ?? json['last_seen_at'],
+            trim: true,
+          ),
       source: _parsePresenceSource(json['source']) ?? PresenceSource.api,
       lastVisited: lastVisited,
       lastVisitedTitle:
@@ -101,10 +115,7 @@ class UserPresenceEntry {
     );
   }
 
-  bool isFreshOnline({
-    DateTime? now,
-    Duration maxAge = freshOnlineWindow,
-  }) {
+  bool isFreshOnline({DateTime? now}) {
     if (!visible) return false;
     if (isOnline != true) return false;
 
@@ -115,7 +126,7 @@ class UserPresenceEntry {
     if (reference.isAfter(current.add(const Duration(seconds: 5)))) {
       return true;
     }
-    return current.difference(reference) <= maxAge;
+    return current.difference(reference) <= freshOnlineWindow;
   }
 
   bool isNewerThan(UserPresenceEntry other) {
@@ -158,23 +169,19 @@ class UserPresenceEntry {
     String? walletAddress,
     bool? exists,
     bool? visible,
-    bool? isOnline,
-    DateTime? lastSeenAt,
     DateTime? observedAt,
     PresenceSource? source,
-    UserPresenceLastVisited? lastVisited,
-    String? lastVisitedTitle,
   }) {
     return UserPresenceEntry(
       walletAddress: walletAddress ?? this.walletAddress,
       exists: exists ?? this.exists,
       visible: visible ?? this.visible,
-      isOnline: isOnline ?? this.isOnline,
-      lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+      isOnline: isOnline,
+      lastSeenAt: lastSeenAt,
       observedAt: observedAt ?? this.observedAt,
       source: source ?? this.source,
-      lastVisited: lastVisited ?? this.lastVisited,
-      lastVisitedTitle: lastVisitedTitle ?? this.lastVisitedTitle,
+      lastVisited: lastVisited,
+      lastVisitedTitle: lastVisitedTitle,
     );
   }
 
@@ -205,14 +212,6 @@ class UserPresenceEntry {
         lastVisited,
         lastVisitedTitle,
       );
-}
-
-DateTime? _parseDate(dynamic value) {
-  if (value == null) return null;
-  if (value is DateTime) return value;
-  final raw = value.toString().trim();
-  if (raw.isEmpty) return null;
-  return DateTime.tryParse(raw);
 }
 
 bool? _parseBoolNullable(dynamic value) {

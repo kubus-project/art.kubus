@@ -63,7 +63,7 @@ Future<void> _pump(
         home: Scaffold(
           body: SingleChildScrollView(
             child: CommunityPostCard(
-              homePanel: true,
+              profileRow: true,
               post: post,
               accentColor: KubusColorRoles.light.active,
               onOpenPostDetail: (_) {},

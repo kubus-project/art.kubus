@@ -46,19 +46,6 @@ class _FakeMapLayersController implements MapLayersController {
   }
 
   @override
-  Future<void> addFillLayer(String sourceId, String layerId,
-      ml.FillLayerProperties properties) async {}
-
-  @override
-  Future<void> addFillExtrusionLayer(
-    String sourceId,
-    String layerId,
-    ml.FillExtrusionLayerProperties properties,
-  ) async {
-    _record('addFillExtrusionLayer:$sourceId:$layerId');
-  }
-
-  @override
   Future<void> addSymbolLayer(
     String sourceId,
     String layerId,
@@ -296,7 +283,6 @@ void main() {
         'missing_layer',
         ml.CircleLayerProperties(circleRadius: 6),
       );
-      await manager.safeSetPaintProperty('missing_layer', 'circle-radius', 6);
       await manager.safeSetLayoutProperty(
         'missing_layer',
         'visibility',

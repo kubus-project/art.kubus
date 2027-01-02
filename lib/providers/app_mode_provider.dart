@@ -6,32 +6,18 @@ import '../services/public_action_outbox_service.dart';
 import '../services/public_fallback_service.dart';
 
 class AppModeProvider extends ChangeNotifier {
-  AppModeProvider({
-    PublicFallbackService? fallbackService,
-    PublicActionOutboxService? outboxService,
-  })  : _fallbackService = fallbackService ?? PublicFallbackService(),
-        _outboxService = outboxService ?? PublicActionOutboxService() {
+  AppModeProvider({PublicFallbackService? fallbackService})
+      : _fallbackService = fallbackService ?? PublicFallbackService() {
     _fallbackService.addListener(_handleDependencyChanged);
     _outboxService.addListener(_handleDependencyChanged);
   }
 
   final PublicFallbackService _fallbackService;
-  final PublicActionOutboxService _outboxService;
+  final PublicActionOutboxService _outboxService = PublicActionOutboxService();
   Future<void>? _initializeFuture;
 
   AppRuntimeMode get mode => _fallbackService.mode;
-  bool get isLiveMode => mode == AppRuntimeMode.live;
   bool get isIpfsFallbackMode => mode == AppRuntimeMode.ipfsFallback;
-  int get queuedActionCount => _outboxService.queuedActionCount;
-
-  String? get statusLabel {
-    switch (mode) {
-      case AppRuntimeMode.live:
-        return null;
-      case AppRuntimeMode.ipfsFallback:
-        return 'Public snapshot fallback active';
-    }
-  }
 
   String unavailableMessageFor(String featureLabel) {
     final label = featureLabel.trim().isEmpty ? 'This feature' : featureLabel;

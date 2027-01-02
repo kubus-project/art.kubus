@@ -125,6 +125,7 @@ the spatial-memory work that was prepared for 0.8.0 earlier.
   tiles and settings (`docs/evidence/product-v5-tile-system`) and the final
   hardening captures of auth, Node and selected flows
   (`docs/evidence/product-v5-final-hardening`). None of it is production data.
+  Those pictures are in the Git history before the change that removed them.
 - Google Play publication is a separate step and is not part of this release.
 
 ## Verification and deployment

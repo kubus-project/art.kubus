@@ -54,14 +54,12 @@ class AttendanceProximitySnapshot {
 }
 
 class AttendanceChallengeDto {
-  final String markerId;
   final bool alreadyAttended;
   final DateTime? attendedAt;
   final String challengeToken;
   final DateTime expiresAt;
 
   const AttendanceChallengeDto({
-    required this.markerId,
     required this.alreadyAttended,
     required this.challengeToken,
     required this.expiresAt,
@@ -76,7 +74,6 @@ class AttendanceChallengeDto {
     final attendedAtRaw =
         (data['attendedAt'] ?? data['attended_at'])?.toString();
     return AttendanceChallengeDto(
-      markerId: (data['markerId'] ?? data['marker_id'] ?? '').toString(),
       alreadyAttended:
           (data['alreadyAttended'] ?? data['already_attended']) == true,
       attendedAt:
@@ -100,7 +97,6 @@ class AttendanceConfirmDto {
   final List<UnifiedAttestation> attestations;
   final Map<String, dynamic>? poap;
   final Map<String, dynamic>? kub8;
-  final Map<String, dynamic>? subject;
 
   const AttendanceConfirmDto({
     required this.attendanceRecorded,
@@ -110,7 +106,6 @@ class AttendanceConfirmDto {
     required this.attestations,
     this.poap,
     this.kub8,
-    this.subject,
     this.achievementProgress = const <Map<String, dynamic>>[],
   });
 
@@ -212,9 +207,6 @@ class AttendanceConfirmDto {
           : null,
       kub8: (data['kub8'] is Map)
           ? Map<String, dynamic>.from(data['kub8'] as Map)
-          : null,
-      subject: (data['subject'] is Map)
-          ? Map<String, dynamic>.from(data['subject'] as Map)
           : null,
     );
   }
@@ -534,7 +526,6 @@ class AttendanceProvider extends ChangeNotifier {
 
       // Mark locally as attended so the UI can become idempotent immediately.
       state.challenge = AttendanceChallengeDto(
-        markerId: id,
         alreadyAttended: true,
         attendedAt: challenge.attendedAt ?? DateTime.now().toUtc(),
         challengeToken: challenge.challengeToken,

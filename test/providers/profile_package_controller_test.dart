@@ -7,8 +7,10 @@ import 'package:art_kubus/models/achievement_progress.dart';
 import 'package:art_kubus/models/achievements.dart' as achievements;
 import 'package:art_kubus/models/profile_package.dart';
 import 'package:art_kubus/models/profile_identity_data.dart';
+import 'package:art_kubus/models/stats/stats_models.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/providers/profile_package_controller.dart';
+import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/services/account_cache_store.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
@@ -112,6 +114,38 @@ void main() {
     controller.dispose();
   });
 
+  test('settled follow matches the canonical target and profile row id', () {
+    final profile = User(
+      id: 'profile-row-id',
+      name: 'Controller Profile',
+      username: 'controller.profile',
+      bio: '',
+      followersCount: 1,
+      followingCount: 2,
+      postsCount: 3,
+      isFollowing: false,
+      isVerified: false,
+      joinedDate: 'Joined 5/2026',
+      walletAddress: wallet,
+    );
+    final controller = ProfilePackageController(walletAddress: wallet);
+    controller.applyCritical(
+      _critical(wallet: wallet, title: 'Backend Milestone', user: profile),
+    );
+
+    expect(controller.matchesSettledFollowTarget(' $wallet ', profile), isTrue);
+    expect(
+      controller.matchesSettledFollowTarget('profile-row-id', profile),
+      isTrue,
+    );
+    expect(
+      controller.matchesSettledFollowTarget('other-profile-id', profile),
+      isFalse,
+    );
+
+    controller.dispose();
+  });
+
   test('background refresh replaces critical package atomically', () async {
     final cached = _critical(wallet: wallet, title: 'Old Backend Milestone');
     final controller = ProfilePackageController(
@@ -166,8 +200,8 @@ void main() {
     final base58Filter = ProfilePostAuthorFilter(authorWallet: wallet);
     final unnamed = CommunityPost(
       id: 'unnamed-post',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-        const <String, dynamic>{},
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+        const {'author': <String, dynamic>{}},
         fallbackLabel: 'Unknown author',
       ),
       content: 'Post without a named wallet',
@@ -210,6 +244,61 @@ void main() {
     expect(await oldStatusRead, isNull);
     expect(controller.user!.isFollowing, isTrue);
     controller.dispose();
+  });
+
+  test('disposed profile stats reads cannot enter the next account cache',
+      () async {
+    for (final heldRead in const <int>[1, 2]) {
+      AccountIdentity.setAccountKey('stats-account-A-$heldRead');
+      final target = User(
+        id: wallet,
+        name: 'Controller Profile',
+        username: 'controller.profile',
+        bio: '',
+        followersCount: 1,
+        followingCount: 2,
+        postsCount: 3,
+        isFollowing: true,
+        isVerified: false,
+        joinedDate: 'Joined 5/2026',
+        walletAddress: wallet,
+      );
+      final stats = _DeferredStatsProvider(
+        autoCompleteAfterFirst: heldRead == 1,
+      );
+      final controller = ProfilePackageController(
+        walletAddress: target.id,
+        initialPackage: ProfilePackage(user: target, isComplete: true),
+      );
+
+      final pending = controller.loadStats(
+        statsProvider: stats,
+        forceRefresh: true,
+      );
+      await stats.readStarted(1);
+      if (heldRead == 2) {
+        stats.completeRead(1, _statsSnapshot(target.id));
+        await stats.readStarted(2);
+      }
+
+      controller.dispose();
+      AccountIdentity.setAccountKey('stats-account-B-$heldRead');
+      final nextAccountUser = target.copyWith(
+        isFollowing: false,
+        followersCount: 73,
+        followingCount: 29,
+      );
+      UserService.setUsersInCache(<User>[nextAccountUser]);
+
+      stats.completeRead(heldRead, _statsSnapshot(target.id));
+      await pending;
+
+      final cached = UserService.getCachedUser(target.id)!;
+      expect(cached.isFollowing, isFalse, reason: 'held read $heldRead');
+      expect(cached.followersCount, 73, reason: 'held read $heldRead');
+      expect(cached.followingCount, 29, reason: 'held read $heldRead');
+      stats.dispose();
+    }
   });
 
   test('identity change reloads follow state for the newly committed account',
@@ -443,21 +532,6 @@ void main() {
     expect(statusReads, 1);
     expect(controller.isFollowPending, isFalse);
     expect(controller.user!.isFollowing, isTrue);
-    controller.dispose();
-  });
-
-  test('posts patch preserves achievement definitions', () {
-    final controller = ProfilePackageController(walletAddress: wallet);
-    controller.applyCritical(
-      _critical(wallet: wallet, title: 'Backend Milestone'),
-    );
-
-    controller.patchPosts(<CommunityPost>[_post(wallet: wallet)]);
-
-    expect(controller.posts.single.id, 'post-1');
-    expect(controller.package!.achievementDefinitions.single.title,
-        'Backend Milestone');
-
     controller.dispose();
   });
 
@@ -1611,7 +1685,6 @@ void main() {
         initialCriticalPackageFuture:
             Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>.value(
           const PublicEntityTransientFailure<ProfileCriticalPackage>(
-            reason: 'rate limited',
             statusCode: 429,
           ),
         ),
@@ -1711,10 +1784,12 @@ ProfileCriticalPackage _critical({
 CommunityPost _post({required String wallet}) {
   return CommunityPost(
     id: 'post-1',
-    authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+    authorIdentityData: ProfileIdentityData.fromIdentityPayload(
       {
-        'walletAddress': wallet,
-        'displayName': 'Controller Profile',
+        'author': {
+          'walletAddress': wallet,
+          'displayName': 'Controller Profile',
+        }
       },
       fallbackLabel: 'Unknown author',
     ),
@@ -1722,6 +1797,63 @@ CommunityPost _post({required String wallet}) {
     timestamp: DateTime.now(),
   );
 }
+
+class _DeferredStatsProvider extends StatsProvider {
+  _DeferredStatsProvider({this.autoCompleteAfterFirst = false});
+
+  final bool autoCompleteAfterFirst;
+  final List<Completer<void>> _started = <Completer<void>>[
+    Completer<void>(),
+    Completer<void>(),
+  ];
+  final List<Completer<StatsSnapshot?>> _reads = <Completer<StatsSnapshot?>>[];
+
+  Future<void> readStarted(int read) => _started[read - 1].future;
+
+  void completeRead(int read, StatsSnapshot snapshot) {
+    _reads[read - 1].complete(snapshot);
+  }
+
+  @override
+  Future<StatsSnapshot?> ensureSnapshot({
+    required String entityType,
+    required String entityId,
+    List<String> metrics = const <String>[],
+    String scope = 'public',
+    String? groupBy,
+    bool forceRefresh = false,
+  }) {
+    final read = Completer<StatsSnapshot?>();
+    _reads.add(read);
+    final index = _reads.length - 1;
+    if (!_started[index].isCompleted) _started[index].complete();
+    if (autoCompleteAfterFirst && index > 0) {
+      return Future<StatsSnapshot?>.value(_statsSnapshot(entityId));
+    }
+    return read.future;
+  }
+}
+
+StatsSnapshot _statsSnapshot(String entityId) => StatsSnapshot(
+      entityType: 'user',
+      entityId: entityId,
+      scope: 'public',
+      metrics: const <String>[
+        'posts',
+        'followers',
+        'following',
+        'authoredArtworks',
+        'documentedArtworks',
+      ],
+      counters: const <String, int>{
+        'posts': 900,
+        'followers': 901,
+        'following': 902,
+        'authoredArtworks': 903,
+        'documentedArtworks': 904,
+      },
+      generatedAt: DateTime.utc(2027, 1, 2),
+    );
 
 http.Response _mockProfilePackageResponse(
   http.Request request, {

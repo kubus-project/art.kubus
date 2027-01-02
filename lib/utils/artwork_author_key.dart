@@ -45,7 +45,6 @@ class ArtworkAuthorKey {
   }
 
   bool get isWallet => wallet != null;
-  bool get isPublicProfile => profileId != null;
 
   /// Cache key. Wallets are canonical, as the wallet cache has always been.
   String get cacheKey {

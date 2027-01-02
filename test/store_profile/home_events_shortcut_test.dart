@@ -79,7 +79,6 @@ class _HomeRails extends PromotionProvider {
   List<HomeRail> get homeRails => <HomeRail>[
         HomeRail(
           entityType: PromotionEntityType.institution,
-          rail: 'institutions',
           label: 'Institutions',
           items: items,
         ),
@@ -304,7 +303,6 @@ void main() {
               id: 'institution-$index',
               entityType: PromotionEntityType.institution,
               title: 'Institution $index',
-              stats: const <String, dynamic>{},
               promotion: const PromotionMetadata(),
               raw: const <String, dynamic>{},
             ),
@@ -392,7 +390,6 @@ void main() {
           id: 'home-institution',
           entityType: PromotionEntityType.institution,
           title: 'Institution',
-          stats: const <String, dynamic>{},
           promotion: const PromotionMetadata(),
           raw: const <String, dynamic>{},
         ),

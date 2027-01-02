@@ -8,10 +8,6 @@ import 'package:art_kubus/services/account_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeMarkerApi implements MarkerBackendApi {
-  @override
-  Future<List<ArtMarker>> getArtMarkersByArtwork(String artworkId) =>
-      Future<List<ArtMarker>>.value(const <ArtMarker>[]);
-
   _FakeMarkerApi({this.token = 'token'});
 
   @override
@@ -91,12 +87,10 @@ class _FakeMarkerApi implements MarkerBackendApi {
 StreetArtClaim _claim(String id, String markerId) {
   return StreetArtClaim(
     id: id,
-    markerId: markerId,
     claimantWallet: 'wallet_2',
     reason: 'I painted this mural and can verify location/time.',
     status: StreetArtClaimStatus.pendingOwnerReview,
     reviewStage: StreetArtClaimStage.ownerReview,
-    createdAt: DateTime.utc(2025, 1, 1),
   );
 }
 
@@ -135,7 +129,6 @@ void main() {
     final submission = provider.submitClaim(
       markerId: 'marker-reload',
       reason: 'I am the original artist of this wall piece.',
-      refresh: true,
     );
     for (var index = 0; index < 8 && api.getClaimsCalls == 0; index++) {
       await Future<void>.delayed(Duration.zero);
@@ -157,7 +150,6 @@ void main() {
       markerId: 'marker-reload',
       claimId: 'claim-existing',
       action: StreetArtClaimReviewAction.approve,
-      refresh: true,
     );
     for (var index = 0; index < 8 && api.getClaimsCalls < 2; index++) {
       await Future<void>.delayed(Duration.zero);
@@ -240,7 +232,6 @@ void main() {
     final created = await provider.submitClaim(
       markerId: 'marker_2',
       reason: 'I am the original artist of this wall piece.',
-      refresh: true,
     );
 
     expect(created, isNotNull);
@@ -259,13 +250,10 @@ void main() {
 
     api.reviewClaimResult = StreetArtClaim(
       id: 'claim_3',
-      markerId: 'marker_3',
       claimantWallet: 'wallet_2',
       reason: 'I painted this mural and can verify location/time.',
       status: StreetArtClaimStatus.approved,
       reviewStage: StreetArtClaimStage.resolved,
-      createdAt: DateTime.utc(2025, 1, 1),
-      resolvedAt: DateTime.utc(2025, 1, 2),
     );
     api.getClaimsResult = <StreetArtClaim>[api.reviewClaimResult!];
 
@@ -273,7 +261,6 @@ void main() {
       markerId: 'marker_3',
       claimId: 'claim_3',
       action: StreetArtClaimReviewAction.approve,
-      refresh: true,
     );
 
     expect(updated, isNotNull);

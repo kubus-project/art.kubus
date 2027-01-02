@@ -71,7 +71,9 @@ class SocketService {
     if (!kDebugMode) return;
     try {
       debugPrint('SocketService: ${DateTime.now().toIso8601String()} - $msg');
-    } catch (_) {}
+    } catch (_) {
+      // Debug logging must not interrupt socket state changes.
+    }
   }
 
   void _logEventDetails(String eventName, Map<String, dynamic> payload) {
@@ -243,7 +245,7 @@ class SocketService {
 
       _socket!.onDisconnect((_) {
         _log('Disconnected');
-        _resolveAllPendingSubscriptionAcks(false);
+        _resolveAllPendingSubscriptionAcks();
         _subscribedConversations.clear();
         final c = _connectCompleter;
         if (c != null && !c.isCompleted) c.complete(false);
@@ -257,7 +259,7 @@ class SocketService {
           _handleAccountInactive();
           return;
         }
-        _resolveAllPendingSubscriptionAcks(false);
+        _resolveAllPendingSubscriptionAcks();
         final c = _connectCompleter;
         if (c != null && !c.isCompleted) c.complete(false);
         _connectCompleter = null;
@@ -297,20 +299,6 @@ class SocketService {
     return _subscribedConversations.contains(conversationId);
   }
 
-  Stream<Map<String, dynamic>> get onMessageReceived =>
-      _messageController.stream;
-  Stream<Map<String, dynamic>> get onMessageRead =>
-      _messageReadController.stream;
-  Stream<Map<String, dynamic>> get onConversationMemberRead =>
-      _conversationMemberReadController.stream;
-  Stream<Map<String, dynamic>> get onNotification =>
-      _notificationController.stream;
-  Stream<Map<String, dynamic>> get onUnreadSummary =>
-      _unreadSummaryController.stream;
-  Stream<Map<String, dynamic>> get onCollab => _collabController.stream;
-  Stream<Map<String, dynamic>> get onPostCreated => _postController.stream;
-  Stream<Map<String, dynamic>> get onMarkerCreated => _markerController.stream;
-
   void addPostListener(NotificationCallback cb) =>
       _addToListeners(_postListeners, cb);
 
@@ -320,15 +308,11 @@ class SocketService {
   void addMarkerListener(NotificationCallback cb) =>
       _addToListeners(_markerListeners, cb);
 
-  void removeMarkerListener(NotificationCallback cb) =>
-      _removeFromListeners(_markerListeners, cb);
-
   /// Connects and attempts to subscribe, resolving when subscription is confirmed or rejects on timeout/error
   Future<bool> connectAndSubscribe(
     String baseUrl,
     String walletAddress, {
     String? accountId,
-    Duration timeout = const Duration(seconds: 6),
   }) async {
     try {
       final connected = await connect(baseUrl);
@@ -336,7 +320,6 @@ class SocketService {
       return await _subscribeUserWithAck(
         walletAddress,
         accountId: accountId,
-        timeout: timeout,
       );
     } catch (e) {
       _log('connectAndSubscribe error: $e');
@@ -364,7 +347,6 @@ class SocketService {
   Future<bool> _subscribeUserWithAck(
     String walletAddress, {
     String? accountId,
-    Duration timeout = const Duration(seconds: 6),
   }) async {
     final roomWallet = walletAddress.trim();
     final previousWallet = (_currentSubscribedWallet ?? '').trim();
@@ -415,7 +397,6 @@ class SocketService {
     final attempt = ++_personalSubscribeAttempt;
     final ok = await _awaitSubscriptionAck(
       room: expectedRoom,
-      timeout: timeout,
       emitRequest: () {
         _socket!.emit('subscribe:user', identity);
         _log(
@@ -510,10 +491,14 @@ class SocketService {
               if (parsed is Map<String, dynamic>) {
                 return Map<String, dynamic>.from(parsed);
               }
-            } catch (_) {}
+            } catch (_) {
+              // Invalid optional room payloads are ignored.
+            }
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Malformed socket payloads have no room to acknowledge.
+      }
       return null;
     }
 
@@ -538,13 +523,15 @@ class SocketService {
     _socket!.on('subscribe:error', (payload) {
       try {
         _log('subscribe:error payload=$payload');
-      } catch (_) {}
+      } catch (_) {
+        // Subscription failure handling still resolves pending acknowledgements.
+      }
       final room = _extractSubscriptionRoom(payload);
       if (room != null && room.isNotEmpty) {
         _resolvePendingSubscriptionAck(room, false);
         return;
       }
-      _resolveAllPendingSubscriptionAcks(false);
+      _resolveAllPendingSubscriptionAcks();
     });
 
     _socket!.on('notification:new', (data) {
@@ -1055,10 +1042,7 @@ class SocketService {
   }
 
   /// Subscribe to a conversation room so the client receives message/read/member events
-  Future<bool> subscribeConversation(
-    String conversationId, {
-    Duration timeout = const Duration(seconds: 6),
-  }) async {
+  Future<bool> subscribeConversation(String conversationId) async {
     if (_socket == null || !_socket!.connected) {
       _log('Cannot subscribe to conversation - socket not connected');
       return false;
@@ -1071,7 +1055,6 @@ class SocketService {
     }
     final ok = await _awaitSubscriptionAck(
       room: 'conversation:$nid',
-      timeout: timeout,
       emitRequest: () => _socket!.emit('subscribe:conversation', nid),
     );
     if (ok == true) {
@@ -1101,7 +1084,9 @@ class SocketService {
     for (final id in ids) {
       try {
         _socket!.emit('leave:conversation', id);
-      } catch (_) {}
+      } catch (_) {
+        // Local conversation state clears even if the leave emit fails.
+      }
       _resolvePendingSubscriptionAck('conversation:$id', false);
     }
     _subscribedConversations.clear();
@@ -1120,7 +1105,7 @@ class SocketService {
     final pending = _connectCompleter;
     if (pending != null && !pending.isCompleted) pending.complete(false);
     disconnect();
-    unawaited(BackendApiService().reportAccountInactive(source: 'SOCKET'));
+    unawaited(BackendApiService().reportAccountInactive());
   }
 
   @visibleForTesting
@@ -1172,7 +1157,7 @@ class SocketService {
   void debugHandleConnectForTesting() => _handleConnected();
 
   void disconnect() {
-    _resolveAllPendingSubscriptionAcks(false);
+    _resolveAllPendingSubscriptionAcks();
     _socket?.disconnect();
     _socket = null;
     _socketBaseUrl = null;
@@ -1214,7 +1199,6 @@ class SocketService {
   Future<bool> _awaitSubscriptionAck({
     required String room,
     required void Function() emitRequest,
-    required Duration timeout,
   }) async {
     _resolvePendingSubscriptionAck(room, false);
     final completer = Completer<bool>();
@@ -1222,7 +1206,7 @@ class SocketService {
     pending = _PendingSubscriptionAck(
       room: room,
       completer: completer,
-      timeoutTimer: Timer(timeout, () {
+      timeoutTimer: Timer(const Duration(seconds: 6), () {
         if (!completer.isCompleted) {
           completer.complete(false);
         }
@@ -1267,7 +1251,9 @@ class SocketService {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Unrecognized room payload fields are omitted from the result.
+    }
     return found;
   }
 
@@ -1282,7 +1268,9 @@ class SocketService {
           return decoded['room'].toString();
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // An unrecognized room payload returns null to the caller.
+    }
     return null;
   }
 
@@ -1295,11 +1283,11 @@ class SocketService {
     }
   }
 
-  void _resolveAllPendingSubscriptionAcks(bool ok) {
+  void _resolveAllPendingSubscriptionAcks() {
     if (_pendingSubscriptionAcks.isEmpty) return;
     final rooms = _pendingSubscriptionAcks.keys.toList(growable: false);
     for (final room in rooms) {
-      _resolvePendingSubscriptionAck(room, ok);
+      _resolvePendingSubscriptionAck(room, false);
     }
   }
 }

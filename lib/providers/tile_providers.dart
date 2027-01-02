@@ -42,10 +42,6 @@ class TileProviders with WidgetsBindingObserver {
     return GridUtils.snapToVisibleGrid(position, cameraZoom);
   }
 
-  LatLng snapToGrid(LatLng position, double gridLevel) {
-    return GridUtils.snapToGrid(position, gridLevel);
-  }
-
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     // No longer listening to themeProvider (removed to fix circular loop).

@@ -152,12 +152,10 @@ Widget _linkWords(String label, TextStyle style) => label.contains('kubus')
     : Text(label, style: style);
 
 class HomeMessage extends StatelessWidget {
-  const HomeMessage(this.text,
-      {super.key, this.retry, this.action, this.retryInk});
+  const HomeMessage(this.text, {super.key, this.retry, this.action});
   final String text;
   final VoidCallback? retry;
   final HomeLink? action;
-  final bool? retryInk;
   @override
   Widget build(BuildContext context) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,8 +174,7 @@ class HomeMessage extends StatelessWidget {
             if (action != null) action!,
             if (retry != null)
               HomeLink(AppLocalizations.of(context)!.commonRetry, retry!,
-                  ink: retryInk ?? HomeRetryStyle.retryInkOf(context),
-                  start: true),
+                  ink: HomeRetryStyle.retryInkOf(context), start: true),
           ]);
 }
 
@@ -625,9 +622,9 @@ class HomeRow extends StatelessWidget {
     required this.programme,
     this.arrow = false,
     this.height = 76,
-    this.trailingControl,
   })  : inset = false,
-        leastAir = 0;
+        leastAir = 0,
+        trailingControl = null;
 
   /// [line] is the whole date on one line, for large letters.
   final ({
@@ -735,16 +732,6 @@ class HomeRow extends StatelessWidget {
                   else if (arrow)
                     const KubusIcon(KubusGlyph.chevron,
                         size: 16, quarterTurns: 3),
-                  if (trailingControl != null) ...[
-                    const SizedBox(width: KubusSpace.s13),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: rowBox.maxWidth * .4,
-                        minHeight: 44,
-                      ),
-                      child: trailingControl!,
-                    ),
-                  ],
                 ],
               ),
             ),

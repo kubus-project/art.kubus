@@ -93,7 +93,6 @@ void main() {
     expect(profile.isSignedIn, isFalse);
     expect(profile.currentUser, isNull);
     expect(profile.followersCount, 0);
-    expect(profile.formattedFollowersCount, '0');
   });
 
   test('S5 walletless account: a session and a profile with no wallet',

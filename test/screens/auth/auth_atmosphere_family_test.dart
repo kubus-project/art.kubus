@@ -4,7 +4,7 @@ import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/widgets/auth_entry_shell.dart';
 import 'package:art_kubus/widgets/common/kubus_atmosphere.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
-import 'package:art_kubus/widgets/common/kubus_text_field.dart';
+import 'package:art_kubus/widgets/forms/kubus_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -33,7 +33,7 @@ void main() {
           title: 'Sign in',
           lead: 'Continue to art.kubus',
           onBack: () {},
-          form: const KubusTextField(label: 'Email'),
+          form: const KubusFormTextField(label: 'Email'),
         ),
       ),
     );
@@ -56,7 +56,7 @@ void main() {
         expect(find.byKey(const Key('page_back')), findsOneWidget);
         expect(find.byKey(const Key('island_home')), findsNothing);
         expect(find.text('Continue to art.kubus'), findsOneWidget);
-        expect(find.byType(KubusTextField), findsOneWidget);
+        expect(find.byType(KubusFormTextField), findsOneWidget);
       });
     }
   }

@@ -1,6 +1,6 @@
-# iOS for 0.8.6: sideloaded testing with AltStore Classic
+# iOS: sideloaded testing with AltStore Classic
 
-For 0.8.6 iOS is **sideloaded testing**. It is not distributed through the App Store or TestFlight, and nothing in the release depends on a paid Apple Developer Program
+iOS is **sideloaded testing** for now. It is not distributed through the App Store or TestFlight, and nothing in the release depends on a paid Apple Developer Program
 membership. The package is an **unsigned** IPA built by CI; AltStore Classic re-signs it on your computer with a free Apple ID. Do not describe it as App Store signed or published.
 
 ## 1. Get the IPA
@@ -25,7 +25,7 @@ membership. The package is an **unsigned** IPA built by CI; AltStore Classic re-
 |---|---|
 | The install expires after 7 days; at most 3 sideloaded apps (AltStore counts as one); 10 new App IDs per rolling 7 days | the app stops opening if not refreshed; reinstalling many times can hit the App ID limit |
 | AltStore gives the app a different bundle identifier (`com.art.kubus.<your team id>`) | anything tied to `com.art.kubus` fails: **native Google sign-in** (the iOS OAuth client is bound to the original bundle id) will be refused — sign in with e-mail and password instead |
-| No capabilities or entitlements can be granted | there are none to lose: the app declares none. Passkeys (need associated domains), universal links from `art.kubus.site` into the app, push notifications and Sign in with Apple are **not available** in a sideloaded build and are not part of 0.8.6 for iOS |
+| No capabilities or entitlements can be granted | there are none to lose: the app declares none. Passkeys (need associated domains), universal links from `art.kubus.site` into the app, push notifications and Sign in with Apple are **not available** in a sideloaded build and are not part of the sideloaded iOS build |
 | The app is not reviewed or notarised | iOS shows a one-time trust prompt; the app cannot be installed on other people's phones through the App Store |
 Everything else is the production configuration: backend, map, camera/AR, location, Face ID, wallet deep links (`metamask`, `phantom`, `solflare`) and the `artkubus://` scheme.
 
@@ -36,4 +36,4 @@ device; a request failing against the production backend with an error that e-ma
 Report with: iPhone model and iOS version, AltStore version, the app version/build (from the app's settings or `build.json`), the `build.json` source commit, what you did, what you expected, what happened, a screenshot or screen recording, and whether it happens after a clean reinstall.
 
 ## 5. What this does not provide
-No App Store or TestFlight build, no App Store Connect upload, no distribution certificate, no push notifications, no passkeys and no universal links. These need a paid Apple Developer Program membership and are deferred; they are not requirements of 0.8.6.
+No App Store or TestFlight build, no App Store Connect upload, no distribution certificate, no push notifications, no passkeys and no universal links. These need a paid Apple Developer Program membership and are deferred; no release depends on them.

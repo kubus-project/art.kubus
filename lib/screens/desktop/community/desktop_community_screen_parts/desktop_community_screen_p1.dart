@@ -122,7 +122,9 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
             .where((w) => w.isNotEmpty)
             .toSet();
       });
-    } catch (_) {}
+    } catch (_) {
+      // Keep the last known following set when the optional refresh fails.
+    }
   }
 
   /// A follow pressed as a guest went through after the sign-in. The list may
@@ -312,7 +314,9 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
         if (confirmed == true) _followingWallets.add(wallet);
         if (confirmed == false) _followingWallets.remove(wallet);
       });
-    } catch (_) {}
+    } catch (_) {
+      // A failed follow-state read leaves this card's reconciliation pending.
+    }
   }
 
   Future<void> _loadFeed() async {
@@ -525,10 +529,7 @@ extension _DesktopCommunityScreenStatePart1 on _DesktopCommunityScreenState {
       final backend = BackendApiService();
       // Prefer real community tag counts from the community API.
       // This endpoint returns { tag, count }.
-      final tagResults = await backend.getTrendingCommunityTags(
-        limit: 24,
-        timeframeDays: 30,
-      );
+      final tagResults = await backend.getTrendingCommunityTags();
 
       // Fallback to the search trending endpoint only if the community tag
       // endpoint is empty/unavailable.

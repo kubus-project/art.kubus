@@ -210,12 +210,10 @@ void main() {
       isTrue,
     );
     expect(ShellRoutes.builders.containsKey(ShellRoutes.analytics), isTrue);
-    expect(ShellRoutes.isInternalShellAlias(ShellRoutes.analytics), isFalse);
     expect(
       ShellRoutes.resolvePreferredShellRoute(ShellRoutes.analytics),
       ShellRoutes.main,
     );
-    expect(ShellRoutes.signInRedirectArguments(ShellRoutes.analytics), isNull);
     expect(
       ShellRoutes.shouldWrapInitialUri(Uri.parse('/unknown?utm_source=test')),
       isFalse,

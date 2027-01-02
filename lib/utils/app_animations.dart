@@ -33,20 +33,15 @@ class AppAnimationTheme extends ThemeExtension<AppAnimationTheme> {
 
   @override
   ThemeExtension<AppAnimationTheme> copyWith({
-    Duration? short,
-    Duration? medium,
     Duration? long,
-    Curve? defaultCurve,
-    Curve? emphasisCurve,
-    Curve? fadeCurve,
   }) {
     return AppAnimationTheme(
-      short: short ?? this.short,
-      medium: medium ?? this.medium,
+      short: short,
+      medium: medium,
       long: long ?? this.long,
-      defaultCurve: defaultCurve ?? this.defaultCurve,
-      emphasisCurve: emphasisCurve ?? this.emphasisCurve,
-      fadeCurve: fadeCurve ?? this.fadeCurve,
+      defaultCurve: defaultCurve,
+      emphasisCurve: emphasisCurve,
+      fadeCurve: fadeCurve,
     );
   }
 
@@ -96,32 +91,6 @@ class AppAnimations {
       TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
     },
   );
-
-  static Widget fadeSlide({
-    required Animation<double> animation,
-    Animation<double>? secondaryAnimation,
-    required Widget child,
-    Axis axis = Axis.vertical,
-    double offset = 0.04,
-  }) {
-    final slideTween = Tween<Offset>(
-      begin: axis == Axis.horizontal ? Offset(offset, 0) : Offset(0, offset),
-      end: Offset.zero,
-    );
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-      child: SlideTransition(
-        position: animation
-            .drive(slideTween.chain(CurveTween(curve: Curves.easeOutCubic))),
-        child: secondaryAnimation == null
-            ? child
-            : AnimatedBuilder(
-                animation: secondaryAnimation,
-                builder: (context, _) => child,
-              ),
-      ),
-    );
-  }
 }
 
 class KubusSharedAxisPageTransitionsBuilder extends PageTransitionsBuilder {

@@ -25,7 +25,6 @@ import '../../../services/backend_api_service.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/share_deep_link_navigation.dart';
 import '../../../utils/wallet_action_guard.dart';
-import '../../../utils/kubus_entity_semantics.dart';
 import '../../../utils/kubus_family_tokens.dart';
 import '../../../widgets/glass_components.dart';
 import '../../../widgets/common/kubus_entity_card.dart';
@@ -623,28 +622,21 @@ class _ArtistPortfolioScreenState extends State<ArtistPortfolioScreen> {
         (artwork.mediaPreview?.pathFor('cover') != null ||
             (artwork.mediaPreview == null && !artwork.mediaPreviewProvided));
     final card = KubusEntityCard(
-      variant: KubusEntityCardVariant.media,
-      galleryMediaAspectRatio: mediaAspectRatio,
-      kind: KubusEntityKind.artwork,
+      mediaAspectRatio: mediaAspectRatio,
       imageUrl: privateArtwork ? null : coverUrl,
       mediaFallback: defaultPicture,
       mediaChild: mayHavePrivateCover
           ? ArtworkPrivatePreviewImage(
               artworkId: artwork.id,
-              isPublic: false,
               slot: 'cover',
               descriptor: artwork.mediaPreview,
               descriptorProvided: artwork.mediaPreviewProvided,
-              publicFallback: defaultPicture,
               missingFallback: defaultPicture,
             )
-          : privateArtwork || coverUrl == null || coverUrl.isEmpty
-              ? defaultPicture
-              : null,
+          : null,
       title: title,
       subtitle: secondaryLine,
       onTap: () => _activate(context, entry, provider),
-      actions: const <Widget>[],
     );
     final canManage = artwork != null;
     if (!canManage) return card;

@@ -146,7 +146,6 @@ Future<SubjectOptionsAction?> _showSubjectOptionsDialog({
   // click could never dismiss it. Only this dialog is affected by the change.
   final dialog = showAccountGeneralDialog<SubjectOptionsAction>(
     context: context,
-    barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Theme.of(context)
         .colorScheme

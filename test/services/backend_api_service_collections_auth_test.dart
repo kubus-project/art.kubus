@@ -66,6 +66,42 @@ void main() {
   group('collection detail', _collectionDetailReads);
   _collectionMembershipAccountSwitches();
 
+  test('add and remove publish their returned collection', () async {
+    Map<String, dynamic> record(int count) => <String, dynamic>{
+          'id': 'collection-a',
+          'name': 'A collection',
+          'walletAddress': 'wallet-a',
+          'isPublic': false,
+          'artworkCount': count,
+          'artworks': <dynamic>[],
+        };
+
+    final api = _MembershipApi();
+    final provider = CollectionsProvider(api: api);
+    addTearDown(provider.dispose);
+    var notifications = 0;
+    provider.addListener(() => notifications++);
+
+    api.collectionAnswer = Completer<Map<String, dynamic>>()
+      ..complete(record(2));
+    final added = await provider.addArtworks(
+      collectionId: 'collection-a',
+      artworkIds: const <String>['work-a'],
+    );
+    expect(added?.artworkCount, 2);
+    expect(provider.getCollectionById('collection-a')?.artworkCount, 2);
+
+    api.collectionAnswer = Completer<Map<String, dynamic>>()
+      ..complete(record(1));
+    final removed = await provider.removeArtwork(
+      collectionId: 'collection-a',
+      artworkId: 'work-a',
+    );
+    expect(removed?.artworkCount, 1);
+    expect(provider.getCollectionById('collection-a')?.artworkCount, 1);
+    expect(notifications, greaterThan(0));
+  });
+
   test('getCollections for another wallet does not auto-issue auth', () async {
     final requests = <http.Request>[];
 
@@ -150,7 +186,6 @@ void main() {
 
     SharedPreferences.setMockInitialValues(<String, Object>{
       'public_snapshot_registry_cache_v1': jsonEncode(registry),
-      'public_snapshot_registry_raw_cache_v1': jsonEncode(registry),
       'public_snapshot_dataset_raw_cache_v1_collections':
           jsonEncode(collections),
       'public_snapshot_dataset_cid_cache_v1_collections': selfCid,
@@ -485,9 +520,7 @@ class _Late implements BackendApiService {
   Future<Map<String, dynamic>> getCollection(String collectionId) => answer;
   @override
   Future<void> addArtworkToCollection(
-      {required String collectionId,
-      required String artworkId,
-      String? notes}) async {}
+      {required String collectionId, required String artworkId}) async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -515,7 +548,6 @@ class _MembershipApi implements BackendApiService {
   Future<void> addArtworkToCollection({
     required String collectionId,
     required String artworkId,
-    String? notes,
   }) async {
     addCalls += 1;
     if (!addStarted.isCompleted) addStarted.complete();
@@ -592,8 +624,8 @@ void _collectionMembershipAccountSwitches() {
       final pending = remove
           ? provider.removeArtwork(
               collectionId: 'collection-a', artworkId: 'work-a')
-          : provider.addArtwork(
-              collectionId: 'collection-a', artworkId: 'work-a');
+          : provider.addArtworks(
+              collectionId: 'collection-a', artworkIds: const ['work-a']);
       await api.collectionReadStarted.future;
       provider.clearAccountScopedState();
       final bSnapshotCount = snapshots.length;

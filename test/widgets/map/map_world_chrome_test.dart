@@ -29,6 +29,10 @@ void main() {
       'lib/widgets/map/map_world_chrome.dart',
       'lib/screens/map_screen.dart',
       'lib/screens/desktop/desktop_map_screen.dart',
+      'lib/screens/map_core/map_screen_base.dart',
+      'lib/screens/map_core/map_screen_reads.dart',
+      'lib/screens/map_core/map_screen_targets.dart',
+      'lib/screens/map_core/map_screen_tutorial.dart',
       'lib/l10n/app_en.arb',
       'lib/l10n/app_sl.arb',
     ]) {

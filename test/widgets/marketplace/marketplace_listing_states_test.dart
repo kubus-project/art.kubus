@@ -125,8 +125,7 @@ Future<Map<String, MarketplaceArtworkEntry>> _seedSupplyMatrix(
   await series('soldout-resale', supply: 1, mint: 1, listPrice: '55');
   await series('available-resale', supply: 5, mint: 1, listPrice: '40');
   return {
-    for (final entry in provider.getFeaturedMarketplaceEntries())
-      entry.artwork.id: entry,
+    for (final entry in provider.marketplaceEntries) entry.artwork.id: entry,
   };
 }
 
@@ -232,7 +231,7 @@ void main() {
       'maker, then price in KUB8 or Not for sale', (tester) async {
     final artworks = ArtworkProvider();
     final provider = await _seed(artworks);
-    final entries = provider.getFeaturedMarketplaceEntries();
+    final entries = provider.marketplaceEntries;
     final listed = entries.firstWhere((e) => e.isListed);
     final quiet = entries.firstWhere((e) => !e.isListed);
     final handle = tester.ensureSemantics();
@@ -324,8 +323,7 @@ void main() {
   testWidgets('SL at 320 px with 2x text: listing card fits', (tester) async {
     final artworks = ArtworkProvider();
     final provider = await _seed(artworks);
-    final listed =
-        provider.getFeaturedMarketplaceEntries().firstWhere((e) => e.isListed);
+    final listed = provider.marketplaceEntries.firstWhere((e) => e.isListed);
     tester.view.physicalSize = const Size(320, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);

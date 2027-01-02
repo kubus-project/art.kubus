@@ -78,19 +78,17 @@ void main() {
       );
     });
 
-    test('round trips public schedule fields and vets official source URLs',
-        () {
+    test('parses public schedule fields and vets official source URLs', () {
       final exhibition = Exhibition.fromJson(_dateOnlyPayload);
-      final restored = Exhibition.fromJson(exhibition.toJson());
 
-      expect(restored.startsOn, '2026-11-20');
-      expect(restored.endsOn, '2027-01-07');
-      expect(restored.timeZone, 'Europe/Vienna');
-      expect(restored.startPrecision, 'date');
-      expect(restored.sourceAttribution?.sourceUrl,
+      expect(exhibition.startsOn, '2026-11-20');
+      expect(exhibition.endsOn, '2027-01-07');
+      expect(exhibition.timeZone, 'Europe/Vienna');
+      expect(exhibition.startPrecision, 'date');
+      expect(exhibition.sourceAttribution?.sourceUrl,
           Uri.parse('https://museum.example/exhibitions/synthetic'));
-      expect(
-          restored.venueInstitutionId, '6ef10b33-6d94-4547-b047-044c5ef1e56e');
+      expect(exhibition.venueInstitutionId,
+          '6ef10b33-6d94-4547-b047-044c5ef1e56e');
 
       final unsafe = Exhibition.fromJson(<String, dynamic>{
         'id': 'exhibition-3',
@@ -102,17 +100,14 @@ void main() {
       expect(unsafe.sourceAttribution, isNull);
     });
 
-    test('preserves date-only legacy startsAt fields when cached', () {
+    test('preserves date-only legacy startsAt fields', () {
       final exhibition = Exhibition.fromJson(const <String, dynamic>{
         'id': 'exhibition-4',
         'title': 'Synthetic legacy civil date',
         'startsAt': '2026-03-17',
       });
-      final restored = Exhibition.fromJson(exhibition.toJson());
-
       expect(exhibition.startSchedule?.hasTime, isFalse);
-      expect(restored.startSchedule?.hasTime, isFalse);
-      expect(restored.startSchedule?.value, DateTime.utc(2026, 3, 17));
+      expect(exhibition.startSchedule?.value, DateTime.utc(2026, 3, 17));
     });
   });
 }

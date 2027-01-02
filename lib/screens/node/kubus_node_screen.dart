@@ -570,7 +570,6 @@ class _PageStatus extends StatelessWidget {
         // The one Labs identity of the Node surface.
         const KubusLabsAdornment.inlinePill(
           feature: KubusLabsFeature.node,
-          emphasized: true,
         ),
       ],
     );

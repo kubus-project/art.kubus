@@ -3,7 +3,6 @@ part of 'community_post_card.dart';
 class _RepostInnerCard extends StatelessWidget {
   const _RepostInnerCard({
     required this.post,
-    required this.accentColor,
     required this.onOpenPostDetail,
     this.onOpenPostMedia,
     this.onOpenProfileIdentity,
@@ -11,7 +10,6 @@ class _RepostInnerCard extends StatelessWidget {
   });
 
   final CommunityPost post;
-  final Color accentColor;
   final ValueChanged<CommunityPost> onOpenPostDetail;
   final ValueChanged<CommunityPostMediaSelection>? onOpenPostMedia;
   final ValueChanged<ProfileIdentityData>? onOpenProfileIdentity;
@@ -53,7 +51,6 @@ class _RepostInnerCard extends StatelessWidget {
                     identity: post.authorIdentityData,
                     layout: ProfileIdentityLayout.row,
                     avatarRadius: 16,
-                    allowFabricatedFallback: true,
                     fetchMissingAvatar: false,
                     onTap: openAuthorProfile,
                     titleStyle: KubusTextStyles.navMetaLabel.copyWith(

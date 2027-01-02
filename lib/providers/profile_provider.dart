@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart' as foundation;
-import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intl/intl.dart';
 import '../config/config.dart';
 import '../models/message.dart' show isSameAccountActor;
 import '../models/user_profile.dart';
@@ -21,7 +18,6 @@ import '../utils/usable_public_profile.dart';
 import '../utils/media_url_resolver.dart';
 import '../utils/profile_media_ref_utils.dart';
 import '../utils/wallet_utils.dart';
-import '../utils/kubus_count_format.dart';
 import 'wallet_provider.dart';
 
 /// A profile request that failed on the backend (or before a usable URL came
@@ -42,6 +38,38 @@ class ProfileRequestFailure implements Exception {
 
 class ProfileOperationCancelled implements Exception {
   const ProfileOperationCancelled();
+}
+
+class ProfileBinding {
+  ProfileProvider? _provider;
+  foundation.VoidCallback? _listener;
+
+  ProfileProvider? get provider => _provider;
+
+  void replace(ProfileProvider next, foundation.VoidCallback changed) {
+    if (identical(_provider, next)) return;
+    _detach();
+    _provider = next;
+    _listener = changed;
+    next.addListener(changed);
+    changed();
+  }
+
+  void dispose() => _detach();
+
+  void _detach() {
+    final provider = _provider;
+    final listener = _listener;
+    if (provider != null && listener != null) {
+      try {
+        provider.removeListener(listener);
+      } catch (_) {
+        // The provider may already be disposed while its owner is detaching.
+      }
+    }
+    _provider = null;
+    _listener = null;
+  }
 }
 
 /// Reduces any thrown request error to a [ProfileRequestFailure].
@@ -88,15 +116,12 @@ class ProfileProvider extends foundation.ChangeNotifier {
   String? _error;
 
   // Real data from backend
-  int _collectionsCount = 0;
   int _realFollowersCount = 0;
   int _realFollowingCount = 0;
-  int _realPostsCount = 0;
   Map<String, int> _knownProfileStats = const <String, int>{};
   SharedPreferences? _prefs;
   final ProfileBackendApi _apiService;
   final StatsApiService _statsApi;
-  Map<String, dynamic>? _lastUploadDebug;
   ProfilePreferences? _cachedPreferences;
   bool _hasHydratedProfile = false;
   bool? _confirmedPrivateProfile;
@@ -243,10 +268,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
 
   void _clearProfileState() {
     _currentUser = null;
-    _collectionsCount = 0;
     _realFollowersCount = 0;
     _realFollowingCount = 0;
-    _realPostsCount = 0;
     _knownProfileStats = const <String, int>{};
     _cachedPreferences = null;
     _confirmedPrivateProfile = null;
@@ -281,9 +304,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     _prefs = await SharedPreferences.getInstance();
     return _cachedPreferencesFromPrefs();
   }
-
-  /// Debug info for last upload attempt (raw server response + extraction + verification)
-  Map<String, dynamic>? get lastUploadDebug => _lastUploadDebug;
 
   ProfileRequestFailure? _lastSaveFailure;
 
@@ -470,11 +490,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
     }
   }
 
-  // Verify that a URL is reachable and points to an image via backend transport.
-  Future<bool> _verifyImageUrl(String url) async {
-    return _apiService.verifyImageUrl(url);
-  }
-
   /// The credential fact behind [isSignedIn]: a live account session exists and
   /// no profile of another account is held under it. Private on purpose.
   /// Nothing outside this provider decides who is signed in; the one gate that
@@ -610,7 +625,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
   }
 
   void readAccountAgain() =>
-      unawaited(loadAuthenticatedProfile().catchError((Object _) {}));
+      unawaited(loadAuthenticatedProfile().catchError((Object _) {
+        // The caller has no inline result; later profile reads can retry.
+      }));
 
   /// Reads the profile of a session that came back after the start had looked
   /// for one: nobody else reads it then, and it would stay on its way.
@@ -807,21 +824,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
       final prefs = await _ensurePrefs();
       if (_disposed) return;
       await prefs.setBool(_personaOnboardedKeyForWallet(resolved), true);
-    } catch (_) {}
+    } catch (_) {
+      // This local onboarding flag can be retried on the next profile visit.
+    }
   }
 
   // Dynamic getters for profile stats (from backend)
   // Counts belong to the account; without a session they read zero.
-  int get artworksCount =>
-      isSignedIn ? _currentUser?.stats?.artworksCreated ?? 0 : 0;
-
-  int get collectionsCount => isSignedIn ? _collectionsCount : 0;
 
   int get followersCount => isSignedIn ? _realFollowersCount : 0;
 
   int get followingCount => isSignedIn ? _realFollowingCount : 0;
-
-  int get postsCount => isSignedIn ? _realPostsCount : 0;
 
   /// Owner-profile figures stay absent until the stats response actually
   /// counted that metric. A counted zero is preserved as a real zero.
@@ -839,12 +852,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
   int? get knownWorksCount =>
       isSignedIn ? _knownProfileStats['artworks'] : null;
 
-  String get formattedFollowersCount => _formatCount(followersCount);
-  String get formattedFollowingCount => _formatCount(followingCount);
-  String get formattedArtworksCount => _formatCount(artworksCount);
-  String get formattedCollectionsCount => _formatCount(collectionsCount);
-  String get formattedPostsCount => _formatCount(postsCount);
-
   void setCurrentUser(UserProfile user) {
     if (_disposed) return;
     _currentUser = user;
@@ -854,7 +861,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     notifyListeners();
     try {
       EventBus().emitProfileUpdated(_currentUser);
-    } catch (_) {}
+    } catch (_) {
+      // Profile state is updated; this event only informs other listeners.
+    }
   }
 
   Future<void> setUserPersona(
@@ -879,7 +888,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       await prefs.setString(_personaKeyForWallet(storageKey), nextValue);
       if (!isCurrentRequest()) return;
       await prefs.setBool(_personaOnboardedKeyForWallet(storageKey), true);
-    } catch (_) {}
+    } catch (_) {
+      // In-memory preferences stay current even if local persistence fails.
+    }
     // The rest writes the account; a session that ended while the prefs
     // loaded keeps none of it.
     if (!isCurrentRequest()) return;
@@ -892,7 +903,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notifyListeners();
       try {
         EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
+      } catch (_) {
+        // Profile state is updated; this event only informs other listeners.
+      }
     }
 
     await _persistPreferences(nextPrefs, sessionEpoch: sessionEpoch);
@@ -928,7 +941,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     if (walletAddress != null && walletAddress.isNotEmpty) {
       try {
         await UserService.initialize();
-      } catch (_) {}
+      } catch (_) {
+        // The authenticated profile read can continue without the shared user cache.
+      }
       if (!isCurrentSession()) return;
     }
     if (walletAddress != null &&
@@ -943,7 +958,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // token so the account screens (and Edit profile) are reachable.
       try {
         await loadAuthenticatedProfile();
-      } catch (_) {}
+      } catch (_) {
+        // Startup continues; profile screens can retry this authenticated read.
+      }
       if (!isCurrentSession()) return;
     }
 
@@ -1020,10 +1037,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
       }
       _knownProfileStats = knownStats;
 
-      _collectionsCount = snapshot.counters['collections'] ?? 0;
       _realFollowersCount = snapshot.counters['followers'] ?? 0;
       _realFollowingCount = snapshot.counters['following'] ?? 0;
-      _realPostsCount = snapshot.counters['posts'] ?? 0;
 
       final existingStats = _currentUser?.stats;
       if (_currentUser != null) {
@@ -1092,7 +1107,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser?.copyWith(
           avatar: _convertSvgToRaster(resolved),
         );
-      } catch (_) {}
+      } catch (_) {
+        // Keep the original avatar URL when optional raster conversion fails.
+      }
 
       _hasHydratedProfile = true;
       final preferenceKey =
@@ -1170,7 +1187,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
           updatedAt: DateTime.now(),
         );
         _currentUser = provisional;
-      } catch (_) {}
+      } catch (_) {
+        // The authenticated read can replace this optional provisional profile.
+      }
     }
     notifyListeners();
 
@@ -1262,7 +1281,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
           _currentUser = _currentUser?.copyWith(
             avatar: _convertSvgToRaster(resolved),
           );
-        } catch (_) {}
+        } catch (_) {
+          // Keep the original avatar URL when optional raster conversion fails.
+        }
         _hasHydratedProfile = true;
         // Merge backend preferences with locally cached toggles for offline continuity
         final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
@@ -1354,7 +1375,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
             _currentUser = _currentUser?.copyWith(
               avatar: _convertSvgToRaster(resolved),
             );
-          } catch (_) {}
+          } catch (_) {
+            // Keep the original avatar URL when optional raster conversion fails.
+          }
           _hasHydratedProfile = true;
           final mergedPrefs = _mergePreferencesWithLocalPersona(walletAddress);
           _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
@@ -1426,7 +1449,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Ensure persistent user cache is initialized on profile save (wallet registration)
       try {
         await UserService.initialize();
-      } catch (_) {}
+      } catch (_) {
+        // Profile save can proceed without warming the shared user cache.
+      }
       if (!isCurrentRequest()) return false;
       // Normalize username: strip any leading '@' characters so stored usernames
       // never contain the '@' prefix. UI can add '@' for display when needed.
@@ -1596,13 +1621,17 @@ class ProfileProvider extends foundation.ChangeNotifier {
         _currentUser = _currentUser?.copyWith(
           avatar: _convertSvgToRaster(resolved),
         );
-      } catch (_) {}
+      } catch (_) {
+        // Keep the original avatar URL when optional raster conversion fails.
+      }
 
       if (reloadStats && walletAddress.isNotEmpty) {
         unawaited(
           _loadBackendStats(
             walletAddress,
-          ).timeout(const Duration(seconds: 5)).catchError((_) {}),
+          ).timeout(const Duration(seconds: 5)).catchError((_) {
+            // Stats refresh is optional; the profile save already succeeded.
+          }),
         );
       }
 
@@ -1615,7 +1644,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         );
         _currentUser = _currentUser?.copyWith(preferences: mergedPrefs);
         await _persistPreferences(mergedPrefs, sessionEpoch: sessionEpoch);
-      } catch (_) {}
+      } catch (_) {
+        // In-memory preferences stay current even if local persistence fails.
+      }
       if (!isCurrentRequest()) return false;
 
       // Save to SharedPreferences
@@ -1640,7 +1671,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
       // Emit an application event indicating the profile was updated
       try {
         EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
+      } catch (_) {
+        // Profile save succeeded; this event only informs other listeners.
+      }
       if (walletAddress.isNotEmpty) {
         ProfilePackageMutationTracker.profileChanged(walletAddress);
       }
@@ -1721,201 +1754,8 @@ class ProfileProvider extends foundation.ChangeNotifier {
         sessionEpoch: sessionEpoch,
       );
       UserService.markProfileMediaChanged(ids);
-    } catch (_) {}
-  }
-
-  Future<bool> saveProfileMedia({
-    required String walletAddress,
-    String? avatar,
-    String? coverImage,
-  }) async {
-    if (_disposed) return false;
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
-    _error = null;
-    final effectiveAvatar = ProfileMediaRefUtils.toPersistableAvatarRef(avatar);
-    final effectiveCover = ProfileMediaRefUtils.toPersistableCoverRef(
-      coverImage,
-    );
-    final profileData = <String, dynamic>{
-      'walletAddress': walletAddress,
-      if (effectiveAvatar != null) 'avatar': effectiveAvatar,
-      if (effectiveCover != null) 'coverImage': effectiveCover,
-    };
-
-    try {
-      final savedProfileRaw = await _apiService
-          .saveProfile(profileData)
-          .timeout(AppConfig.requestTimeout);
-      if (!isCurrentRequest()) return false;
-      final raw = Map<String, dynamic>.from(savedProfileRaw);
-      final nested = raw['data'];
-      final candidate = nested is Map ? Map<String, dynamic>.from(nested) : raw;
-      final candidateWallet =
-          (candidate['walletAddress'] ?? candidate['wallet_address'] ?? '')
-              .toString()
-              .trim();
-
-      if (candidateWallet.isNotEmpty) {
-        final current = _currentUser;
-        if (current != null) {
-          candidate.putIfAbsent('id', () => current.id);
-          candidate.putIfAbsent('username', () => current.username);
-          candidate.putIfAbsent('displayName', () => current.displayName);
-          candidate.putIfAbsent('bio', () => current.bio);
-          candidate.putIfAbsent('avatar', () => current.avatar);
-          candidate.putIfAbsent('coverImage', () => current.coverImage);
-          candidate.putIfAbsent('social', () => current.social);
-          candidate.putIfAbsent('isArtist', () => current.isArtist);
-          candidate.putIfAbsent('isInstitution', () => current.isInstitution);
-          candidate.putIfAbsent(
-            'preferences',
-            () => current.preferences?.toJson(),
-          );
-          candidate.putIfAbsent('stats', () => current.stats?.toJson());
-          candidate.putIfAbsent(
-            'createdAt',
-            () => current.createdAt.toIso8601String(),
-          );
-        }
-        candidate.putIfAbsent(
-          'updatedAt',
-          () => DateTime.now().toIso8601String(),
-        );
-        _currentUser = UserProfile.fromJson(candidate);
-      } else {
-        final now = DateTime.now();
-        final current = _currentUser ??
-            UserProfile(
-              id: 'profile_${walletAddress.length > 8 ? walletAddress.substring(0, 8) : walletAddress}',
-              walletAddress: walletAddress,
-              username: '',
-              displayName: '',
-              bio: '',
-              avatar: '',
-              createdAt: now,
-              updatedAt: now,
-            );
-        _currentUser = current.copyWith(
-          avatar: effectiveAvatar ?? current.avatar,
-          coverImage: effectiveCover ?? current.coverImage,
-          updatedAt: now,
-        );
-      }
-
-      if (effectiveAvatar != null) {
-        try {
-          final resolved = _resolveUrl(effectiveAvatar);
-          _currentUser = _currentUser?.copyWith(
-            avatar: _convertSvgToRaster(resolved),
-          );
-        } catch (_) {}
-      }
-
-      // Avatar/cover-only saves must reach the shared cache too, otherwise
-      // other surfaces keep showing the previous image.
-      _publishSavedProfileToUserCache(sessionEpoch);
-      notifyListeners();
-      try {
-        EventBus().emitProfileUpdated(_currentUser);
-      } catch (_) {}
-      ProfilePackageMutationTracker.profileMediaChanged(walletAddress);
-      return true;
-    } on TimeoutException catch (e) {
-      if (!isCurrentRequest()) return false;
-      _error =
-          'Profile save timed out. Your connection may be slow. Please retry.';
-      debugPrint(
-          'ProfileProvider.saveProfileMedia timed out: ${e.runtimeType}');
-      notifyListeners();
-      return false;
-    } catch (e) {
-      if (!isCurrentRequest()) return false;
-      _error = 'Failed to save profile media';
-      debugPrint('Error saving profile media: ${e.runtimeType}');
-      notifyListeners();
-      return false;
-    }
-  }
-
-  /// Upload avatar image to backend
-  Future<String> uploadAvatar({
-    required String imagePath,
-    required String walletAddress,
-  }) async {
-    if (_disposed) return '';
-    final sessionEpoch = _accountSessionEpoch;
-    bool isCurrentRequest() => _isCurrentSessionRequest(sessionEpoch);
-    try {
-      // Read file bytes
-      final file = File(imagePath);
-      final fileBytes = await file.readAsBytes();
-      if (!isCurrentRequest()) return '';
-      final fileName = path.basename(imagePath);
-
-      final result = await _apiService.uploadAvatarToProfile(
-        fileBytes: fileBytes,
-        fileName: fileName,
-        fileType: 'avatar',
-        metadata: {
-          if (walletAddress.isNotEmpty) 'walletAddress': walletAddress,
-        },
-      );
-      if (!isCurrentRequest()) return '';
-
-      // Normalize response: backend may wrap in { data: { url: ... } }
-      final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      _lastUploadDebug = {'received': true};
-      notifyListeners();
-
-      // Prefer a normalized uploadedUrl if provided by BackendApiService
-      // Try to extract URL from the upload result using helper
-      String? rawUrl = _extractUrlFromUploadResult(resultMap);
-      final url = rawUrl?.toString();
-      final resolved = _resolveUrl(url);
-
-      final raster = resolved.isNotEmpty ? _convertSvgToRaster(resolved) : '';
-
-      // Verify the raster URL is reachable and points to an image
-      final verified = await _verifyImageUrl(raster);
-      if (!isCurrentRequest()) return '';
-      _lastUploadDebug!['verified'] = verified;
-      notifyListeners();
-      if (!verified) {
-        debugPrint(
-          'ProfileProvider.uploadAvatar: uploaded image not verified',
-        );
-        // Don't fail the upload if remote verification fails. Accept the URL
-        // returned by backend so clients can use backend-hosted avatars even
-        // when the URL is not directly reachable from the client (private
-        // networks, proxy, or timing). Keep verification result in debug info.
-      }
-
-      if (raster.isNotEmpty && _currentUser != null) {
-        try {
-          _currentUser = _currentUser!.copyWith(avatar: raster);
-          notifyListeners();
-          try {
-            EventBus().emitProfileUpdated(_currentUser);
-          } catch (_) {}
-        } catch (_) {}
-      }
-
-      return raster;
-    } on TimeoutException catch (e, stackTrace) {
-      if (!isCurrentRequest()) return '';
-      debugPrint('ProfileProvider.uploadAvatar timed out: ${e.runtimeType}');
-      _lastUploadDebug = {
-        'error': 'avatar upload timed out',
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
-      rethrow;
-    } catch (e) {
-      if (!isCurrentRequest()) return '';
-      debugPrint('Error uploading avatar: ${e.runtimeType}');
-      // Return empty string so the UI uses local initials instead of synthetic URLs
-      return '';
+    } catch (_) {
+      // The saved profile remains valid if shared media-cache publication fails.
     }
   }
 
@@ -1965,9 +1805,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
       debugPrint('   API call completed successfully');
 
       final Map<String, dynamic> resultMap = Map<String, dynamic>.from(result);
-      _lastUploadDebug = {'received': true};
-      notifyListeners();
-
       // Extract and normalize URL
       String? rawUrl = _extractUrlFromUploadResult(resultMap);
       final url = rawUrl?.toString();
@@ -1979,41 +1816,27 @@ class ProfileProvider extends foundation.ChangeNotifier {
         );
       }
 
-      // Verify reachable image
-      final verified = await _verifyImageUrl(raster);
-      if (!isCurrentRequest()) throw const ProfileOperationCancelled();
-      _lastUploadDebug!['verified'] = verified;
-      notifyListeners();
-      if (!verified) {
-        debugPrint(
-          'ProfileProvider.uploadAvatarBytes: uploaded image not verified',
-        );
-        // Do not throw here; accept the returned URL so the app can display
-        // backend-hosted images even if the quick HEAD/GET check fails.
-      }
-
       if (raster.isNotEmpty && _currentUser != null) {
         try {
           _currentUser = _currentUser!.copyWith(avatar: raster);
           notifyListeners();
           try {
             EventBus().emitProfileUpdated(_currentUser);
-          } catch (_) {}
-        } catch (_) {}
+          } catch (_) {
+            // Uploaded avatar state is local; this event only informs listeners.
+          }
+        } catch (_) {
+          // Return the uploaded raster even if local state notification fails.
+        }
       }
 
       return raster;
     } on ProfileOperationCancelled {
       rethrow;
-    } on TimeoutException catch (e, stackTrace) {
+    } on TimeoutException catch (e) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
       debugPrint(
           'ProfileProvider.uploadAvatarBytes timed out: ${e.runtimeType}');
-      _lastUploadDebug = {
-        'error': 'avatar upload timed out',
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
       rethrow;
     } catch (e, stackTrace) {
       if (!isCurrentRequest()) throw const ProfileOperationCancelled();
@@ -2021,11 +1844,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
         'ProfileProvider.uploadAvatarBytes: error uploading avatar bytes: ${e.runtimeType}',
       );
       debugPrint('Stack trace: $stackTrace');
-      _lastUploadDebug = {
-        'error': e.runtimeType.toString(),
-        'stackTrace': stackTrace.toString(),
-      };
-      notifyListeners();
       // Never report an empty URL as success: surface the reason instead.
       throw profileRequestFailureFrom(e);
     }
@@ -2236,7 +2054,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
           prefs.setString(_personaKeyForWallet(scopedIdentity), currentPersona);
           prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
         }
-      } catch (_) {}
+      } catch (_) {
+        // Keep the current persona if its local onboarding flag cannot be saved.
+      }
       return existing;
     }
 
@@ -2249,7 +2069,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
     // Mark onboarding complete when we have a persisted persona.
     try {
       prefs.setBool(_personaOnboardedKeyForWallet(scopedIdentity), true);
-    } catch (_) {}
+    } catch (_) {
+      // Return the persisted persona even if the onboarding flag cannot be saved.
+    }
     return existing.copyWith(persona: persisted);
   }
 
@@ -2370,7 +2192,9 @@ class ProfileProvider extends foundation.ChangeNotifier {
         );
       }
       if (!sessionEnded()) _cachedPreferences = preferences;
-    } catch (_) {}
+    } catch (_) {
+      // The provider keeps the in-memory preferences when local storage fails.
+    }
   }
 
   void _clearPreferenceSyncState() {
@@ -2660,11 +2484,6 @@ class ProfileProvider extends foundation.ChangeNotifier {
       notificationPreferences: notificationPreferences,
       rollbackOnFailure: rollbackOnFailure,
     );
-  }
-
-  // Helper method to format large numbers
-  String _formatCount(int count) {
-    return formatCompactCount(count, locale: Intl.defaultLocale ?? 'en');
   }
 
   void signOut() {

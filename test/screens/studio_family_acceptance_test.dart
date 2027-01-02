@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:art_kubus/providers/config_provider.dart';
 import 'package:art_kubus/screens/desktop/web3/desktop_artist_studio_screen.dart';
 import 'package:art_kubus/screens/desktop/desktop_shell.dart';
-import 'package:art_kubus/providers/desktop_dashboard_state_provider.dart';
 import 'package:art_kubus/providers/stats_provider.dart';
 import 'package:art_kubus/providers/analytics_filters_provider.dart';
 import 'package:art_kubus/providers/app_refresh_provider.dart';
@@ -317,8 +316,6 @@ Future<void> _pumpArtistStudio(
         ChangeNotifierProvider<CollabProvider>(create: (_) => CollabProvider()),
         ChangeNotifierProvider<ExhibitionsProvider>(
             create: (_) => ExhibitionsProvider()),
-        ChangeNotifierProvider<DesktopDashboardStateProvider>(
-            create: (_) => DesktopDashboardStateProvider()),
         ChangeNotifierProvider<StatsProvider>(
             create: (_) => stats ?? StatsProvider()),
         ChangeNotifierProvider<AnalyticsFiltersProvider>(
@@ -646,13 +643,6 @@ void main() {
         )),
       ),
       findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: riverCard,
-        matching: find.byKey(const ValueKey<String>('kubus_entity_card_field')),
-      ),
-      findsNothing,
     );
     debugNetworkImageHttpClientProvider = null;
     expect(tester.takeException(), isNull);

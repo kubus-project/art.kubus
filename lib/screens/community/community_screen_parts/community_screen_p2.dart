@@ -91,26 +91,14 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
       onRefresh: () => _ensureArtFeedLoaded(force: true),
       onUseMyLocation: () =>
           _ensureArtFeedLoaded(force: true, promptForLocation: true),
-      matches:
-          query.isEmpty ? null : (item) => _artDiscoveryMatches(item, query),
+      matches: query.isEmpty
+          ? null
+          : (item) => artDiscoveryMatches(
+                item,
+                query,
+                (post) => _filterPostsForQuery([post]).isNotEmpty,
+              ),
     );
-  }
-
-  /// The tab's search field applies to every kind of discovery entry.
-  bool _artDiscoveryMatches(ArtDiscoveryItem item, String query) {
-    switch (item.kind) {
-      case ArtDiscoveryKind.post:
-        return _filterPostsForQuery([item.post!]).isNotEmpty;
-      case ArtDiscoveryKind.artwork:
-        final art = item.artwork!;
-        return art.title.toLowerCase().contains(query) ||
-            art.artist.toLowerCase().contains(query) ||
-            art.tags.any((tag) => tag.toLowerCase().contains(query));
-      case ArtDiscoveryKind.exhibition:
-        final show = item.exhibition!;
-        return show.title.toLowerCase().contains(query) ||
-            (show.locationName ?? '').toLowerCase().contains(query);
-    }
   }
 
   List<CommunityPost> _filterPostsForQuery(List<CommunityPost> posts) {
@@ -202,7 +190,6 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
                         ProfileIdentitySummary(
                           identity: post.authorIdentityData,
                           avatarRadius: 22,
-                          allowFabricatedFallback: true,
                           fetchMissingAvatar: false,
                           // Avatars are squares (contract 12).
                           cornerRadiusFactor: 0,
@@ -403,17 +390,24 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
             )) {
           _showRepostOptions(post);
         } else {
-          _showRepostFlow(post);
+          if (!mounted) return;
+          unawaited(showCommunityRepostFlow(
+            context,
+            post: post,
+            onQuickRepost: () => _quickRepost(post),
+            onWriteRepost: () => _writeRepost(post),
+          ));
         }
       },
       onShare: () => _sharePost(index),
       onToggleBookmark: () => _toggleBookmark(index),
       onMoreOptions: () => _showPostOptionsForPost(post),
       onShowLikes: () => _showPostLikes(post.id),
-      onShowReposts: () => _viewRepostsList(post),
+      onShowReposts: () => CommunityPostNavigation.reposts(context, post),
       onTagTap: _filterByTag,
       onMentionTap: _searchMention,
-      onOpenLocation: _openLocationOnMap,
+      onOpenLocation: (location) =>
+          CommunityPostNavigation.openLocation(context, location),
       onOpenGroup: _openGroupFromPost,
       onOpenSubject: (preview) => CommunitySubjectNavigation.open(
         context,
@@ -445,125 +439,27 @@ extension _CommunityScreenStatePart2 on _CommunityScreenState {
   }
 
   Widget _buildInlineComments(CommunityPost post) {
-    final l10n = AppLocalizations.of(context)!;
     final controller = _inlineCommentControllers.putIfAbsent(
       post.id,
       () => TextEditingController(),
     );
-
-    Future<void> submitInlineComment() async {
-      final commentsProvider = context.read<CommunityCommentsProvider>();
-      final session = commentsProvider.session;
-      final text = controller.text.trim();
-      if (text.isEmpty) return;
-      final parentId = _inlineReplyToCommentIds[post.id];
-      final parent = parentId == null
-          ? null
-          : commentsProvider.commentById(post.id, parentId);
-      final hub = context.read<CommunityHubProvider>();
-      // Guests meet the account gate before a comment is sent. The text stays
-      // in the field, so it is still there when they come back from sign-in.
-      final authenticated =
-          await const ContextualAuthGate().ensureAuthenticated(
-        context,
-        actionLabel: l10n.commonComments.toLowerCase(),
-        returnRoute: '/p/${Uri.encodeComponent(post.id)}',
-        actionType: PendingActionType.comment,
-        targetType: PendingActionTargetType.post,
-        targetId: post.id,
-        draftText: text,
-        replyToCommentId: parentId,
-        replyToAuthorName: parent?.authorName,
-        sourceScreen: 'community_feed',
-        onAuthJourneyStarted: () => hub.rememberCommentDraftForAuth(
-          post.id,
-          controller.text,
-          replyToCommentId: parentId,
-          replyToAuthorName: parent?.authorName,
-        ),
-      );
-      if (!authenticated || !mounted || commentsProvider.session != session) {
-        return;
-      }
-      final messenger = ScaffoldMessenger.of(context);
-      try {
-        await commentsProvider.addComment(
-          postId: post.id,
-          content: text,
-          parentCommentId:
-              parentId != null && parentId.isNotEmpty ? parentId : null,
-        );
-        if (!mounted ||
-            commentsProvider.session != session ||
-            _inlineCommentControllers[post.id] != controller) {
-          return;
-        }
-        post.commentCount = commentsProvider.displayCountForPost(
-          post.id,
-          knownCount: post.commentCount,
-        );
-        ProfilePackageMutationTracker.postUpdated(post: post);
-        context.read<CommunityHubProvider>().takeCommentDraftForAuth(post.id);
-        if (controller.text.trim() != text ||
-            _inlineReplyToCommentIds[post.id] != parentId) {
-          return;
-        }
-        controller.clear();
-        _applyState(() {
-          _inlineReplyToCommentIds.remove(post.id);
-        });
-      } on CommentWriteCancelled {
-        return;
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('CommunityScreen: inline comment failed: $e');
-        }
-        if (!mounted || commentsProvider.session != session) return;
-        messenger.showKubusSnackBar(
-          SnackBar(
-            content: Text(
-              e is CommentSendUnconfirmed
-                  ? l10n.postDetailCommentSendUnconfirmed
-                  : l10n.postDetailAddCommentFailedToast,
-            ),
-          ),
-        );
-      }
-    }
-
-    return CommunityInlineComments(
-      post: post,
+    return CommunityInlineComments.forPost(
+      context,
+      post,
+      sourceScreen: 'community_feed',
       controller: controller,
-      replyTargetId: _inlineReplyToCommentIds[post.id],
-      onSubmit: submitInlineComment,
-      onReply: (comment) {
-        final previousId = _inlineReplyToCommentIds[post.id];
-        final previous = previousId == null
-            ? null
-            : context
-                .read<CommunityCommentsProvider>()
-                .commentById(post.id, previousId);
-        final mention = '@${comment.authorName} ';
-        final nextText = communityReplyDraftText(
-          currentText: controller.text,
-          previousMention: previous == null ? null : '@${previous.authorName} ',
-          nextMention: mention,
-        );
-        _applyState(() {
-          _inlineReplyToCommentIds[post.id] = comment.id;
-          controller.text = nextText;
-          controller.selection = TextSelection.collapsed(
-            offset: controller.text.length,
-          );
-        });
+      replyId: () => _inlineReplyToCommentIds[post.id],
+      setReplyId: (replyId) {
+        if (replyId == null) {
+          _inlineReplyToCommentIds.remove(post.id);
+        } else {
+          _inlineReplyToCommentIds[post.id] = replyId;
+        }
       },
-      onCancelReply: () => _applyState(() {
-        _inlineReplyToCommentIds.remove(post.id);
-        controller.clear();
-      }),
-      onLikeChanged: () {
+      onToggle: () {
         if (mounted) _applyState(() {});
       },
+      isCurrent: () => _inlineCommentControllers[post.id] == controller,
     );
   }
 

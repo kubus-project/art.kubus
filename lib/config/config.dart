@@ -19,9 +19,6 @@ class AppConfig {
   // FEATURE FLAGS
   // ===========================================
 
-  /// Use real blockchain connections by default
-  static const bool useRealBlockchain = web3Enabled;
-
   /// Community features
   static const bool enableLiking = true;
   static const bool enableCommenting = true;
@@ -111,8 +108,7 @@ class AppConfig {
   /// Web: enable Google One Tap prompt (GIS) when available.
   static const bool enableGoogleOneTapWeb = false;
   static const bool enableMultiAuthEntry = true;
-  static const bool enforceWalletOnboarding =
-      false; // Don't force wallet during onboarding - let users set it up when needed
+// Don't force wallet during onboarding - let users set it up when needed
   static const bool enableWalletBackupOnboarding = web3Enabled;
   static const bool enableEncryptedWalletBackup = web3Enabled;
   static const bool enableWalletBackupPasskeyWeb = web3Enabled;
@@ -125,7 +121,6 @@ class AppConfig {
 
   /// AR and Camera features
   static const bool enableARViewer = true;
-  static const bool enableCameraCapture = true;
   static const bool enableLocationServices = true;
 
   /// Social features
@@ -269,7 +264,6 @@ class AppConfig {
     defaultValue: true,
   );
   static const bool enableCrashReporting = isProduction;
-  static const bool enablePerformanceMonitoring = isProduction;
 
   // ===========================================
   // DEBUG AND DEVELOPMENT SETTINGS
@@ -277,7 +271,6 @@ class AppConfig {
 
   /// Debug prints and logging
   static const bool enableDebugPrints = isDevelopment;
-  static const bool enableVerboseLogging = isDevelopment;
   static const bool enableNetworkLogging = isDevelopment;
 
   /// Debug-only endpoint access
@@ -286,32 +279,21 @@ class AppConfig {
   /// Production clients should not rely on it.
   static const bool enableDebugIssueToken = isDevelopment;
 
-  /// Development helpers
-  static const bool showPerformanceOverlay = false;
-  static const bool showDebugBanner = isDevelopment;
-  static const bool enableInspector = isDevelopment;
-
   // ===========================================
   // USER EXPERIENCE SETTINGS
   // ===========================================
 
-  /// Welcome and onboarding
-  static const bool showWelcomeScreen = true;
   static const bool skipOnboardingForReturningUsers = true;
-  static const bool skipWeb3OnboardingForReturningUsers = true;
-  static const bool forceWalletOnboarding =
-      true; // Prompt wallet for non-explore features
-  static const bool enableGuestMode = true; // Allow explore without wallet
+// Prompt wallet for non-explore features
+// Allow explore without wallet
 
   /// Audio and haptics
   static const bool enableSoundEffects = true;
   static const bool enableHapticFeedback = true;
-  static const bool enableBackgroundMusic = false;
 
   /// Animations and transitions
   static const bool enableAnimations = true;
-  static const bool enablePageTransitions = true;
-  static const bool reduceMotion = false; // Accessibility setting
+// Accessibility setting
 
   // ===========================================
   // NETWORK AND API CONFIGURATION
@@ -384,74 +366,19 @@ class AppConfig {
   // CONTENT AND MEDIA SETTINGS
   // ===========================================
 
-  /// Image and media limits
-  static const int maxImageSizeMB = 10;
-  static const int maxVideoSizeMB = 50;
-  static const int maxAudioSizeMB = 20;
-  static const List<String> supportedImageFormats = [
-    'jpg',
-    'jpeg',
-    'png',
-    'gif',
-    'webp',
-  ];
-  static const List<String> supportedVideoFormats = [
-    'mp4',
-    'mov',
-    'avi',
-    'webm',
-  ];
-  static const List<String> supportedAudioFormats = [
-    'mp3',
-    'wav',
-    'aac',
-    'ogg',
-  ];
-
-  /// AR model limits
-  static const int maxModelSizeMB = 25;
-  static const List<String> supportedModelFormats = [
-    'glb',
-    'gltf',
-    'obj',
-    'fbx',
-  ];
-
   // ===========================================
   // CACHE AND STORAGE SETTINGS
   // ===========================================
-
-  /// Cache configuration
-  static const int imageCacheMaxSizeMB = 100;
-  static const int modelCacheMaxSizeMB = 500;
-  static const Duration cacheExpiration = Duration(days: 7);
-
-  /// Local storage
-  static const int maxLocalStorageMB = 1000;
-  static const bool enableOfflineMode = true;
 
   // ===========================================
   // SECURITY AND PRIVACY SETTINGS
   // ===========================================
 
-  /// Security features
-  static const bool enableBiometricAuth = true;
-  static const bool enableEncryption = true;
-  static const bool enableSecureStorage = true;
-
-  /// Privacy settings
-  static const bool enableLocationPrivacy = true;
-  static const bool enableDataMinimization = true;
-  static const bool enableAnonymousMode = false; // Future feature
+// Future feature
 
   // ===========================================
   // PERFORMANCE SETTINGS
   // ===========================================
-
-  /// Rendering and graphics
-  static const int maxConcurrentDownloads = 3;
-  static const int imageCompressionQuality = 85;
-  static const bool enableImageOptimization = true;
 
   /// Client-side upload compression. This runs before multipart upload bytes
   /// leave the user's device; the backend stores only the resulting file.
@@ -493,25 +420,9 @@ class AppConfig {
     defaultValue: 30,
   );
 
-  /// Memory management
-  static const int maxCachedImages = 50;
-  static const int maxCachedModels = 10;
-  static const Duration memoryCleanupInterval = Duration(minutes: 5);
-
   // ===========================================
   // BUSINESS LOGIC SETTINGS
   // ===========================================
-
-  /// Marketplace
-  static const double platformFeePercentage = 2.5;
-  static const double minPriceSOL = 0.001;
-  static const double maxPriceSOL = 1000.0;
-
-  /// Rewards and gamification
-  static const int dailyLoginReward = 10;
-  static const int artworkUploadReward = 50;
-  static const int artworkDiscoveryReward = 5;
-  static const double kub8PerAttendanceReward = 0.5;
 
   // ===========================================
   // UI/UX CONFIGURATION
@@ -519,15 +430,11 @@ class AppConfig {
 
   /// Animation durations
   static const Duration shortAnimationDuration = Duration(milliseconds: 200);
-  static const Duration mediumAnimationDuration = Duration(milliseconds: 400);
-  static const Duration longAnimationDuration = Duration(milliseconds: 600);
 
   /// Loading and retry settings
   static const Duration requestTimeout = Duration(seconds: 30);
   static const Duration uploadRequestTimeout = Duration(seconds: 90);
   static const Duration profileSaveTimeout = Duration(seconds: 45);
-  static const int maxRetryAttempts = 3;
-  static const Duration retryDelay = Duration(seconds: 2);
 
   // ===========================================
   // HELPER METHODS
@@ -665,30 +572,11 @@ class AppConfig {
     }
   }
 
-  /// Get current environment string
-  static String get environmentName {
-    // Structure as a simple chain to avoid patterns that sometimes produce
-    // "unreachable code after return" warnings in generated debug JS.
-    if (isProduction) {
-      return 'production';
-    }
-    if (isProfile) {
-      return 'profile';
-    }
-    return 'development';
-  }
-
   /// Debug print helper
   static void debugPrint(String message) {
     if (enableDebugPrints && foundation.kDebugMode) {
       foundation.debugPrint('[art.kubus Debug] $message');
     }
-  }
-
-  /// Verbose logging helper
-  static void verboseLog(String category, String message) {
-    if (!enableVerboseLogging) return;
-    debugPrint('[$category] $message');
   }
 
   /// Network logging helper
@@ -704,7 +592,6 @@ class AppConfig {
 
 /// App version and build information
 class AppInfo {
-  static const String appName = 'art.kubus';
   static const String version = String.fromEnvironment(
     'KUBUS_APP_VERSION',
     defaultValue: '0.8.10',
@@ -713,17 +600,9 @@ class AppInfo {
     'KUBUS_BUILD_NUMBER',
     defaultValue: 27010103,
   );
-  static const String buildDate = String.fromEnvironment(
-    'KUBUS_BUILD_DATE',
-    defaultValue: '2027-01-01',
-  );
 
   /// Get full version string
   static String get fullVersion => '$version+$buildNumber';
-
-  /// Get app info string
-  static String get appInfo =>
-      '$appName v$fullVersion (${AppConfig.environmentName})';
 }
 
 /// Constants for shared preferences keys
@@ -765,13 +644,7 @@ class PreferenceKeys {
 
   /// Marks that persona onboarding has been completed (stored per-wallet).
   static const String userPersonaOnboardedV1 = 'user_persona_onboarded_v1';
-  static const String soundEnabled = 'sound_enabled';
-  static const String hapticsEnabled = 'haptics_enabled';
-  static const String animationsEnabled = 'animations_enabled';
-  static const String isDarkMode = 'is_dark_mode';
   static const String selectedLanguage = 'selected_language';
-  static const String lastSync = 'last_sync';
-  static const String userProfile = 'user_profile';
 
   /// Map UX
   static const String mapIsometricViewEnabledV1 =

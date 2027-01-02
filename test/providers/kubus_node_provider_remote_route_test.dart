@@ -297,7 +297,6 @@ void main() {
     expect(candidates.single.nodeId, 'provider-1');
     expect(candidates.single.label, 'studio-node-47');
     expect(candidates.single.jobsAhead, 0);
-    expect(provider.computeCandidates, candidates);
     expect(
       nodeRequests.any((request) =>
           request.body.contains(token) ||

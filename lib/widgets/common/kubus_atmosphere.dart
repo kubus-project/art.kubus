@@ -6,25 +6,14 @@ import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import 'kubus_stock_icon.dart';
 
-/// Optional texture painted inside a [KubusAtmosphere].
-enum KubusAtmosphereTexture {
-  /// Light only: diffuse colour fields and the edge light.
-  none,
-
-  /// The bundled Ljubljana street map, faded in from the trailing edge. Real
-  /// geography, not decoration: use it where the surface introduces the map
-  /// or a place (home discovery, public art context).
-  cartographic,
-}
-
 /// PRODUCT v5 art-directed identity field.
 ///
-/// The one place a screen may carry an atmosphere: a surface lit by a diffuse
-/// field of its contextual colour from one corner and a quieter field of the
-/// secondary colour from the opposite corner, closed by a hairline whose top
-/// edge catches the accent. An oversized [glyph] can sit cropped in the
-/// trailing corner as visual material. Content sits on the plain surface
-/// colour underneath, so contrast is the ordinary surface contrast.
+/// The one place a screen may carry an atmosphere: a full-bleed field lit by a
+/// diffuse field of its contextual colour from the top right and a quieter
+/// field of the secondary colour from the opposite corner. An oversized
+/// [glyph] can sit cropped in the bottom-right corner as visual material.
+/// Content sits on the plain surface colour underneath, so contrast is the
+/// ordinary surface contrast.
 ///
 /// Use it for page identity and hero context (home discovery, profile cover
 /// fallback, creator hub header, wallet balance, achievement summary,
@@ -37,13 +26,6 @@ class KubusAtmosphere extends StatelessWidget {
     required this.child,
     this.secondary,
     this.glyph,
-    this.glyphExtent,
-    this.texture = KubusAtmosphereTexture.none,
-    this.padding = const EdgeInsets.all(KubusSpacing.lg),
-    this.borderRadius,
-    this.framed = true,
-    this.fieldAlignment = Alignment.topRight,
-    this.glyphAlignment,
     this.base,
   });
 
@@ -54,24 +36,6 @@ class KubusAtmosphere extends StatelessWidget {
   /// Counter field; defaults to the family secondary (information blue).
   final Color? secondary;
   final IconData? glyph;
-
-  /// Glyph size; defaults to 1.25x the surface's shorter side, clamped.
-  final double? glyphExtent;
-  final KubusAtmosphereTexture texture;
-  final EdgeInsetsGeometry padding;
-  final BorderRadius? borderRadius;
-
-  /// Rounded, hairline-ruled surface. `false` paints a full-bleed field (a
-  /// page band or a cover) with no rule and no radius.
-  final bool framed;
-
-  /// Where the accent field and the glyph live; the secondary field takes
-  /// the opposite corner.
-  final Alignment fieldAlignment;
-
-  /// Corner for the glyph when it should not share the field's corner (for
-  /// example to stay clear of a control). Defaults to [fieldAlignment].
-  final Alignment? glyphAlignment;
 
   /// Fill under the fields; defaults to the surface. Covers use the raised
   /// surface so the band separates from the card body below it.
@@ -88,35 +52,20 @@ class KubusAtmosphere extends StatelessWidget {
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     final brightness = Theme.of(context).brightness;
-    final radius = framed
-        ? (borderRadius ?? BorderRadius.circular(KubusRadius.lg))
-        : BorderRadius.zero;
     final counter = secondary ?? roles.secondary;
-    final opposite = Alignment(-fieldAlignment.x, -fieldAlignment.y);
 
     return Container(
       key: const ValueKey<String>('kubus_atmosphere'),
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: base ?? roles.surface,
-        borderRadius: radius,
-        border: framed ? KubusBorders.hairline(context) : null,
-      ),
+      decoration: BoxDecoration(color: base ?? roles.surface),
       child: Stack(
         children: [
-          if (texture == KubusAtmosphereTexture.cartographic)
-            Positioned.fill(
-              child: _CartographicTexture(
-                brightness: brightness,
-                fadeFrom: fieldAlignment,
-              ),
-            ),
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: fieldAlignment,
+                    center: Alignment.topRight,
                     radius: 1.15,
                     colors: [
                       accent.withValues(alpha: accentFieldAlpha(brightness)),
@@ -132,7 +81,7 @@ class KubusAtmosphere extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: opposite,
+                    center: Alignment.bottomLeft,
                     radius: 0.9,
                     colors: [
                       counter.withValues(
@@ -150,49 +99,38 @@ class KubusAtmosphere extends StatelessWidget {
                 icon: glyph!,
                 color: accent,
                 placement: KubusGhostGlyphPlacement.atmosphere,
-                alignment: glyphAlignment ?? fieldAlignment,
-                extent: glyphExtent,
+                alignment: Alignment.bottomRight,
               ),
             ),
-          if (framed)
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: KubusEdgeLight(color: accent, from: fieldAlignment),
-            ),
-          Padding(padding: padding, child: child),
+          child,
         ],
       ),
     );
   }
 }
 
-/// A one-pixel edge that catches the contextual colour at one end and fades
-/// out across the surface: the "edge light" of an art-directed surface.
+/// A one-pixel edge that catches the contextual colour at its right end and
+/// fades out across the surface: the "edge light" of an art-directed surface.
 class KubusEdgeLight extends StatelessWidget {
   const KubusEdgeLight({
     super.key,
     required this.color,
-    this.from = Alignment.topRight,
     this.strength = 0.65,
   });
 
   final Color color;
-  final Alignment from;
   final double strength;
 
   @override
   Widget build(BuildContext context) {
-    final fromRight = from.x >= 0;
     return IgnorePointer(
       child: SizedBox(
         height: KubusSizes.hairline,
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: fromRight ? Alignment.centerRight : Alignment.centerLeft,
-              end: fromRight ? Alignment.centerLeft : Alignment.centerRight,
+              begin: Alignment.centerRight,
+              end: Alignment.centerLeft,
               colors: [
                 color.withValues(alpha: strength),
                 color.withValues(alpha: 0),
@@ -208,12 +146,12 @@ class KubusEdgeLight extends StatelessWidget {
 /// Where a [KubusGhostGlyph] sits and how much of it the surface crops.
 ///
 /// The one placement vocabulary for ghost glyphs: callers pick a role, never
-/// a bleed. Tile and stat glyphs stay mostly inside their surface (roughly
+/// a bleed. Tile and row glyphs stay mostly inside their surface (roughly
 /// 80 % of the drawn symbol visible) so they read as an authored part of the
 /// card, not an icon that slipped off it. Only atmosphere and hero fields
 /// crop hard.
 enum KubusGhostGlyphPlacement {
-  /// Dense full-width rows (compact action tiles): the glyph is sized to the
+  /// Dense full-width rows (action tiles): the glyph is sized to the
   /// row height and only its top edge is cropped; the caller keeps it clear
   /// of the trailing arrow with [KubusGhostGlyph.inset].
   row(
@@ -223,26 +161,6 @@ enum KubusGhostGlyphPlacement {
     maxExtent: 88,
     hoverShift: 2.5,
     hoverScale: 1.03,
-  ),
-
-  /// Grid action tiles (stacked).
-  tile(
-    bleed: 0.15,
-    extentFactor: 0.8,
-    minExtent: 48,
-    maxExtent: 120,
-    hoverShift: 2.5,
-    hoverScale: 1.03,
-  ),
-
-  /// Expressive stat cards and lead metric cards.
-  stat(
-    bleed: 0.16,
-    extentFactor: 0.75,
-    minExtent: 56,
-    maxExtent: 140,
-    hoverShift: 3,
-    hoverScale: 1.035,
   ),
 
   /// [KubusAtmosphere] identity fields (home discovery, hub intros, wallet
@@ -379,19 +297,11 @@ class _KubusGhostGlyphState extends State<KubusGhostGlyph>
   @override
   void initState() {
     super.initState();
-    _float = AnimationController(
-      vsync: this,
-      duration: KubusHoverResponse.floatPeriod,
-    );
+    _float = FloatingGlyphMotion.initFloat(this);
   }
 
-  void _syncFloat() {
-    if (widget.hovered && _motion) {
-      if (!_float.isAnimating) _float.repeat();
-    } else if (!_motion) {
-      _float.reset();
-    }
-  }
+  void _syncFloat() =>
+      FloatingGlyphMotion.sync(_float, widget.hovered, _motion);
 
   @override
   void didChangeDependencies() {
@@ -499,7 +409,7 @@ class _KubusGhostGlyphState extends State<KubusGhostGlyph>
 
 /// Pointer-only hover response for interactive art-directed surfaces.
 ///
-/// Reports hover to [builder] and, when [lift] is set, floats the child: it
+/// Reports hover to [builder] and floats the child: it
 /// rises [liftDistance] over [duration] and then keeps drifting gently up and
 /// down ([floatAmplitude], one cycle per [floatPeriod]) for as long as the
 /// pointer stays, settling back over [duration] on exit. All of it is a
@@ -509,21 +419,9 @@ class _KubusGhostGlyphState extends State<KubusGhostGlyph>
 /// the child takes its [liftDistance] position at once (a still state change,
 /// like the tint and edge), does not float and returns at once on exit.
 class KubusHoverResponse extends StatefulWidget {
-  const KubusHoverResponse({
-    super.key,
-    required this.builder,
-    this.lift = false,
-    this.cursor = MouseCursor.defer,
-    this.enabled = true,
-  });
+  const KubusHoverResponse({super.key, required this.builder});
 
   final Widget Function(BuildContext context, bool hovered) builder;
-  final bool lift;
-  final MouseCursor cursor;
-
-  /// A disabled response never reports hover and never lifts, but keeps the
-  /// same widget structure, so toggling it does not remount the child.
-  final bool enabled;
 
   /// Hover answer timing, shared by everything built on this primitive.
   static const Duration duration = Duration(milliseconds: 180);
@@ -546,9 +444,6 @@ class KubusHoverResponse extends StatefulWidget {
   /// Whether decorative movement is allowed in [context].
   static bool motionAllowed(BuildContext context) =>
       !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-
-  /// Distance a navigation arrow travels toward its destination on hover.
-  static const double arrowTravel = 2;
 
   /// Soft contextual shadow under a hovered, lifted surface.
   ///
@@ -590,7 +485,7 @@ class KubusHoverResponse extends StatefulWidget {
 
 class _KubusHoverResponseState extends State<KubusHoverResponse>
     with SingleTickerProviderStateMixin {
-  /// One cycle of the float; runs only while a lifted surface is hovered.
+  /// One cycle of the float; runs only while the surface is hovered.
   /// Created in initState, never lazily: a first touch in dispose() would
   /// create a ticker on an already-deactivated element.
   late final AnimationController _float;
@@ -601,26 +496,15 @@ class _KubusHoverResponseState extends State<KubusHoverResponse>
   @override
   void initState() {
     super.initState();
-    _float = AnimationController(
-      vsync: this,
-      duration: KubusHoverResponse.floatPeriod,
-    );
+    _float = FloatingGlyphMotion.initFloat(this);
   }
-
-  bool get _active => _hovered && widget.enabled && widget.lift;
 
   /// The float starts with the hover and stops once the surface has settled
   /// back (see [_onSettled]), so it never snaps on exit.
-  void _syncFloat() {
-    if (_active && _motion) {
-      if (!_float.isAnimating) _float.repeat();
-    } else if (!_motion) {
-      _float.reset();
-    }
-  }
+  void _syncFloat() => FloatingGlyphMotion.sync(_float, _hovered, _motion);
 
   void _onSettled() {
-    if (!_active) _float.reset();
+    if (!_hovered) _float.reset();
   }
 
   void _set(bool value) {
@@ -651,130 +535,58 @@ class _KubusHoverResponseState extends State<KubusHoverResponse>
   @override
   Widget build(BuildContext context) {
     final motion = KubusHoverResponse.motionAllowed(context);
-    final hovered = _hovered && widget.enabled;
+    final hovered = _hovered;
     final child = widget.builder(context, hovered);
     return MouseRegion(
-      cursor: widget.cursor,
+      cursor: SystemMouseCursors.click,
       onEnter: (event) => _set(true),
       onExit: (_) => _set(false),
-      child: !widget.lift
-          ? child
-          : TweenAnimationBuilder<double>(
-              // 0 at rest, 1 lifted. The envelope scales the whole offset, so
-              // the float fades in and out with the lift and never pops.
-              tween: Tween<double>(end: hovered ? 1 : 0),
-              duration: motion ? KubusHoverResponse.duration : Duration.zero,
-              curve: Curves.easeOutCubic,
-              onEnd: _onSettled,
-              child: child,
-              builder: (context, lift, child) => AnimatedBuilder(
-                animation: _float,
-                child: child,
-                builder: (context, child) {
-                  final bob = motion
-                      ? math.sin(_float.value * 2 * math.pi) *
-                          KubusHoverResponse.floatAmplitude
-                      : 0.0;
-                  return Transform.translate(
-                    offset: Offset(
-                      0,
-                      lift * (bob - KubusHoverResponse.liftDistance),
-                    ),
-                    child: child,
-                  );
-                },
+      // 0 at rest, 1 lifted. The envelope scales the whole offset, so the float
+      // fades in and out with the lift and never pops.
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: hovered ? 1 : 0),
+        duration: motion ? KubusHoverResponse.duration : Duration.zero,
+        curve: Curves.easeOutCubic,
+        onEnd: _onSettled,
+        child: child,
+        builder: (context, lift, child) => AnimatedBuilder(
+          animation: _float,
+          child: child,
+          builder: (context, child) {
+            final bob = motion
+                ? math.sin(_float.value * 2 * math.pi) *
+                    KubusHoverResponse.floatAmplitude
+                : 0.0;
+            return Transform.translate(
+              offset: Offset(
+                0,
+                lift * (bob - KubusHoverResponse.liftDistance),
               ),
-            ),
+              child: child,
+            );
+          },
+        ),
+      ),
     );
   }
 }
 
-class _CartographicTexture extends StatelessWidget {
-  const _CartographicTexture({
-    required this.brightness,
-    required this.fadeFrom,
-  });
+class FloatingGlyphMotion {
+  static AnimationController initFloat(TickerProvider vsync) =>
+      AnimationController(
+        vsync: vsync,
+        duration: KubusHoverResponse.floatPeriod,
+      );
 
-  final Brightness brightness;
-  final Alignment fadeFrom;
-
-  /// The dark tile encodes streets as light on black: luminance is directly
-  /// the line mask, in either theme. (The light tile is inverted, white
-  /// roads on grey paper, so it cannot serve as a mask.)
-  static const String maskAsset =
-      'assets/images/backgrounds/background_map_dark.png';
-
-  /// Turns the map tile into line work: street luminance becomes alpha and
-  /// every street is drawn in [ink], so the texture sits on any surface in
-  /// either theme instead of painting its own paper.
-  static List<double> inkMatrix(Color ink) {
-    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
-    // ~10 ground maps to 0, the brightest streets (~68) to ~1.
-    const k = 4.2, b = -42.0;
-    return <double>[
-      0, 0, 0, 0, ink.r * 255, //
-      0, 0, 0, 0, ink.g * 255, //
-      0, 0, 0, 0, ink.b * 255, //
-      lr * k, lg * k, lb * k, 0, b,
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = brightness == Brightness.dark;
-    final roles = KubusColorRoles.of(context);
-    final fromRight = fadeFrom.x >= 0;
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) => LinearGradient(
-            begin: fromRight ? Alignment.centerRight : Alignment.centerLeft,
-            end: fromRight ? Alignment.centerLeft : Alignment.centerRight,
-            colors: [
-              roles.foreground.withValues(alpha: dark ? 0.30 : 0.26),
-              roles.foreground.withValues(alpha: dark ? 0.12 : 0.10),
-              roles.foreground.withValues(alpha: 0),
-            ],
-            stops: const [0, 0.5, 0.9],
-          ).createShader(bounds),
-          child: ColorFiltered(
-            colorFilter: ColorFilter.matrix(
-              inkMatrix(roles.foreground),
-            ),
-            // Drawn at 1.6x, anchored to the trailing edge: the tile's city
-            // label (left of centre) leaves the frame, so only street line
-            // work ever sits behind the text column.
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final side = math.max(
-                  constraints.maxWidth * 1.6,
-                  constraints.maxHeight * 1.6,
-                );
-                return ClipRect(
-                  child: OverflowBox(
-                    alignment: fromRight
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    minWidth: side,
-                    maxWidth: side,
-                    minHeight: side,
-                    maxHeight: side,
-                    child: Image.asset(
-                      maskAsset,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                      gaplessPlayback: true,
-                      errorBuilder: (context, error, stack) =>
-                          const SizedBox.shrink(),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+  static void sync(
+    AnimationController controller,
+    bool active,
+    bool motionAllowed,
+  ) {
+    if (active && motionAllowed) {
+      if (!controller.isAnimating) controller.repeat();
+    } else if (!motionAllowed) {
+      controller.reset();
+    }
   }
 }

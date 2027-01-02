@@ -10,6 +10,7 @@ import '../models/community_subject.dart';
 import '../providers/community_interactions_provider.dart';
 import '../services/community_post_save_controller.dart';
 import '../services/contextual_auth_gate.dart';
+import '../services/backend_api_service.dart';
 import '../services/share/share_service.dart';
 import '../services/share/share_types.dart';
 import '../screens/community/community_screen.dart';
@@ -21,6 +22,8 @@ import '../utils/community_screen_utils.dart';
 import '../utils/community_subject_navigation.dart';
 import '../utils/map_navigation.dart';
 import '../utils/user_profile_navigation.dart';
+import '../utils/kubus_date_format.dart';
+import '../widgets/community/community_likes_sheet.dart';
 import '../widgets/community/community_post_media_carousel.dart';
 import '../widgets/kubus_snackbar.dart';
 
@@ -177,6 +180,37 @@ class CommunityPostNavigation {
     final target = communityLocationToLatLng(location);
     if (target == null) return;
     MapNavigation.open(context, center: target, zoom: 15);
+  }
+
+  static void showLikes(
+    BuildContext context,
+    String postId, {
+    Future<List<CommunityLikeUser>> Function()? loader,
+  }) {
+    if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final interactions =
+        loader == null ? context.read<CommunityInteractionsProvider>() : null;
+    unawaited(showCommunityLikesSheet(
+      context: context,
+      title: l10n.communityPostLikesTitle,
+      loader: loader ?? () => interactions!.loadPostLikes(postId),
+      formatTimeAgo: (likedAt) => KubusDateFormat.relative(l10n, likedAt),
+      unnamedUserLabel: l10n.commonUnnamed,
+    ));
+  }
+
+  static void reposts(
+    BuildContext context,
+    CommunityPost post,
+  ) {
+    if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(showCommunityRepostsSheet(
+      context: context,
+      loader: () => BackendApiService().getPostReposts(postId: post.id),
+      formatTimeAgo: (repostedAt) => KubusDateFormat.relative(l10n, repostedAt),
+    ));
   }
 
   static void openGroup(BuildContext context, CommunityGroupReference group) {

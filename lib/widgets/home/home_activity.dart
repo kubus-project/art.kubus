@@ -136,8 +136,7 @@ class _HomeActivityState extends State<HomeActivity> {
 }
 
 class ActivityScreen extends StatefulWidget implements KubusIslandAware {
-  const ActivityScreen({super.key, this.embedded = false});
-  final bool embedded;
+  const ActivityScreen({super.key});
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
 }
@@ -159,19 +158,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Future<void> refresh() =>
-        context.read<RecentActivityProvider>().refresh(force: true);
-    if (widget.embedded) {
-      return RefreshIndicator(
-          onRefresh: refresh,
-          child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: const [HomeActivity()]));
-    }
     return KubusPage(
         title: AppLocalizations.of(context)!.homeBoardLately,
         place: KubusPlace.home,
-        onRefresh: refresh,
+        onRefresh: () =>
+            context.read<RecentActivityProvider>().refresh(force: true),
         slivers: const [SliverToBoxAdapter(child: HomeActivity())]);
   }
 }

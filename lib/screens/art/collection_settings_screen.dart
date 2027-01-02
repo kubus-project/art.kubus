@@ -20,6 +20,7 @@ import '../../services/share/share_service.dart';
 import '../../services/share/share_types.dart';
 import '../../utils/artwork_authorship.dart';
 import '../../utils/creator_shell_navigation.dart';
+import '../../utils/map_marker_subject_loader.dart';
 import '../desktop/web3/desktop_connect_wallet_screen.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
@@ -46,14 +47,12 @@ class CollectionSettingsScreen extends StatefulWidget
   final int collectionIndex;
   final String collectionName;
   final String? collectionId;
-  final bool embedded;
 
   const CollectionSettingsScreen({
     super.key,
     required this.collectionIndex,
     required this.collectionName,
     this.collectionId,
-    this.embedded = false,
   });
 
   @override
@@ -382,34 +381,6 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
     }
   }
 
-  List<Artwork> _filterOwnedArtworks(List<Artwork> artworks, String wallet) {
-    final normalizedWallet = WalletUtils.canonical(wallet);
-    if (normalizedWallet.isEmpty) return const <Artwork>[];
-
-    return artworks.where((artwork) {
-      final meta = artwork.metadata ?? const <String, dynamic>{};
-      final candidates = <String?>[
-        meta['walletAddress']?.toString(),
-        meta['wallet_address']?.toString(),
-        meta['wallet']?.toString(),
-        meta['ownerWallet']?.toString(),
-        meta['creatorWallet']?.toString(),
-        meta['createdBy']?.toString(),
-        meta['created_by']?.toString(),
-        artwork.discoveryUserId,
-      ];
-
-      for (final candidate in candidates) {
-        if (candidate == null) continue;
-        if (WalletUtils.equals(candidate, normalizedWallet)) {
-          return true;
-        }
-      }
-      final resolved = WalletUtils.resolveFromMap(meta);
-      return WalletUtils.equals(resolved, normalizedWallet);
-    }).toList();
-  }
-
   /// Leaves once the guard has seen that nothing would be lost.
   Future<void> _close() async {
     setState(() => _leaving = true);
@@ -534,7 +505,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         context.watch<WalletProvider>().currentWalletAddress?.trim() ?? '';
     final owned = _libraryKey == null
         ? const <Artwork>[]
-        : _filterOwnedArtworks(
+        : MarkerSubjectLoader.filterOwnedArtworks(
             context.watch<ArtworkProvider>().artworks,
             wallet,
           );

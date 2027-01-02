@@ -225,6 +225,36 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets(
+      'the dates under the chart end on the newest day, none overlapping',
+      (tester) async {
+    for (final size in const <Size>[
+      Size(320, 844),
+      Size(390, 844),
+      Size(1440, 900),
+    ]) {
+      await pumpFigures(tester, api: FiguresApi(filled: true), size: size);
+      await settleFigures(tester);
+      final bars =
+          tester.widget<AnalyticsPeriodBars>(find.byType(AnalyticsPeriodBars));
+      expect(bars.axisLabels, hasLength(3));
+      expect(
+        bars.readout(bars.values.length - 1),
+        startsWith(bars.axisLabels.last),
+      );
+      final dates = <Rect>[
+        for (final label in bars.axisLabels)
+          tester.getRect(find.descendant(
+            of: find.byType(AnalyticsPeriodBars),
+            matching: find.text(label),
+          )),
+      ];
+      expect(dates[0].right, lessThanOrEqualTo(dates[1].left), reason: '$size');
+      expect(dates[1].right, lessThanOrEqualTo(dates[2].left), reason: '$size');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('shared peaks name both days and trim five to the latest three',
       (tester) async {
     await pumpFigures(tester, api: _PeakFiguresApi());

@@ -550,43 +550,22 @@ class PendingActionProvider extends ChangeNotifier {
       return executionResult;
     }
 
+    bool isCurrentExecution() =>
+        !_disposed &&
+        lifecycleEpoch == _lifecycleEpoch &&
+        _currentUserId() == ownerAtStart &&
+        !sessionEnded() &&
+        _pending?.identityKey == intent.identityKey;
+
     if (executionResult.didSucceed) {
-      if (executionResult.outcome == PendingActionOutcome.entryRestored &&
-          intent.actionType == PendingActionType.comment) {
-        await _service.markEntryRestored(intent);
-        if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
-          return const PendingActionExecutionResult(
-            PendingActionOutcome.cancelled,
-          );
-        }
-        if (_currentUserId() != ownerAtStart ||
-            sessionEnded() ||
-            _pending?.identityKey != intent.identityKey) {
-          return const PendingActionExecutionResult(
-            PendingActionOutcome.cancelled,
-          );
-        }
-        _settled = intent;
-        _lastSettled = intent;
-        _lastSettledResult = executionResult;
-        _settledRevision += 1;
-        _pending = intent.copyWith(
-          status: PendingActionStatus.entryRestored,
-          clearFailureStage: true,
-        );
-        _awaitingConfirmation = false;
-        notifyListeners();
-        return executionResult;
-      }
-      await _service.markCompleted(intent);
-      if (_disposed || lifecycleEpoch != _lifecycleEpoch) {
-        return const PendingActionExecutionResult(
-          PendingActionOutcome.cancelled,
-        );
-      }
-      if (_currentUserId() != ownerAtStart ||
-          sessionEnded() ||
-          _pending?.identityKey != intent.identityKey) {
+      // A restored comment waits for its author to send it: not completed yet.
+      final entryRestored =
+          executionResult.outcome == PendingActionOutcome.entryRestored &&
+              intent.actionType == PendingActionType.comment;
+      await (entryRestored
+          ? _service.markEntryRestored(intent)
+          : _service.markCompleted(intent));
+      if (!isCurrentExecution()) {
         return const PendingActionExecutionResult(
           PendingActionOutcome.cancelled,
         );
@@ -595,22 +574,26 @@ class PendingActionProvider extends ChangeNotifier {
       _lastSettled = intent;
       _lastSettledResult = executionResult;
       _settledRevision += 1;
-      unawaited(_telemetry.trackPendingActionCompleted(
-        actionType: intent.actionType.storageValue,
-        targetType: intent.targetType.storageValue,
-      ));
-      final milestone = _milestoneFor(intent.actionType);
-      if (milestone != null) {
-        unawaited(_telemetry.trackFirstEngagement(
-          milestone: milestone,
-          targetType: intent.targetType.storageValue,
-        ));
-      }
       _pending = intent.copyWith(
-        status: PendingActionStatus.done,
+        status: entryRestored
+            ? PendingActionStatus.entryRestored
+            : PendingActionStatus.done,
         clearFailureStage: true,
       );
       _awaitingConfirmation = false;
+      if (!entryRestored) {
+        unawaited(_telemetry.trackPendingActionCompleted(
+          actionType: intent.actionType.storageValue,
+          targetType: intent.targetType.storageValue,
+        ));
+        final milestone = _milestoneFor(intent.actionType);
+        if (milestone != null) {
+          unawaited(_telemetry.trackFirstEngagement(
+            milestone: milestone,
+            targetType: intent.targetType.storageValue,
+          ));
+        }
+      }
       notifyListeners();
       return executionResult;
     }

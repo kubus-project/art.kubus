@@ -31,7 +31,7 @@ const violations = [];
 let checkedFiles = 0;
 let directDebugPrintCount = 0;
 
-// Current debt ceiling captured during the desloppify pass. Lower this number
+// Current debt ceiling captured during an earlier clean-up pass. Lower this number
 // after each focused logging cleanup; never raise it without documenting why.
 const directDebugPrintBudget = 778;
 

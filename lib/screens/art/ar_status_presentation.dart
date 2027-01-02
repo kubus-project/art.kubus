@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../features/spatial/spatial_status_presentation.dart';
 import '../../l10n/app_localizations.dart';
-import '../../services/ar_error_messages.dart';
 
 /// What the AR session is doing right now, as a case rather than a sentence.
 enum ArStatusKind {
@@ -44,7 +43,6 @@ class ArStatusPresentation {
     required this.kind,
     required this.label,
     required this.tone,
-    this.guidance,
   });
 
   final ArStatusKind kind;
@@ -53,9 +51,6 @@ class ArStatusPresentation {
   final String label;
 
   final SpatialStatusTone tone;
-
-  /// Long-form explanation for the guidance surface, when there is one.
-  final String? guidance;
 
   /// Builds the status from the session facts the AR screen already tracks.
   ///
@@ -76,7 +71,6 @@ class ArStatusPresentation {
         label: l10n.arStatusError,
         tone: SpatialStatusTone.negative,
         // The full sentence goes to the guidance card, which has room for it.
-        guidance: ArErrorMessages.forSessionError(l10n, sessionErrorCode),
       );
     }
     if (isCapturing) {

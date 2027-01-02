@@ -12,9 +12,6 @@ class _SessionProfileApi implements ProfileBackendApi {
   int reads = 0;
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() async {
     reads++;
     final current = account;
@@ -55,15 +52,6 @@ class _SessionProfileApi implements ProfileBackendApi {
     Map<String, String>? metadata,
   }) async =>
       <String, dynamic>{};
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;

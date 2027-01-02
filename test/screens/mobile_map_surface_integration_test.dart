@@ -8,16 +8,20 @@ void main() {
   late String desktopSource;
 
   setUpAll(() {
-    source = File('lib/screens/map_screen.dart')
-        .readAsStringSync()
-        .replaceAll('\r\n', '\n');
+    String read(String path) =>
+        File(path).readAsStringSync().replaceAll('\r\n', '\n');
+    // Each screen is read together with what both screens share.
+    final shared = <String>[
+      for (final part in const ['base', 'reads', 'targets', 'tutorial'])
+        read('lib/screens/map_core/map_screen_$part.dart'),
+    ].join();
+    source = read('lib/screens/map_screen.dart') + shared;
     controllerSource =
         File('lib/features/map/controller/kubus_map_controller.dart')
             .readAsStringSync()
             .replaceAll('\r\n', '\n');
-    desktopSource = File('lib/screens/desktop/desktop_map_screen.dart')
-        .readAsStringSync()
-        .replaceAll('\r\n', '\n');
+    desktopSource =
+        read('lib/screens/desktop/desktop_map_screen.dart') + shared;
   });
 
   test('desktop marker preview chooses side placement on its live anchor', () {
@@ -27,8 +31,7 @@ void main() {
     );
     expect(overlay,
         contains('anchorPreference: MapMarkerOverlayAnchorPreference.desktop'));
-    expect(
-        overlay, contains('anchorListenable: _selectedMarkerAnchorNotifier'));
+    expect(overlay, contains('anchorListenable: selectedMarkerAnchorNotifier'));
     expect(overlay, contains('KubusMarkerOverlayPlacementStrategy.centered'));
   });
 
@@ -51,7 +54,7 @@ void main() {
       expect(
           source,
           contains(
-              'final activeSurface = _mapUiStateCoordinator.value.contextSurface'));
+              'final activeSurface = mapUiStateCoordinator.value.contextSurface'));
       expect(source, contains('activeSurface == MapContextSurface.filters'));
       expect(source,
           matches(RegExp(r'contextSurface ==\s*MapContextSurface.discovery')));
@@ -113,7 +116,7 @@ void main() {
       expect(overlaySource, isNot(contains('toScreenLocation(')));
       expect(overlaySource, isNot(contains('bottomDocked')));
       expect(overlaySource, isNot(contains('compactMobile')));
-      expect(overlaySource, contains('_selectedMarkerAnchorNotifier'));
+      expect(overlaySource, contains('selectedMarkerAnchorNotifier'));
       expect(overlaySource, contains('estimateCardHeight'));
       expect(overlaySource,
           contains('anchorPreference: MapMarkerOverlayAnchorPreference.phone'));
@@ -134,7 +137,7 @@ void main() {
       );
       expect(controllerSource, contains('_markerCompositionInFlightToken'));
       expect(source,
-          contains('cameraReserved: _isWalkingFocusedMode || _autoFollow'));
+          contains('cameraReserved: _isWalkingFocusedMode || autoFollow'));
       expect(controllerSource,
           contains('anchorPreference: request.anchorPreference'));
       expect(
@@ -176,17 +179,17 @@ void main() {
         'Future<void> _handleSearchResultTap(',
       );
       final searchEnd = source.indexOf(
-        'ArtMarker? _findLoadedMarkerForSearchResult',
+        'ArtMarker? findLoadedMarkerForSearchResult',
         searchStart,
       );
       final searchHandler = source.substring(searchStart, searchEnd);
       expect(
         searchHandler,
-        contains('await _kubusMapController.animateTo('),
+        contains('await kubusMapController.animateTo('),
       );
       expect(
         searchHandler,
-        isNot(contains('unawaited(\n        _kubusMapController.animateTo(')),
+        isNot(contains('unawaited(\n        kubusMapController.animateTo(')),
       );
     });
 
@@ -247,11 +250,10 @@ void main() {
     test('create marker becomes dominant only after prerequisites', () {
       final signerGuard =
           source.indexOf('signerReady = await ensureMarkerSignerReady(');
-      final begin =
-          source.indexOf('_mapUiStateCoordinator.beginCreateMarker()');
+      final begin = source.indexOf('mapUiStateCoordinator.beginCreateMarker()');
       final dialog = source.indexOf('result = await MapMarkerDialog.show(');
       final close = source.indexOf(
-        '_mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
+        'mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
       );
 
       expect(signerGuard, greaterThanOrEqualTo(0));
@@ -267,7 +269,7 @@ void main() {
       final handoffEnd = source.indexOf('if (result == null)', handoffStart);
       final handoff = source.substring(handoffStart, handoffEnd);
       final close = handoff.indexOf(
-        '_mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
+        'mapUiStateCoordinator.closeSurface(MapContextSurface.createMarker)',
       );
       final open = handoff.indexOf('_showArtMarkerDialog(nearbyRecord)');
 
@@ -292,8 +294,8 @@ void main() {
       expect(end, greaterThan(start));
       final handler = source.substring(start, end);
 
-      expect(handler, contains('_startMarkerCreationFlow('));
-      expect(handler, contains('_currentPosition ?? _cameraCenter'));
+      expect(handler, contains('startMarkerCreationFlow('));
+      expect(handler, contains('userLocation ?? cameraCenter'));
       expect(handler, isNot(contains('nearbyMarker')));
       expect(handler, isNot(contains('_showArtMarkerDialog(')));
     });
@@ -302,13 +304,13 @@ void main() {
       expect(
         source,
         contains(
-          '_mapTutorialCoordinator.addListener(_handleMapTutorialStateChanged)',
+          'mapTutorialCoordinator.addListener(_handleMapTutorialStateChanged)',
         ),
       );
-      expect(source, contains('_mapUiStateCoordinator.setTutorial('));
+      expect(source, contains('mapUiStateCoordinator.setTutorial('));
       expect(source,
           contains('onBackgroundTap: () {\n        _dismissMapContext();'));
-      expect(source, contains('_mapUiStateCoordinator.dismissToMap('));
+      expect(source, contains('mapUiStateCoordinator.dismissToMap('));
     });
   });
 }

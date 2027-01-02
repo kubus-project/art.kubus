@@ -4,6 +4,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/utils/kubus_family_tokens.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_sheet.dart';
+import 'package:art_kubus/widgets/common/kubus_stock_icon.dart';
 import 'package:art_kubus/widgets/empty_state_card.dart';
 import 'package:art_kubus/widgets/glass_components.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
@@ -152,9 +153,7 @@ void main() {
     var retried = 0;
     await tester.pumpWidget(_app(Scaffold(
       body: KubusStateView(
-          kind: KubusFailureKind.server,
-          onRetry: () => retried++,
-          onBack: () {}),
+          kind: KubusFailureKind.server, onRetry: () => retried++),
     )));
     await tester.pumpAndSettle();
     final l10n = lookupAppLocalizations(const Locale('en'));
@@ -167,11 +166,6 @@ void main() {
     final colors = KubusFamilyColors.light;
     ButtonStyle style(Finder f) => tester.widget<TextButton>(f).style!;
     expect(style(retry).backgroundColor!.resolve({}), colors.ink);
-    expect(
-        style(find.widgetWithText(TextButton, l10n.commonBack))
-            .backgroundColor!
-            .resolve({}),
-        Colors.transparent);
     await tester.tap(retry);
     expect(retried, 1);
   });
@@ -193,8 +187,7 @@ void main() {
     _view(tester, const Size(320, 480));
     await tester.pumpWidget(_app(
         Scaffold(
-          body: KubusStateView(
-              kind: KubusFailureKind.unknown, onRetry: () {}, onBack: () {}),
+          body: KubusStateView(kind: KubusFailureKind.unknown, onRetry: () {}),
         ),
         scale: 2));
     await tester.pumpAndSettle();
@@ -204,23 +197,17 @@ void main() {
   testWidgets('the empty card stands on the start edge without icon or box',
       (tester) async {
     _view(tester, const Size(390, 844));
-    var taps = 0;
-    await tester.pumpWidget(_app(Scaffold(
+    await tester.pumpWidget(_app(const Scaffold(
       body: Column(children: [
         EmptyStateCard(
-          icon: Icons.star,
           title: 'No records',
           description: 'Create one.',
-          showAction: true,
-          actionLabel: 'Create',
-          onAction: () => taps++,
         ),
       ]),
     )));
-    expect(find.byIcon(Icons.star), findsNothing);
+    expect(find.byType(KubusStockIcon), findsNothing);
+    expect(find.byType(Icon), findsNothing);
     expect(tester.getTopLeft(find.text('No records')).dx, 21);
     expect(tester.getTopLeft(find.text('Create one.')).dx, 21);
-    await tester.tap(find.text('Create'));
-    expect(taps, 1);
   });
 }

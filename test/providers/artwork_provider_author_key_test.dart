@@ -18,7 +18,6 @@ class _RecordingArtworkApi implements ArtworkBackendApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -29,7 +28,6 @@ class _RecordingArtworkApi implements ArtworkBackendApi {
   }) async {
     final call = <String, Object?>{
       'category': category,
-      'arEnabled': arEnabled,
       'page': page,
       'limit': limit,
       'walletAddress': walletAddress,
@@ -168,7 +166,6 @@ void main() {
       expect(api.calls, hasLength(1));
       expect(api.calls.single, {
         'category': null,
-        'arEnabled': null,
         'page': 1,
         'limit': 100,
         'walletAddress': '0xAbC',

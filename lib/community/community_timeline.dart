@@ -149,7 +149,7 @@ class CommunityTimeline {
           .where((p) => !BlockListService.blocksAuthor(blocked,
               wallet: p.authorWallet, accountId: p.authorUserId))
           .toList();
-      await owner.refreshPostStates(next, force: true);
+      await owner.refreshPostStates(next);
       if (!current()) return;
       // A block can be confirmed while interaction counts are loading.
       next.removeWhere(isBlocked);
@@ -279,7 +279,7 @@ class CommunityTimeline {
             .where((post) => !BlockListService.blocksAuthor(blocked,
                 wallet: post.authorWallet, accountId: post.authorUserId))
             .toList();
-        await owner.refreshPostStates(next, force: true);
+        await owner.refreshPostStates(next);
         if (!current()) return;
         next.removeWhere(isBlocked);
         prime(next);

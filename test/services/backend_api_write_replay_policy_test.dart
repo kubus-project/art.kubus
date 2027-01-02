@@ -62,12 +62,14 @@ void main() {
           .createComment(postId: 'post-1', content: 'once only'),
       'support reply': () =>
           BackendApiService().replyToSupportTicket('ticket-1', 'once'),
-      'marker': () => BackendApiService().createArtMarker(
-            title: 'Marker',
-            description: 'd',
-            latitude: 46.05,
-            longitude: 14.5,
-            modelCID: 'QmTestCid',
+      'marker': () => BackendApiService().createArtMarkerRecord(
+            <String, dynamic>{
+              'title': 'Marker',
+              'description': 'd',
+              'latitude': 46.05,
+              'longitude': 14.5,
+              'modelCID': 'QmTestCid',
+            },
           ),
     };
 

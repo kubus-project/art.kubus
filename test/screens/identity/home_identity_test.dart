@@ -187,12 +187,11 @@ void main() {
     expect(find.byKey(const ValueKey('status')), findsNothing);
     p.homeRails = [
       for (final kind in PromotionEntityType.values)
-        HomeRail(entityType: kind, rail: kind.name, label: kind.name, items: [
+        HomeRail(entityType: kind, label: kind.name, items: [
           HomeRailItem(
               id: kind.name,
               entityType: kind,
               title: 'Example ${kind.name}',
-              stats: const {},
               promotion: PromotionMetadata(
                   isPromoted: kind == PromotionEntityType.institution),
               raw: const {})
@@ -218,18 +217,14 @@ void main() {
     final rails = _Rails()
       ..featuredLoading = false
       ..homeRails = [
-        HomeRail(
-            entityType: PromotionEntityType.artwork,
-            rail: 'artwork',
-            label: '',
-            items: [
-              HomeRailItem.fromJson(const {
-                'id': 'column',
-                'entityType': 'artwork',
-                'title': 'Example column',
-                'artistName': 'Unknown',
-              })
-            ])
+        HomeRail(entityType: PromotionEntityType.artwork, label: '', items: [
+          HomeRailItem.fromJson(const {
+            'id': 'column',
+            'entityType': 'artwork',
+            'title': 'Example column',
+            'artistName': 'Unknown',
+          })
+        ])
       ];
     for (final (locale, words) in [
       (const Locale('en'), 'Unknown artist'),
@@ -257,13 +252,12 @@ void main() {
         ..featuredLoading = false
         ..homeRails = [
           for (final kind in PromotionEntityType.values)
-            HomeRail(entityType: kind, rail: kind.name, label: '', items: [
+            HomeRail(entityType: kind, label: '', items: [
               for (var i = 0; i < 4; i++)
                 HomeRailItem(
                     id: '${kind.name}-$i',
                     entityType: kind,
                     title: 'Example ${kind.name} $i',
-                    stats: const {},
                     promotion: const PromotionMetadata(),
                     raw: const {})
             ])

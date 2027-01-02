@@ -42,9 +42,4 @@ class ArtContentService {
     }
     return null;
   }
-
-  /// Reads aggregate storage statistics from the backend (if enabled).
-  static Future<Map<String, dynamic>> getStorageStats() async {
-    return BackendApiService().getStorageStats();
-  }
 }

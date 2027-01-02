@@ -197,7 +197,7 @@ void main() {
     expect(consent.granted, isTrue);
   });
 
-  test('provider reset and failed save cannot enable analytics', () async {
+  test('withdrawal and failed save cannot enable analytics', () async {
     final provider = ConfigProvider(analyticsConsent: consent);
     addTearDown(provider.dispose);
     await provider.initialize();
@@ -206,7 +206,7 @@ void main() {
     expect(provider.enableAnalytics, isFalse);
     store.failWrites = false;
     await provider.setEnableAnalytics(true);
-    await provider.resetToDefaults();
+    await provider.setEnableAnalytics(false);
     expect(provider.enableAnalytics, isFalse);
     expect(await consent.refresh(), isFalse);
   });

@@ -19,8 +19,10 @@ import 'package:art_kubus/providers/main_tab_provider.dart';
 import 'package:art_kubus/providers/notification_provider.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/recent_activity_provider.dart';
+import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/providers/themeprovider.dart';
 import 'package:art_kubus/screens/events/exhibition_creator_screen.dart';
+import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/services/account_identity.dart';
 import 'package:art_kubus/widgets/creator/creator_poap_section.dart';
 import 'package:art_kubus/widgets/creator/flat/creator_fields.dart';
@@ -40,7 +42,7 @@ class _Shows extends ExhibitionsProvider {
   int creates = 0, updates = 0, linkedWorks = 0, linkedEvents = 0;
   int badgeUpdates = 0;
   final badgePayloads = <Map<String, dynamic>>[];
-  bool failSave = false, failLink = false;
+  bool failSave = false, failLink = false, noAddress = false;
   String expectedExhibitionId = 'created-show';
   List<String> expectedArtworkIds = const ['mine'];
   List<String> expectedEventIds = const ['event-1'];
@@ -103,7 +105,9 @@ class _Shows extends ExhibitionsProvider {
     required String fileName,
   }) async {
     final held = heldBadgeUpload;
-    if (held == null) return '/uploads/exhibitions/badge.png';
+    if (held == null) {
+      return noAddress ? null : '/uploads/exhibitions/badge.png';
+    }
     badgeUploadStarted?.complete();
     return held.future;
   }
@@ -305,9 +309,7 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
     Exhibition? initial,
     _Events? events,
     _Art? art,
-    _Collab? collab,
-    bool forceDraft = false,
-    VoidCallback? onSaved}) async {
+    _Collab? collab}) async {
   // The page asks the window for its width, not only its own box.
   tester.view.physicalSize = Size(width, 1000);
   tester.view.devicePixelRatio = 1;
@@ -329,6 +331,7 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
         ChangeNotifierProvider(create: (_) => AppRefreshProvider()),
         ChangeNotifierProvider(create: (_) => RecentActivityProvider()),
         ChangeNotifierProvider(create: (_) => MainTabProvider()),
+        ChangeNotifierProvider(create: (_) => SavedItemsProvider()),
       ],
       child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -338,10 +341,7 @@ Future<void> _pump(WidgetTester tester, _Shows provider,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-              body: ExhibitionCreatorScreen(
-                  initialExhibition: initial,
-                  forceDraftOnly: forceDraft,
-                  onCreated: onSaved)))));
+              body: ExhibitionCreatorScreen(initialExhibition: initial)))));
   await tester.pumpAndSettle();
 }
 
@@ -399,7 +399,7 @@ void main() {
     expect(find.text('missing-work'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await _pump(tester, _Shows(), forceDraft: true);
+    await _pump(tester, _Shows());
     final l10n = AppLocalizations.of(
       tester.element(find.byType(ExhibitionCreatorScreen)),
     )!;
@@ -424,8 +424,9 @@ void main() {
       'four steps validate, retain edits and retry without a duplicate exhibition',
       (tester) async {
     final shows = _Shows();
-    int saved = 0;
-    await _pump(tester, shows, forceDraft: true, onSaved: () => saved++);
+    // A finished save leaves the form for the record's page.
+    final page = find.byType(ExhibitionDetailScreen);
+    await _pump(tester, shows);
     expect(find.text('1 of 4 · Basics'), findsOneWidget);
     // On the first step Back leaves the form: no second way beside it.
     expect(find.byTooltip('Close'), findsNothing);
@@ -456,21 +457,21 @@ void main() {
     await _tap(tester, _next);
     expect(shows.creates, 1);
     expect(find.text('Failed to create exhibition.'), findsOneWidget);
-    expect(saved, 0);
+    expect(page, findsNothing);
     shows.failSave = false;
     shows.failLink = true;
     await _tap(tester, _next);
     expect(shows.creates, 2);
     expect(shows.linkedWorks, 1);
     expect(shows.linkedEvents, 1);
-    expect(saved, 0);
+    expect(page, findsNothing);
     shows.failLink = false;
     await _tap(tester, _next);
     expect(shows.creates, 2);
     expect(shows.updates, 1);
     expect(shows.linkedWorks, 2);
     expect(shows.linkedEvents, 1);
-    expect(saved, 1);
+    expect(page, findsOneWidget);
     expect(shows.payload, containsPair('status', 'draft'));
   });
 
@@ -481,8 +482,7 @@ void main() {
       ..managed = const [
         KubusEvent(id: 'managed-only', title: 'Managed only', myRole: 'owner')
       ];
-    await _pump(tester, shows,
-        events: events, forceDraft: true, onSaved: () {});
+    await _pump(tester, shows, events: events);
     await tester.enterText(_title, 'Managed programme');
     await _tap(tester, _next);
     await _tap(tester, find.text('Link an event'));
@@ -509,7 +509,6 @@ void main() {
       tester,
       shows,
       art: art,
-      onSaved: () {},
       initial: const Exhibition(
           id: 'old-show', title: 'Existing exhibition', myRole: 'owner'),
     );
@@ -543,7 +542,6 @@ void main() {
             role: 'editor',
             user: UserSummaryDto(id: 'co-curator', walletAddress: wallet)),
       ]),
-      onSaved: () {},
       initial: const Exhibition(
           id: 'old-show', title: 'Existing exhibition', myRole: 'owner'),
     );
@@ -619,7 +617,7 @@ void main() {
     final shows = _Shows()
       ..badgeUploadStarted = Completer<void>()
       ..heldBadgeUpload = Completer<String?>();
-    await _pump(tester, shows, forceDraft: true);
+    await _pump(tester, shows);
     await tester.enterText(_title, 'Rooms for listening');
     for (var i = 0; i < 3; i++) {
       await _tap(tester, _next);
@@ -652,6 +650,94 @@ void main() {
     expect(shows.creates, 1);
     expect(shows.badgeUpdates, 0);
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('a badge picture that got no address is kept and sent again',
+      (tester) async {
+    final shows = _Shows()..noAddress = true;
+    await _pump(tester, shows);
+    await tester.enterText(_title, 'Rooms for listening');
+    for (var i = 0; i < 3; i++) {
+      await _tap(tester, _next);
+    }
+    tester.widget<CreatorPoapSection>(find.byType(CreatorPoapSection))
+      ..config.enabled = true
+      ..config.titleController.text = 'A badge'
+      ..config.iconBytes = _onePixel
+      ..config.iconFileName = 'badge.png'
+      ..onChanged();
+    await tester.pump();
+    await _tap(tester, _next);
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(ExhibitionCreatorScreen)))!;
+    expect(find.text(l10n.creatorRelationSyncFailedWarning), findsOneWidget);
+    expect(shows.badgeUpdates, 0);
+
+    shows.noAddress = false;
+    await _tap(tester, _next);
+    expect(shows.creates, 1);
+    expect(shows.badgePayloads.single['iconUrl'],
+        '/uploads/exhibitions/badge.png');
+  });
+
+  testWidgets('the editor shows the record page days and sends only changes',
+      (tester) async {
+    final shows = _Shows();
+    // A day without an instant, and an instant that is a day later where the
+    // exhibition is than in UTC.
+    final initial = Exhibition.fromJson(const {
+      'id': 'old-show',
+      'title': 'Saved show',
+      'myRole': 'owner',
+      'status': 'published',
+      'startsOn': '2026-07-01',
+      'startPrecision': 'date',
+      'endsAt': '2026-07-09T00:30:00+02:00',
+      'timeZone': 'Europe/Ljubljana',
+    });
+    await _pump(tester, shows, initial: initial);
+    await tester.enterText(_title, 'Renamed show');
+    await _tap(tester, _next);
+    for (final (field, day) in [
+      ('show-opens', 'Wed 1 July'),
+      ('show-closes', 'Thu 9 July'),
+    ]) {
+      expect(
+          find.descendant(
+              of: find.byKey(ValueKey(field)),
+              matching: find.textContaining(day)),
+          findsOneWidget);
+    }
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    expect(shows.updates, 1);
+    expect(shows.payload!.containsKey('startsAt'), isFalse);
+    expect(shows.payload!.containsKey('endsAt'), isFalse);
+  });
+
+  testWidgets('an exhibition of one day can close on the day it opens',
+      (tester) async {
+    final shows = _Shows();
+    final today = DateUtils.dateOnly(DateTime.now());
+    // The stored opening keeps its hour, a chosen closing day has none.
+    await _pump(tester, shows,
+        initial: Exhibition(
+            id: 'old-show',
+            title: 'Saved show',
+            myRole: 'owner',
+            status: 'published',
+            startsAt: today.add(const Duration(hours: 12))));
+    await _tap(tester, _next);
+    await _tap(tester, find.byKey(const ValueKey('show-closes')));
+    await _tap(tester, find.text('OK'));
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    await _tap(tester, _next);
+    expect(find.text('End date must be after start date.'), findsNothing);
+    expect(shows.updates, 1);
+    expect(shows.payload, containsPair('endsAt', today.toIso8601String()));
+    expect(shows.payload!.containsKey('startsAt'), isFalse);
   });
 
   testWidgets('after Keep editing, the phone Back steps back again, each time',
@@ -759,7 +845,7 @@ void main() {
         myRole: 'editor',
         status: 'published',
         startsAt: DateTime(2026, 1, 1));
-    await _pump(tester, shows, initial: initial, onSaved: () {});
+    await _pump(tester, shows, initial: initial);
     await _tap(tester, _next);
     await _tap(
         tester,

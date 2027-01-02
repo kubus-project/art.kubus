@@ -212,7 +212,12 @@ void main() {
       final again = Institution.fromJson(institution.toJson());
       expect(again.dataSources, institution.dataSources);
       expect(
-          institution.copyWith(name: 'X').dataSources, institution.dataSources);
+        Institution.fromJson(<String, dynamic>{
+          ...institution.toJson(),
+          'name': 'X',
+        }).dataSources,
+        institution.dataSources,
+      );
     });
   });
 }

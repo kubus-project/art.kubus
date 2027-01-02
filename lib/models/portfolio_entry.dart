@@ -34,8 +34,6 @@ class PortfolioEntry {
     this.createdAt,
   });
 
-  bool get isPublished => publishState == PortfolioPublishState.published;
-
   DateTime get sortDate =>
       updatedAt ?? createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
 

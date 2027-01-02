@@ -30,11 +30,13 @@ CommunityPost _post(
 }) =>
     CommunityPost(
       id: id,
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': 'Name $wallet',
-          'username': wallet,
-          'walletAddress': wallet
+          'author': {
+            'displayName': 'Name $wallet',
+            'username': wallet,
+            'walletAddress': wallet
+          }
         },
         fallbackLabel: 'x',
       ),
@@ -304,8 +306,14 @@ void main() {
               wallet: 'wallet-b', artworkId: 'art-1', category: 'review'),
           CommunityPost(
             id: 'dup1',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              const {'displayName': 'c', 'username': 'c', 'walletAddress': 'c'},
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': const {
+                  'displayName': 'c',
+                  'username': 'c',
+                  'walletAddress': 'c'
+                }
+              },
               fallbackLabel: 'x',
             ),
             content: 'Same   text',
@@ -313,8 +321,14 @@ void main() {
           ),
           CommunityPost(
             id: 'dup2',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              const {'displayName': 'c', 'username': 'c', 'walletAddress': 'c'},
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': const {
+                  'displayName': 'c',
+                  'username': 'c',
+                  'walletAddress': 'c'
+                }
+              },
               fallbackLabel: 'x',
             ),
             content: 'same text',
@@ -337,14 +351,16 @@ void main() {
       }) =>
           CommunityPost(
             id: id,
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-              anonymous
-                  ? const <String, dynamic>{}
-                  : {
-                      'displayName': wallet,
-                      'username': wallet,
-                      'walletAddress': wallet,
-                    },
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+              {
+                'author': anonymous
+                    ? const <String, dynamic>{}
+                    : {
+                        'displayName': wallet,
+                        'username': wallet,
+                        'walletAddress': wallet,
+                      }
+              },
               fallbackLabel: 'x',
             ),
             content: content,

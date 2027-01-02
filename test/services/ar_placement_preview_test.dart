@@ -61,7 +61,7 @@ void main() {
   Future<void> place(vector.Vector3 position) async {
     placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
     placement.setTracking(true);
-    placement.setSurfaceAvailable(true);
+    placement.setSurfaceAvailable();
     placement.applyHitTest(pose(position));
     await preview.sync(placement);
   }
@@ -82,14 +82,14 @@ void main() {
       metadata: const ArSplatPlacementMetadata(),
     );
     placement.setTracking(true);
-    placement.setSurfaceAvailable(true);
+    placement.setSurfaceAvailable();
     placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
   }
 
   void placeModel(String artworkId, String path) {
     placement.selectArtwork(artworkId: artworkId, modelPath: path);
     placement.setTracking(true);
-    placement.setSurfaceAvailable(true);
+    placement.setSurfaceAvailable();
     placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
   }
 
@@ -97,7 +97,7 @@ void main() {
     test('selecting an artwork alone adds nothing to the scene', () async {
       placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
       placement.setTracking(true);
-      placement.setSurfaceAvailable(true);
+      placement.setSurfaceAvailable();
       await preview.sync(placement);
 
       expect(tracking.nodes, isEmpty,
@@ -180,7 +180,7 @@ void main() {
       await place(vector.Vector3(0, 0, -1));
       final nodeName = tracking.nodes.keys.single;
 
-      final moved = placement.repositionTo(pose(vector.Vector3(3, 0.5, -4)));
+      final moved = placement.applyHitTest(pose(vector.Vector3(3, 0.5, -4)));
       await preview.sync(placement);
 
       expect(moved, isTrue);
@@ -204,7 +204,7 @@ void main() {
       placement.scaleBy(1.5);
       await preview.sync(placement);
 
-      placement.repositionTo(pose(vector.Vector3(2, 0, -2)));
+      placement.applyHitTest(pose(vector.Vector3(2, 0, -2)));
       await preview.sync(placement);
 
       final node = tracking.nodes.values.single;
@@ -291,15 +291,16 @@ void main() {
         // adds another node with the same name, on top of the placed artwork.
         await place(vector.Vector3(0, 0, -1));
         await preview.commit();
-        final addsBeforeConfirm =
-            tracking.calls.where((c) => c.startsWith('addModel:')).length;
+        final addsBeforeConfirm = tracking.calls
+            .where((c) => c.startsWith('addAnchoredModel:'))
+            .length;
 
         placement.confirm();
         await preview.sync(placement);
 
         expect(placement.state, ArPlacementState.confirmed);
         expect(
-          tracking.calls.where((c) => c.startsWith('addModel:')).length,
+          tracking.calls.where((c) => c.startsWith('addAnchoredModel:')).length,
           addsBeforeConfirm,
           reason: 'a confirmed placement is owned by the scene, not the '
               'preview, so no second node is created',
@@ -476,7 +477,7 @@ void main() {
       );
       placement.selectArtwork(artworkId: 'art-a', modelPath: 'old.glb');
       placement.setTracking(true);
-      placement.setSurfaceAvailable(true);
+      placement.setSurfaceAvailable();
       placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
       final first = preview.sync(placement);
       await oldResolveStarted.future;
@@ -506,7 +507,7 @@ void main() {
       );
       placement.selectArtwork(artworkId: 'art-a', modelPath: 'old.glb');
       placement.setTracking(true);
-      placement.setSurfaceAvailable(true);
+      placement.setSurfaceAvailable();
       placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
       final first = preview.sync(placement);
       await addStarted.future;
@@ -923,7 +924,7 @@ void main() {
           metadata: const ArSplatPlacementMetadata(),
         );
         placement.setTracking(true);
-        placement.setSurfaceAvailable(true);
+        placement.setSurfaceAvailable();
         placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
 
         await preview.sync(placement);
@@ -972,7 +973,7 @@ void main() {
     );
     placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
     placement.setTracking(true);
-    placement.setSurfaceAvailable(true);
+    placement.setSurfaceAvailable();
     placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
     final syncing = preview.sync(placement);
     await Future<void>.delayed(Duration.zero);
@@ -1017,7 +1018,7 @@ void main() {
     );
     placement.selectArtwork(artworkId: 'art-1', modelPath: 'model.glb');
     placement.setTracking(true);
-    placement.setSurfaceAvailable(true);
+    placement.setSurfaceAvailable();
     placement.applyHitTest(pose(vector.Vector3(0, 0, -1)));
     final syncing = preview.sync(placement);
     await proxyStarted.future;

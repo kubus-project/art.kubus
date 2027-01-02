@@ -179,12 +179,10 @@ class DraftGallery {
 }
 
 class GalleryRequestException implements Exception {
-  const GalleryRequestException(this.statusCode,
-      {this.code, this.currentRevision});
+  const GalleryRequestException(this.statusCode, {this.code});
 
   final int statusCode;
   final String? code;
-  final int? currentRevision;
 
   bool get isRevisionConflict => code == 'GALLERY_REVISION_CONFLICT';
 }

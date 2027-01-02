@@ -1223,10 +1223,12 @@ Future<CommunityArtDiscoveryProvider> _artDiscovery({
         : [
             CommunityPost(
               id: 'post-art',
-              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-                'displayName': 'Ana Umetnica',
-                'username': 'ana',
-                'walletAddress': 'w-ana',
+              authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+                'author': {
+                  'displayName': 'Ana Umetnica',
+                  'username': 'ana',
+                  'walletAddress': 'w-ana',
+                }
               }, fallbackLabel: 'x'),
               content: 'A drop by the river.',
               timestamp: now.subtract(const Duration(hours: 1)),
@@ -1235,10 +1237,12 @@ Future<CommunityArtDiscoveryProvider> _artDiscovery({
             ),
             CommunityPost(
               id: 'post-art-group',
-              authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-                'displayName': 'Bor Slikar',
-                'username': 'bor',
-                'walletAddress': 'w-bor',
+              authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+                'author': {
+                  'displayName': 'Bor Slikar',
+                  'username': 'bor',
+                  'walletAddress': 'w-bor',
+                }
               }, fallbackLabel: 'x'),
               content: 'A wall the group found.',
               timestamp: now.subtract(const Duration(hours: 2)),

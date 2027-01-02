@@ -107,9 +107,9 @@ class _Refresh extends AppRefreshProvider {
   int portfolioTriggers = 0;
 
   @override
-  void triggerPortfolio({bool onlyIfActive = false}) {
+  void triggerPortfolio() {
     portfolioTriggers += 1;
-    super.triggerPortfolio(onlyIfActive: onlyIfActive);
+    super.triggerPortfolio();
   }
 }
 

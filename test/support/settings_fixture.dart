@@ -1,6 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/achievement_progress.dart';
-import 'package:art_kubus/models/achievements.dart' hide AchievementProgress;
+import 'package:art_kubus/models/achievements.dart';
 import 'package:art_kubus/providers/account_security_provider.dart';
 import 'package:art_kubus/providers/account_passkey_provider.dart';
 import 'package:art_kubus/models/user_profile.dart';

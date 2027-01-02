@@ -11,16 +11,13 @@ import 'wallet_backup_passkey_service.dart';
 /// SecurityHubView can adopt this helper without changing its current UI.
 class AccountPasskeyManagement {
   const AccountPasskeyManagement({
-    this.service = const PasskeyProtectionService(),
-    this.supportCheck = isWalletBackupPasskeySupported,
     this.supportedOverride,
     this.statusOverride,
     this.addOverride,
     this.removeOverride,
   });
 
-  final PasskeyProtectionService service;
-  final Future<bool> Function() supportCheck;
+  static const PasskeyProtectionService _service = PasskeyProtectionService();
   final bool? supportedOverride;
   final Future<AccountPasskeyStatus> Function()? statusOverride;
   final Future<void> Function(String)? addOverride;
@@ -28,26 +25,27 @@ class AccountPasskeyManagement {
 
   Future<bool> isSupported() async =>
       supportedOverride ??
-      (service.isAvailable && kIsWeb && await supportCheck());
+      (_service.isAvailable &&
+          kIsWeb &&
+          await isWalletBackupPasskeySupported());
 
   Future<bool> verifyLocalAction(SecurityGateProvider gate) =>
       gate.requireSensitiveActionVerification();
 
   Future<AccountPasskeyStatus> load(BackendApiService api) =>
-      statusOverride?.call() ?? service.getAccountStatus(api);
+      statusOverride?.call() ?? _service.getAccountStatus(api);
 
   Future<void> add(BackendApiService api, String deviceLabel) async {
     if (addOverride != null) return addOverride!(deviceLabel);
-    await service.registerAccountPasskey(
+    await _service.registerAccountPasskey(
       api: api,
       deviceLabel: deviceLabel,
-      purpose: 'account_sign_in',
     );
   }
 
   Future<void> remove(BackendApiService api, String id) =>
       removeOverride?.call(id) ??
-      service.revokeAccountPasskey(api: api, passkeyId: id);
+      _service.revokeAccountPasskey(api: api, passkeyId: id);
 
   String friendlyError(Object error, AppLocalizations l10n) {
     return localizedPasskeyUserMessage(error, l10n);

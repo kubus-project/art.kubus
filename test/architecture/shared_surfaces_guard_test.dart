@@ -135,24 +135,12 @@ void main() {
         1,
         'toast tone: the notice maps this background to its error square; text or mark of a failed or invalid state'
       ),
-      'lib/screens/community/profile_edit_screen.dart': (
-        8,
-        'toast tone: the notice maps this background to its error square'
-      ),
-      'lib/screens/community/user_profile_screen.dart': (
-        2,
-        'toast tone: the notice maps this background to its error square'
-      ),
       'lib/screens/community/community_screen_parts/community_screen_p4.dart': (
         1,
         'toast tone: the notice maps this background to its error square'
       ),
-      'lib/screens/desktop/community/desktop_profile_edit_screen.dart': (
-        8,
-        'toast tone: the notice maps this background to its error square'
-      ),
-      'lib/screens/desktop/community/desktop_user_profile_screen.dart': (
-        2,
+      'lib/widgets/profile/profile_edit_controller.dart': (
+        9,
         'toast tone: the notice maps this background to its error square'
       ),
       'lib/screens/desktop/community/desktop_community_screen_parts/desktop_community_screen_p5.dart':
@@ -225,10 +213,6 @@ void main() {
       'lib/widgets/community/community_composer_character_counter.dart': (
         1,
         'character count over the limit'
-      ),
-      'lib/widgets/community/community_composer_media_tray.dart': (
-        1,
-        'text or mark of a failed or invalid state'
       ),
       'lib/widgets/detail/detail_shell_header.dart': (
         1,

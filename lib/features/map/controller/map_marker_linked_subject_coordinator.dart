@@ -55,8 +55,6 @@ class MapMarkerLinkedSubjectCoordinator {
   final Map<String, Future<bool>> _inFlight = <String, Future<bool>>{};
   bool _disposed = false;
 
-  bool get isDisposed => _disposed;
-
   @visibleForTesting
   int get inFlightCount => _inFlight.length;
 

@@ -48,8 +48,6 @@ class AvatarWidget extends StatefulWidget {
   final bool enableProfileNavigation;
   final String? heroTag;
   final bool showStatusIndicator;
-  final bool? isOnline;
-  final Color? statusColor;
 
   /// Called when this avatar resolves a profile or receives an authoritative
   /// profile update. It lets a parent re-read cached identity data without a
@@ -78,8 +76,6 @@ class AvatarWidget extends StatefulWidget {
     this.enableProfileNavigation = true,
     this.heroTag,
     this.showStatusIndicator = true,
-    this.isOnline,
-    this.statusColor,
     this.onProfileResolved,
     this.speakInitials = true,
   });
@@ -346,7 +342,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
     _profileUpdatedSub?.cancel();
     try {
       _shimmerController.dispose();
-    } catch (_) {}
+    } catch (_) {
+      // Teardown continues if the animation controller was already disposed.
+    }
     super.dispose();
   }
 
@@ -498,16 +496,12 @@ class _AvatarWidgetState extends State<AvatarWidget>
     }
     final bool presenceVisible = presence?.visible == true;
     final bool presenceFreshOnline = presence?.isFreshOnline() == true;
-    final bool? effectiveOnline = presence == null
-        ? widget.isOnline
-        : (presenceFreshOnline ? true : false);
     final photoOnShow = ProfilePortraitPhotoVisibility.photoOnShowOf(context);
     final bool shouldShowPresence = AppConfig.isFeatureEnabled('presence') &&
         widget.showStatusIndicator &&
         (photoOnShow == null || photoOnShow) &&
-        ((presenceVisible &&
-                (presenceFreshOnline || presence?.isOnline == false)) ||
-            (presence == null && widget.isOnline == false));
+        presenceVisible &&
+        (presenceFreshOnline || presence?.isOnline == false);
 
     // Keep presence watch alive on long-lived surfaces.
     // PresenceProvider prunes watched wallets after a short TTL unless they are re-requested.
@@ -515,10 +509,9 @@ class _AvatarWidgetState extends State<AvatarWidget>
 
     if (shouldShowPresence) {
       final indicatorSize = (radius * 0.36).clamp(8.0, 11.0).toDouble();
-      final indicatorColor = widget.statusColor ??
-          (effectiveOnline == true
-              ? colorScheme.tertiary
-              : colorScheme.outlineVariant);
+      final indicatorColor = presenceFreshOnline
+          ? colorScheme.tertiary
+          : colorScheme.outlineVariant;
       final indicatorInset = (size * 0.03).clamp(1.0, 2.0).toDouble();
       base = Stack(
         clipBehavior: Clip.none,
@@ -723,61 +716,5 @@ class _AvatarWidgetState extends State<AvatarWidget>
     final wallet = widget.wallet.trim();
     if (wallet.isEmpty) return;
     ProfilePackagePrefetcher.prefetchHighIntent(wallet);
-  }
-}
-
-/// A square-cornered stand-in for [AvatarWidget] where there is no profile to
-/// resolve: group icons, conversation initials and a just-picked image.
-///
-/// Same box and corner radius as [AvatarWidget] for the same [radius], so a
-/// conversation list or header never mixes round and square avatars.
-class KubusMonogramAvatar extends StatelessWidget {
-  const KubusMonogramAvatar({
-    super.key,
-    required this.radius,
-    this.child,
-    this.image,
-    this.cornerRadiusFactor = AvatarWidget.defaultCornerRadiusFactor,
-  });
-
-  /// Half the edge length, as for [AvatarWidget.radius].
-  final double radius;
-  final Widget? child;
-  final ImageProvider? image;
-  final double cornerRadiusFactor;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final shape = BorderRadius.circular(
-      AvatarWidget.shapeRadiusFor(
-        radius: radius,
-        cornerRadiusFactor: cornerRadiusFactor,
-      ),
-    );
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: shape,
-        image: image == null
-            ? null
-            : DecorationImage(image: image!, fit: BoxFit.cover),
-      ),
-      child: child == null
-          ? null
-          : DefaultTextStyle.merge(
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: (radius * 0.7).clamp(10.0, 16.0).toDouble(),
-              ),
-              child: IconTheme.merge(
-                data: IconThemeData(color: scheme.onSurfaceVariant),
-                child: child!,
-              ),
-            ),
-    );
   }
 }

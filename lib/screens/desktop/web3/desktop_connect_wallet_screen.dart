@@ -48,14 +48,10 @@ class DesktopConnectWalletScreen extends StatefulWidget
     with DesktopPageHead
     implements KubusIslandAware {
   final int initialStep;
-  final String? telemetryAuthFlow;
-  final String? requiredWalletAddress;
 
   const DesktopConnectWalletScreen({
     super.key,
     this.initialStep = 0,
-    this.telemetryAuthFlow,
-    this.requiredWalletAddress,
   });
 
   @override
@@ -90,13 +86,6 @@ class _DesktopConnectWalletScreenState
           l10n.connectWalletChooseDescription,
           style: type.body,
         ),
-        if ((widget.requiredWalletAddress ?? '').trim().isNotEmpty) ...<Widget>[
-          const SizedBox(height: KubusSpace.s21),
-          Text(
-            l10n.walletHomeAddressLabel(widget.requiredWalletAddress!.trim()),
-            style: type.small,
-          ),
-        ],
         const SizedBox(height: KubusSpace.s21),
         Text(
           l10n.walletSecurityBackendBackupClarifier,
@@ -124,8 +113,6 @@ class _DesktopConnectWalletScreenState
                 embedded: true,
                 back: _back,
                 initialStep: widget.initialStep,
-                telemetryAuthFlow: widget.telemetryAuthFlow,
-                requiredWalletAddress: widget.requiredWalletAddress,
               ),
             ),
           ),

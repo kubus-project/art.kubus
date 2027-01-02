@@ -17,19 +17,13 @@ enum PasskeyErrorCode {
 }
 
 class PasskeyAppException implements Exception {
-  const PasskeyAppException(this.code, this.message, {this.cause});
+  const PasskeyAppException(this.code, this.message);
 
   final PasskeyErrorCode code;
   final String message;
-  final Object? cause;
 
   @override
   String toString() => message;
-}
-
-Never throwPasskeyError(PasskeyErrorCode code, String message,
-    {Object? cause}) {
-  throw PasskeyAppException(code, message, cause: cause);
 }
 
 PasskeyAppException mapWebAuthnException(
@@ -42,19 +36,16 @@ PasskeyAppException mapWebAuthnException(
       return PasskeyAppException(
         PasskeyErrorCode.duplicateCredential,
         'This passkey is already registered.',
-        cause: error,
       );
     case 'NotAllowedError':
       return PasskeyAppException(
         PasskeyErrorCode.cancelled,
         'Browser prompt cancelled or timed out.',
-        cause: error,
       );
     case 'SecurityError':
       return PasskeyAppException(
         PasskeyErrorCode.originIssue,
         'This browser origin is not allowed for art.kubus passkeys. Open the official app URL and try again.',
-        cause: error,
       );
   }
 
@@ -72,7 +63,6 @@ PasskeyAppException mapWebAuthnException(
   return PasskeyAppException(
     PasskeyErrorCode.unknown,
     'Passkey ceremony failed. Retry, or use email, Google, or wallet sign-in.',
-    cause: error,
   );
 }
 
@@ -97,7 +87,6 @@ PasskeyAppException mapBackendPasskeyException(Object error) {
         : PasskeyAppException(
             PasskeyErrorCode.unknown,
             'Passkey request failed. Retry, or use another sign-in method.',
-            cause: error,
           );
   }
 
@@ -108,42 +97,36 @@ PasskeyAppException mapBackendPasskeyException(Object error) {
       return PasskeyAppException(
         PasskeyErrorCode.duplicateCredential,
         'This passkey is already registered.',
-        cause: error,
       );
     case 'PASSKEY_CHALLENGE_EXPIRED':
     case 'CHALLENGE_EXPIRED':
       return PasskeyAppException(
         PasskeyErrorCode.challengeExpired,
         'The passkey prompt expired. Start again to get a fresh challenge.',
-        cause: error,
       );
     case 'PASSKEY_ORIGIN_MISMATCH':
     case 'ORIGIN_MISMATCH':
       return PasskeyAppException(
         PasskeyErrorCode.originIssue,
         'This app URL is not allowed for passkeys. Open the official art.kubus app URL and retry.',
-        cause: error,
       );
     case 'PASSKEY_CREDENTIAL_NOT_FOUND':
     case 'CREDENTIAL_NOT_FOUND':
       return PasskeyAppException(
         PasskeyErrorCode.credentialNotFound,
         'This passkey is not registered for the account. Try another passkey or sign in another way.',
-        cause: error,
       );
     case 'PASSKEY_VERIFICATION_FAILED':
     case 'VERIFICATION_FAILED':
       return PasskeyAppException(
         PasskeyErrorCode.verificationFailed,
         'The passkey response could not be verified. Retry from the same browser and app URL.',
-        cause: error,
       );
     case 'PASSKEY_CHALLENGE_STORE_UNAVAILABLE':
     case 'CHALLENGE_SHARED_STORE_UNAVAILABLE':
       return PasskeyAppException(
         PasskeyErrorCode.sharedChallengeStoreUnavailable,
         'Passkey sign-in is temporarily unavailable because challenge storage is not ready. Try again shortly.',
-        cause: error,
       );
   }
 
@@ -151,13 +134,7 @@ PasskeyAppException mapBackendPasskeyException(Object error) {
     PasskeyErrorCode.unknown,
     _backendErrorMessage(error) ??
         'Passkey request failed. Retry, or use another sign-in method.',
-    cause: error,
   );
-}
-
-String passkeyUserMessage(Object error) {
-  if (error is PasskeyAppException) return error.message;
-  return mapBackendPasskeyException(error).message;
 }
 
 /// Maps typed passkey failures to safe localized UI copy without returning
@@ -245,7 +222,9 @@ String _backendErrorCode(BackendApiRequestException error) {
     if (parsed is Map) {
       return (parsed['errorCode'] ?? parsed['code'] ?? '').toString().trim();
     }
-  } catch (_) {}
+  } catch (_) {
+    // Unreadable response text has no machine-readable passkey code.
+  }
   return '';
 }
 
@@ -256,7 +235,9 @@ String? _backendErrorMessage(BackendApiRequestException error) {
       final value = (parsed['error'] ?? parsed['message'] ?? '').toString();
       return value.trim().isEmpty ? null : value.trim();
     }
-  } catch (_) {}
+  } catch (_) {
+    // Unreadable response text has no safe server message to show.
+  }
   return null;
 }
 

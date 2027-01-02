@@ -30,46 +30,34 @@ class BackendWalletFeeSplitterProgramConfigDto {
 class BackendWalletFeeSplitterConfigDto {
   const BackendWalletFeeSplitterConfigDto({
     required this.enabled,
-    required this.mode,
     required this.effectiveMode,
     required this.feeVaultOwnerAddress,
     required this.teamWalletAddress,
     required this.treasuryWalletAddress,
-    required this.teamFeePct,
-    required this.treasuryFeePct,
     required this.totalFeePct,
     required this.platformFeeBps,
     required this.teamShareBpsOfPlatformFee,
-    required this.treasuryShareBpsOfPlatformFee,
     required this.requiresBackendSettlementRequest,
     required this.backendFallbackReady,
     required this.programReady,
     this.disabledReason,
     this.requestedMode,
-    this.requestPath,
-    this.solanaRpcUrl,
     this.program,
   });
 
   final bool enabled;
-  final String mode;
   final String effectiveMode;
   final String feeVaultOwnerAddress;
   final String teamWalletAddress;
   final String treasuryWalletAddress;
-  final double teamFeePct;
-  final double treasuryFeePct;
   final double totalFeePct;
   final int platformFeeBps;
   final int teamShareBpsOfPlatformFee;
-  final int treasuryShareBpsOfPlatformFee;
   final bool requiresBackendSettlementRequest;
   final bool backendFallbackReady;
   final bool programReady;
   final String? disabledReason;
   final String? requestedMode;
-  final String? requestPath;
-  final String? solanaRpcUrl;
   final BackendWalletFeeSplitterProgramConfigDto? program;
 
   bool get isProgramMode =>
@@ -81,10 +69,9 @@ class BackendWalletFeeSplitterConfigDto {
 
   factory BackendWalletFeeSplitterConfigDto.fromJson(
       Map<String, dynamic> json) {
-    final program = _backendApiMapOrNull(json['program']);
+    final program = RecordValues.mapOrNull(json['program']);
     return BackendWalletFeeSplitterConfigDto(
       enabled: json['enabled'] == true,
-      mode: (json['mode'] ?? '').toString().trim(),
       effectiveMode:
           (json['effectiveMode'] ?? json['mode'] ?? '').toString().trim(),
       feeVaultOwnerAddress:
@@ -92,22 +79,16 @@ class BackendWalletFeeSplitterConfigDto {
       teamWalletAddress: (json['teamWalletAddress'] ?? '').toString().trim(),
       treasuryWalletAddress:
           (json['treasuryWalletAddress'] ?? '').toString().trim(),
-      teamFeePct: (json['teamFeePct'] as num?)?.toDouble() ?? 0,
-      treasuryFeePct: (json['treasuryFeePct'] as num?)?.toDouble() ?? 0,
       totalFeePct: (json['totalFeePct'] as num?)?.toDouble() ?? 0,
       platformFeeBps: (json['platformFeeBps'] as num?)?.toInt() ?? 0,
       teamShareBpsOfPlatformFee:
           (json['teamShareBpsOfPlatformFee'] as num?)?.toInt() ?? 0,
-      treasuryShareBpsOfPlatformFee:
-          (json['treasuryShareBpsOfPlatformFee'] as num?)?.toInt() ?? 0,
       requiresBackendSettlementRequest:
           json['requiresBackendSettlementRequest'] == true,
       backendFallbackReady: json['backendFallbackReady'] == true,
       programReady: json['programReady'] == true,
       disabledReason: json['disabledReason']?.toString(),
       requestedMode: json['requestedMode']?.toString(),
-      requestPath: json['requestPath']?.toString(),
-      solanaRpcUrl: json['solanaRpcUrl']?.toString(),
       program: program == null
           ? null
           : BackendWalletFeeSplitterProgramConfigDto.fromJson(program),
@@ -154,32 +135,14 @@ class BackendSwapFeeSettlementTransferDto {
 
 class BackendSwapFeeSettlementStatusDto {
   const BackendSwapFeeSettlementStatusDto({
-    required this.mode,
-    required this.swapSignature,
     required this.status,
     required this.statusDetail,
-    required this.requesterWalletAddress,
-    required this.feeVaultOwnerAddress,
-    required this.platformFeeAccountAddress,
-    required this.outputMintAddress,
-    required this.platformFeeAmountRaw,
-    required this.teamFeeAmountRaw,
-    required this.treasuryFeeAmountRaw,
     required this.transfers,
     this.settlementSignature,
   });
 
-  final String mode;
-  final String swapSignature;
   final String status;
   final String statusDetail;
-  final String requesterWalletAddress;
-  final String feeVaultOwnerAddress;
-  final String platformFeeAccountAddress;
-  final String outputMintAddress;
-  final String platformFeeAmountRaw;
-  final String teamFeeAmountRaw;
-  final String treasuryFeeAmountRaw;
   final String? settlementSignature;
   final List<BackendSwapFeeSettlementTransferDto> transfers;
 
@@ -198,20 +161,8 @@ class BackendSwapFeeSettlementStatusDto {
         )
         .toList(growable: false);
     return BackendSwapFeeSettlementStatusDto(
-      mode: (json['mode'] ?? '').toString().trim(),
-      swapSignature: (json['swapSignature'] ?? '').toString().trim(),
       status: (json['status'] ?? '').toString().trim(),
       statusDetail: (json['statusDetail'] ?? '').toString(),
-      requesterWalletAddress:
-          (json['requesterWalletAddress'] ?? '').toString().trim(),
-      feeVaultOwnerAddress:
-          (json['feeVaultOwnerAddress'] ?? '').toString().trim(),
-      platformFeeAccountAddress:
-          (json['platformFeeAccountAddress'] ?? '').toString().trim(),
-      outputMintAddress: (json['outputMintAddress'] ?? '').toString().trim(),
-      platformFeeAmountRaw: (json['platformFeeAmountRaw'] ?? '0').toString(),
-      teamFeeAmountRaw: (json['teamFeeAmountRaw'] ?? '0').toString(),
-      treasuryFeeAmountRaw: (json['treasuryFeeAmountRaw'] ?? '0').toString(),
       settlementSignature: json['settlementSignature']?.toString(),
       transfers: transfers,
     );

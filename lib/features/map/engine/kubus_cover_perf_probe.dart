@@ -20,7 +20,7 @@ enum KubusCoverPhase {
 /// Records one cover-pipeline timing for the browser performance harness.
 ///
 /// A no-op unless the page opted in (on web, `window.__kubusCoverPerf` is an
-/// array set by `scripts/qa/product_v5_spatial_perf_ab.mjs`), so production
+/// array set by `scripts/qa/map_continuity_probe.mjs`), so production
 /// visitors pay nothing.
 void recordKubusCoverPhase(KubusCoverPhase phase, Duration elapsed) =>
     impl.recordKubusCoverPhase(phase.name, elapsed.inMicroseconds / 1000.0);

@@ -115,19 +115,15 @@ void main() {
   shot('c-sheet-320-text2', const SizedBox(),
       act: sheet, size: narrow, scale: 2);
 
-  Widget offline() => KubusStateView(
-      kind: KubusFailureKind.offline, onRetry: () {}, onBack: () {});
+  Widget offline() =>
+      KubusStateView(kind: KubusFailureKind.offline, onRetry: () {});
   shot('c-offline-390', offline(), island: true);
   shot('c-offline-390-dark-sl', offline(), brightness: dark, locale: sl);
   shot('c-offline-1440', offline(), size: wide);
   shot('c-offline-1440-dark', offline(), size: wide, brightness: dark);
-  shot(
-      'c-server-320-text2-sl',
-      KubusStateView(
-          kind: KubusFailureKind.server, onRetry: () {}, onBack: () {}),
-      size: narrow,
-      scale: 2,
-      locale: sl);
+  shot('c-server-320-text2-sl',
+      KubusStateView(kind: KubusFailureKind.server, onRetry: () {}),
+      size: narrow, scale: 2, locale: sl);
   Widget section() => ListView(
         padding: const EdgeInsets.fromLTRB(21, 89, 21, 21),
         children: [
@@ -137,9 +133,6 @@ void main() {
           EmptyStateCard(
             title: 'No works yet',
             description: 'Add the first one and it stands here.',
-            showAction: true,
-            actionLabel: 'Add a work',
-            onAction: () {},
           ),
         ],
       );
@@ -164,10 +157,7 @@ void main() {
       );
   shot('g-private-390-sl', dead(UnavailableEntityReason.notFound), locale: sl);
   shot('g-loadfail-390', dead(UnavailableEntityReason.loadFailed));
-  shot(
-      'g-mode-390-sl',
-      const AppModeUnavailableState(
-          featureLabel: 'Sporočila', title: 'Sporočila'),
+  shot('g-mode-390-sl', const AppModeUnavailableState(title: 'Sporočila'),
       locale: sl);
   shot('g-consent-390-sl', consent(), locale: sl);
   shot('g-consent-320-text2-sl', consent(), size: narrow, scale: 2, locale: sl);
@@ -181,11 +171,7 @@ void main() {
     final position = (state.state as ScrollableState).position;
     position.jumpTo(position.maxScrollExtent);
   });
-  shot(
-      'g-server-320-text2-sl',
-      KubusStateView(
-          kind: KubusFailureKind.server, onRetry: () {}, onBack: () {}),
-      size: narrow,
-      scale: 2,
-      locale: sl);
+  shot('g-server-320-text2-sl',
+      KubusStateView(kind: KubusFailureKind.server, onRetry: () {}),
+      size: narrow, scale: 2, locale: sl);
 }

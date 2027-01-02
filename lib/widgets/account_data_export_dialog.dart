@@ -21,7 +21,6 @@ Future<void> showAccountDataExportDialog(
 }) async {
   final choice = await showKubusDialog<_ExportChoice>(
     context: context,
-    useBackdropFilterOverride: false,
     builder: (_) => _AccountDataExportDialog(
         service: service ?? AccountDataExportService()),
   );

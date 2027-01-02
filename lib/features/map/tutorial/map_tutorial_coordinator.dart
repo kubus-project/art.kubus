@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../widgets/tutorial/interactive_tutorial_overlay.dart';
@@ -84,9 +83,6 @@ class MapTutorialCoordinator extends ChangeNotifier
   @override
   List<TutorialStepDefinition> get steps =>
       List<TutorialStepDefinition>.unmodifiable(_resolvedSteps);
-
-  List<GlobalKey?> get targets =>
-      _resolvedSteps.map((step) => step.targetKey).toList(growable: false);
 
   bool get show => _state.show;
   int get index => _state.index;
@@ -344,17 +340,6 @@ class MapTutorialCoordinator extends ChangeNotifier
     _visibleReconfigureRetryTimer?.cancel();
     _visibleReconfigureRetryTimer = null;
     _setState(_state.copyWith(show: false));
-  }
-
-  Future<void> markSeen() async {
-    _debugLog(
-      'markSeen: steps=${_resolvedSteps.length} index=${_state.index} '
-      'step="${_currentStepTitle()}" persistedSeen=true',
-    );
-    _startRequested = false;
-    _retryAfterCurrentStart = false;
-    _cancelStartRetry();
-    await _persistSeen();
   }
 
   Future<bool> hasPersistedSeen() async {

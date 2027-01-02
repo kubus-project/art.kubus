@@ -1626,6 +1626,17 @@ void main() {
       expect(controller.zoomLimits.value.max, 24.0);
       await done(tester);
     });
+
+    testWidgets('1: a flat map keeps its own minimum zoom ($name)',
+        (tester) async {
+      await mount(tester, phone: phone);
+      await tester.pump(const Duration(milliseconds: 100));
+      final controller = tester
+          .widget<KubusMapPrimaryControls>(find.byType(KubusMapPrimaryControls))
+          .controller as dynamic;
+      expect(controller.zoomLimits.value.min, MapSpatialFraming.flatMinZoom);
+      await done(tester);
+    });
   }
 
   void world() {

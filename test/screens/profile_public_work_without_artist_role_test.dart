@@ -1,5 +1,4 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,7 +130,6 @@ void main() {
 
     expect(_authoredWall, findsOneWidget);
     expect(_roleInIdentity(l10n.peopleRoleArtist), findsOneWidget);
-    expect(find.byType(ArtistBadge), findsNothing);
     expect(find.textContaining(l10n.settingsRoleArtistTitle), findsNothing);
     expect(find.text('Lala Pilot Work'), findsWidgets);
   });

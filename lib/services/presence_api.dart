@@ -15,9 +15,7 @@ abstract class PresenceApi {
 }
 
 class BackendPresenceApi implements PresenceApi {
-  final BackendApiService _backend;
-
-  BackendPresenceApi({BackendApiService? backend}) : _backend = backend ?? BackendApiService();
+  final BackendApiService _backend = BackendApiService();
 
   @override
   Future<Map<String, dynamic>> getPresenceBatch(List<String> wallets) {
@@ -40,6 +38,7 @@ class BackendPresenceApi implements PresenceApi {
     required String id,
     String? walletAddress,
   }) {
-    return _backend.recordPresenceVisit(type: type, id: id, walletAddress: walletAddress);
+    return _backend.recordPresenceVisit(
+        type: type, id: id, walletAddress: walletAddress);
   }
 }

@@ -25,16 +25,10 @@ enum DerivationPathType { standard, legacy }
 class DerivedKeyPairResult {
   final SolanaKeyPair keyPair;
   final Ed25519HDKeyPair hdKeyPair;
-  final DerivationPathType pathType;
-  final int accountIndex;
-  final int changeIndex;
 
   const DerivedKeyPairResult({
     required this.keyPair,
     required this.hdKeyPair,
-    required this.pathType,
-    required this.accountIndex,
-    required this.changeIndex,
   });
 
   String get address => keyPair.publicKey;
@@ -295,21 +289,14 @@ class SolanaWalletService {
       pathType: pathType,
     );
 
-    final keyData = await hdKeyPair.extract();
     final publicKey = await hdKeyPair.extractPublicKey();
     final solanaKeyPair = SolanaKeyPair(
       publicKey: publicKey.toBase58(),
-      privateKey: '',
-      privateKeyBytes: Uint8List.fromList(keyData.bytes),
-      publicKeyBytes: Uint8List.fromList(publicKey.bytes),
     );
 
     return DerivedKeyPairResult(
       keyPair: solanaKeyPair,
       hdKeyPair: hdKeyPair,
-      pathType: pathType,
-      accountIndex: accountIndex,
-      changeIndex: pathType == DerivationPathType.standard ? changeIndex : 0,
     );
   }
 
@@ -393,15 +380,10 @@ class SolanaWalletService {
         pathType: pathType,
       );
 
-      // Extract the key data
-      final keyData = await hdKeyPair.extract();
       final publicKey = await hdKeyPair.extractPublicKey();
 
       return SolanaKeyPair(
         publicKey: publicKey.toBase58(),
-        privateKey: '', // We'll extract this when needed for security
-        privateKeyBytes: Uint8List.fromList(keyData.bytes),
-        publicKeyBytes: Uint8List.fromList(publicKey.bytes),
       );
     } catch (e) {
       throw Exception('Failed to generate key pair: $e');
@@ -528,10 +510,6 @@ class SolanaWalletService {
 
   String? get activePublicKey => _activeKeyPair?.address;
 
-  Future<String?> getActivePublicKey() async {
-    return activePublicKey;
-  }
-
   Future<String> signMessageBase64(String messageBase64) async {
     if (!hasActiveKeyPair) {
       throw Exception('No active keypair set for message signing');
@@ -568,18 +546,6 @@ class SolanaWalletService {
     return signedTx.encode();
   }
 
-  Future<String> signAndSendTransactionBase64(String transactionBase64,
-      {int? lastValidBlockHeight}) async {
-    if (!hasActiveKeyPair) {
-      throw Exception('No active keypair set for transaction signing');
-    }
-
-    final signedTransactionBase64 =
-        await signTransactionBase64(transactionBase64);
-    return submitSignedTransactionBase64(signedTransactionBase64,
-        lastValidBlockHeight: lastValidBlockHeight);
-  }
-
   Future<String> submitSignedTransactionBase64(String transactionBase64,
       {int? lastValidBlockHeight}) {
     return _sendEncodedTransactionWithDiagnostics(transactionBase64,
@@ -587,40 +553,8 @@ class SolanaWalletService {
   }
 
   // Get balance for a public key
-  Future<double> getSolBalance(String publicKey) async {
-    try {
-      final pubKey = Ed25519HDPublicKey.fromBase58(publicKey);
-      final balance = await _rpcClient.getBalance(pubKey.toBase58());
-      return balance.value / 1000000000; // Convert lamports to SOL
-    } catch (e) {
-      if (kDebugMode) {
-        AppConfig.debugPrint('SolanaWalletService.getSolBalance failed: $e');
-      }
-      return 0.0;
-    }
-  }
 
   // Request airdrops on Devnet only.
-  Future<String> requestDevnetAirdrop(String publicKey,
-      {double amount = 1.0}) async {
-    try {
-      final pubKey = Ed25519HDPublicKey.fromBase58(publicKey);
-      final lamports = (amount * 1000000000).toInt(); // Convert SOL to lamports
-
-      // Request airdrop from Solana devnet
-      final signature = await _rpcClient.requestAirdrop(
-        pubKey.toBase58(),
-        lamports,
-      );
-
-      return signature;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Error requesting airdrop: $e');
-      }
-      throw Exception('Failed to request airdrop: $e');
-    }
-  }
 
   // RPC Methods
   /// Throws when the balance cannot be read: an unread balance is not zero.
@@ -683,7 +617,6 @@ class SolanaWalletService {
         final aggregated = aggregatedByMint.putIfAbsent(
           mint,
           () => _OwnedMintBalanceAggregationRecord(
-            mint: mint,
             decimals: decimals,
           ),
         );
@@ -726,14 +659,7 @@ class SolanaWalletService {
             name: (tokenInfo['name'] ?? 'Unknown Token').toString(),
             balance: aggregated.totalBalance,
             decimals: aggregated.decimals,
-            uiAmount: aggregated.totalUiAmount,
-            logoUrl: tokenInfo['logoUrl'] as String?,
-            metadataUri: tokenInfo['uri'] as String?,
             description: tokenInfo['description'] as String?,
-            rawMetadata:
-                tokenInfo['rawOffChainMetadata'] as Map<String, dynamic>?,
-            preferredSourceTokenAccount:
-                _defaultPreferredSourceTokenAccount(ownedTokenAccounts),
             ownedTokenAccounts: ownedTokenAccounts,
           ),
         );
@@ -795,18 +721,6 @@ class SolanaWalletService {
       ownerAddress: ownerAddress,
       mint: mint,
     );
-  }
-
-  Future<String> requestAirdrop(String publicKey, {double amount = 1.0}) async {
-    try {
-      final lamports = (amount * 1000000000).toInt(); // Convert SOL to lamports
-      final response =
-          await _makeRpcCall('requestAirdrop', [publicKey, lamports]);
-      return response['result'] as String;
-    } catch (e) {
-      debugPrint('Error requesting airdrop: $e');
-      rethrow;
-    }
   }
 
   /// Throws when the list, or every transaction on it, cannot be read; a
@@ -943,20 +857,6 @@ class SolanaWalletService {
   }
 
   // Transfer SPL token (KUB8 or others)
-  Future<SubmittedSolanaTransactionRecord> transferSplToken({
-    required String mint,
-    required String toAddress,
-    required double amount,
-    required int decimals,
-    String? sourceTokenAccount,
-  }) =>
-      transferSplTokenRaw(
-        mint: mint,
-        toAddress: toAddress,
-        rawAmount: TokenAmounts.fromDouble(amount, decimals),
-        decimals: decimals,
-        sourceTokenAccount: sourceTokenAccount,
-      );
 
   /// Transfer an exact number of raw base units.
   ///
@@ -986,28 +886,9 @@ class SolanaWalletService {
       if (e is SolanaWalletSendException) rethrow;
       throw SolanaWalletSendException(
         _normalizeSendFailureMessage(e.toString()),
-        cause: e,
       );
     }
   }
-
-  Future<UnsignedSolanaTransactionRecord>
-      buildTransferSplTokenTransactionBase64({
-    required String fromAddress,
-    required String mint,
-    required String toAddress,
-    required double amount,
-    required int decimals,
-    String? sourceTokenAccount,
-  }) =>
-          buildTransferSplTokenTransactionBase64Raw(
-            fromAddress: fromAddress,
-            mint: mint,
-            toAddress: toAddress,
-            rawAmount: TokenAmounts.fromDouble(amount, decimals),
-            decimals: decimals,
-            sourceTokenAccount: sourceTokenAccount,
-          );
 
   /// Build an unsigned transfer of an exact number of raw base units, for external signers.
   Future<UnsignedSolanaTransactionRecord>
@@ -1036,87 +917,11 @@ class SolanaWalletService {
       if (e is SolanaWalletSendException) rethrow;
       throw SolanaWalletSendException(
         _normalizeSendFailureMessage(e.toString()),
-        cause: e,
       );
     }
   }
 
   // Swap SOL -> SPL token (e.g., SOL -> KUB8) via DEX aggregator (Jupiter/Raydium)
-  Future<SubmittedSolanaTransactionRecord> swapSolToSpl({
-    required String mint,
-    required double solAmount,
-    int slippageBps = 50,
-    SwapQuote? quote,
-    int platformFeeBps = 0,
-    String? platformFeeOwnerAddress,
-    FeeSplitterProgramInstructionRecord? feeSplitterProgram,
-  }) async {
-    if (!hasActiveKeyPair) {
-      throw Exception('No active keypair set for swap');
-    }
-    final unsigned = await buildJupiterSwapTransactionBase64(
-      userPublicKey: _activeKeyPair!.address,
-      inputMint: ApiKeys.wrappedSolMintAddress,
-      outputMint: mint,
-      inputAmountRaw:
-          TokenAmounts.checkedInt(TokenAmounts.fromDouble(solAmount, 9)),
-      slippageBps: slippageBps,
-      wrapAndUnwrapSol: true,
-      quote: quote,
-      platformFeeBps: platformFeeBps,
-      platformFeeOwnerAddress: platformFeeOwnerAddress,
-      feeSplitterProgram: feeSplitterProgram,
-    );
-    final signature = await signAndSendTransactionBase64(
-      unsigned.transactionBase64,
-      lastValidBlockHeight: unsigned.lastValidBlockHeight,
-    );
-    return SubmittedSolanaTransactionRecord(
-      signature: signature,
-      lastValidBlockHeight: unsigned.lastValidBlockHeight,
-      explorerUrl: buildExplorerTransactionUrl(signature),
-      metadata: unsigned.metadata,
-    );
-  }
-
-  Future<SubmittedSolanaTransactionRecord> swapSplToken({
-    required String fromMint,
-    required String toMint,
-    required double amount,
-    required int decimals,
-    int slippageBps = 50,
-    SwapQuote? quote,
-    int platformFeeBps = 0,
-    String? platformFeeOwnerAddress,
-    FeeSplitterProgramInstructionRecord? feeSplitterProgram,
-  }) async {
-    if (!hasActiveKeyPair) {
-      throw Exception('No active keypair set for swap');
-    }
-    final unsigned = await buildJupiterSwapTransactionBase64(
-      userPublicKey: _activeKeyPair!.address,
-      inputMint: fromMint,
-      outputMint: toMint,
-      inputAmountRaw:
-          TokenAmounts.checkedInt(TokenAmounts.fromDouble(amount, decimals)),
-      slippageBps: slippageBps,
-      wrapAndUnwrapSol: false,
-      quote: quote,
-      platformFeeBps: platformFeeBps,
-      platformFeeOwnerAddress: platformFeeOwnerAddress,
-      feeSplitterProgram: feeSplitterProgram,
-    );
-    final signature = await signAndSendTransactionBase64(
-      unsigned.transactionBase64,
-      lastValidBlockHeight: unsigned.lastValidBlockHeight,
-    );
-    return SubmittedSolanaTransactionRecord(
-      signature: signature,
-      lastValidBlockHeight: unsigned.lastValidBlockHeight,
-      explorerUrl: buildExplorerTransactionUrl(signature),
-      metadata: unsigned.metadata,
-    );
-  }
 
   Future<UnsignedSolanaTransactionRecord> buildJupiterSwapTransactionBase64({
     required String userPublicKey,
@@ -1189,113 +994,6 @@ class SolanaWalletService {
     );
   }
 
-  // Mint NFT with Metaplex metadata + master edition
-  Future<String> mintNft({required Map<String, dynamic> metadata}) async {
-    if (!hasActiveKeyPair) {
-      throw Exception('No active keypair set for mint');
-    }
-
-    final payer = _activeKeyPair!;
-    final mint = await Ed25519HDKeyPair.random();
-    final mintPub = mint.publicKey;
-
-    final uri = metadata['uri']?.toString().trim() ?? '';
-    if (uri.isEmpty) {
-      throw Exception('Metadata URI required for NFT mint');
-    }
-
-    final name = _truncateMetadataField(
-      metadata['name']?.toString().trim() ?? 'kubus Collectible',
-      32,
-    );
-    final symbol = _truncateMetadataField(
-      metadata['symbol']?.toString().trim() ?? 'KUB8',
-      10,
-    );
-    final sellerFeeBps = _parseSellerFeeBps(metadata);
-    final isMutable = metadata['isMutable'] as bool? ?? true;
-    final collection = _parseMetadataCollection(metadata);
-    final creators = _parseMetadataCreators(metadata, payer.publicKey);
-
-    // Rent-exempt lamports for mint account
-    final mintRent = await _rpcClient.getMinimumBalanceForRentExemption(
-      TokenProgram.neededMintAccountSpace,
-    );
-
-    final createMintIx = SystemInstruction.createAccount(
-      fundingAccount: payer.publicKey,
-      newAccount: mintPub,
-      lamports: mintRent,
-      space: TokenProgram.neededMintAccountSpace,
-      owner: TokenProgram.id,
-    );
-
-    final initMintIx = TokenInstruction.initializeMint(
-      mint: mintPub,
-      mintAuthority: payer.publicKey,
-      freezeAuthority: payer.publicKey,
-      decimals: 0,
-    );
-
-    final ata = await findAssociatedTokenAddress(
-      owner: payer.publicKey,
-      mint: mintPub,
-    );
-
-    final createAtaIx = AssociatedTokenAccountInstruction.createAccount(
-      funder: payer.publicKey,
-      address: ata,
-      owner: payer.publicKey,
-      mint: mintPub,
-    );
-
-    final mintToIx = TokenInstruction.mintTo(
-      mint: mintPub,
-      destination: ata,
-      amount: 1,
-      authority: payer.publicKey,
-    );
-
-    final metadataIx = await createMetadataAccountV3(
-      mint: mintPub,
-      mintAuthority: payer.publicKey,
-      payer: payer.publicKey,
-      updateAuthority: payer.publicKey,
-      data: CreateMetadataAccountV3Data(
-        name: name,
-        symbol: symbol,
-        uri: _truncateMetadataField(uri, 200),
-        sellerFeeBasisPoints: sellerFeeBps,
-        creators: creators,
-        collection: collection,
-        uses: null,
-        isMutable: isMutable,
-        colectionDetails: false,
-      ),
-    );
-
-    final masterEditionIx = await createMasterEditionV3(
-      mint: mintPub,
-      updateAuthority: payer.publicKey,
-      mintAuthority: payer.publicKey,
-      payer: payer.publicKey,
-      data: CreateMasterEditionV3Data(maxSupply: BigInt.zero),
-    );
-
-    final submission = await _sendInstructions(
-      [
-        createMintIx,
-        initMintIx,
-        createAtaIx,
-        mintToIx,
-        metadataIx,
-        masterEditionIx,
-      ],
-      extraSigners: [mint],
-    );
-    return submission.signature;
-  }
-
   Future<dynamic> _safeGetAccountInfo(String address) async {
     try {
       return await _rpcClient.getAccountInfo(address);
@@ -1346,24 +1044,6 @@ class SolanaWalletService {
       return a.address.toLowerCase().compareTo(b.address.toLowerCase());
     });
     return ordered;
-  }
-
-  String? _defaultPreferredSourceTokenAccount(
-    List<TokenAccountHolding> ownedTokenAccounts,
-  ) {
-    for (final account in ownedTokenAccounts) {
-      if (_isSpendableTokenAccount(account) &&
-          account.isAssociatedTokenAccount &&
-          account.balance > 0) {
-        return account.address;
-      }
-    }
-    for (final account in ownedTokenAccounts) {
-      if (_isSpendableTokenAccount(account) && account.balance > 0) {
-        return account.address;
-      }
-    }
-    return null;
   }
 
   Future<List<TokenAccountHolding>> _loadOwnedTokenAccountsForMint({
@@ -1497,8 +1177,6 @@ class SolanaWalletService {
       return _ResolvedSplSourceAccountRecord(
         address: matchedSource.address,
         publicKey: Ed25519HDPublicKey.fromBase58(matchedSource.address),
-        balance: matchedSource.balance,
-        isAssociatedTokenAccount: matchedSource.isAssociatedTokenAccount,
       );
     }
 
@@ -1526,8 +1204,6 @@ class SolanaWalletService {
     return _ResolvedSplSourceAccountRecord(
       address: selected.address,
       publicKey: Ed25519HDPublicKey.fromBase58(selected.address),
-      balance: selected.balance,
-      isAssociatedTokenAccount: selected.isAssociatedTokenAccount,
     );
   }
 
@@ -1554,12 +1230,6 @@ class SolanaWalletService {
   }) {
     return SolanaWalletSendException(
       'Recipient token account at $ataAddress is not valid for this token transfer: $reason',
-      rpcData: {
-        'recipientAta': ataAddress,
-        'recipientAddress': recipientAddress,
-        'mint': mint,
-        ...rpcData,
-      },
     );
   }
 
@@ -1612,12 +1282,6 @@ class SolanaWalletService {
       if (e is SolanaWalletSendException) rethrow;
       throw SolanaWalletSendException(
         'Unable to verify the recipient token account before creating it.',
-        cause: e,
-        rpcData: {
-          'recipientAta': recipientAtaAddress,
-          'recipientAddress': recipientPub.toBase58(),
-          'mint': mintPub.toBase58(),
-        },
       );
     }
 
@@ -1817,7 +1481,9 @@ class SolanaWalletService {
           // A cleanup error cannot turn a known transfer into a failed one.
           try {
             await prefs.remove(key);
-          } catch (_) {}
+          } catch (_) {
+            // Keep the pending record when cleanup cannot be confirmed.
+          }
         }
       }
     } finally {
@@ -2021,9 +1687,6 @@ class SolanaWalletService {
 
     return SolanaWalletSendException(
       _normalizeSendFailureMessage(message),
-      rpcMessage: rpcMessage,
-      logs: logs,
-      rpcData: data,
     );
   }
 
@@ -2046,84 +1709,13 @@ class SolanaWalletService {
     return state.isEmpty || state == 'initialized';
   }
 
-  List<MetadataCreator>? _parseMetadataCreators(
-    Map<String, dynamic> metadata,
-    Ed25519HDPublicKey payer,
-  ) {
-    final raw = metadata['creators'];
-    if (raw is List) {
-      final parsed = <MetadataCreator>[];
-      for (final entry in raw) {
-        if (entry is! Map<String, dynamic>) continue;
-        final address = entry['address']?.toString().trim() ?? '';
-        if (address.isEmpty) continue;
-        try {
-          parsed.add(
-            MetadataCreator(
-              address: Ed25519HDPublicKey.fromBase58(address),
-              verified: entry['verified'] as bool? ?? false,
-              share: (entry['share'] as num?)?.toInt() ?? 0,
-            ),
-          );
-        } catch (_) {
-          continue;
-        }
-      }
-      final totalShare = parsed.fold<int>(0, (sum, c) => sum + c.share);
-      if (parsed.isNotEmpty && totalShare == 100) {
-        return parsed;
-      }
-    }
-    return [
-      MetadataCreator(
-        address: payer,
-        verified: true,
-        share: 100,
-      ),
-    ];
-  }
-
-  MetadataCollection? _parseMetadataCollection(Map<String, dynamic> metadata) {
-    final raw = metadata['collection'] ?? metadata['collectionMint'];
-    final collectionAddress =
-        raw is Map ? raw['address']?.toString() : (raw?.toString());
-    if (collectionAddress == null || collectionAddress.isEmpty) {
-      return null;
-    }
-    try {
-      return MetadataCollection(
-        verified: (raw is Map && raw['verified'] is bool)
-            ? raw['verified'] as bool
-            : false,
-        key: Ed25519HDPublicKey.fromBase58(collectionAddress),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  int _parseSellerFeeBps(Map<String, dynamic> metadata) {
-    final raw = metadata['sellerFeeBasisPoints'] ??
-        metadata['seller_fee_basis_points'] ??
-        metadata['sellerFee'] ??
-        metadata['royaltyBps'];
-    final bps = (raw is num) ? raw.toInt() : 0;
-    return bps.clamp(0, 10000).toInt();
-  }
-
-  String _truncateMetadataField(String value, int maxLength) {
-    if (value.length <= maxLength) return value;
-    return value.substring(0, maxLength);
-  }
-
   Future<SubmittedSolanaTransactionRecord> _sendInstructions(
-    List<Instruction> instructions, {
-    List<Ed25519HDKeyPair> extraSigners = const [],
-  }) async {
+    List<Instruction> instructions,
+  ) async {
     if (!hasActiveKeyPair) {
       throw SolanaWalletSendException('No active keypair set for signing.');
     }
-    final signers = [_activeKeyPair!, ...extraSigners];
+    final signers = [_activeKeyPair!];
     final latest = await _rpcClient.getLatestBlockhash();
     final message = Message(instructions: instructions);
     final signedTx = await signTransaction(
@@ -2797,7 +2389,6 @@ class SolanaWalletService {
       if (program == 'system' && type == 'transfer') {
         final source = info['source']?.toString() ?? '';
         final destination = info['destination']?.toString() ?? '';
-        final lamports = (info['lamports'] as num?)?.toInt() ?? 0;
         records.add(
           _TransferRecord(
             program: program,
@@ -2808,7 +2399,6 @@ class SolanaWalletService {
             destinationAddress: destination,
             sourceOwner: source,
             destinationOwner: destination,
-            amount: lamports / _lamportsPerSol,
           ),
         );
         continue;
@@ -2818,8 +2408,6 @@ class SolanaWalletService {
           (type == 'transfer' || type == 'transferChecked')) {
         final source = info['source']?.toString() ?? '';
         final destination = info['destination']?.toString() ?? '';
-        final tokenAmount = info['tokenAmount'];
-        final amount = _parseUiTokenAmount(tokenAmount);
         final mint = info['mint']?.toString() ??
             tokenMintLookup[source] ??
             tokenMintLookup[destination];
@@ -2836,7 +2424,6 @@ class SolanaWalletService {
             destinationAddress: destination,
             sourceOwner: tokenOwnerLookup[source] ?? source,
             destinationOwner: tokenOwnerLookup[destination] ?? destination,
-            amount: amount,
           ),
         );
       }
@@ -3401,15 +2988,9 @@ class _TokenMetadataCacheEntry {
 // Data Models
 class SolanaKeyPair {
   final String publicKey;
-  final String privateKey;
-  final Uint8List privateKeyBytes;
-  final Uint8List publicKeyBytes;
 
   SolanaKeyPair({
     required this.publicKey,
-    required this.privateKey,
-    required this.privateKeyBytes,
-    required this.publicKeyBytes,
   });
 }
 
@@ -3419,12 +3000,7 @@ class TokenBalance {
   final String name;
   final double balance;
   final int decimals;
-  final double uiAmount;
-  final String? logoUrl;
-  final String? metadataUri;
   final String? description;
-  final Map<String, dynamic>? rawMetadata;
-  final String? preferredSourceTokenAccount;
   final List<TokenAccountHolding> ownedTokenAccounts;
 
   TokenBalance({
@@ -3433,12 +3009,7 @@ class TokenBalance {
     required this.name,
     required this.balance,
     required this.decimals,
-    required this.uiAmount,
-    this.logoUrl,
-    this.metadataUri,
     this.description,
-    this.rawMetadata,
-    this.preferredSourceTokenAccount,
     this.ownedTokenAccounts = const [],
   });
 }
@@ -3505,19 +3076,9 @@ class SolanaSubmissionUnknown extends SolanaWalletSendException {
 }
 
 class SolanaWalletSendException implements Exception {
-  const SolanaWalletSendException(
-    this.message, {
-    this.rpcMessage,
-    this.logs = const <String>[],
-    this.rpcData = const <String, dynamic>{},
-    this.cause,
-  });
+  const SolanaWalletSendException(this.message);
 
   final String message;
-  final String? rpcMessage;
-  final List<String> logs;
-  final Map<String, dynamic> rpcData;
-  final Object? cause;
 
   @override
   String toString() => message;
@@ -3525,11 +3086,9 @@ class SolanaWalletSendException implements Exception {
 
 class _OwnedMintBalanceAggregationRecord {
   _OwnedMintBalanceAggregationRecord({
-    required this.mint,
     required this.decimals,
   });
 
-  final String mint;
   int decimals;
   double totalBalance = 0;
   double totalUiAmount = 0;
@@ -3540,14 +3099,10 @@ class _ResolvedSplSourceAccountRecord {
   const _ResolvedSplSourceAccountRecord({
     required this.address,
     required this.publicKey,
-    required this.balance,
-    required this.isAssociatedTokenAccount,
   });
 
   final String address;
   final Ed25519HDPublicKey publicKey;
-  final double balance;
-  final bool isAssociatedTokenAccount;
 }
 
 class _RecipientAtaResolutionRecord {
@@ -3614,7 +3169,6 @@ class _TransferRecord {
     required this.destinationAddress,
     required this.sourceOwner,
     required this.destinationOwner,
-    required this.amount,
   });
 
   final String program;
@@ -3625,7 +3179,6 @@ class _TransferRecord {
   final String destinationAddress;
   final String sourceOwner;
   final String destinationOwner;
-  final double amount;
 }
 
 class _TransactionClassificationRecord {

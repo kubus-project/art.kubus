@@ -827,6 +827,7 @@ void main() {
       (tester) async {
     final semantics = tester.ensureSemantics();
     final now = DateTime(2026, 12, 25, 12);
+    var opened = 0;
     await tester.pumpWidget(surface(UpdateList(
       <UpdateEntry>[
         UpdateEntry(
@@ -834,7 +835,7 @@ void main() {
           now,
           KubusGlyph.like,
           false,
-          () {},
+          () => opened++,
           id: 'unread-row',
           description: 'A new response',
         ),
@@ -859,6 +860,10 @@ void main() {
     );
     final row = find.byKey(const ValueKey<String>('update:unread-row'));
     expect(tester.getSemantics(row).label, contains('unread'));
+    // A row takes its own height and opens on a tap.
+    expect(tester.getSize(row).height, inInclusiveRange(55, 260));
+    await tester.tap(row);
+    expect(opened, 1);
     semantics.dispose();
   });
 

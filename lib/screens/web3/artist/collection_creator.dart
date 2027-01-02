@@ -391,7 +391,6 @@ class _CollectionCreatorState extends State<CollectionCreator> {
         collectionIndex: -1,
         collectionName: _nameController.text.trim(),
         collectionId: createdId,
-        embedded: widget.embedded,
       );
     }
 

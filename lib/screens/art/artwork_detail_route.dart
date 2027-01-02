@@ -9,12 +9,10 @@ Widget buildArtworkDetailRoute(
   BuildContext context, {
   required String artworkId,
   String? attendanceMarkerId,
-  bool showAppBar = true,
 }) {
   if (DesktopBreakpoints.isDesktop(context)) {
     return DesktopArtworkDetailScreen(
       artworkId: artworkId,
-      showAppBar: showAppBar,
       attendanceMarkerId: attendanceMarkerId,
     );
   }

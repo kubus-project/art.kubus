@@ -709,7 +709,7 @@ class _EventManagerState extends State<EventManager> {
               filtered.isNotEmpty &&
               AppConfig.isFeatureEnabled('events')) ...[
             const SizedBox(height: KubusSpace.s21),
-            _newEventButton(l10n, dashed: true),
+            _newEventButton(l10n),
           ],
         ],
       ],
@@ -748,7 +748,7 @@ class _EventManagerState extends State<EventManager> {
               ),
               if (hasNewEvent) ...[
                 const SizedBox(height: KubusSpace.s21),
-                _newEventButton(l10n, dashed: true),
+                _newEventButton(l10n),
               ],
             ],
           );
@@ -1175,7 +1175,7 @@ class _EventManagerState extends State<EventManager> {
     return '${minutes ~/ 60}\u00a0h';
   }
 
-  Widget _newEventButton(AppLocalizations l10n, {required bool dashed}) {
+  Widget _newEventButton(AppLocalizations l10n) {
     final button = TextButton.icon(
       style: _textActionStyle(),
       key: const Key('event-manager-new-event'),
@@ -1187,7 +1187,6 @@ class _EventManagerState extends State<EventManager> {
       ),
       label: Text(l10n.hubNewEvent),
     );
-    if (!dashed) return button;
     return CustomPaint(
       key: const Key('event-manager-new-event-dashed'),
       painter: _DashedOutlinePainter(KubusFamilyColors.of(context).secondary),

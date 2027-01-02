@@ -12,11 +12,13 @@ import '../../support/product_surface_harness.dart';
 
 CommunityPost _post() => CommunityPost(
       id: 'post-1',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
-        const {
-          'displayName': 'Feed Author',
-          'username': 'feed_author',
-          'walletAddress': 'feed-author-wallet',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
+        {
+          'author': const {
+            'displayName': 'Feed Author',
+            'username': 'feed_author',
+            'walletAddress': 'feed-author-wallet',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),

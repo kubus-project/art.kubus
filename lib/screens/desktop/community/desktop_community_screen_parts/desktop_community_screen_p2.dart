@@ -253,7 +253,9 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
   void _primeSubjectPreviews(List<CommunityPost> posts) {
     try {
       context.read<CommunitySubjectProvider>().primeFromPosts(posts);
-    } catch (_) {}
+    } catch (_) {
+      // Subject previews can be resolved on a later feed read.
+    }
   }
 
   Widget _timelinePosts(
@@ -472,26 +474,14 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       postBuilder: (context, post) => _buildPostCard(post, themeProvider),
       onRefresh: () => _loadArtFeed(force: true),
       onUseMyLocation: () => _loadArtFeed(force: true, promptForLocation: true),
-      matches:
-          query.isEmpty ? null : (item) => _artDiscoveryMatches(item, query),
+      matches: query.isEmpty
+          ? null
+          : (item) => artDiscoveryMatches(
+                item,
+                query,
+                (post) => _filterPostsForQuery([post]).isNotEmpty,
+              ),
     );
-  }
-
-  /// The tab's search field applies to every kind of discovery entry.
-  bool _artDiscoveryMatches(ArtDiscoveryItem item, String query) {
-    switch (item.kind) {
-      case ArtDiscoveryKind.post:
-        return _filterPostsForQuery([item.post!]).isNotEmpty;
-      case ArtDiscoveryKind.artwork:
-        final art = item.artwork!;
-        return art.title.toLowerCase().contains(query) ||
-            art.artist.toLowerCase().contains(query) ||
-            art.tags.any((tag) => tag.toLowerCase().contains(query));
-      case ArtDiscoveryKind.exhibition:
-        final show = item.exhibition!;
-        return show.title.toLowerCase().contains(query) ||
-            (show.locationName ?? '').toLowerCase().contains(query);
-    }
   }
 
   /// Guests meet the contextual account surface before any composer opens,
@@ -650,7 +640,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
               }
               if (!requested) return const SizedBox.shrink();
               Widget sections() => CommunityGroupSections(
-                    flat: true,
                     joinedGroups: joinedGroups,
                     discoverableGroups: discoverableGroups,
                     cardBuilder: _buildGroupCard,
@@ -752,11 +741,7 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
       _groupActionsInFlight.add(actionKey);
     });
     try {
-      if (group.isMember) {
-        await hub.leaveGroup(group.id);
-      } else {
-        await hub.joinGroup(group.id);
-      }
+      await hub.changeMembership(group);
     } catch (e) {
       if (!fence.isCurrent) return;
       if (kDebugMode) {
@@ -799,11 +784,6 @@ extension _DesktopCommunityScreenStatePart2 on _DesktopCommunityScreenState {
           : l10n.commonGroup,
       page: GroupFeedScreen.inShell(context, group),
       phonePage: GroupFeedScreen(group: group),
-      phonePageOwnsIsland: true,
     ));
   }
-
-  String _formatTimeAgo(DateTime? dateTime) => dateTime == null
-      ? ''
-      : KubusDateFormat.relative(AppLocalizations.of(context)!, dateTime);
 }

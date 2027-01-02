@@ -36,10 +36,10 @@ class KubusCubeItem {
     required this.onPressed,
     this.photo,
     this.id,
-    this.isNew = false,
-    this.semanticLabel,
     this.keepsStartEdge = false,
   })  : glyph = null,
+        isNew = false,
+        semanticLabel = null,
         isOpen = false,
         current = null,
         showLabel = true,
@@ -568,7 +568,7 @@ class KubusStairSteps {
   double get rise => KubusTitleRamp.slope * (column + gap);
 }
 
-/// A menu of cubes that climbs or falls with the screen's title.
+/// A menu of cubes that falls in equal steps.
 ///
 /// Use this on its own, under the title area. To rest a stair against the word
 /// itself, give the items to `KubusSquareTitle.stair`.
@@ -576,14 +576,12 @@ class KubusCubeStair extends StatelessWidget {
   const KubusCubeStair({
     super.key,
     required this.items,
-    required this.slant,
     this.columnWidth,
     this.step,
   });
 
   /// At most four on a phone and three in the title columns on desktop.
   final List<KubusCubeItem> items;
-  final KubusSlant slant;
   final double? columnWidth;
   final double? step;
 
@@ -598,9 +596,7 @@ class KubusCubeStair extends StatelessWidget {
             step: step,
           );
           final labelled = KubusCube.labelsFit(context, items, steps.column);
-          double top(int index) =>
-              steps.rise *
-              (slant == KubusSlant.falling ? index : items.length - 1 - index);
+          double top(int index) => steps.rise * index;
           var height = 0.0;
           for (final (index, item) in items.indexed) {
             height = math.max(
@@ -625,7 +621,6 @@ class KubusCubeStair extends StatelessWidget {
                     child: KubusCube(
                       item: item,
                       width: steps.column,
-                      slant: slant,
                       labelled: labelled,
                     ),
                   ),

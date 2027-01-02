@@ -74,8 +74,4 @@ class ArErrorMessages {
         return l10n.arTrackingInitializing;
     }
   }
-
-  /// Guidance while the session is searching for its position.
-  static String initializing(AppLocalizations l10n) =>
-      l10n.arTrackingInitializing;
 }

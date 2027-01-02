@@ -343,9 +343,7 @@ extension _SettingsCatalog on _SettingsScreenState {
               KubusGlyph.edit,
               accents,
               theme?.isInitialized == true ? theme?.selectedAccentChoice : null,
-              theme == null
-                  ? null
-                  : (Color v) => theme.setAccentColor(v, mustStore: true)),
+              theme == null ? null : (Color v) => theme.setAccentColor(v)),
           _toggle(
               'effects',
               l.settingsReduceEffectsTitle,
@@ -399,7 +397,8 @@ extension _SettingsCatalog on _SettingsScreenState {
                         _changing
                             ? null
                             : wallet.isReadOnlySession
-                                ? () => _handleReadOnlyWalletReconnect(wallet)
+                                ? () => WalletReconnectAction.reconnect(
+                                    context, wallet)
                                 : wallet.hasWalletIdentity
                                     ? _showDisconnectConfirmation
                                     : connect,
@@ -416,11 +415,11 @@ extension _SettingsCatalog on _SettingsScreenState {
                     WalletCustodyStatusPanel(
                         authority: wallet.authority,
                         compact: true,
-                        hasOtherInkAction: true,
-                        onRestoreSigner:
-                            wallet.authority.canRestoreFromEncryptedBackup
-                                ? () => _handleReadOnlyWalletReconnect(wallet)
-                                : null,
+                        onRestoreSigner: wallet
+                                .authority.canRestoreFromEncryptedBackup
+                            ? () =>
+                                WalletReconnectAction.reconnect(context, wallet)
+                            : null,
                         onConnectExternalWallet: wallet.authority.canTransact
                             ? null
                             : wallet.hasWalletIdentity

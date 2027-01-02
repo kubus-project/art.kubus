@@ -4,166 +4,63 @@ import '../common/kubus_family_brand.dart';
 import '../../utils/design_tokens.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_action_tile.dart';
-import '../common/kubus_stock_icon.dart';
 
+/// A control row that sits beside destination tiles: its text aligns with
+/// theirs.
 class SharedSettingsRowTile extends StatelessWidget {
   final String title;
   final String subtitle;
-  final IconData icon;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
   final Widget? trailing;
-  final bool isDestructive;
-  final bool showChevron;
   final Key? tileKey;
-  final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry? margin;
-  final BorderRadius borderRadius;
   final Color? backgroundColor;
-  final Color? borderColor;
-  final double borderWidth;
-  final Color? leadingBackgroundColor;
-  final Color? leadingBorderColor;
-  final double leadingBorderWidth;
-  final Color? leadingIconColor;
-  final double leadingBoxSize;
-  final double leadingIconSize;
-  final double horizontalGap;
-  final double trailingGap;
   final TextStyle? titleStyle;
   final TextStyle? subtitleStyle;
-  final int titleMaxLines;
-  final int subtitleMaxLines;
-  final bool useCardShadow;
-  final Color? chevronColor;
-
-  /// `false` drops the leading icon (and its gap): a control row that sits
-  /// beside destination tiles aligns its text with theirs.
-  final bool showLeadingIcon;
 
   const SharedSettingsRowTile({
     super.key,
     required this.title,
     required this.subtitle,
-    required this.icon,
-    this.onTap,
+    required this.onTap,
     this.trailing,
-    this.isDestructive = false,
-    this.showChevron = true,
     this.tileKey,
-    this.padding = const EdgeInsets.symmetric(
-      horizontal: KubusSpacing.md,
-      vertical: KubusSpacing.xs + KubusSpacing.xxs,
-    ),
-    this.margin,
-    this.borderRadius = const BorderRadius.all(Radius.circular(KubusRadius.md)),
     this.backgroundColor,
-    this.borderColor,
-    this.borderWidth = 1,
-    this.leadingBackgroundColor,
-    this.leadingBorderColor,
-    this.leadingBorderWidth = 1,
-    this.leadingIconColor,
-    this.leadingBoxSize = KubusHeaderMetrics.actionHitArea,
-    this.leadingIconSize = KubusHeaderMetrics.actionIcon,
-    this.horizontalGap = KubusSpacing.md,
-    this.trailingGap = KubusSpacing.sm + KubusSpacing.xxs,
     this.titleStyle,
     this.subtitleStyle,
-    this.titleMaxLines = 1,
-    this.subtitleMaxLines = 2,
-    this.useCardShadow = false,
-    this.chevronColor,
-    this.showLeadingIcon = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final titleColor = isDestructive
-        ? KubusColorRoles.of(context).destructive
-        : scheme.onSurface;
-    final subtitleColor = scheme.onSurface.withValues(alpha: 0.5);
     final resolvedTitleStyle = titleStyle ??
         KubusTextStyles.sectionTitle.copyWith(
-          color: titleColor,
+          color: scheme.onSurface,
         );
     final resolvedSubtitleStyle = subtitleStyle ??
         KubusTextStyles.sectionSubtitle.copyWith(
-          color: subtitleColor,
+          color: scheme.onSurface.withValues(alpha: 0.5),
         );
-    final resolvedBorderColor = borderColor ??
-        (isDestructive
-            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.3)
-            : null);
-    final resolvedBackgroundColor = backgroundColor;
-    final resolvedLeadingBg = leadingBackgroundColor ??
-        (isDestructive
-            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.1)
-            : null);
-    final resolvedLeadingBorder = leadingBorderColor ??
-        (isDestructive
-            ? KubusColorRoles.of(context).destructive.withValues(alpha: 0.15)
-            : null);
-    final resolvedLeadingIconColor = leadingIconColor ??
-        (isDestructive
-            ? KubusColorRoles.of(context).destructive
-            : scheme.onSurface.withValues(alpha: 0.7));
-    final shouldShowChevron = showChevron && trailing == null && onTap != null;
-    final resolvedChevronColor =
-        chevronColor ?? scheme.onSurface.withValues(alpha: 0.3);
+    const borderRadius = BorderRadius.all(Radius.circular(KubusRadius.md));
 
-    Widget content = Material(
+    return Material(
       color: Colors.transparent,
       child: InkWell(
         key: tileKey,
         onTap: onTap,
         borderRadius: borderRadius,
         child: Container(
-          padding: padding,
-          margin: margin,
+          padding: const EdgeInsets.symmetric(
+            horizontal: KubusSpacing.md,
+            vertical: KubusSpacing.xs + KubusSpacing.xxs,
+          ),
           decoration: BoxDecoration(
-            color: resolvedBackgroundColor,
+            color: backgroundColor,
             borderRadius: borderRadius,
-            border: resolvedBorderColor == null
-                ? null
-                : Border.all(
-                    color: resolvedBorderColor,
-                    width: borderWidth,
-                  ),
-            boxShadow: useCardShadow
-                ? [
-                    BoxShadow(
-                      color: scheme.shadow.withValues(alpha: 0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
+            // Not seen; it holds the row's 1 px inset.
+            border: Border.all(color: Colors.transparent),
           ),
           child: Row(
             children: [
-              if (showLeadingIcon) ...[
-                Container(
-                  width: leadingBoxSize,
-                  height: leadingBoxSize,
-                  decoration: BoxDecoration(
-                    color: resolvedLeadingBg,
-                    borderRadius: BorderRadius.circular(KubusRadius.md),
-                    border: resolvedLeadingBorder == null
-                        ? null
-                        : Border.all(
-                            color: resolvedLeadingBorder,
-                            width: leadingBorderWidth,
-                          ),
-                  ),
-                  child: KubusStockIcon(
-                    icon,
-                    size: leadingIconSize,
-                    color: resolvedLeadingIconColor,
-                  ),
-                ),
-                SizedBox(width: horizontalGap),
-              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,14 +68,14 @@ class SharedSettingsRowTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: titleMaxLines,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: resolvedTitleStyle,
                     ),
                     if (KubusFamilyBrandText.containsBrandToken(subtitle))
                       KubusFamilyBrandText(
                         subtitle,
-                        maxLines: subtitleMaxLines,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: resolvedSubtitleStyle,
                         semanticsLabel: subtitle,
@@ -186,7 +83,7 @@ class SharedSettingsRowTile extends StatelessWidget {
                     else
                       Text(
                         subtitle,
-                        maxLines: subtitleMaxLines,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: resolvedSubtitleStyle,
                       ),
@@ -194,35 +91,24 @@ class SharedSettingsRowTile extends StatelessWidget {
                 ),
               ),
               if (trailing != null) ...[
-                SizedBox(width: trailingGap),
+                const SizedBox(width: KubusSpacing.sm + KubusSpacing.xxs),
                 trailing!,
-              ] else if (shouldShowChevron) ...[
-                SizedBox(width: trailingGap),
-                KubusStockIcon(
-                  Icons.arrow_forward_ios,
-                  size: KubusSizes.trailingChevron,
-                  color: resolvedChevronColor,
-                ),
               ],
             ],
           ),
         ),
       ),
     );
-
-    return content;
   }
 }
 
-/// A settings row that goes somewhere or does something (a dialog, a screen, a
-/// destructive action): the dense PRODUCT v5 destination tile.
+/// A settings row that goes somewhere or does something (a dialog, a screen):
+/// the dense PRODUCT v5 destination tile.
 ///
 /// Settings is a utility surface, so the destination carries the structural
-/// family colour ([KubusColorRoles.active]) rather than a contextual one, and
-/// a destructive action carries [KubusColorRoles.destructive]. A [status]
-/// (verification, connection) may sit before the arrow. Switches, dropdowns
-/// and read-only facts are not destinations: use [SharedSettingsToggleRow] or
-/// [SharedSettingsRowTile] for those.
+/// family colour ([KubusColorRoles.active]) rather than a contextual one.
+/// Switches, dropdowns and read-only facts are not destinations: use
+/// [SharedSettingsToggleRow] or [SharedSettingsRowTile] for those.
 class SharedSettingsDestinationTile extends StatelessWidget {
   const SharedSettingsDestinationTile({
     super.key,
@@ -230,34 +116,25 @@ class SharedSettingsDestinationTile extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     required this.onTap,
-    this.isDestructive = false,
-    this.status,
-    this.bottomGap = KubusSpacing.sm,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
   final VoidCallback onTap;
-  final bool isDestructive;
-  final Widget? status;
-
-  /// Space below the tile, so consecutive destinations keep one rhythm.
-  final double bottomGap;
 
   @override
   Widget build(BuildContext context) {
     final roles = KubusColorRoles.of(context);
     return Padding(
-      padding: EdgeInsets.only(bottom: bottomGap),
+      // Space below the tile, so consecutive destinations keep one rhythm.
+      padding: const EdgeInsets.only(bottom: KubusSpacing.sm),
       child: KubusActionTile(
         title: title,
         subtitle: subtitle.isEmpty ? null : subtitle,
         icon: icon,
-        accent: isDestructive ? roles.destructive : roles.active,
-        status: status,
+        accent: roles.active,
         onTap: onTap,
-        layout: KubusActionTileLayout.compact,
       ),
     );
   }
@@ -346,110 +223,6 @@ class SharedSettingsToggleRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Section title for a settings surface and an optional one-line
-/// explanation. Settings are a utility surface: neutral type, no icon tile
-/// and no contextual colour.
-class SharedSettingsSectionHeader extends StatelessWidget {
-  const SharedSettingsSectionHeader({
-    super.key,
-    required this.title,
-    this.subtitle,
-  });
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: KubusTextStyles.detailCardTitle
-                .copyWith(color: roles.foreground),
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: KubusSpacing.xxs),
-          Text(
-            subtitle!,
-            style: KubusTextStyles.detailCaption
-                .copyWith(color: roles.foregroundMuted),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A group of related settings rows under a Space Mono structural label.
-///
-/// Groups are separated from each other by space, rows inside a group by a
-/// subtle hairline. No panel of its own: a group sits inside the section's
-/// one surface, never as another card.
-class SharedSettingsGroup extends StatelessWidget {
-  const SharedSettingsGroup({
-    super.key,
-    this.label,
-    this.note,
-    required this.children,
-  });
-
-  /// Structural label, rendered uppercase (controls/notions register).
-  final String? label;
-
-  /// Optional explanation under the label (for example why rows are locked).
-  final String? note;
-  final List<Widget> children;
-
-  /// Vertical rhythm between rows; the rule sits in the middle.
-  static const double rowGap = KubusSpacing.lg;
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = KubusColorRoles.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (label != null)
-          Semantics(
-            header: true,
-            child: Text(
-              label!.toUpperCase(),
-              style: KubusTextStyles.structuralLabel.copyWith(
-                color: roles.foregroundMuted,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ),
-        if (note != null) ...[
-          const SizedBox(height: KubusSpacing.xs),
-          Text(
-            note!,
-            style: KubusTextStyles.detailCaption
-                .copyWith(color: roles.foregroundMuted),
-          ),
-        ],
-        if (label != null || note != null)
-          const SizedBox(height: KubusSpacing.sm + KubusSpacing.xs),
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0)
-            Divider(
-              height: rowGap,
-              thickness: KubusSizes.hairline,
-              color: roles.rule,
-            ),
-          children[i],
-        ],
-      ],
     );
   }
 }

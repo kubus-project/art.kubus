@@ -41,7 +41,7 @@ void main() {
     expect(value.disciplines, hasLength(1));
     expect(value.disciplines.first.labelFor('en'), 'Painting');
     expect(value.disciplines.first.labelFor('sl'), 'Slikarstvo');
-    expect(value.copyWith().toJson()['disciplines'], [
+    expect(value.toJson()['disciplines'], [
       {'code': 'painting', 'labelEn': 'Painting', 'labelSl': 'Slikarstvo'},
     ]);
   });

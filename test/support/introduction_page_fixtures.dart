@@ -280,7 +280,6 @@ List<Widget> introductionPageFixtures(String locale) {
         ),
         portfolioLabel:
             _t(locale, 'Website or portfolio', 'Spletna stran ali portfelj'),
-        portfolioHint: 'https://',
         focusLabel: _t(locale, 'What do you work with?', 'S čim ustvarjaš?'),
         focusHint: _t(locale, 'Murals, sound, stone …',
             'Stenske poslikave, zvok, kamen …'),

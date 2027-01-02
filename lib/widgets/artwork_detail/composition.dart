@@ -9,47 +9,36 @@ Widget _stack(List<Widget> children, {Key? key}) => Column(
 Widget _action(BuildContext context, String id, KubusGlyph glyph, String label,
     VoidCallback? press,
     {String? text,
-    bool solid = false,
     bool outline = false,
     bool? active,
-    bool? selected,
     double? width,
     double height = 48,
-    int turns = 0,
-    bool compose = false,
     // The drawing stands on the line the text starts on, not in the middle
     // of its press area.
     bool flush = false}) {
   final colors = KubusFamilyColors.of(context);
   final type = KubusFamilyType.of(context);
-  final ink = solid ? colors.ground : colors.ink;
+  final ink = colors.ink;
   return KubusPressable(
       key: ValueKey('work-$id'),
       label: label,
       tooltip: text == null || width != null ? label : null,
       onPressed: press,
-      selected: selected ?? active,
+      selected: active,
       child: Container(
           width: width,
           constraints: BoxConstraints(minHeight: height, minWidth: 48),
           decoration: BoxDecoration(
-              color: solid ? colors.ink : null,
               border: outline
                   ? Border.fromBorderSide(
                       KubusBorders.activeSide(context, accent: ink)
                           .copyWith(color: ink, width: 2))
                   : null),
-          padding: EdgeInsets.symmetric(
-              horizontal: compose || outline
-                  ? 13
-                  : solid
-                      ? 8
-                      : 0),
+          padding: EdgeInsets.symmetric(horizontal: outline ? 13 : 0),
           child: Row(
               mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: compose || flush
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.center,
+              mainAxisAlignment:
+                  flush ? MainAxisAlignment.start : MainAxisAlignment.center,
               children: [
                 KubusIcon(glyph,
                     size: const {'like', 'comments'}.contains(id) ||
@@ -58,19 +47,16 @@ Widget _action(BuildContext context, String id, KubusGlyph glyph, String label,
                             outline
                         ? 24
                         : 20,
-                    color: active == true ? colors.active : ink,
-                    quarterTurns: turns),
+                    color: active == true ? colors.active : ink),
                 if (text != null) ...[
-                  SizedBox(width: compose ? 13 : 8),
+                  const SizedBox(width: 8),
                   Flexible(
                       child: Text(text,
-                          style: compose
-                              ? type.body.copyWith(color: colors.secondary)
-                              : (['directions', 'map', 'visit'].contains(id) ||
-                                          id.startsWith('reply-')
-                                      ? type.smallStrong
-                                      : type.control)
-                                  .copyWith(color: ink)))
+                          style: (['directions', 'map', 'visit'].contains(id) ||
+                                      id.startsWith('reply-')
+                                  ? type.smallStrong
+                                  : type.control)
+                              .copyWith(color: ink)))
                 ],
               ])));
 }
@@ -352,14 +338,12 @@ extension _Composition on _ArtworkDetailState {
               heightFactor: 1,
               child: ArtworkAuthorLine(
                   artwork: a,
-                  detail: true,
                   suffix: switch (a.recordedYear) {
                     final year? => ', $year',
                     _ => ''
                   },
                   style: (columns ? type.lede : type.body)
-                      .copyWith(fontWeight: FontWeight.w500),
-                  maxLines: null))),
+                      .copyWith(fontWeight: FontWeight.w500)))),
       actions: [
         if (_openingActions(context, a, position) case final actions?) actions,
         _responses(a, provider, saved),

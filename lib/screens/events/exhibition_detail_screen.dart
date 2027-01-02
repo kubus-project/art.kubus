@@ -263,7 +263,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
     }
     if (superseded()) return;
     try {
-      await provider.fetchExhibitionPoap(widget.exhibitionId, force: true);
+      await provider.fetchExhibitionPoap(widget.exhibitionId);
     } catch (e) {
       debugPrint('ExhibitionDetailScreen: POAP load failed: $e');
       if (current()) setState(() => _poapLoadFailed = true);
@@ -941,22 +941,36 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
             alignment: AlignmentDirectional.centerStart,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 360),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.ink,
-                  foregroundColor: colors.ground,
-                  minimumSize: const Size(double.infinity, 55),
-                  shape: const RoundedRectangleBorder(),
-                  textStyle: KubusFamilyType.of(context).control,
-                ),
-                icon: KubusIcon(
-                  isConfirming ? KubusGlyph.time : KubusGlyph.check,
-                  size: 20,
-                ),
-                label: Text(label),
-                onPressed: (alreadyAttended || isConfirming)
-                    ? null
-                    : () => unawaited(_confirmAttendance(markerIdCandidate)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!alreadyAttended) ...[
+                    Text(
+                      l10n.workVisitHint,
+                      style: KubusFamilyType.of(context).small,
+                    ),
+                    const SizedBox(height: KubusSpace.s13),
+                  ],
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.ink,
+                      foregroundColor: colors.ground,
+                      minimumSize: const Size(double.infinity, 55),
+                      shape: const RoundedRectangleBorder(),
+                      textStyle: KubusFamilyType.of(context).control,
+                    ),
+                    icon: KubusIcon(
+                      isConfirming ? KubusGlyph.time : KubusGlyph.check,
+                      size: 20,
+                    ),
+                    label: Text(label),
+                    onPressed: (alreadyAttended || isConfirming)
+                        ? null
+                        : () =>
+                            unawaited(_confirmAttendance(markerIdCandidate)),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1031,10 +1045,8 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen>
       );
 
       final exhibitionsProvider = context.read<ExhibitionsProvider>();
-      final refreshedPoap = await exhibitionsProvider.fetchExhibitionPoap(
-        widget.exhibitionId,
-        force: true,
-      );
+      final refreshedPoap =
+          await exhibitionsProvider.fetchExhibitionPoap(widget.exhibitionId);
       if (!mounted || left()) return;
       if (AppConfig.web3Enabled &&
           refreshedPoap?.claimed != true &&
@@ -1586,7 +1598,6 @@ class _ExhibitionDetails extends StatelessWidget {
       if (poap?.proofType?.trim().isNotEmpty == true) {
         items.add(
           DetailContextItem(
-            icon: Icons.verified_outlined,
             value: l10n.exhibitionDetailPoapProofTypeMarkerAttendance,
           ),
         );
@@ -1594,7 +1605,6 @@ class _ExhibitionDetails extends StatelessWidget {
       if ((poap?.linkedMarkerCount ?? 0) > 0) {
         items.add(
           DetailContextItem(
-            icon: Icons.route_outlined,
             value: poap!.linkedMarkerCount.toString(),
             label: l10n.exhibitionDetailPoapLinkedMarkersLabel,
           ),
@@ -1606,7 +1616,6 @@ class _ExhibitionDetails extends StatelessWidget {
         ).formatMediumDate(poap!.latestAttendanceAt!.toLocal());
         items.add(
           DetailContextItem(
-            icon: Icons.schedule_outlined,
             value: latest,
             label: l10n.exhibitionDetailPoapLatestCheckInLabel,
           ),

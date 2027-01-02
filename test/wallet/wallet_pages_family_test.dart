@@ -548,7 +548,6 @@ class _PageWalletProvider extends WalletProvider {
       type: TokenType.governance,
       balance: 12.5,
       value: 0,
-      changePercentage: 0,
       contractAddress: 'native',
       decimals: 8,
       network: 'devnet',
@@ -560,7 +559,6 @@ class _PageWalletProvider extends WalletProvider {
       type: TokenType.native,
       balance: 2.5,
       value: 0,
-      changePercentage: 0,
       contractAddress: 'native',
       decimals: 9,
       network: 'devnet',
@@ -597,7 +595,6 @@ class _PageWalletProvider extends WalletProvider {
     Duration maxAge = const Duration(minutes: 2),
   }) async {}
 
-  @override
   Token? getTokenBySymbol(String symbol) {
     for (final token in _tokens) {
       if (token.symbol == symbol) return token;
@@ -608,10 +605,6 @@ class _PageWalletProvider extends WalletProvider {
   @override
   Token? getTokenByMint(String? mint) =>
       mint == null ? null : getTokenBySymbol('KUB8');
-
-  @override
-  double getTokenBalance(String symbol) =>
-      getTokenBySymbol(symbol)?.balance ?? 0;
 
   @override
   List<WalletTransaction> getTransactionsByType(TransactionType type) =>

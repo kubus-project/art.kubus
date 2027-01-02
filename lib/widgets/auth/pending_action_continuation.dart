@@ -211,18 +211,6 @@ Future<_ConfirmationDecision> _showConfirmation(
   return _ConfirmationDecision.interrupted;
 }
 
-/// Asks the visitor to confirm the action they attempted before signing up.
-///
-/// Returns true only on an explicit confirmation; a tap beside it or back reads
-/// as "not now".
-Future<bool> showPendingActionConfirmationSheet(
-  BuildContext context, {
-  required PendingActionIntent intent,
-}) async {
-  final decision = await _showConfirmation(context, intent: intent);
-  return decision == _ConfirmationDecision.confirmed;
-}
-
 class _PendingActionQuestion extends StatelessWidget {
   const _PendingActionQuestion({required this.intent});
 

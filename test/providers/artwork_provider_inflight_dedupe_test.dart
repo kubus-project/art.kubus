@@ -65,7 +65,6 @@ class _FakeArtworkApi implements ArtworkBackendApi, ArtworkCurrentMediaApi {
   @override
   Future<List<Artwork>> getArtworks({
     String? category,
-    bool? arEnabled,
     int page = 1,
     int limit = 20,
     String? walletAddress,
@@ -97,10 +96,6 @@ class _FakeArtworkApi implements ArtworkBackendApi, ArtworkCurrentMediaApi {
 
   @override
   Future<int?> unlikeArtwork(String artworkId) => throw UnimplementedError();
-
-  @override
-  Future<int?> discoverArtworkWithCount(String artworkId) =>
-      throw UnimplementedError();
 
   @override
   Future<int?> recordArtworkView(String artworkId) =>
@@ -388,7 +383,6 @@ void main() {
       expect(provider.getComments('art-1')[2].isLikedByCurrentUser, isFalse);
       expect(provider.getArtworkById('art-1')!.reportedCommentsCount, 3);
       expect(api.commentReadWorkIds, <String>['art-1', 'art-1']);
-      expect(provider.commentSubmitError('art-1'), isNull);
       expect(provider.commentLoadError('art-1'), isNull);
       expect(provider.error, isNull);
     });
@@ -436,7 +430,7 @@ void main() {
       provider.getComments('art-1').map((item) => item.content),
       <String>['X after edit', 'Y before'],
     );
-    expect(provider.commentSubmitError('art-1'), contains('Failed to edit'));
+    expect(provider.error, contains('Failed to edit'));
   });
 
   test('a failed like rolls back only its comment in the current thread',

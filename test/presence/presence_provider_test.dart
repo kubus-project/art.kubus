@@ -56,9 +56,6 @@ class _FakePresenceApi implements PresenceApi {
 
 class _FakeProfileApi implements ProfileBackendApi {
   @override
-  String get baseUrl => 'http://localhost';
-
-  @override
   Future<Map<String, dynamic>> registerWallet(
       {required String walletAddress, String? username}) async {
     return {'success': true};
@@ -97,20 +94,11 @@ class _FakeProfileApi implements ProfileBackendApi {
   }
 
   @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
-
-  @override
   Future<bool> isFollowing(String walletAddress) async => false;
 }
 
 void main() {
-  test('stale cached online presence is not isOnlineFresh', () {
+  test('stale online presence is not fresh', () {
     final provider = PresenceProvider(api: _FakePresenceApi());
     addTearDown(provider.dispose);
     final old = DateTime.now().subtract(const Duration(minutes: 5));
@@ -122,16 +110,16 @@ void main() {
       isOnline: true,
       lastSeenAt: old,
       observedAt: old,
-      source: PresenceSource.cache,
+      source: PresenceSource.api,
       lastVisited: null,
       lastVisitedTitle: null,
     ));
 
-    expect(provider.isOnlineFresh('wallet_1'), isFalse);
-    expect(provider.shouldShowOnlineBadge('wallet_1'), isFalse);
+    expect(provider.presenceForWallet('wallet_1')!.isFreshOnline(), isFalse);
+    expect(provider.presenceForWallet('wallet_1')?.isOnline, isTrue);
   });
 
-  test('fresh API online presence is isOnlineFresh', () {
+  test('fresh API online presence is fresh', () {
     final provider = PresenceProvider(api: _FakePresenceApi());
     addTearDown(provider.dispose);
     final now = DateTime.now();
@@ -148,10 +136,10 @@ void main() {
       lastVisitedTitle: null,
     ));
 
-    expect(provider.isOnlineFresh('wallet_1'), isTrue);
+    expect(provider.presenceForWallet('wallet_1')!.isFreshOnline(), isTrue);
   });
 
-  test('online with no timestamp is not isOnlineFresh', () {
+  test('online with no timestamp is not fresh', () {
     final entry = UserPresenceEntry(
       walletAddress: 'wallet_1',
       exists: true,
@@ -183,7 +171,27 @@ void main() {
       lastVisitedTitle: null,
     ));
 
-    expect(provider.shouldShowOnlineBadge('wallet_1'), isFalse);
+    expect(provider.presenceForWallet('wallet_1')!.isFreshOnline(), isFalse);
+  });
+
+  test('local optimistic offline presence updates the live cache immediately',
+      () {
+    final provider = PresenceProvider(api: _FakePresenceApi());
+    addTearDown(provider.dispose);
+
+    provider.applyLocalCurrentUserPresence(UserPresenceEntry(
+      walletAddress: 'wallet_1',
+      exists: true,
+      visible: true,
+      isOnline: false,
+      lastSeenAt: DateTime.now(),
+      observedAt: DateTime.now(),
+      source: PresenceSource.localOptimistic,
+      lastVisited: null,
+      lastVisitedTitle: null,
+    ));
+
+    expect(provider.presenceForWallet('wallet_1')?.isOnline, isFalse);
   });
 
   test(
@@ -216,7 +224,7 @@ void main() {
       lastVisitedTitle: null,
     ));
 
-    expect(provider.presenceFor('wallet_1')?.isOnline, isTrue);
+    expect(provider.presenceForWallet('wallet_1')?.isOnline, isTrue);
   });
 
   test('older API online response does not override newer socket offline', () {
@@ -247,7 +255,7 @@ void main() {
       lastVisitedTitle: null,
     ));
 
-    expect(provider.presenceFor('wallet_1')?.isOnline, isFalse);
+    expect(provider.presenceForWallet('wallet_1')?.isOnline, isFalse);
   });
 
   test(
@@ -259,8 +267,8 @@ void main() {
 
     unawaited(provider.activateCurrentUserPresence(walletAddress: 'wallet_1'));
 
-    expect(provider.presenceFor('wallet_1')?.isOnline, isTrue);
-    expect(provider.presenceFor('wallet_1')?.source,
+    expect(provider.presenceForWallet('wallet_1')?.isOnline, isTrue);
+    expect(provider.presenceForWallet('wallet_1')?.source,
         PresenceSource.localOptimistic);
   });
 
@@ -295,44 +303,6 @@ void main() {
       expect(api.pingCalls, 1);
       BackendApiService().setAuthTokenForTesting(null);
     });
-  });
-
-  test('markCurrentUserAwayOrOffline updates cache immediately', () {
-    final provider = PresenceProvider(api: _FakePresenceApi());
-    final profileProvider = ProfileProvider(apiService: _FakeProfileApi());
-    addTearDown(provider.dispose);
-    // Presence is an account feature: the profile is signed in, by a session.
-    AccountSessionFixture.start(accountId: 'p1', wallet: 'wallet_1');
-    addTearDown(AccountSessionFixture.end);
-    profileProvider.setCurrentUser(
-      UserProfile(
-        id: 'p1',
-        walletAddress: 'wallet_1',
-        username: 'user_1',
-        displayName: 'User 1',
-        bio: '',
-        avatar: '',
-        preferences: ProfilePreferences(showActivityStatus: true),
-        createdAt: DateTime(2025, 1, 1),
-        updatedAt: DateTime(2025, 1, 1),
-      ),
-    );
-    provider.bindProfileProvider(profileProvider);
-    provider.applyPresenceUpdate(UserPresenceEntry(
-      walletAddress: 'wallet_1',
-      exists: true,
-      visible: true,
-      isOnline: true,
-      lastSeenAt: DateTime.now(),
-      observedAt: DateTime.now(),
-      source: PresenceSource.localOptimistic,
-      lastVisited: null,
-      lastVisitedTitle: null,
-    ));
-
-    unawaited(provider.markCurrentUserAwayOrOffline(offline: true));
-
-    expect(provider.presenceFor('wallet_1')?.isOnline, isFalse);
   });
 
   test('PresenceProvider auth change triggers immediate refresh', () {

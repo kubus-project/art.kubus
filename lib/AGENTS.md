@@ -21,13 +21,11 @@ Only release and emergency hotfix pull requests target `master`.
 - The second API host and failover between API hosts were removed from the app in release 0.8.9 (owner decision, 4 December 2026); the standby behind that host is being retired on the server. Add no new reference to a standby, peer, fallback host or second API host in code, configuration, tests, build defines or documentation.
 
 ## Design tokens & Kubus colors (single source of truth)
-- Import `package:art_kubus/widgets/kubus_kit.dart` for the canonical component set; its dartdoc has the component decision table.
+- Build family pages from the [Design system](../docs/DESIGN_SYSTEM.md). The component index (`package:art_kubus/widgets/kubus_kit.dart`) also lists older widgets; use the family rules for new screens.
 - Never inline `Color(0x...)`, raw `Border.all`/`BorderSide` colors, `BackdropFilter`, raw progress indicators, or `GoogleFonts.*` in widgets — enforced by `packages/kubus_lints`. There are no grandfathered files: `tool/kubus_lint_ratchet.json` is at zero for every rule and CI (`scripts/kubus-lint-ratchet.mjs --check`) fails any increase.
-- Contextual colors are fine but must be defined centrally (`KubusColorRoles`, `KubusAccentGradients`, `design_tokens.dart`). Borders go through `KubusBorders.*`.
-- Family screens use `lib/utils/kubus_family_tokens.dart`, `KubusPage` and
-  `KubusIcon`. Reserve `KubusIslandMetrics.contentClearance(context)` for the
-  last item and `slot(context)` for tools. Use the same family blue for active
-  controls in all screens. Existing token names live in `lib/utils/design_tokens.dart`:
+- Contextual colors are fine but must be defined centrally (`KubusColorRoles`, `design_tokens.dart`). Borders go through `KubusBorders.*`.
+- Family tokens are in `lib/utils/kubus_family_tokens.dart`. Other token names live in
+  `lib/utils/design_tokens.dart`:
 	- `KubusColors` (brand palette + semantic colors)
 	- `KubusSpacing`, `KubusRadius`, `KubusTypography`, `KubusGradients`, `KubusGlassEffects`, `KubusLayout`, `KubusBorders`
 - Semantic role mapping lives in `lib/utils/kubus_color_roles.dart`:
@@ -35,21 +33,21 @@ Only release and emergency hotfix pull requests target `master`.
 	- Domain models contain no UI colors.
 - Color helpers (use instead of ad‑hoc literals):
 	- `lib/utils/app_color_utils.dart` (feature colors + marker colors)
-	- `lib/utils/category_accent_color.dart` (category accent from theme primary)
-	- `lib/utils/rarity_ui.dart` (rarity colors from theme primary)
-- New UI follows the family design: brand names in lower case, the word `kubus` always bold italic (`KubusFamilyBrandText`), and no eyebrow labels, pills, mono captions, gradients or glass. Existing map glass (`buildKubusMapGlassSurface`, `lib/widgets/map/kubus_map_glass_surface.dart`) is reused, not extended; `docs/DESIGN_SYSTEM.md` has the detail. Reduced motion must look right: inspect that mode first (a Windows machine with animation effects off reports it in every browser).
+	- `lib/utils/category_accent_color.dart` (category accent from the semantic roles)
+- New UI follows the [Design system](../docs/DESIGN_SYSTEM.md). Reduced motion must look right: inspect that mode first (a Windows machine with animation effects off reports it in every browser).
 
 ## Theme system
 - Theme source of truth: `lib/providers/themeprovider.dart`.
 	- Uses `KubusColors` + `KubusTypography` and injects `KubusColorRoles` via `ThemeExtension`.
 	- Accent colors are constrained in `ThemeProvider.availableAccentColors`.
-- Use `KubusFamilyColors.of(context)` and theme roles. Reserve the saved
-  personal accent for explicitly personal highlights.
+- Use `KubusFamilyColors.of(context)` and theme roles;
+  [Color and themes](../docs/DESIGN_SYSTEM.md#color-and-themes) says where the
+  personal accent applies.
 
 ## Feature flags & config
 - Feature flags live in `lib/config/config.dart` (`AppConfig.isFeatureEnabled(...)`).
 - Map style assets are configured via `AppConfig.mapStyleLightAsset`/`mapStyleDarkAsset`.
-- Telemetry toggles are `AppConfig.enableAnalytics` + `AppConfig.enablePerformanceMonitoring`. Optional analytics is also gated by the persisted opt-in (`OptionalAnalyticsConsent`, see `lib/providers/AGENTS.md`).
+- The telemetry toggle is `AppConfig.enableAnalytics`. Optional analytics is also gated by the persisted opt-in (`OptionalAnalyticsConsent`, see `lib/providers/AGENTS.md`).
 
 ## App init order & providers
 - App entry + provider wiring is in `lib/main.dart` (MultiProvider + ProxyProviders).
@@ -61,7 +59,7 @@ Only release and emergency hotfix pull requests target `master`.
 - Navigation metadata is centralized in `lib/providers/navigation_provider.dart` (`screenDefinitions`).
 - App routes + deep link handling live in `lib/main.dart` and `lib/core/app_initializer.dart`.
 - Localization delegates + supported locales are wired in `lib/main.dart` via `AppLocalizations`.
-- Regenerating localization removes the hand-kept `_supportedLocaleName` guard in `lib/l10n/app_localizations.dart`: restore it before finishing.
+- After regenerating localization follow [Coding expectations](../CONTRIBUTING.md#8-coding-expectations).
 
 ## Media resolution (never hardcode gateways)
 - Use `MediaUrlResolver.resolve(...)` (`lib/utils/media_url_resolver.dart`).
@@ -70,19 +68,19 @@ Only release and emergency hotfix pull requests target `master`.
 
 ## Non‑negotiables
 - No widget‑level provider initialization; use `AppInitializer` + `AppBootstrapService`.
-- Keep desktop/mobile parity (`lib/screens/**` ↔ `lib/screens/desktop/**`).
+- Keep desktop/mobile parity (`lib/screens/**` ↔ `lib/screens/desktop/**`); see [Platform adaptation](../docs/ARCHITECTURE.md#platform-adaptation).
 - Avoid `dart:html`; web-only logic must be in `*_web.dart` with conditional imports (`package:web` where a browser API is needed).
 - Do not add legacy compatibility branches or duplicate old/new UI flows; this project is pre-launch, so obsolete frontend code should be replaced cleanly.
 - If a function is changed in a non-drop-in way, call that out explicitly in the final handoff so affected callers can be reviewed.
 
 ## Audit watchlist (keep fixed)
-- Web map style URLs: pass bundled styles as a single-`assets/` asset key (`MapStyleService`); never pre-apply the web `assets/` prefix (a doubled path gave a blank map). Keep the bundled fallback styles; the demo-tile fallback is debug-only, never on web.
-- Tutorial overlays must block pointer gestures on web (no touch-through).
+- Web map style URLs and style fallback: follow the [basemap contract](../docs/map-system.md#basemap-provider).
 - Reauth/app-lock gates must not trigger before login; only enable auto-lock when PIN/biometric is configured.
+- Tutorial overlays (`lib/widgets/tutorial/`) must block pointer gestures on web (no touch-through).
 - Avoid overlapping polling/timers; gate refresh loops on visibility/feature flags.
 
 ## Spatial system
-Read `docs/map-system.md` before touching the map; the root `AGENTS.md` links the canonical engineering contracts. In `lib/`: one map, one `KubusMapController`, one selection owner. Capability comes from `KubusMapCapabilities` (web globe, flat map on Android and iOS), never a second renderer. Marker level of detail is `KubusMarkerLod` and any new marker sync trigger goes through `KubusMarkerRegroupGate`. Constraints that narrow results are `KubusMapConstraint`s. `KubusMapSessionMemory` is in-memory only and is cleared on sign-out.
+Read the [Map system](../docs/map-system.md) before touching the map; the root `AGENTS.md` links the canonical engineering contracts. In `lib/`: one map, one `KubusMapController`, one selection owner. Capability comes from `KubusMapCapabilities` (web globe, flat map on Android and iOS), never a second renderer. Marker level of detail is `KubusMarkerLod` and any new marker sync trigger goes through `KubusMarkerRegroupGate`. Constraints that narrow results are `KubusMapConstraint`s. `KubusMapSessionMemory` is in-memory only and is cleared on sign-out.
 
 ## Keeping this file true
 A change that makes this file wrong (a path, class, flag, command or rule) updates it in the same pull request. At each release it is read against the code once and re-dated.

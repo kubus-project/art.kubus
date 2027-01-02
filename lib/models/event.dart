@@ -3,6 +3,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'institution.dart';
+import '../utils/record_values.dart';
 
 class UserSummaryDto {
   final String id;
@@ -43,14 +44,6 @@ class UserSummaryDto {
   }
 }
 
-DateTime? _parseDateTime(dynamic value) {
-  if (value == null) return null;
-  if (value is DateTime) return value;
-  final str = value.toString();
-  if (str.isEmpty) return null;
-  return DateTime.tryParse(str);
-}
-
 bool _dateValueHasTime(dynamic value) =>
     value is DateTime ||
     value is String && RegExp(r'[Tt ]\d{2}').hasMatch(value);
@@ -80,7 +73,11 @@ class EventScheduleTime {
     final value =
         raw is DateTime ? raw.toIso8601String() : raw.toString().trim();
     if (value.isEmpty) return null;
-    return _from(_parseDateTime(raw), value, hasTime ?? _dateValueHasTime(raw));
+    return _from(
+      RecordValues.date(raw, trim: false),
+      value,
+      hasTime ?? _dateValueHasTime(raw),
+    );
   }
 
   static tz.Location? location(String? name) {
@@ -515,8 +512,8 @@ class KubusEvent {
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description']?.toString(),
-      startsAt: _parseDateTime(startsAtRaw),
-      endsAt: _parseDateTime(endsAtRaw),
+      startsAt: RecordValues.date(startsAtRaw, trim: false),
+      endsAt: RecordValues.date(endsAtRaw, trim: false),
       startsAtRaw: startsAtRaw is DateTime
           ? startsAtRaw.toIso8601String()
           : startsAtRaw?.toString(),
@@ -534,8 +531,14 @@ class KubusEvent {
       lng: (_toNum(json['lng'] ?? json['longitude']))?.toDouble(),
       coverUrl: (json['coverUrl'] ?? json['cover_url'])?.toString(),
       status: json['status']?.toString(),
-      createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
-      updatedAt: _parseDateTime(json['updatedAt'] ?? json['updated_at']),
+      createdAt: RecordValues.date(
+        json['createdAt'] ?? json['created_at'],
+        trim: false,
+      ),
+      updatedAt: RecordValues.date(
+        json['updatedAt'] ?? json['updated_at'],
+        trim: false,
+      ),
       myRole: (json['myRole'] ?? json['my_role'])?.toString(),
       host: hostRaw is Map<String, dynamic>
           ? UserSummaryDto.fromJson(hostRaw)
@@ -662,64 +665,6 @@ class KubusEvent {
       'sortOrder': sortOrder,
     };
   }
-
-  KubusEvent copyWith({
-    String? id,
-    String? title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    String? locationName,
-    String? city,
-    String? country,
-    double? lat,
-    double? lng,
-    String? coverUrl,
-    String? status,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    String? myRole,
-    UserSummaryDto? host,
-    String? relationType,
-    int? sortOrder,
-  }) {
-    return KubusEvent(
-      id: id ?? this.id,
-      title: title ?? this.title,
-      description: description ?? this.description,
-      startsAt: startsAt ?? this.startsAt,
-      endsAt: endsAt ?? this.endsAt,
-      startsAtRaw: startsAt == null ? startsAtRaw : startsAt.toIso8601String(),
-      endsAtRaw: endsAt == null ? endsAtRaw : endsAt.toIso8601String(),
-      startsAtHasTime: startsAt == null ? startsAtHasTime : true,
-      endsAtHasTime: endsAt == null ? endsAtHasTime : true,
-      locationName: locationName ?? this.locationName,
-      city: city ?? this.city,
-      country: country ?? this.country,
-      lat: lat ?? this.lat,
-      lng: lng ?? this.lng,
-      coverUrl: coverUrl ?? this.coverUrl,
-      status: status ?? this.status,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      myRole: myRole ?? this.myRole,
-      host: host ?? this.host,
-      sourceAttribution: sourceAttribution,
-      timeZone: timeZone,
-      scheduleStatus: scheduleStatus,
-      venue: venue,
-      locationProvenance: locationProvenance,
-      relationType: relationType ?? this.relationType,
-      sortOrder: sortOrder ?? this.sortOrder,
-      eventType: eventType,
-      category: category,
-      capacity: capacity,
-      priceAmount: priceAmount,
-      priceCurrency: priceCurrency,
-      isFree: isFree,
-      registrationUrl: registrationUrl,
-    );
-  }
 }
 
 /// First-class POAP badge owned by an event (mirrors the exhibition POAP
@@ -734,8 +679,6 @@ class EventPoap {
   final String rarity;
   final String eventId;
   final String? proofType; // marker_attendance | scan_proof
-  final bool isPoap;
-  final DateTime? createdAt;
 
   const EventPoap({
     required this.id,
@@ -747,8 +690,6 @@ class EventPoap {
     required this.rarity,
     required this.eventId,
     this.proofType,
-    required this.isPoap,
-    this.createdAt,
   });
 
   factory EventPoap.fromJson(Map<String, dynamic> json, {String? eventId}) {
@@ -772,18 +713,14 @@ class EventPoap {
               '')
           .toString(),
       proofType: (json['proofType'] ?? json['proof_type'])?.toString(),
-      isPoap: (json['isPoap'] ?? json['is_poap'] ?? false) == true,
-      createdAt: _parseDateTime(json['createdAt'] ?? json['created_at']),
     );
   }
 }
 
 class EventPoapStatus {
   final String eventId;
-  final String? eventStatus;
   final EventPoap poap;
   final bool claimed;
-  final String? eligibilityState;
   final String? eligibilityReason;
   final bool canClaim;
   final String? proofType;
@@ -795,10 +732,8 @@ class EventPoapStatus {
 
   const EventPoapStatus({
     required this.eventId,
-    required this.eventStatus,
     required this.poap,
     required this.claimed,
-    this.eligibilityState,
     this.eligibilityReason,
     this.canClaim = false,
     this.proofType,
@@ -811,24 +746,10 @@ class EventPoapStatus {
 
   factory EventPoapStatus.fromJson(Map<String, dynamic> json) {
     final poapRaw = json['poap'];
-    final eligibilityRaw = json['eligibility'];
-    final eligibility = eligibilityRaw is Map<String, dynamic>
-        ? eligibilityRaw
-        : (eligibilityRaw is Map
-            ? Map<String, dynamic>.from(eligibilityRaw)
-            : null);
-    final latestAttendanceRaw = eligibility?['latestAttendance'];
-    final latestAttendance = latestAttendanceRaw is Map<String, dynamic>
-        ? latestAttendanceRaw
-        : (latestAttendanceRaw is Map
-            ? Map<String, dynamic>.from(latestAttendanceRaw)
-            : null);
-    final achievementRaw = json['achievement'];
-    final achievement = achievementRaw is Map<String, dynamic>
-        ? achievementRaw
-        : (achievementRaw is Map
-            ? Map<String, dynamic>.from(achievementRaw)
-            : null);
+    final eligibility = RecordValues.mapOrNull(json['eligibility']);
+    final latestAttendance =
+        RecordValues.mapOrNull(eligibility?['latestAttendance']);
+    final achievement = RecordValues.mapOrNull(json['achievement']);
     final unlockedRaw = achievement?['unlocked'];
     final markerCountRaw = eligibility?['linkedMarkerCount'] ??
         eligibility?['linked_marker_count'] ??
@@ -837,14 +758,10 @@ class EventPoapStatus {
     final eventId = (json['eventId'] ?? json['event_id'] ?? '').toString();
     return EventPoapStatus(
       eventId: eventId,
-      eventStatus: (json['eventStatus'] ?? json['event_status'])?.toString(),
       poap: poapRaw is Map<String, dynamic>
           ? EventPoap.fromJson(poapRaw, eventId: eventId)
           : EventPoap.fromJson(const {}, eventId: eventId),
       claimed: json['claimed'] == true,
-      eligibilityState:
-          (eligibility?['state'] ?? eligibility?['eligibilityState'])
-              ?.toString(),
       eligibilityReason:
           (eligibility?['reason'] ?? eligibility?['eligibilityReason'])
               ?.toString(),
@@ -858,10 +775,22 @@ class EventPoapStatus {
       latestAttendanceMarkerId:
           (latestAttendance?['markerId'] ?? latestAttendance?['marker_id'])
               ?.toString(),
-      latestAttendanceAt: _parseDateTime(
-          latestAttendance?['attendedAt'] ?? latestAttendance?['attended_at']),
+      latestAttendanceAt: RecordValues.date(
+        latestAttendance?['attendedAt'] ?? latestAttendance?['attended_at'],
+        trim: false,
+      ),
       unlockedAchievementsCount: unlockedRaw is List ? unlockedRaw.length : 0,
       totalKub8Earned: (_toNum(achievement?['totalKub8Earned']))?.toDouble(),
     );
   }
+}
+
+/// Counts the confirmed changes of each record. A read that began before a
+/// change must not write over what the change stored.
+class RecordVersions {
+  final Map<String, int> _versions = <String, int>{};
+
+  int of(String id) => _versions[id] ?? 0;
+
+  void advance(String id) => _versions[id] = of(id) + 1;
 }

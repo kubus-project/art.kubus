@@ -16,8 +16,7 @@ class WalletBackupStatusSnapshot {
     required this.hasEncryptedServerBackup,
     required this.hasPasskeyProtection,
     this.encryptedBackupStatusKnown = true,
-    this.resolved = true,
-  });
+  }) : resolved = true;
 
   /// Nothing has been resolved yet: the copy stays neutral and never reads as
   /// "no wallet" or "restore" before the account's wallet linkage is known.
@@ -139,61 +138,6 @@ class WalletBackupStatusSnapshot {
         return l10n.settingsBackupStatusEncryptedServerBackup;
       case _WalletBackupStatusKind.noBackup:
         return l10n.settingsBackupStatusNoBackup;
-    }
-  }
-
-  String protectionHeadline(
-    AppLocalizations l10n, {
-    bool linkagePending = false,
-  }) {
-    switch (_statusKind(linkagePending: linkagePending)) {
-      case _WalletBackupStatusKind.loading:
-        return l10n.walletBackupProtectionCheckingHeadline;
-      case _WalletBackupStatusKind.noWallet:
-        return l10n.walletBackupProtectionNoWalletHeadline;
-      case _WalletBackupStatusKind.walletless:
-        return l10n.walletBackupProtectionWalletlessHeadline;
-      case _WalletBackupStatusKind.encryptedBackupRestoreAvailable:
-        return l10n.walletBackupProtectionEncryptedRestoreHeadline;
-      case _WalletBackupStatusKind.readOnly:
-        return l10n.walletBackupProtectionReadOnlyHeadline;
-      case _WalletBackupStatusKind.recoveryPhraseRequired:
-        return l10n.walletBackupProtectionRecoveryPhraseHeadline;
-      case _WalletBackupStatusKind.passkeyProtection:
-        return l10n.walletBackupProtectionPasskeyHeadline;
-      case _WalletBackupStatusKind.encryptedBackup:
-        return l10n.walletBackupProtectionEncryptedHeadline;
-      case _WalletBackupStatusKind.noBackup:
-        return l10n.walletBackupProtectionNoBackupHeadline;
-    }
-  }
-
-  String protectionBody(
-    AppLocalizations l10n, {
-    bool linkagePending = false,
-  }) {
-    switch (_statusKind(linkagePending: linkagePending)) {
-      case _WalletBackupStatusKind.loading:
-        return l10n.walletBackupProtectionCheckingBody;
-      case _WalletBackupStatusKind.noWallet:
-        return l10n.walletBackupProtectionNoWalletBody;
-      case _WalletBackupStatusKind.walletless:
-        return l10n.walletBackupProtectionWalletlessBody;
-      case _WalletBackupStatusKind.encryptedBackupRestoreAvailable:
-        return l10n.walletBackupProtectionEncryptedRestoreBody;
-      case _WalletBackupStatusKind.readOnly:
-        return _withBackupLookupHint(
-          l10n.walletBackupProtectionReadOnlyBody,
-          l10n,
-        );
-      case _WalletBackupStatusKind.recoveryPhraseRequired:
-        return l10n.walletBackupProtectionRecoveryPhraseBody;
-      case _WalletBackupStatusKind.passkeyProtection:
-        return l10n.walletBackupProtectionPasskeyBody;
-      case _WalletBackupStatusKind.encryptedBackup:
-        return l10n.walletBackupProtectionEncryptedBody;
-      case _WalletBackupStatusKind.noBackup:
-        return l10n.walletBackupProtectionNoBackupBody;
     }
   }
 }

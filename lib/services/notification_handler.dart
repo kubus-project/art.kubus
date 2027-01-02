@@ -46,6 +46,7 @@ class NotificationHandler {
   }
 
   /// Dispose handler.
+  @visibleForTesting
   void dispose() {
     _notificationService.removeOnNotificationTapListener(
       _handleNotificationTap,

@@ -11,6 +11,7 @@ import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../common/kubus_problem_line.dart';
 import '../kubus_button.dart';
+import 'two_step_entry_page.dart';
 import 'two_step_messages.dart';
 
 /// Removing two-step sign-in by email, for someone without phone and codes.
@@ -45,35 +46,14 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
   bool _busy = false;
   bool _retry = false;
   String? _message;
-  DateTime? _cooldownNoticeAt;
-  DateTime? _cooldownUntil;
-  Timer? _cooldownTimer;
-
-  bool get _cooldownActive =>
-      _cooldownUntil != null && _cooldownUntil!.isAfter(DateTime.now());
-
-  void _setPasswordCooldown(DateTime? eligibleAt) {
-    _cooldownTimer?.cancel();
-    _cooldownTimer = null;
-    _cooldownNoticeAt = eligibleAt?.toLocal();
-    final local = _cooldownNoticeAt;
-    if (local == null || !local.isAfter(DateTime.now())) {
-      _cooldownUntil = null;
-      return;
-    }
-    _cooldownUntil = local;
-    _cooldownTimer = Timer(local.difference(DateTime.now()), () {
-      if (!mounted) return;
-      setState(() {
-        _cooldownUntil = null;
-        _cooldownTimer = null;
-      });
-    });
-  }
+  late final _passwordCooldown = PasswordCooldown(
+    isMounted: () => mounted,
+    updateState: (update) => setState(update),
+  );
 
   @override
   void dispose() {
-    _cooldownTimer?.cancel();
+    _passwordCooldown.dispose();
     super.dispose();
   }
 
@@ -81,15 +61,12 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
     final attempt = widget.attempt ?? widget.challenge.attempt ?? AuthAttempt();
     if (!attempt.current) return;
     final route = ModalRoute.of(context)!;
-    if (_busy || _cooldownActive) return;
+    if (_busy || _passwordCooldown.isActive) return;
     setState(() {
       _busy = true;
       _message = null;
       _retry = false;
-      _cooldownNoticeAt = null;
-      _cooldownUntil = null;
-      _cooldownTimer?.cancel();
-      _cooldownTimer = null;
+      _passwordCooldown.clear();
     });
     widget.onBusy(true);
     try {
@@ -98,7 +75,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
       if (!mounted || !attempt.current || !route.isActive) return;
       final cooldown = TwoFactorPasswordCooldown.tryParse(error);
       if (cooldown != null) {
-        _setPasswordCooldown(cooldown.eligibleAt);
+        _passwordCooldown.setDeadline(cooldown.eligibleAt);
       } else {
         final code = error is BackendApiRequestException ? error.apiCode : null;
         final failure = TwoFactorFailure.from(error);
@@ -153,7 +130,9 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
       try {
         final body = jsonDecode(error.body ?? '');
         from = DateTime.tryParse('${(body as Map)['availableAt']}');
-      } catch (_) {}
+      } catch (_) {
+        // The pending reset record supplies the available time when present.
+      }
     }
     from ??= widget.pending?.availableAt;
     return from == null
@@ -181,7 +160,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final type = KubusFamilyType.of(context);
-    final cooldownAt = _cooldownNoticeAt;
+    final cooldownAt = _passwordCooldown.noticeAt;
     final cooldown = cooldownAt == null
         ? null
         : l.securityHubTwoStepPasswordCooldown(
@@ -237,7 +216,7 @@ class _TwoStepResetSectionState extends State<TwoStepResetSection> {
                     : l.twoStepRecoveryStartAction,
             isFullWidth: true,
             isLoading: _busy,
-            onPressed: _cooldownActive
+            onPressed: _passwordCooldown.isActive
                 ? null
                 : pending != null
                     ? _complete

@@ -223,7 +223,6 @@ class WalletRecoveryFlowService {
         description: fallbackDescription,
         showPasskey: passkeyChoiceAvailable,
         showRecoveryPassword: backup != null,
-        showRecoveryPhrase: true,
         showReadOnly: _readOnlyAllowed(origin),
       );
       if (!context.mounted || !accountHeld()) {

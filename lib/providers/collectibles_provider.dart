@@ -1,10 +1,6 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import '../l10n/app_localizations.dart';
-import '../l10n/app_localizations_en.dart';
-import '../l10n/app_localizations_sl.dart';
 import '../models/artwork.dart';
 import '../models/collectible.dart';
 import '../services/account_identity.dart';
@@ -13,6 +9,7 @@ import '../services/collectibles_storage.dart';
 import '../utils/artwork_media_resolver.dart';
 import '../utils/wallet_utils.dart';
 import 'artwork_provider.dart';
+import '../utils/app_language.dart';
 
 class CollectiblesProvider with ChangeNotifier {
   CollectiblesProvider({BackendApiService? backendApiService})
@@ -57,11 +54,7 @@ class CollectiblesProvider with ChangeNotifier {
   bool collectiblesReadFailedFor(String walletAddress) =>
       _walletCollectiblesUnread.contains(_canonicalWallet(walletAddress));
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
-  }
+  AppLocalizations get _l10n => AppLanguage.texts;
 
   bool _isLoading = false;
   String? _error;
@@ -175,39 +168,11 @@ class CollectiblesProvider with ChangeNotifier {
     return null;
   }
 
-  // Get all series for AR-enabled artworks
-  List<CollectibleSeries> getARSeries() {
-    return allSeries.where((series) => series.requiresARInteraction).toList();
-  }
-
-  List<MarketplaceArtworkEntry> getFeaturedMarketplaceEntries({int limit = 6}) {
-    final featured = marketplaceEntries.where((entry) {
-      final series = entry.series;
-      return entry.requiresArInteraction ||
-          entry.isListed ||
-          (series?.isLimitedEdition ?? false) ||
-          entry.rarity == CollectibleRarity.legendary ||
-          entry.rarity == CollectibleRarity.mythic;
-    }).toList();
-
-    featured.sort((a, b) {
-      final listedCompare = (b.isListed ? 1 : 0).compareTo(a.isListed ? 1 : 0);
-      if (listedCompare != 0) return listedCompare;
-      final soldOutCompare =
-          (a.isSoldOut ? 1 : 0).compareTo(b.isSoldOut ? 1 : 0);
-      if (soldOutCompare != 0) return soldOutCompare;
-      return compareCollectibleDatesNewestFirst(
-          a.sortTimestamp, b.sortTimestamp);
-    });
-    return featured.take(limit).toList(growable: false);
-  }
-
-  List<MarketplaceArtworkEntry> getTrendingMarketplaceEntries(
-      {int limit = 10}) {
+  List<MarketplaceArtworkEntry> getTrendingMarketplaceEntries() {
     final trending = marketplaceEntries.toList();
     trending.sort((a, b) =>
         compareCollectibleDatesNewestFirst(a.sortTimestamp, b.sortTimestamp));
-    return trending.take(limit).toList(growable: false);
+    return trending.take(10).toList(growable: false);
   }
 
   MarketplaceArtworkEntry? getMarketplaceEntryForCollectible(
@@ -282,35 +247,13 @@ class CollectiblesProvider with ChangeNotifier {
   }
 
   // Get collectibles for sale
-  List<Collectible> getCollectiblesForSale() {
-    return allCollectibles
-        .where((collectible) => collectible.isForSale)
-        .toList(growable: false);
-  }
 
   // Get trending series (most recent activity)
-  List<CollectibleSeries> getTrendingSeries({int limit = 10}) {
-    final sortedSeries = List<CollectibleSeries>.from(allSeries);
-    sortedSeries.sort(
-        (a, b) => compareCollectibleDatesNewestFirst(a.createdAt, b.createdAt));
-    return sortedSeries.take(limit).toList();
-  }
 
   // Get featured series (high activity, limited edition, etc.)
-  List<CollectibleSeries> getFeaturedSeries({int limit = 6}) {
-    final featuredSeries = allSeries
-        .where((series) =>
-            series.isLimitedEdition ||
-            series.rarity == CollectibleRarity.legendary ||
-            series.rarity == CollectibleRarity.mythic ||
-            series.requiresARInteraction)
-        .toList();
-
-    featuredSeries.sort((a, b) => b.mintProgress.compareTo(a.mintProgress));
-    return featuredSeries.take(limit).toList();
-  }
 
   // Create a new NFT series for an artwork
+  @visibleForTesting
   Future<CollectibleSeries> createNFTSeries({
     required String artworkId,
     required String name,
@@ -361,6 +304,7 @@ class CollectiblesProvider with ChangeNotifier {
   }
 
   // Mint a new collectible from a series
+  @visibleForTesting
   Future<Collectible> mintCollectible({
     required String seriesId,
     required String ownerAddress,
@@ -418,15 +362,8 @@ class CollectiblesProvider with ChangeNotifier {
     _setLoading(true);
 
     try {
-      final collectible = allCollectibles.firstWhere(
-        (c) => c.id == collectibleId,
-        orElse: () => throw StateError(_l10n.collectiblesItemNotFound),
-      );
-
-      final artworkId = _resolveArtworkIdForCollectible(collectible);
-      if (artworkId == null || artworkId.isEmpty) {
-        throw Exception(_l10n.collectiblesItemNotFound);
-      }
+      final (collectible: collectible, artworkId: artworkId) =
+          _requireCollectibleArtwork(collectibleId);
 
       final parsed = double.tryParse(price.trim());
       if (parsed == null || parsed <= 0) {
@@ -491,15 +428,8 @@ class CollectiblesProvider with ChangeNotifier {
     _setLoading(true);
 
     try {
-      final collectible = allCollectibles.firstWhere(
-        (c) => c.id == collectibleId,
-        orElse: () => throw StateError(_l10n.collectiblesItemNotFound),
-      );
-
-      final artworkId = _resolveArtworkIdForCollectible(collectible);
-      if (artworkId == null || artworkId.isEmpty) {
-        throw Exception(_l10n.collectiblesItemNotFound);
-      }
+      final (collectible: collectible, artworkId: artworkId) =
+          _requireCollectibleArtwork(collectibleId);
 
       final artworkProvider = _artworkProvider;
       if (artworkProvider == null) {
@@ -536,6 +466,20 @@ class CollectiblesProvider with ChangeNotifier {
     }
   }
 
+  ({Collectible collectible, String artworkId}) _requireCollectibleArtwork(
+    String collectibleId,
+  ) {
+    final collectible = allCollectibles.firstWhere(
+      (item) => item.id == collectibleId,
+      orElse: () => throw StateError(_l10n.collectiblesItemNotFound),
+    );
+    final artworkId = _resolveArtworkIdForCollectible(collectible);
+    if (artworkId == null || artworkId.isEmpty) {
+      throw Exception(_l10n.collectiblesItemNotFound);
+    }
+    return (collectible: collectible, artworkId: artworkId);
+  }
+
   void _patchWalletCollectibleListing(
     String walletAddress,
     String collectibleId, {
@@ -563,6 +507,7 @@ class CollectiblesProvider with ChangeNotifier {
   }
 
   // Purchase collectible
+  @visibleForTesting
   Future<void> purchaseCollectible({
     required String collectibleId,
     required String buyerAddress,
@@ -592,17 +537,6 @@ class CollectiblesProvider with ChangeNotifier {
   }
 
   // Initialize with mock data
-  Future<void> initializeMockData() async {
-    if (!kDebugMode) {
-      _setError(_l10n.collectiblesMockDataDisabled);
-      return;
-    }
-
-    // populate legacy lists from bundled fixtures or keep empty for tests to seed
-    _legacySeries.clear();
-    _legacyCollectibles.clear();
-    notifyListeners();
-  }
 
   void _setLoading(bool loading) {
     _isLoading = loading;

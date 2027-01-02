@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
 import '../models/artwork.dart';
 import 'media_url_resolver.dart';
+import '../widgets/disk_cached_artwork_image.dart';
 
 /// Artwork and marker cover chain shared by every surface that shows a cover.
 ///
@@ -24,6 +29,30 @@ class ArtworkMediaResolver {
     final url = MediaUrlResolver.resolveDisplayUrl(raw.trim());
     if (url == null || url.isEmpty) return null;
     return Uri.tryParse(url)?.normalizePath().toString();
+  }
+
+  static void prefetchAround(
+    BuildContext context,
+    List<String> urls,
+    int index,
+  ) {
+    final normalized = urls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .toList(growable: false);
+    if (normalized.isEmpty) return;
+    final candidates = <int>{
+      index.clamp(0, normalized.length - 1),
+      (index - 1).clamp(0, normalized.length - 1),
+      (index + 1).clamp(0, normalized.length - 1),
+    };
+    for (final candidate in candidates) {
+      unawaited(
+        prefetchDiskCachedArtworkImage(normalized[candidate]).catchError((_) {
+          // The gallery loads a requested image on demand after a miss.
+        }),
+      );
+    }
   }
 
   static List<String> detailGallery(Artwork artwork) {

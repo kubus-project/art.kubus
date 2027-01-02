@@ -56,7 +56,6 @@ ArtworkSpatialHistory _history() => ArtworkSpatialHistory(
           id: 'spatial-56-capture',
           artworkId: _artwork.id,
           capturedAt: DateTime.utc(2026, 8, 11),
-          publishedAt: DateTime.utc(2026, 8, 11),
           version: 1,
           variants: const <SpatialVariant>[],
           isCurrent: true,

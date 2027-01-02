@@ -14,7 +14,6 @@ CollabInvite _invite({String entity = 'exhibition', String role = 'editor'}) {
     id: 'inv-1',
     entityType: entity,
     entityId: 'ex-1',
-    invitedUserId: 'u-me',
     invitedByUserId: 'u-ana',
     invitedBy: UserSummaryDto.fromJson(const {
       'id': 'u-ana',

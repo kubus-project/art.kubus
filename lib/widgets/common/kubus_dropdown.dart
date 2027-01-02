@@ -185,26 +185,21 @@ class _KubusDropdownState<T> extends State<KubusDropdown<T>> {
   }
 }
 
-/// [KubusDropdown] as a field of a form, with the form's own check.
+/// [KubusDropdown] as a field of a form.
 class KubusDropdownField<T> extends FormField<T> {
   KubusDropdownField({
     super.key,
     super.initialValue,
-    super.validator,
     required List<DropdownMenuItem<T>> items,
     required ValueChanged<T?>? onChanged,
     required InputDecoration decoration,
-    Widget? hint,
-    TextStyle? style,
     bool wraps = false,
   }) : super(
           builder: (field) => KubusDropdown<T>(
             items: items,
             value: field.value,
-            hint: hint,
-            style: style,
             wraps: wraps,
-            decoration: decoration.copyWith(errorText: field.errorText),
+            decoration: decoration,
             onChanged: onChanged == null
                 ? null
                 : (value) {

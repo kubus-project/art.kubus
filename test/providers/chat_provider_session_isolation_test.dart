@@ -172,7 +172,7 @@ void main() {
       'success': true,
       'data': [_conversation('convA')],
     });
-    await pending;
+    await expectLater(pending, completes);
 
     expect(provider.conversations, isEmpty);
     expect(provider.unreadCounts, isEmpty);
@@ -285,7 +285,7 @@ void main() {
   });
 
   test(
-      'late listConversations response for account A is dropped after '
+      'late conversation refresh for account A is dropped after '
       'wallet change', () async {
     final http = _ChatHttp();
     BackendApiService().setHttpClient(http.client());
@@ -294,7 +294,7 @@ void main() {
     final provider = ChatProvider();
     provider.setCurrentWalletForTesting('walletA');
 
-    final pending = provider.listConversations();
+    final pending = provider.refreshConversations();
     await http.arrived('conversations');
 
     // Switch to B while A's list request is still in flight.
@@ -305,9 +305,8 @@ void main() {
       'success': true,
       'data': [_conversation('convA')],
     });
-    final returned = await pending;
+    await pending;
 
-    expect(returned, isEmpty);
     expect(provider.conversations, isEmpty);
     expect(provider.unreadCounts, isEmpty);
   });
@@ -657,7 +656,11 @@ void main() {
     final provider = ChatProvider();
     provider.setCurrentWalletForTesting('walletA');
 
-    final pending = provider.createConversation('Chat', false, ['walletB']);
+    final pending = provider.createConversationOutcome(
+      'Chat',
+      false,
+      ['walletB'],
+    );
     await http.arrived('conversations');
     http.complete('conversations', {'success': true, 'data': []});
     await http.arrived('create');
@@ -671,13 +674,13 @@ void main() {
     });
     final created = await pending;
 
-    expect(created, isNull);
+    expect(created.conversation, isNull);
     expect(provider.conversations, isEmpty);
     expect(provider.unreadCounts, isEmpty);
   });
 
   test(
-      'createConversation does not create anything after a wallet change '
+      'conversation creation does not create anything after a wallet change '
       'during the conversation pre-check', () async {
     final http = _ChatHttp();
     BackendApiService().setHttpClient(http.client());
@@ -686,7 +689,11 @@ void main() {
     final provider = ChatProvider();
     provider.setCurrentWalletForTesting('walletA');
 
-    final pending = provider.createConversation('Chat', false, ['walletB']);
+    final pending = provider.createConversationOutcome(
+      'Chat',
+      false,
+      ['walletB'],
+    );
     await http.arrived('conversations');
 
     unawaited(provider.setCurrentWallet('walletB'));
@@ -698,7 +705,7 @@ void main() {
     });
     final created = await pending;
 
-    expect(created, isNull);
+    expect(created.conversation, isNull);
     expect(provider.conversations, isEmpty);
     // Nothing was created. Switching wallet may legitimately ask for the new
     // wallet's debug token, so only the conversation create is forbidden.

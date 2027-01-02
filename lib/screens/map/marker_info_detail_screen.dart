@@ -41,7 +41,6 @@ class MarkerInfoDetailScreen extends StatelessWidget {
     this.exhibition,
     this.distanceLabel,
     this.linkedSubjectUnavailable = true,
-    this.sourceScreen = 'map_marker_info',
   });
 
   final ArtMarker marker;
@@ -50,7 +49,6 @@ class MarkerInfoDetailScreen extends StatelessWidget {
   final Exhibition? exhibition;
   final String? distanceLabel;
   final bool linkedSubjectUnavailable;
-  final String sourceScreen;
 
   @override
   Widget build(BuildContext context) {
@@ -174,7 +172,7 @@ class MarkerInfoDetailScreen extends StatelessWidget {
     ShareService().showShareSheet(
       context,
       target: ShareTarget.marker(markerId: marker.id, title: marker.name),
-      sourceScreen: sourceScreen,
+      sourceScreen: 'map_marker_info',
     );
   }
 

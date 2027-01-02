@@ -24,7 +24,7 @@ void main() {
   });
 
   DesktopArtworkDetailScreen screen(String artworkId) =>
-      DesktopArtworkDetailScreen(artworkId: artworkId, showAppBar: true);
+      DesktopArtworkDetailScreen(artworkId: artworkId);
 
   testWidgets(
       'a 404 on the artwork read is a not-found takeover, not a failed one',

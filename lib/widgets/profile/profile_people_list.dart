@@ -157,9 +157,7 @@ class ProfilePeopleList extends StatefulWidget {
     this.viewerFollowingLoader,
     this.viewerFollowMutation,
     this.showGuestFollowAction = false,
-    this.onGuestFollow,
     this.contextualReturnRoute,
-    this.shrinkWrap = false,
   });
 
   final List<ProfilePersonEntry>? entries;
@@ -186,12 +184,7 @@ class ProfilePeopleList extends StatefulWidget {
 
   /// A guest gets a Follow action that opens contextual sign-in, not a toggle.
   final bool showGuestFollowAction;
-  final ValueChanged<ProfilePersonEntry>? onGuestFollow;
   final String? contextualReturnRoute;
-
-  /// The page owns scrolling when true; the row list then measures into its
-  /// parent scroll view.
-  final bool shrinkWrap;
 
   @override
   State<ProfilePeopleList> createState() => _ProfilePeopleListState();
@@ -340,15 +333,6 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
     await _toggle(entry, true);
   }
 
-  void _handleGuestFollow(ProfilePersonEntry entry) {
-    final handler = widget.onGuestFollow;
-    if (handler != null) {
-      handler(entry);
-      return;
-    }
-    unawaited(_followAfterAuthentication(entry));
-  }
-
   @override
   void dispose() {
     _owner?.removeListener(_ownerChanged);
@@ -411,9 +395,10 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
 
     final session = _session ?? AccountCacheStore.generation;
     final viewerWallet = WalletUtils.canonical(widget.viewerWallet ?? '');
+    // The page owns scrolling; the rows measure into its scroll view.
     return ListView.builder(
-      shrinkWrap: widget.shrinkWrap,
-      physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
       itemCount: entries.length,
       itemBuilder: (context, index) {
@@ -431,8 +416,9 @@ class _ProfilePeopleListState extends State<ProfilePeopleList> {
           isFollowing: showToggle ? following.contains(key) : null,
           isBusy: _pending.contains('$session:$key'),
           onToggleFollow: showToggle ? (v) => _toggle(entry, v) : null,
-          onGuestFollow:
-              showGuestAction ? () => _handleGuestFollow(entry) : null,
+          onGuestFollow: showGuestAction
+              ? () => unawaited(_followAfterAuthentication(entry))
+              : null,
           bottomGap: index + 1 == entries.length ? 0 : KubusSpace.s13,
         );
       },

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../../config/config.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../models/account_verification.dart';
 import '../../../models/portfolio_entry.dart';
 import '../../../models/promotion.dart';
 import '../../../models/user_profile.dart';
@@ -22,7 +21,6 @@ import '../../../screens/desktop/desktop_settings_screen.dart';
 import '../../../screens/desktop/desktop_shell.dart' show DesktopBreakpoints;
 import '../../../screens/desktop/desktop_shell_scope.dart';
 import '../../../screens/settings_screen.dart';
-import '../../../screens/support_center_screen.dart';
 import '../../../utils/creator_shell_navigation.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_family_tokens.dart';
@@ -67,20 +65,10 @@ String? resolveArtistPromotionUnavailableReason({
 }
 
 class ArtistStudio extends StatefulWidget {
-  final VoidCallback? onOpenArtworkCreator;
-  final VoidCallback? onOpenCollectionCreator;
-  final VoidCallback? onOpenExhibitionCreator;
-  final ValueChanged<int>? onTabChanged;
-  final bool showVerificationCard;
   final bool embedded;
 
   const ArtistStudio({
     super.key,
-    this.onOpenArtworkCreator,
-    this.onOpenCollectionCreator,
-    this.onOpenExhibitionCreator,
-    this.onTabChanged,
-    this.showVerificationCard = true,
     this.embedded = false,
   });
 
@@ -219,17 +207,14 @@ class _ArtistStudioState extends State<ArtistStudio> {
           ),
         )
       else ...[
-        if (widget.showVerificationCard && !approved)
+        if (!approved)
           const SliverToBoxAdapter(child: ArtistVerificationPanel()),
         SliverToBoxAdapter(
           child: _sectionTabs(l10n, approved, portfolio),
         ),
         if (!approved)
           SliverToBoxAdapter(
-            child: _buildLockedContent(
-              reviewPending:
-                  verification.artistStatus == ArtistVerificationStatus.pending,
-            ),
+            child: _buildLockedContent(),
           )
         else if (_selectedIndex == _galleryIndex && portfolio != null) ...[
           SliverToBoxAdapter(
@@ -261,7 +246,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
           else ...[
             SliverFillRemaining(
               hasScrollBody: true,
-              child: const ArtistAnalytics(embedded: true),
+              child: const ArtistAnalytics(),
             ),
           ],
         ],
@@ -501,7 +486,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
       HomeSquare(
         KubusGlyph.help,
         l10n.helpTitle,
-        _openHelp,
+        () => CreatorShellNavigation.openHelp(context),
         key: const ValueKey<String>('studio-help'),
       ),
       if (AppConfig.isFeatureEnabled('collabInvites'))
@@ -605,27 +590,16 @@ class _ArtistStudioState extends State<ArtistStudio> {
   void _setSelectedIndex(int index) {
     if (_selectedIndex == index) return;
     setState(() => _selectedIndex = index);
-    widget.onTabChanged?.call(index);
   }
 
   void _openArtworkCreator() {
     if (!context.read<AccountVerificationProvider>().isArtist) return;
-    final callback = widget.onOpenArtworkCreator;
-    if (callback != null) {
-      callback();
-      return;
-    }
     unawaited(CreatorShellNavigation.openArtworkCreatorWorkspace(context));
   }
 
   Future<void> _openCollectionCreator() async {
     if (!context.read<AccountVerificationProvider>().isArtist ||
         !AppConfig.web3Enabled) {
-      return;
-    }
-    final callback = widget.onOpenCollectionCreator;
-    if (callback != null) {
-      callback();
       return;
     }
     String? createdId;
@@ -645,11 +619,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
   void _openExhibitionCreator() {
     if (!context.read<AccountVerificationProvider>().isArtist ||
         !AppConfig.isFeatureEnabled('exhibitions')) {
-      return;
-    }
-    final callback = widget.onOpenExhibitionCreator;
-    if (callback != null) {
-      callback();
       return;
     }
     unawaited(CreatorShellNavigation.openExhibitionCreatorWorkspace(context));
@@ -679,17 +648,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
     );
   }
 
-  void _openHelp() {
-    final shell = DesktopShellScope.of(context);
-    if (shell != null) {
-      shell.pushScreen(const SupportCenterScreen());
-      return;
-    }
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const SupportCenterScreen()),
-    );
-  }
-
   void _openSettings() {
     final openPlace = DesktopShellScope.of(context)?.openPlace;
     if (openPlace != null) {
@@ -715,9 +673,6 @@ class _ArtistStudioState extends State<ArtistStudio> {
     );
   }
 
-  @visibleForTesting
-  Future<void> debugOpenProfilePromotionFlow() => _openProfilePromotionFlow();
-
   /// Whether promotion is open, and this account's own requests: read once per
   /// account, after the frame that noticed it.
   void _loadPromotions(String account) {
@@ -735,7 +690,7 @@ class _ArtistStudioState extends State<ArtistStudio> {
       );
       if (promotions == null) return;
       unawaited(promotions.loadConfig(force: true).catchError((_) {}));
-      unawaited(promotions.loadMyRequests(force: true).catchError((_) {}));
+      unawaited(promotions.loadMyRequests().catchError((_) {}));
     });
   }
 
@@ -785,17 +740,13 @@ class _ArtistStudioState extends State<ArtistStudio> {
     );
   }
 
-  Widget _buildLockedContent({required bool reviewPending}) {
+  Widget _buildLockedContent() {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.only(top: KubusSpace.s21),
       child: EmptyStateCard(
-        icon: Icons.lock_outline,
         title: l10n.artistStudioLockedTitle,
         description: l10n.artistStudioLockedDescription,
-        showAction: !widget.showVerificationCard && !reviewPending,
-        actionLabel: l10n.verificationArtistCtaApply,
-        onAction: () => showArtistApplicationSheet(context),
       ),
     );
   }

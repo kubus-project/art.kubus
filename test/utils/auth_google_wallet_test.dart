@@ -199,36 +199,6 @@ void main() {
     AccountSessionFixture.end();
   });
 
-  test('returns null when no signer-backed wallet is available', () {
-    expect(
-      signerBackedGoogleWalletAddress(
-        hasSigner: false,
-        currentWalletAddress: 'wallet-123',
-      ),
-      isNull,
-    );
-  });
-
-  test('returns signer-backed wallet when local signer exists', () {
-    expect(
-      signerBackedGoogleWalletAddress(
-        hasSigner: true,
-        currentWalletAddress: ' wallet-123 ',
-      ),
-      'wallet-123',
-    );
-  });
-
-  test('treats linked_auth placeholders as non-wallet identities', () {
-    expect(
-      signerBackedGoogleWalletAddress(
-        hasSigner: true,
-        currentWalletAddress: 'linked_auth:abc123',
-      ),
-      isNull,
-    );
-  });
-
   test('detects backend wallet requirement for new google accounts', () {
     const error = BackendApiRequestException(
       statusCode: 400,
@@ -286,7 +256,6 @@ void main() {
         email: 'new-user@example.com',
         displayName: 'New User',
       ),
-      walletAddress: null,
       createSignerBackedWallet: () async {
         walletProvisionCalls += 1;
         return 'wallet-created-123';
@@ -323,7 +292,6 @@ void main() {
         email: '',
         displayName: null,
       ),
-      walletAddress: null,
       createSignerBackedWallet: () async => 'wallet-created-123',
     );
 
@@ -700,7 +668,6 @@ void main() {
         email: '',
         displayName: null,
       ),
-      walletAddress: 'wallet-onboarding-1',
       createSignerBackedWallet: () async => 'wallet-created-123',
       origin: 'onboarding',
     );
@@ -708,7 +675,6 @@ void main() {
     expect(result['success'], isTrue);
     expect(requestPath, '/api/auth/login/google/code');
     expect(sentBody?['origin'], 'onboarding');
-    expect(sentBody?['walletAddress'], 'wallet-onboarding-1');
     expect(sentBody?['code'], 'google-server-code');
     expect(sentBody?.containsKey('idToken'), isFalse);
   });
@@ -739,7 +705,6 @@ void main() {
         email: 'id-token-user@example.com',
         displayName: 'ID Token User',
       ),
-      walletAddress: null,
       createSignerBackedWallet: () async => 'wallet-created-123',
     );
 
@@ -762,7 +727,6 @@ void main() {
           email: '',
           displayName: null,
         ),
-        walletAddress: null,
         createSignerBackedWallet: () async => 'wallet-created-123',
       ),
       throwsA(
@@ -773,77 +737,6 @@ void main() {
         ),
       ),
     );
-  });
-
-  test(
-      'existing google login with linked_auth wallet does not provision a wallet',
-      () async {
-    final api = BackendApiService();
-    var walletProvisionCalls = 0;
-    String? sentWalletAddress;
-
-    api.setHttpClient(
-      MockClient((request) async {
-        final decoded =
-            Map<String, dynamic>.from(jsonDecode(request.body) as Map);
-        sentWalletAddress = decoded['walletAddress']?.toString();
-        return http.Response(
-          '{"success":true,"data":{"token":"jwt-token"}}',
-          200,
-          headers: <String, String>{'content-type': 'application/json'},
-        );
-      }),
-    );
-
-    final result = await loginWithGoogleWalletRecovery(
-      api: api,
-      googleResult: GoogleAuthResult(
-        idToken: 'google-id-token',
-        email: 'existing-user@example.com',
-        displayName: 'Existing User',
-      ),
-      walletAddress: 'linked_auth:placeholder',
-      createSignerBackedWallet: () async {
-        walletProvisionCalls += 1;
-        return 'wallet-created-123';
-      },
-    );
-
-    expect(result['success'], isTrue);
-    expect(sentWalletAddress, isNull);
-    expect(walletProvisionCalls, 0);
-  });
-
-  test('passes real wallet through on the first backend attempt', () async {
-    final api = BackendApiService();
-    String? sentWalletAddress;
-
-    api.setHttpClient(
-      MockClient((request) async {
-        final decoded =
-            Map<String, dynamic>.from(jsonDecode(request.body) as Map);
-        sentWalletAddress = decoded['walletAddress']?.toString();
-        return http.Response(
-          '{"success":true,"data":{"token":"jwt-token"}}',
-          200,
-          headers: <String, String>{'content-type': 'application/json'},
-        );
-      }),
-    );
-
-    final result = await loginWithGoogleWalletRecovery(
-      api: api,
-      googleResult: GoogleAuthResult(
-        idToken: 'google-id-token',
-        email: 'wallet-user@example.com',
-        displayName: 'Wallet User',
-      ),
-      walletAddress: ' wallet-existing-123 ',
-      createSignerBackedWallet: () async => 'wallet-created-123',
-    );
-
-    expect(result['success'], isTrue);
-    expect(sentWalletAddress, 'wallet-existing-123');
   });
 
   test('provisions and retries only after backend requires wallet', () async {
@@ -893,7 +786,6 @@ void main() {
         email: 'new-user@example.com',
         displayName: 'New User',
       ),
-      walletAddress: null,
       createSignerBackedWallet: () async {
         walletProvisionCalls += 1;
         return 'wallet-created-123';
@@ -931,7 +823,6 @@ void main() {
           email: 'new-user@example.com',
           displayName: 'New User',
         ),
-        walletAddress: null,
         createSignerBackedWallet: () async {
           walletProvisionCalls += 1;
           return 'wallet-created-123';
@@ -964,7 +855,6 @@ void main() {
           email: 'new-user@example.com',
           displayName: 'New User',
         ),
-        walletAddress: null,
         createSignerBackedWallet: () async => ' ',
       ),
       throwsA(
@@ -999,7 +889,6 @@ void main() {
           email: 'new-user@example.com',
           displayName: 'New User',
         ),
-        walletAddress: null,
         createSignerBackedWallet: () async => 'linked_auth:newplaceholder',
       ),
       throwsA(

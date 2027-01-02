@@ -5,6 +5,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_compress/video_compress.dart';
 
+import '../config/config.dart';
 import 'media_upload_optimizer.dart';
 
 class PlatformVideoCompressionResultDto {
@@ -45,8 +46,6 @@ class PlatformVideoUploadOptimizer {
 
     try {
       onProgress?.call(const UploadCompressionProgressDto(
-        stage: UploadCompressionStage.processing,
-        messageKey: 'uploadCompressionVideoProcessing',
         progress: 0.05,
       ));
       await input.writeAsBytes(bytes, flush: true);
@@ -56,7 +55,7 @@ class PlatformVideoUploadOptimizer {
         quality: VideoQuality.Res1280x720Quality,
         deleteOrigin: false,
         includeAudio: true,
-        frameRate: policy.videoFrameRate,
+        frameRate: AppConfig.clientUploadVideoFrameRate,
       );
       final outputPath = info?.path;
       if (outputPath == null || outputPath.trim().isEmpty) {
@@ -69,8 +68,6 @@ class PlatformVideoUploadOptimizer {
       final outputName = '${path.basenameWithoutExtension(fileName)}.mp4';
 
       onProgress?.call(const UploadCompressionProgressDto(
-        stage: UploadCompressionStage.done,
-        messageKey: 'uploadCompressionDone',
         progress: 1,
       ));
 
@@ -84,7 +81,9 @@ class PlatformVideoUploadOptimizer {
         if (await input.exists()) {
           await input.delete();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Temporary input cleanup is best effort after optimization.
+      }
       try {
         final generated = output;
         if (generated != null &&
@@ -92,7 +91,9 @@ class PlatformVideoUploadOptimizer {
             await generated.exists()) {
           await generated.delete();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Temporary output cleanup is best effort after optimization.
+      }
     }
   }
 }

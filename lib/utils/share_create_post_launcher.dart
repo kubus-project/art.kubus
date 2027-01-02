@@ -82,7 +82,9 @@ class ShareCreatePostLauncher {
 
       try {
         shellContext.read<MainTabProvider>().setIndex(2);
-      } catch (_) {}
+      } catch (_) {
+        // Deferred tab selection is best effort after navigation.
+      }
     });
   }
 }

@@ -14,10 +14,6 @@ enum PasskeyCapability {
   /// No usable WebAuthn authenticator: neither sign-in nor recovery available.
   unsupported,
 
-  /// Sign-in works, but PRF is known to be missing (e.g. confirmed at
-  /// registration time), so passkey wallet recovery is not available.
-  accountSignInSupported,
-
   /// PRF output was actually produced and verified — wallet recovery is ready.
   walletRecoveryPrfSupported,
 

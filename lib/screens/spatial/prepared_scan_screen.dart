@@ -283,7 +283,7 @@ class _PreparedScanScreenState extends State<PreparedScanScreen> {
           id: digest ?? scan.artworkId,
           artworkId: scan.artworkId,
           capturedAt: taken,
-          publishedAt: taken,
+
           version: 1,
           variants: <SpatialVariant>[for (final f in scan.files) f.variant],
           isCurrent: true,

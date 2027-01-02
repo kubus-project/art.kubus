@@ -6,12 +6,15 @@ class EventBus {
   factory EventBus() => _instance;
   EventBus._internal();
 
-  final StreamController<Map<String, dynamic>> _controller = StreamController.broadcast();
+  final StreamController<Map<String, dynamic>> _controller =
+      StreamController.broadcast();
 
   void emit(String event, dynamic payload) {
     try {
       _controller.add({'event': event, 'payload': payload});
-    } catch (_) {}
+    } catch (_) {
+      // A closed broadcast stream cannot deliver this event.
+    }
   }
 
   Stream<Map<String, dynamic>> on(String event) {
@@ -20,5 +23,6 @@ class EventBus {
 
   // Convenience wrappers for common events
   void emitProfileUpdated(dynamic payload) => emit('profile_updated', payload);
-  void emitProfilesUpdated(List<dynamic> payload) => emit('profiles_updated', payload);
+  void emitProfilesUpdated(List<dynamic> payload) =>
+      emit('profiles_updated', payload);
 }

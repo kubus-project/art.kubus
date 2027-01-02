@@ -22,12 +22,9 @@ void main() {
       'structuralLabel': KubusTextStyles.structuralLabel,
       'machineValue': KubusTextStyles.machineValue,
       'compactBadge': KubusTextStyles.compactBadge,
-      'statLabel': KubusTextStyles.statLabel,
-      'statChange': KubusTextStyles.statChange,
       'sheetSubtitle': KubusTextStyles.sheetSubtitle,
       'navLabel': KubusTextStyles.navLabel,
       'navMetaLabel': KubusTextStyles.navMetaLabel,
-      'profileHandle': KubusTextStyles.profileHandle,
       'detailCaption': KubusTextStyles.detailCaption,
       'detailLabel': KubusTextStyles.detailLabel,
     };

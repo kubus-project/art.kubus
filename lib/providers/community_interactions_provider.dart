@@ -16,7 +16,6 @@ class CommunityInteractionsProvider extends CommunitySession {
   CommunityInteractionsProvider({BackendApiService? api})
       : _api = api ?? BackendApiService();
 
-  static const Duration _interactionStateTtl = Duration(minutes: 2);
   static const Duration _likeListTtl = Duration(minutes: 2);
 
   final BackendApiService _api;
@@ -28,9 +27,6 @@ class CommunityInteractionsProvider extends CommunitySession {
   final Map<String, Set<CommunityPost>> _postStateTargets = {};
   SavedItemsProvider? _savedItems;
   final Set<String> _deletedPostIds = {};
-  final Map<String, DateTime> _postStateFetchedAt = {};
-  final _postStateInflight = <String>{};
-  Timer? _postStateReconcileTimer;
 
   final Map<String, Future<List<CommunityLikeUser>>> _postLikeFutures = {};
   final Map<String, List<CommunityLikeUser>> _postLikeUsers = {};
@@ -85,15 +81,16 @@ class CommunityInteractionsProvider extends CommunitySession {
     notifyListeners();
   }
 
+  @visibleForTesting
   List<CommunityLikeUser>? cachedPostLikes(String postId) =>
       _postLikeUsers[postId];
 
+  @visibleForTesting
   List<CommunityLikeUser>? cachedCommentLikes(String commentId) =>
       _commentLikeUsers[commentId];
 
   @override
   void dispose() {
-    _postStateReconcileTimer?.cancel();
     if (_savedItems?.onCommunityPostSaved == recordPostBookmark) {
       _savedItems?.onCommunityPostSaved = null;
     }
@@ -115,7 +112,6 @@ class CommunityInteractionsProvider extends CommunitySession {
       commentCount: post.commentCount,
       isBookmarked: post.isBookmarked,
     );
-    _postStateFetchedAt[post.id] = DateTime.now();
   }
 
   void hydratePostsFromServer(List<CommunityPost> posts) {
@@ -238,20 +234,14 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   Future<void> refreshPostStates(
     Iterable<CommunityPost> posts, {
-    bool force = false,
     int? since,
     bool strict = false,
     void Function()? onDispatch,
   }) async {
     if (isDisposed) return;
-    final now = DateTime.now();
-    final targets = posts.where((post) {
-      if (post.id.trim().isEmpty || isPostDeleted(post.id)) return false;
-      final at = _postStateFetchedAt[post.id];
-      return force ||
-          (!_postStateInflight.contains(post.id) &&
-              (at == null || now.difference(at) > _interactionStateTtl));
-    }).toList();
+    final targets = posts
+        .where((post) => post.id.trim().isNotEmpty && !isPostDeleted(post.id))
+        .toList();
     if (targets.isEmpty) return;
     final person = session;
     final writeVersions = {
@@ -261,7 +251,6 @@ class CommunityInteractionsProvider extends CommunitySession {
       _postStateTargets.putIfAbsent(post.id, () => <CommunityPost>{}).add(post);
     }
     final states = <String, CommunityEntityInteractionState>{};
-    _postStateInflight.addAll(targets.map((p) => p.id));
     try {
       for (var i = 0; i < targets.length; i += 100) {
         final batch = await _api.getCommunityInteractionStates(
@@ -311,43 +300,7 @@ class CommunityInteractionsProvider extends CommunitySession {
       if (kDebugMode) {
         debugPrint('CommunityInteractionsProvider.refreshPostStates: $e');
       }
-    } finally {
-      if (person == session) {
-        _postStateInflight.removeAll(targets.map((post) => post.id));
-      }
     }
-  }
-
-  Future<void> prefetchForPosts(
-    Iterable<CommunityPost> posts, {
-    bool reconcile = false,
-  }) async {
-    if (isDisposed) return;
-    final list = posts.where((post) => post.id.trim().isNotEmpty).toList();
-    if (list.isEmpty) return;
-
-    hydratePostsFromServer(list);
-    if (reconcile) {
-      unawaited(refreshPostStates(list, force: true));
-    } else if (kDebugMode) {
-      debugPrint(
-          'CommunityInteractionsProvider: hydrated ${list.length} post states from feed payload');
-    }
-  }
-
-  void reconcilePostStatesAfterFirstPaint(
-    Iterable<CommunityPost> posts, {
-    Duration delay = const Duration(milliseconds: 250),
-    bool force = false,
-  }) {
-    if (isDisposed) return;
-    final list = posts.where((post) => post.id.trim().isNotEmpty).toList();
-    if (list.isEmpty) return;
-
-    _postStateReconcileTimer?.cancel();
-    _postStateReconcileTimer = Timer(delay, () {
-      unawaited(refreshPostStates(list, force: force));
-    });
   }
 
   /// A like of this post is on its way; a second press waits for its answer.
@@ -457,10 +410,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     }
   }
 
-  Future<List<CommunityLikeUser>> loadPostLikes(
-    String postId, {
-    bool force = false,
-  }) {
+  Future<List<CommunityLikeUser>> loadPostLikes(String postId) {
     if (isDisposed) {
       return Future<List<CommunityLikeUser>>.error(
         const CommunitySessionChanged(),
@@ -468,19 +418,18 @@ class CommunityInteractionsProvider extends CommunitySession {
     }
     final cached = _postLikeUsers[postId];
     final fetchedAt = _postLikeFetchedAt[postId];
-    if (!force &&
-        cached != null &&
+    if (cached != null &&
         fetchedAt != null &&
         DateTime.now().difference(fetchedAt) <= _likeListTtl) {
       return Future.value(cached);
     }
 
     final inFlight = _postLikeFutures[postId];
-    if (!force && inFlight != null) return inFlight;
+    if (inFlight != null) return inFlight;
 
     if (kDebugMode) {
       debugPrint(
-          'CommunityInteractionsProvider: load post likes postId=$postId force=$force');
+          'CommunityInteractionsProvider: load post likes postId=$postId force=false');
     }
 
     final requestEpoch = session;
@@ -499,10 +448,7 @@ class CommunityInteractionsProvider extends CommunitySession {
     return future;
   }
 
-  Future<List<CommunityLikeUser>> loadCommentLikes(
-    String commentId, {
-    bool force = false,
-  }) {
+  Future<List<CommunityLikeUser>> loadCommentLikes(String commentId) {
     if (isDisposed) {
       return Future<List<CommunityLikeUser>>.error(
         const CommunitySessionChanged(),
@@ -510,19 +456,18 @@ class CommunityInteractionsProvider extends CommunitySession {
     }
     final cached = _commentLikeUsers[commentId];
     final fetchedAt = _commentLikeFetchedAt[commentId];
-    if (!force &&
-        cached != null &&
+    if (cached != null &&
         fetchedAt != null &&
         DateTime.now().difference(fetchedAt) <= _likeListTtl) {
       return Future.value(cached);
     }
 
     final inFlight = _commentLikeFutures[commentId];
-    if (!force && inFlight != null) return inFlight;
+    if (inFlight != null) return inFlight;
 
     if (kDebugMode) {
       debugPrint(
-          'CommunityInteractionsProvider: load comment likes commentId=$commentId force=$force');
+          'CommunityInteractionsProvider: load comment likes commentId=$commentId force=false');
     }
 
     final requestEpoch = session;
@@ -549,14 +494,10 @@ class CommunityInteractionsProvider extends CommunitySession {
       entry.key.likeCount = entry.value;
     }
     _pendingLikes.clear();
-    _postStateReconcileTimer?.cancel();
-    _postStateReconcileTimer = null;
     _postStates.clear();
     _postStateWrites.clear();
     _postStateTargets.clear();
     _deletedPostIds.clear();
-    _postStateFetchedAt.clear();
-    _postStateInflight.clear();
     _postLikeFutures.clear();
     _postLikeUsers.clear();
     _postLikeFetchedAt.clear();
@@ -568,8 +509,6 @@ class CommunityInteractionsProvider extends CommunitySession {
 
   void _forgetPostState(String postId) {
     _postStates.remove(postId);
-    _postStateFetchedAt.remove(postId);
-    _postStateInflight.remove(postId);
     _postLikeFutures.remove(postId);
     _postLikeUsers.remove(postId);
     _postLikeFetchedAt.remove(postId);

@@ -21,9 +21,6 @@ class ProfileFacts {
     required this.followersCount,
     required this.followingCount,
     required this.worksCount,
-    this.publicArtCount,
-    required this.hasPublicWork,
-    this.workAvailabilityKnown = true,
     this.placeLabel,
     this.onFollowers,
     this.onFollowing,
@@ -39,9 +36,6 @@ class ProfileFacts {
   final int? followersCount;
   final int? followingCount;
   final int? worksCount;
-  final int? publicArtCount;
-  final bool hasPublicWork;
-  final bool workAvailabilityKnown;
   final String? placeLabel;
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;

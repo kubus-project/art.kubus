@@ -41,7 +41,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
           identity: identity,
           layout: ProfileIdentityLayout.row,
           avatarRadius: 20,
-          allowFabricatedFallback: true,
           titleStyle: type.rowTitle,
           subtitleStyle: type.small.copyWith(color: colors.secondary),
         ),
@@ -206,23 +205,21 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final hub = pageContext.read<CommunityHubProvider>();
     final fence = CommunitySessionFence(hub);
     final l10n = AppLocalizations.of(pageContext)!;
-    final locationData = await _obtainCurrentLocation(pageContext);
-    if (locationData == null || !pageContext.mounted || !fence.isCurrent) {
-      return;
-    }
-    final lat = locationData.latitude;
-    final lng = locationData.longitude;
-    final label = (lat != null && lng != null)
-        ? l10n.communityComposerLocationDropLabel(
-            lat.toStringAsFixed(3),
-            lng.toStringAsFixed(3),
-          )
-        : l10n.communityComposerCurrentLocationLabel;
+    final position = await _obtainCurrentLocation(pageContext);
+    if (position == null || !pageContext.mounted || !fence.isCurrent) return;
+    final label = l10n.communityComposerLocationDropLabel(
+      position.latitude.toStringAsFixed(3),
+      position.longitude.toStringAsFixed(3),
+    );
     _updateComposerDetails(
       composerDraft,
       setPageState,
       (current) => current.copyWith(
-        location: CommunityLocation(name: label, lat: lat, lng: lng),
+        location: CommunityLocation(
+          name: label,
+          lat: position.latitude,
+          lng: position.longitude,
+        ),
         locationLabel: label,
         clearLocation: false,
         clearLocationLabel: false,
@@ -707,20 +704,6 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     }
   }
 
-  /// Every copy of the post in the feed's lists, once each.
-  Iterable<CommunityPost> _feedCopiesOf(String postId) sync* {
-    final seen = Set<CommunityPost>.identity();
-    for (final list in <List<CommunityPost>>[
-      _followingFeedPosts,
-      _discoverFeedPosts,
-      _communityPosts,
-    ]) {
-      for (final post in list) {
-        if (post.id == postId && seen.add(post)) yield post;
-      }
-    }
-  }
-
   /// Shows a like the continuation confirmed for a post in this feed. Every
   /// copy of the post in the feed's lists is updated; nothing is reloaded.
   void _applySettledPostLike(String postId, PostLikeSnapshot snapshot) {
@@ -728,10 +711,18 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final interactions =
         Provider.of<CommunityInteractionsProvider>(context, listen: false);
     _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyConfirmedPostLike(post, snapshot);
-        interactions.applyServerPostState(post);
-      }
+      applyFeedLike(
+        feedCopiesOf(
+          postId,
+          <List<CommunityPost>>[
+            _followingFeedPosts,
+            _discoverFeedPosts,
+            _communityPosts,
+          ],
+        ),
+        snapshot,
+        interactions.applyServerPostState,
+      );
     });
   }
 
@@ -742,10 +733,18 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final interactions =
         Provider.of<CommunityInteractionsProvider>(context, listen: false);
     _applyState(() {
-      for (final post in _feedCopiesOf(postId)) {
-        applyOptimisticPostLike(post);
-        interactions.applyServerPostState(post);
-      }
+      applyFeedLike(
+        feedCopiesOf(
+          postId,
+          <List<CommunityPost>>[
+            _followingFeedPosts,
+            _discoverFeedPosts,
+            _communityPosts,
+          ],
+        ),
+        null,
+        interactions.applyServerPostState,
+      );
     });
   }
 
@@ -756,9 +755,16 @@ extension _CommunityScreenStatePart4 on _CommunityScreenState {
     final interactions =
         Provider.of<CommunityInteractionsProvider>(context, listen: false);
     final fence = CommunitySessionFence(interactions);
-    final copies = _feedCopiesOf(postId).toList(growable: false);
+    final copies = feedCopiesOf(
+      postId,
+      <List<CommunityPost>>[
+        _followingFeedPosts,
+        _discoverFeedPosts,
+        _communityPosts,
+      ],
+    ).toList(growable: false);
     if (copies.isEmpty) return;
-    unawaited(interactions.refreshPostStates(copies, force: true).then((_) {
+    unawaited(interactions.refreshPostStates(copies).then((_) {
       if (mounted && fence.isCurrent) _applyState(() {});
     }));
   }

@@ -121,7 +121,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       reason: reason,
       evidenceUrl: _emptyToNull(_evidenceController.text),
       claimantProfileName: _emptyToNull(_profileNameController.text),
-      refresh: true,
     );
 
     if (!mounted || mutationEpoch != provider.accountEpoch) return;
@@ -177,7 +176,6 @@ class _StreetArtClaimsDialogState extends State<StreetArtClaimsDialog> {
       claimId: claim.id,
       action: action,
       note: note.isEmpty ? null : note,
-      refresh: true,
     );
 
     if (!mounted || mutationEpoch != provider.accountEpoch) return;

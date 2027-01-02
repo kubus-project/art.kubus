@@ -14,6 +14,7 @@ import '../../providers/exhibitions_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/creator_display_format.dart';
+import '../../utils/community_screen_utils.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/media_url_resolver.dart';
 import '../../utils/page_progress.dart';
@@ -308,7 +309,6 @@ class _CommunitySubjectPickerContentState
         if (visible.length == publicLimit) break;
       }
       progress = progress.afterPage(
-        succeeded: true,
         returnedCount: batch.length,
         newItemCount: newItemCount,
         droppedCount: droppedCount,
@@ -504,18 +504,8 @@ class _CommunitySubjectPickerContentState
       );
 
   String _typeLabel(AppLocalizations l10n, String type) {
-    switch (type) {
-      case 'artwork':
-        return l10n.commonArtwork;
-      case 'exhibition':
-        return l10n.commonExhibition;
-      case 'collection':
-        return l10n.commonCollection;
-      case 'institution':
-        return l10n.commonInstitution;
-      default:
-        return type;
-    }
+    if (type != type.toLowerCase()) return type;
+    return communitySubjectTypeLabel(l10n, type, fallback: type);
   }
 }
 

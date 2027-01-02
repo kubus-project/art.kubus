@@ -1,5 +1,6 @@
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
+import 'package:art_kubus/widgets/isometric_pulse.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,7 +56,14 @@ void main() {
   testWidgets('a square loading mark keeps its tiles', (tester) async {
     await _pump(tester, const InlineLoading(width: 40, height: 40));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(IsometricPulse), findsOneWidget);
     expect(tester.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets('a width-only loading mark uses the same tiles', (tester) async {
+    await _pump(tester, const InlineLoading(width: 40));
+    expect(find.byType(IsometricPulse), findsOneWidget);
+    expect(tester.getSize(find.byType(IsometricPulse)).width, 40);
   });
 
   testWidgets('a square loading mark stands still with reduced motion',

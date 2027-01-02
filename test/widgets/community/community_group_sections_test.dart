@@ -104,7 +104,6 @@ Widget _host(CommunityHubProvider hub) {
           builder: (context, hub, _) => ListView(
             children: [
               CommunityGroupSections(
-                flat: true,
                 joinedGroups: hub.joinedGroups,
                 discoverableGroups: hub.discoverableGroups,
                 cardBuilder: (group) => CommunityGroupCard(
@@ -112,7 +111,7 @@ Widget _host(CommunityHubProvider hub) {
                   onOpenGroupFeed: () {},
                   onToggleMembership: () {
                     unawaited(
-                        hub.joinGroup(group.id).catchError((Object _) {}));
+                        hub.changeMembership(group).catchError((Object _) {}));
                   },
                 ),
               ),

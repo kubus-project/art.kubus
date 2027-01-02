@@ -85,22 +85,6 @@ void main() {
     expect(await UserService.getKnownFollowingUsers(), isNull);
   });
 
-  test('a local follow does not move to a new account during its read',
-      () async {
-    AccountIdentity.setAccountKey('follow-account-A');
-    final write = UserService.followUser(_followed);
-    AccountIdentity.setAccountKey('follow-account-B');
-    AccountIdentity.notifyListenersChanged();
-
-    await write;
-    expect(
-      await AccountCacheStore.read(
-          'following_users_${WalletUtils.canonical(_viewer)}'),
-      isNull,
-      reason: 'the old request cannot save A’s optimistic follow under B',
-    );
-  });
-
   test('a late follow mutation cannot save A state into the next account',
       () async {
     AccountIdentity.setAccountKey('follow-mutation-account-A');

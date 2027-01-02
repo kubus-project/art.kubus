@@ -28,17 +28,11 @@ class _SessionChangedLikesProvider extends CommunityInteractionsProvider {
       Completer<List<CommunityLikeUser>>();
 
   @override
-  Future<List<CommunityLikeUser>> loadPostLikes(
-    String postId, {
-    bool force = false,
-  }) =>
+  Future<List<CommunityLikeUser>> loadPostLikes(String postId) =>
       postLikes.future;
 
   @override
-  Future<List<CommunityLikeUser>> loadCommentLikes(
-    String commentId, {
-    bool force = false,
-  }) =>
+  Future<List<CommunityLikeUser>> loadCommentLikes(String commentId) =>
       commentLikes.future;
 
   void failPostLikesForSessionChange() =>

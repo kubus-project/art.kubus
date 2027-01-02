@@ -30,9 +30,6 @@ class ProfileOpeningGeometry {
   /// The page stops growing here; wider windows centre it.
   static const double maxPageWidth = 1440;
 
-  /// What a maker is asked to draw.
-  static const Size recommendedSize = Size(1920, 1080);
-
   /// [coverRatio] is width / height of the cover file.
   factory ProfileOpeningGeometry.desktop({
     required double width,

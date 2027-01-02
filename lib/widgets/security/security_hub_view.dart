@@ -49,12 +49,22 @@ enum SecurityHubMode {
   manage,
 }
 
-enum SecuritySection {
-  localDevice,
-  account,
-  wallet,
-  danger,
-}
+/// The stored names of the auto-lock times and how they are shown.
+Map<String, String> autoLockLabels(AppLocalizations l10n) => {
+      'Immediately': l10n.settingsAutoLockImmediately,
+      '10 seconds': l10n.settingsAutoLock10Seconds,
+      '30 seconds': l10n.settingsAutoLock30Seconds,
+      '1 minute': l10n.settingsAutoLock1Minute,
+      '5 minutes': l10n.settingsAutoLock5Minutes,
+      '15 minutes': l10n.settingsAutoLock15Minutes,
+      '30 minutes': l10n.settingsAutoLock30Minutes,
+      '1 hour': l10n.settingsAutoLock1Hour,
+      '3 hours': l10n.settingsAutoLock3Hours,
+      '6 hours': l10n.settingsAutoLock6Hours,
+      '12 hours': l10n.settingsAutoLock12Hours,
+      '1 day': l10n.settingsAutoLock1Day,
+      'Never': l10n.settingsAutoLockNever,
+    };
 
 enum _RequiredSetupStep {
   pin,
@@ -65,13 +75,11 @@ class SecurityHubView extends StatefulWidget {
   const SecurityHubView({
     super.key,
     required this.mode,
-    this.initialSection = SecuritySection.account,
     this.onRequiredSetupComplete,
     this.onBackupStateChanged,
   });
 
   final SecurityHubMode mode;
-  final SecuritySection initialSection;
   final VoidCallback? onRequiredSetupComplete;
   final Future<void> Function()? onBackupStateChanged;
 
@@ -503,19 +511,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final gate = context.read<SecurityGateProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final hasPin = await walletProvider.hasPin();
-    if (!mounted) return;
-    if (!hasPin) {
-      final values = await _showPinSheet();
-      if (!mounted || values == null) return;
-      final saved = await _setLocalPin(
-        pin: values.pin,
-        confirm: values.confirm,
-      );
-      if (!mounted || !saved) return;
-      final nowHasPin = await walletProvider.hasPin();
-      if (!mounted || !nowHasPin) return;
-    }
+    if (!await _ensurePinForBiometrics(walletProvider) || !mounted) return;
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -575,19 +571,7 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     final walletProvider = context.read<WalletProvider>();
     final gate = context.read<SecurityGateProvider>();
     final l10n = AppLocalizations.of(context)!;
-    final hasPin = await walletProvider.hasPin();
-    if (!mounted) return;
-    if (!hasPin) {
-      final values = await _showPinSheet();
-      if (!mounted || values == null) return;
-      final saved = await _setLocalPin(
-        pin: values.pin,
-        confirm: values.confirm,
-      );
-      if (!mounted || !saved) return;
-      final nowHasPin = await walletProvider.hasPin();
-      if (!mounted || !nowHasPin) return;
-    }
+    if (!await _ensurePinForBiometrics(walletProvider) || !mounted) return;
     setState(() => _busy = true);
     try {
       final current = await SettingsService.loadSettings();
@@ -621,6 +605,23 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _ensurePinForBiometrics(WalletProvider walletProvider) async {
+    final hasPin = await walletProvider.hasPin();
+    if (!mounted) return false;
+    if (!hasPin) {
+      final values = await _showPinSheet();
+      if (!mounted || values == null) return false;
+      final saved = await _setLocalPin(
+        pin: values.pin,
+        confirm: values.confirm,
+      );
+      if (!mounted || !saved) return false;
+      final nowHasPin = await walletProvider.hasPin();
+      if (!mounted || !nowHasPin) return false;
+    }
+    return true;
   }
 
   /// Adding or removing a passkey changes who can reach the account and, for a
@@ -659,7 +660,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         () => _passkeyProtectionService.registerAccountPasskey(
           api: BackendApiService(),
           deviceLabel: l10n.walletBackupProtectionDefaultPasskeyName,
-          purpose: 'account_sign_in',
         ),
         attempt: attempt,
       );
@@ -1437,24 +1437,6 @@ class _SecurityHubViewState extends State<SecurityHubView> {
     );
   }
 
-  String _autoLockLabel(String value, AppLocalizations l10n) =>
-      <String, String>{
-        'Immediately': l10n.settingsAutoLockImmediately,
-        '10 seconds': l10n.settingsAutoLock10Seconds,
-        '30 seconds': l10n.settingsAutoLock30Seconds,
-        '1 minute': l10n.settingsAutoLock1Minute,
-        '5 minutes': l10n.settingsAutoLock5Minutes,
-        '15 minutes': l10n.settingsAutoLock15Minutes,
-        '30 minutes': l10n.settingsAutoLock30Minutes,
-        '1 hour': l10n.settingsAutoLock1Hour,
-        '3 hours': l10n.settingsAutoLock3Hours,
-        '6 hours': l10n.settingsAutoLock6Hours,
-        '12 hours': l10n.settingsAutoLock12Hours,
-        '1 day': l10n.settingsAutoLock1Day,
-        'Never': l10n.settingsAutoLockNever,
-      }[value] ??
-      value;
-
   Future<void> _copyWalletAddress(String address) async {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
@@ -1759,7 +1741,8 @@ class _SecurityHubViewState extends State<SecurityHubView> {
         description: pinUnread
             ? l10n.securityStateNotRead
             : locksItself
-                ? _autoLockLabel(gate.settings.autoLockTime, l10n)
+                ? autoLockLabels(l10n)[gate.settings.autoLockTime] ??
+                    gate.settings.autoLockTime
                 : l10n.securityStateAutoLockOff,
         helper: !pinUnread && locksItself
             ? l10n.settingsAutoLockNotSignOutHint

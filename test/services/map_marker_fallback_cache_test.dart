@@ -268,7 +268,7 @@ void main() {
   );
 
   test(
-    'single and by-artwork TTL caches are withheld in IPFS fallback',
+    'marker cache and artwork relations are withheld in IPFS fallback',
     () async {
       final requests = <Uri>[];
       BackendApiService().setHttpClient(
@@ -283,16 +283,17 @@ void main() {
       final controller = MapDataController();
 
       expect(await controller.getArtMarkerById(markerId), isNotNull);
-      expect(await controller.getArtMarkersByArtwork(artworkId), hasLength(1));
+      expect(await controller.getArtMarkersForDirectTarget(artworkId),
+          hasLength(1));
       expect(requests, hasLength(2));
 
       enterIpfsFallback();
 
       expect(await controller.getArtMarkerById(markerId), isNull);
-      expect(await controller.getArtMarkersByArtwork(artworkId), isEmpty);
+      await expectLater(
+          controller.getArtMarkersForDirectTarget(artworkId), throwsStateError);
       expect(requests, hasLength(2));
       expect(controller.debugStats.markerByIdCacheHits, 0);
-      expect(controller.debugStats.markersByArtworkCacheHits, 0);
     },
   );
 
@@ -364,20 +365,27 @@ void main() {
   });
 
   for (final status in [429, 503]) {
-    test('direct relation preserves $status while ordinary reads stay safe',
-        () async {
+    final after = status == 429 ? 'waits out its window' : 'reads again';
+    test('direct relation preserves $status and $after', () async {
       var fail = true;
-      BackendApiService().setHttpClient(MockClient((request) async =>
-          fail ? http.Response('{}', status) : markerListResponse()));
+      var requests = 0;
+      BackendApiService().setHttpClient(MockClient((request) async {
+        requests++;
+        return fail ? http.Response('{}', status) : markerListResponse();
+      }));
       final controller = MapDataController();
       final id = '$artworkId-$status';
-      final ordinary = controller.getArtMarkersByArtwork(id);
-      await expectLater(
-          controller.getArtMarkersForDirectTarget(id), throwsA(anything));
-      expect(await ordinary, isEmpty);
-      if (status == 429) return; // Respect the path's rate-limit window.
+      final preserved = throwsA(isA<BackendApiRequestException>()
+          .having((error) => error.statusCode, 'statusCode', status));
+      await expectLater(controller.getArtMarkersForDirectTarget(id), preserved);
       fail = false;
-      expect(await controller.getArtMarkersByArtwork(id), hasLength(1));
+      if (status == 429) {
+        await expectLater(
+            controller.getArtMarkersForDirectTarget(id), preserved);
+        expect(requests, 1);
+        return;
+      }
+      expect(await controller.getArtMarkersForDirectTarget(id), hasLength(1));
     });
   }
 
@@ -385,7 +393,7 @@ void main() {
     enterIpfsFallback();
     await expectLater(
         MapDataController().getArtMarkersForDirectTarget(artworkId),
-        throwsA(anything));
+        throwsStateError);
   });
 
   test('direct artwork entry rechecks a withdrawn relation', () async {
@@ -398,10 +406,10 @@ void main() {
               headers: const {'content-type': 'application/json'});
     }));
     final controller = MapDataController();
-    expect(await controller.getArtMarkersByArtwork(artworkId), hasLength(1));
+    expect(
+        await controller.getArtMarkersForDirectTarget(artworkId), hasLength(1));
     listed = false;
     expect(await controller.getArtMarkersForDirectTarget(artworkId), isEmpty);
-    expect(await controller.getArtMarkersByArtwork(artworkId), isEmpty);
   });
 
   test('socket and local marker upserts are withheld in IPFS fallback',

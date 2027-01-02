@@ -389,6 +389,8 @@ PasskeyAppException _mapWebAuthnError(Object error) {
     if (value != null && value.isA<JSString>()) {
       name = (value as JSString).toDart;
     }
-  } catch (_) {}
+  } catch (_) {
+    // An unreadable browser error name uses the generic mapper below.
+  }
   return mapWebAuthnException(error, name: name);
 }

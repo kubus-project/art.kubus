@@ -34,25 +34,19 @@ String? _setDigestOrNull(Object? value) =>
 class SpatialMaskCounts {
   const SpatialMaskCounts({
     this.images,
-    this.regions,
     this.flagged,
-    this.addedMasks,
     this.excludedImages,
   });
 
   factory SpatialMaskCounts.fromJson(Map<String, dynamic> value) =>
       SpatialMaskCounts(
         images: _intOrNull(value['images']),
-        regions: _intOrNull(value['regions']),
         flagged: _intOrNull(value['flagged']),
-        addedMasks: _intOrNull(value['addedMasks']),
         excludedImages: _intOrNull(value['excludedImages']),
       );
 
   final int? images;
-  final int? regions;
   final int? flagged;
-  final int? addedMasks;
   final int? excludedImages;
 }
 

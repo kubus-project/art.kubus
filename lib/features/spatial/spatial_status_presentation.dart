@@ -54,14 +54,12 @@ extension SpatialStatusToneColor on SpatialStatusTone {
 class SpatialStatusPresentation {
   const SpatialStatusPresentation({
     required this.label,
-    required this.icon,
     required this.tone,
     this.progress,
     this.busy = false,
   });
 
   final String label;
-  final IconData icon;
   final SpatialStatusTone tone;
 
   /// Measured progress in 0..1, or null when no honest fraction exists.
@@ -89,7 +87,6 @@ class SpatialStatusPresentation {
     if (record.hasStaleResult) {
       return SpatialStatusPresentation(
         label: l10n.spatialLibraryStatusReprocessNeeded,
-        icon: Icons.update_rounded,
         tone: SpatialStatusTone.warning,
       );
     }
@@ -98,19 +95,16 @@ class SpatialStatusPresentation {
       case SpatialLibraryProcessingState.capturedPrivate:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusCaptured,
-          icon: Icons.camera_alt_outlined,
           tone: SpatialStatusTone.captured,
         );
       case SpatialLibraryProcessingState.waitingForProcessor:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusWaiting,
-          icon: Icons.hourglass_empty_rounded,
           tone: SpatialStatusTone.pending,
         );
       case SpatialLibraryProcessingState.uploading:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusUploading,
-          icon: Icons.cloud_upload_outlined,
           tone: SpatialStatusTone.active,
           progress: record.totalUploadBytes > 0
               ? (record.uploadedBytes / record.totalUploadBytes)
@@ -122,58 +116,44 @@ class SpatialStatusPresentation {
       case SpatialLibraryProcessingState.queued:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusQueued,
-          icon: Icons.schedule_rounded,
           tone: SpatialStatusTone.active,
           busy: true,
         );
       case SpatialLibraryProcessingState.processing:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusProcessing,
-          icon: Icons.memory_rounded,
           tone: SpatialStatusTone.active,
           busy: true,
         );
       case SpatialLibraryProcessingState.downloadingResult:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusDownloading,
-          icon: Icons.cloud_download_outlined,
           tone: SpatialStatusTone.active,
           busy: true,
         );
       case SpatialLibraryProcessingState.readyPrivate:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusReady,
-          icon: Icons.check_circle_outline_rounded,
           tone: SpatialStatusTone.positive,
         );
       case SpatialLibraryProcessingState.publishing:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusPublishing,
-          icon: Icons.publish_rounded,
           tone: SpatialStatusTone.active,
           busy: true,
         );
       case SpatialLibraryProcessingState.published:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusPublished,
-          icon: Icons.public_rounded,
           tone: SpatialStatusTone.positive,
         );
       case SpatialLibraryProcessingState.failedRetryable:
         return SpatialStatusPresentation(
           label: l10n.spatialLibraryStatusFailed,
-          icon: Icons.error_outline_rounded,
           tone: SpatialStatusTone.negative,
         );
     }
   }
-
-  /// The status of a persisted network compute request on its own.
-  static SpatialStatusPresentation forNetworkRequest(
-    AppLocalizations l10n,
-    SpatialNetworkRequestState state,
-  ) =>
-      _forNetworkRequest(l10n, state);
 
   static SpatialStatusPresentation _forNetworkRequest(
     AppLocalizations l10n,
@@ -183,69 +163,57 @@ class SpatialStatusPresentation {
         SpatialNetworkRequestState.networkRequested =>
           SpatialStatusPresentation(
             label: l10n.spatialNetworkStateRequested,
-            icon: Icons.hub_outlined,
             tone: SpatialStatusTone.pending,
           ),
         SpatialNetworkRequestState.searchingProvider =>
           SpatialStatusPresentation(
             label: l10n.spatialNetworkStateSearching,
-            icon: Icons.travel_explore_rounded,
             tone: SpatialStatusTone.pending,
             busy: true,
           ),
         SpatialNetworkRequestState.providerOffered => SpatialStatusPresentation(
             label: l10n.spatialNetworkStateOffered,
-            icon: Icons.handshake_outlined,
             tone: SpatialStatusTone.pending,
           ),
         SpatialNetworkRequestState.providerAccepted =>
           SpatialStatusPresentation(
             label: l10n.spatialNetworkStateAccepted,
-            icon: Icons.verified_outlined,
             tone: SpatialStatusTone.active,
           ),
         SpatialNetworkRequestState.queued => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusQueued,
-            icon: Icons.schedule_rounded,
             tone: SpatialStatusTone.active,
             busy: true,
           ),
         SpatialNetworkRequestState.processing => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusProcessing,
-            icon: Icons.memory_rounded,
             tone: SpatialStatusTone.active,
             busy: true,
           ),
         SpatialNetworkRequestState.verifying => SpatialStatusPresentation(
             label: l10n.spatialNetworkStateVerifying,
-            icon: Icons.fact_check_outlined,
             tone: SpatialStatusTone.active,
             busy: true,
           ),
         SpatialNetworkRequestState.downloading => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusDownloading,
-            icon: Icons.cloud_download_outlined,
             tone: SpatialStatusTone.active,
             busy: true,
           ),
         SpatialNetworkRequestState.complete => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusReady,
-            icon: Icons.check_circle_outline_rounded,
             tone: SpatialStatusTone.positive,
           ),
         SpatialNetworkRequestState.failed => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusFailed,
-            icon: Icons.error_outline_rounded,
             tone: SpatialStatusTone.negative,
           ),
         SpatialNetworkRequestState.expired => SpatialStatusPresentation(
             label: l10n.spatialNetworkStateExpired,
-            icon: Icons.timer_off_outlined,
             tone: SpatialStatusTone.warning,
           ),
         SpatialNetworkRequestState.cancelled => SpatialStatusPresentation(
             label: l10n.spatialNetworkStateCancelled,
-            icon: Icons.cancel_outlined,
             tone: SpatialStatusTone.neutral,
           ),
       };
@@ -261,23 +229,19 @@ class SpatialStatusPresentation {
             label: record.version == null
                 ? l10n.spatialLibraryPublic
                 : l10n.spatialLibraryVersionLabel(record.version!),
-            icon: Icons.public_rounded,
             tone: SpatialStatusTone.positive,
           ),
         SpatialLibraryPublicationState.publishing => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusPublishing,
-            icon: Icons.publish_rounded,
             tone: SpatialStatusTone.active,
             busy: true,
           ),
         SpatialLibraryPublicationState.failed => SpatialStatusPresentation(
             label: l10n.spatialLibraryStatusFailed,
-            icon: Icons.error_outline_rounded,
             tone: SpatialStatusTone.negative,
           ),
         SpatialLibraryPublicationState.private => SpatialStatusPresentation(
             label: l10n.spatialLibraryPrivate,
-            icon: Icons.lock_outline_rounded,
             tone: SpatialStatusTone.neutral,
           ),
       };

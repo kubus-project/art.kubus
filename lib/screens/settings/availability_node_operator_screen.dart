@@ -17,6 +17,7 @@ import '../../utils/kubus_date_format.dart';
 import '../../utils/kubus_family_tokens.dart';
 import '../../utils/node_state_presentation.dart';
 import '../../utils/wallet_action_guard.dart';
+import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/common/kubus_family_brand.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/common/kubus_problem_line.dart';
@@ -54,6 +55,11 @@ class _AvailabilityNodeOperatorBodyState
   int _expiresInDays = 90;
   int _section = 0;
   String? _loadedWallet;
+  int? _loadedEpoch;
+
+  /// Set when the session ended while a token was being made: true once the
+  /// account it was for is back.
+  bool Function()? _unseenTokenOwner;
   bool _initializedDefaultLabel = false;
 
   /// The tokens and the node's standing could not be read.
@@ -80,20 +86,29 @@ class _AvailabilityNodeOperatorBodyState
       _initializedDefaultLabel = true;
     }
     final wallet = _resolveWallet(listen: true);
-    if (wallet.isNotEmpty && wallet != _loadedWallet) {
+    final epoch = Provider.of<AvailabilityOperatorProvider>(context).epoch;
+    // A new session has an empty list: read it again once somebody is in.
+    if (wallet.isNotEmpty &&
+        (wallet != _loadedWallet ||
+            epoch != _loadedEpoch &&
+                context.read<ProfileProvider>().isSignedIn)) {
       _loadedWallet = wallet;
+      _loadedEpoch = epoch;
       _loadFailed = false;
       unawaited(_load(wallet));
     }
   }
 
   Future<void> _load(String wallet) async {
+    // Not during the build that asked for it: the provider announces at once.
+    await null;
+    if (!mounted) return;
+    final operator = context.read<AvailabilityOperatorProvider>();
+    final epoch = operator.epoch;
     try {
-      await context
-          .read<AvailabilityOperatorProvider>()
-          .loadTokens(walletAddress: wallet);
+      await operator.loadTokens(walletAddress: wallet);
     } catch (_) {
-      if (mounted && wallet == _loadedWallet) {
+      if (mounted && wallet == _loadedWallet && epoch == operator.epoch) {
         setState(() => _loadFailed = true);
       }
     }
@@ -121,9 +136,10 @@ class _AvailabilityNodeOperatorBodyState
         .trim();
   }
 
-  Future<void> _copyText(String value, String toast) async {
+  Future<void> _copyText(
+      String value, String toast, bool Function() sameAccount) async {
     await Clipboard.setData(ClipboardData(text: value));
-    if (!mounted) return;
+    if (!mounted || !sameAccount()) return;
     ScaffoldMessenger.of(context)
         .showKubusSnackBar(SnackBar(content: Text(toast)));
   }
@@ -153,6 +169,7 @@ class _AvailabilityNodeOperatorBodyState
     }
 
     final walletProvider = context.read<WalletProvider>();
+    final sameAccount = kubusSameAccount(context);
     if (!await WalletActionGuard.ensureAccountWallet(
       context: context,
       walletProvider: walletProvider,
@@ -163,7 +180,7 @@ class _AvailabilityNodeOperatorBodyState
     final signed = await walletProvider.ensureBackendSessionForActiveSigner(
       walletAddress: wallet,
     );
-    if (!mounted) return;
+    if (!mounted || !sameAccount()) return;
     if (!signed) {
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.availabilityNodeSigningRequiredToast)),
@@ -171,21 +188,21 @@ class _AvailabilityNodeOperatorBodyState
       return;
     }
 
+    final operator = context.read<AvailabilityOperatorProvider>();
+    final epoch = operator.epoch;
     try {
-      final created =
-          await context.read<AvailabilityOperatorProvider>().createToken(
-                label: _labelController.text,
-                walletAddress: wallet,
-                expiresInDays: _expiresInDays,
-              );
-      if (!mounted) return;
+      final created = await operator.createToken(
+        label: _labelController.text,
+        walletAddress: wallet,
+        expiresInDays: _expiresInDays,
+      );
+      if (!mounted || !sameAccount()) return;
       await showKubusDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) {
-          final snippet = context
-              .read<AvailabilityOperatorProvider>()
-              .buildEnvSnippet(token: created.token, walletAddress: wallet);
+          final snippet = operator.buildEnvSnippet(
+              token: created.token, walletAddress: wallet);
           var copied = false;
           return StatefulBuilder(
               builder: (dialogContext, setDialogState) => KubusAlertDialog(
@@ -238,6 +255,7 @@ class _AvailabilityNodeOperatorBodyState
                           unawaited(_copyText(
                             snippet,
                             l10n.availabilityNodeSnippetCopiedToast,
+                            sameAccount,
                           ));
                           Navigator.of(dialogContext).pop();
                         },
@@ -246,10 +264,11 @@ class _AvailabilityNodeOperatorBodyState
                   ));
         },
       );
-      if (!mounted) return;
-      context.read<AvailabilityOperatorProvider>().clearCreatedToken();
     } catch (_) {
-      if (!mounted) return;
+      if (mounted && epoch != operator.epoch) {
+        setState(() => _unseenTokenOwner = sameAccount);
+      }
+      if (!mounted || !sameAccount()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.availabilityNodeCreateFailedToast)),
       );
@@ -258,6 +277,7 @@ class _AvailabilityNodeOperatorBodyState
 
   Future<void> _revokeToken(AvailabilityOperatorTokenRecord token) async {
     final wallet = _resolveWallet();
+    final sameAccount = kubusSameAccount(context);
     final confirmed = await showKubusDialog<bool>(
       context: context,
       builder: (context) => KubusAlertDialog(
@@ -285,7 +305,7 @@ class _AvailabilityNodeOperatorBodyState
           );
     } catch (_) {
       // Said aloud: a token that still works must not look revoked.
-      if (!mounted) return;
+      if (!mounted || !sameAccount()) return;
       ScaffoldMessenger.of(context).showKubusSnackBar(
         SnackBar(content: Text(l10n.availabilityNodeRevokeFailedToast)),
       );
@@ -468,6 +488,8 @@ class _AvailabilityNodeOperatorBodyState
           const SizedBox(height: KubusSpace.s21),
           NodeHeading(l10n.availabilityNodeExistingTokensTitle),
           const SizedBox(height: KubusSpace.s8),
+          if (_unseenTokenOwner?.call() ?? false)
+            Text(l10n.availabilityNodeUnseenTokenHint, style: type.body),
           if (_loadFailed)
             KubusProblemLine(
               l10n.commonDidNotLoad,

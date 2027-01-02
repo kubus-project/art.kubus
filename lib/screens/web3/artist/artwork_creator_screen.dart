@@ -45,15 +45,8 @@ import 'artwork_ar_manager_screen.dart';
 
 class ArtworkCreatorScreen extends StatefulWidget implements KubusIslandAware {
   final String draftId;
-  final VoidCallback? onCreated;
-  final bool forceDraftOnly;
 
-  const ArtworkCreatorScreen({
-    super.key,
-    required this.draftId,
-    this.onCreated,
-    this.forceDraftOnly = false,
-  });
+  const ArtworkCreatorScreen({super.key, required this.draftId});
 
   @override
   State<ArtworkCreatorScreen> createState() => _ArtworkCreatorScreenState();
@@ -549,7 +542,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
     try {
       context.read<AppRefreshProvider>().triggerPortfolio();
-    } catch (_) {}
+    } catch (_) {
+      // The created artwork stays valid if this optional refresh fails.
+    }
 
     if (inviteResult != null) {
       messenger.showKubusSnackBar(SnackBar(content: Text(inviteResult)));
@@ -681,7 +676,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         seriesName: seriesName,
         seriesDescription: seriesDescription,
         totalSupply: supply,
-        rarity: CollectibleRarity.rare,
         type: CollectibleType.nft,
         mintPrice: mintPrice,
         royaltyPercentage: royalty,
@@ -721,10 +715,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
   }
 
   void _done(ArtworkDraftsProvider drafts, Artwork created) {
-    if (widget.onCreated != null) {
-      widget.onCreated!.call();
-      return;
-    }
     _creatorRouteLeaving = true;
     final shellScope = DesktopShellScope.of(context);
     if (shellScope != null) {
@@ -954,7 +944,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final type = KubusFamilyType.of(context);
     final colors = KubusFamilyColors.of(context);
     final wide = KubusGrid.of(context).isDesktop;
-    final forced = widget.forceDraftOnly;
     final busy = draft.isSubmitting;
     final collab = AppConfig.isFeatureEnabled('collabInvites');
     final invites = draft.collaborationInvites.length;
@@ -982,13 +971,9 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
         SettingsCheck(
           key: const Key('creator_keep_draft'),
           title: l10n.artworkCreatorKeepDraft,
-          help: !forced
-              ? l10n.artworkCreatorKeepDraftHelp
-              : (AppConfig.web3Enabled
-                  ? l10n.artworkCreatorDraftOnlyDao
-                  : l10n.artworkCreatorDraftOnlyUntilApproval),
-          value: forced || !draft.isPublic,
-          onChanged: forced || busy
+          help: l10n.artworkCreatorKeepDraftHelp,
+          value: !draft.isPublic,
+          onChanged: busy
               ? null
               : (v) => drafts.updateBasics(
                     draftId: widget.draftId,
@@ -1158,35 +1143,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
           ),
         ),
         const SizedBox(height: KubusSpace.s21),
-        _pair(
+        CreatorFieldPair(
           coordinate(_latController, l10n.artworkCreatorLatitude),
           coordinate(_lngController, l10n.artworkCreatorLongitude),
         ),
       ],
     ];
   }
-
-  /// Two short fields side by side, or one under the other when narrow.
-  Widget _pair(Widget first, Widget second) => LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(300)
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      first,
-                      const SizedBox(height: KubusSpace.s21),
-                      second,
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: first),
-                      const SizedBox(width: KubusSpace.s13),
-                      Expanded(child: second),
-                    ],
-                  ),
-      );
 
   // ---------------------------------------------------------------------------
   // Step 3: publish
@@ -1388,7 +1351,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
           maxLines: 3,
         ),
         gap,
-        _pair(
+        CreatorFieldPair(
           field(
             _nftSupplyController,
             l10n.artworkEditionSizeLabel,
@@ -1675,11 +1638,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final collab = AppConfig.isFeatureEnabled('collabInvites') &&
         context.read<ProfileProvider>().isSignedIn &&
         created.id.isNotEmpty;
-    Widget action(String label, KubusGlyph icon, VoidCallback onPressed) =>
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: CreatorLink(label: label, icon: icon, onPressed: onPressed),
-        );
     return [
       Semantics(
         liveRegion: true,
@@ -1731,13 +1689,13 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
       ),
       const SizedBox(height: KubusSpace.s21),
       if (draft.arEnabled)
-        action(
+        CreatorLink.leading(
           l10n.artworkCreatorManageAr,
           KubusGlyph.scan,
           () => unawaited(_openArManager(created.id)),
         ),
       if (edition)
-        action(
+        CreatorLink.leading(
           l10n.artworkCreatorCreateEditionSeries,
           KubusGlyph.token,
           () => unawaited(_mintNftForCreated(draft: draft)),
@@ -1771,7 +1729,7 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
     final l10n = AppLocalizations.of(context)!;
     final wide = KubusGrid.of(context).isDesktop;
     final step = draft.currentStep;
-    final toDraft = widget.forceDraftOnly || !draft.isPublic;
+    final toDraft = !draft.isPublic;
     // What the last press said wins over an older publish error.
     final problem = _problem ?? draft.submitError;
 
@@ -1863,11 +1821,6 @@ class _ArtworkCreatorScreenState extends State<ArtworkCreatorScreen> {
 
         if (!_didInitFromDraft) {
           _applyDraftToControllers(draft);
-          if (widget.forceDraftOnly && draft.isPublic) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              drafts.updateBasics(draftId: widget.draftId, isPublic: false);
-            });
-          }
           _didInitFromDraft = true;
         }
 

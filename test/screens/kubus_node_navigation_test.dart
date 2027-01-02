@@ -6,7 +6,6 @@ import 'package:art_kubus/widgets/common/kubus_cube.dart';
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/providers/kubus_node_provider.dart';
 import 'package:art_kubus/screens/node/kubus_node_screen.dart';
-import 'package:art_kubus/utils/kubus_color_roles.dart';
 import 'package:art_kubus/utils/kubus_labs_feature.dart';
 import 'package:art_kubus/widgets/common/kubus_labs_adornment.dart';
 import 'package:art_kubus/widgets/navigation/kubus_place.dart';
@@ -60,19 +59,6 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
-  });
-
-  group('Labs identity', () {
-    test('KubusLabsFeature.node: key, route, glyph, accent', () {
-      const node = KubusLabsFeature.node;
-      expect(node.screenKey, 'kubus_node');
-      expect(node.route, '/kubus-node');
-      expect(node.accent(KubusColorRoles.dark),
-          KubusColorRoles.dark.web3NodeAccent);
-      expect(kubusLabsFeatureForRoute('/kubus-node'), node);
-      expect(kubusLabsFeatureForScreenKey('node'), node);
-      expect(kubusLabsFeatureForScreenKey('kubus-node'), node);
-    });
   });
 
   group('the island', () {

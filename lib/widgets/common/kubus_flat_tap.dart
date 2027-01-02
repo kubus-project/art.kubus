@@ -136,26 +136,17 @@ class _RenderTintBleed extends RenderShiftedBox {
   }
 }
 
-/// Keeps a narrow control pressable across [width] px while it takes only its
+/// Keeps a narrow control pressable across 44 px while it takes only its
 /// own width in the layout.
 class KubusPressRoom extends SingleChildRenderObjectWidget {
-  const KubusPressRoom({super.key, this.width = 44, super.child});
-
-  final double width;
+  const KubusPressRoom({super.key, super.child});
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderPressRoom(width);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderPressRoom).room = width;
+  RenderObject createRenderObject(BuildContext context) => _RenderPressRoom();
 }
 
 class _RenderPressRoom extends RenderProxyBox {
-  _RenderPressRoom(this.room);
-
-  double room;
+  static const double room = 44;
 
   /// The room before this control ends half-way to the one beside it: the
   /// visible edge of a neighbour never answers for this one.

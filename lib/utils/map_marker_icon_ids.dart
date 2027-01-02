@@ -64,13 +64,9 @@ class MapMarkerIconIds {
     required String markerId,
     required int coverHash,
     required bool isDark,
-    required bool selected,
     String flagKey = '',
   }) {
     return 'mc_${markerId}_${coverHash.toRadixString(36)}'
-        '_${selected ? 'sel_' : ''}${isDark ? 'd' : 'l'}${_flagSuffix(flagKey)}';
+        '_${isDark ? 'd' : 'l'}${_flagSuffix(flagKey)}';
   }
-
-  /// True for ids produced by [markerCover].
-  static bool isCover(String iconId) => iconId.startsWith('mc_');
 }

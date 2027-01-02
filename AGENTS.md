@@ -81,10 +81,8 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
   required only for wallet-scoped actions. Target: the full wallet-optional account
   architecture (for example institution applications without a wallet signature) is a 0.9
   item; do not remove a wallet requirement that the code still enforces.
-- Brand names are written in lower case and the word `kubus` is always bold italic (see
-  the wordmark convention below).
-- New UI adds no eyebrow labels, pills, mono captions, gradients or glass. Target:
-  not yet enforced by lints or review tooling.
+- Brand names follow the [kubus family wordmark](docs/DESIGN_SYSTEM.md#kubus-family-wordmark).
+- New UI follows the [Design system](docs/DESIGN_SYSTEM.md).
 - Reduced motion must look right: inspect that mode first.
 
 ## Essential guardrails
@@ -97,12 +95,12 @@ commit env files, key files or dumps; test fixtures use obviously fake values.
 - Use shared theme, semantic color, typography, spacing and border tokens. Domain
   models contain no UI colors. Preserve desktop/mobile feature and permission parity.
 - Use `BackendApiService`, `StorageConfig.resolveUrl(raw)`, `MediaUrlResolver`,
-  `ArtworkMediaResolver`, safe avatar helpers and established AR services. No inline
+  `ArtworkMediaResolver`, `AvatarWidget` and established AR services. No inline
   gateway construction. Keep local cache and read-only public-snapshot behavior; see
   Architecture.
-- Map sources/layers go through `MapLayersManager`; camera/selection go through
-  `KubusMapController`. Preserve style epochs, bounded cover work, selected markers,
-  map session memory and gesture/engagement semantics. No parallel map architecture.
+- Map work follows the [Map system](docs/map-system.md). Preserve style epochs, bounded
+  cover work, selected markers, map session memory and gesture/engagement semantics. No
+  parallel map architecture.
 - Public entities retain canonical stable IDs, real renderer status codes and exact
   client continuation. Artwork authorship, contribution/ownership and provenance
   are separate. Preserve guest discovery and protected-action auth continuation.
@@ -139,28 +137,14 @@ or measured engineering knowledge merely to reduce a file count.
   Flutter; `pubspec.yaml` accepts Dart `>=3.6.0 <4.0.0` and pins no Dart patch version.
 - In a fresh checkout run `flutter pub get` before formatting; format only the files you
   changed.
-- Regenerating localization removes the hand-kept `_supportedLocaleName` guard in
-  `lib/l10n/app_localizations.dart`: put it back.
+- Regenerating localization has extra steps: see
+  [Coding expectations](CONTRIBUTING.md#8-coding-expectations).
 - A test file named `*host.dart` hangs Flutter browser test suites; use `*_test.dart`.
 
 ## Family shell
 
-Use `KubusPage`, `KubusIslandMetrics`, `KubusSquareTitle` and `KubusIcon` for
-family screens. Read the shared family tokens and keep the island clear.
-The family switcher uses `KubusFamilyWord` for drawn marks and sentinel's eyes.
-The following convention governs authored text.
-
-## Official wordmark convention
-
-Official wordmarks are art.***kubus***, ***kubus*** and ***kubus*** Node: only `kubus` is bold
-italic; `art.` and capitalized `Node` are regular upright. Brand names are otherwise written
-in lower case. In authored product copy the word `kubus` is always bold italic, in headers,
-brand compositions and running text alike, rendered through `KubusFamilyBrandText`; technical
-identifiers (URLs, package ids, signing values, user content) retain exact spelling. The design
-system says the same in its "kubus family wordmark" and "Brand Identity" sections. Future
-frontend, redesign and branding work must preserve the [canonical wordmark
-specification](docs/DESIGN_SYSTEM.md#brand-identity--wordmark-typography), including genuine
-font faces, responsive alignment and one combined accessible name.
+Use [Navigation](docs/DESIGN_SYSTEM.md#navigation) for the shell and drawn family marks,
+and [kubus family wordmark](docs/DESIGN_SYSTEM.md#kubus-family-wordmark) for text.
 
 ## Keeping this file true
 

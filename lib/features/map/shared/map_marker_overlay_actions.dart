@@ -45,7 +45,6 @@ List<MarkerOverlayActionSpec> markerSocialCounts(
       icon: likes ? Icons.favorite_border : Icons.comment_outlined,
       label: '$count',
       isActive: false,
-      activeColor: color,
       semanticsLabel: likes
           ? l.communityPostLikesCount(count)
           : l.commonCommentsCount(count),
@@ -105,7 +104,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
   VoidCallback? onEngagementChanged,
 }) {
   final l10n = AppLocalizations.of(context)!;
-  final scheme = Theme.of(context).colorScheme;
   final artworkProvider = context.read<ArtworkProvider>();
   final actions = <MarkerOverlayActionSpec>[];
 
@@ -128,7 +126,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         id: 'marker_claim',
         label: l10n.mapMarkerClaimButton,
         isActive: false,
-        activeColor: baseColor,
         tooltip: l10n.mapMarkerClaimButton,
         semanticsLabel: l10n.mapMarkerClaimButton,
         onTap: onClaimTap,
@@ -142,7 +139,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
       id: 'marker_share',
       label: l10n.commonShare,
       isActive: false,
-      activeColor: baseColor,
       tooltip: l10n.commonShare,
       semanticsLabel: l10n.commonShare,
       onTap: () => ShareService()
@@ -175,7 +171,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         icon: Icons.navigation_outlined,
         label: l10n.commonNavigate,
         isActive: false,
-        activeColor: baseColor,
         tooltip: l10n.commonGetDirections,
         semanticsLabel: l10n.artDetailNavigateToTitle(title),
         onTap: () => unawaited(destination.showNavigationOptions(context)),
@@ -197,7 +192,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
         label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
         isActive: isSaved,
-        activeColor: baseColor,
         tooltip: l10n.commonSave,
         id: 'marker_event_save',
         semanticsLabel: isSaved ? l10n.commonSavedToast : l10n.commonSave,
@@ -226,7 +220,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           icon: Icons.share_outlined,
           label: l10n.commonShare,
           isActive: false,
-          activeColor: baseColor,
           tooltip: l10n.commonShare,
           id: 'marker_event_share',
           semanticsLabel: l10n.commonShare,
@@ -249,7 +242,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
         label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
         isActive: isSaved,
-        activeColor: baseColor,
         tooltip: l10n.commonSave,
         id: 'marker_exhibition_save',
         semanticsLabel: isSaved ? l10n.commonSavedToast : l10n.commonSave,
@@ -278,7 +270,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           icon: Icons.share_outlined,
           label: l10n.commonShare,
           isActive: false,
-          activeColor: baseColor,
           tooltip: l10n.commonShare,
           id: 'marker_exhibition_share',
           semanticsLabel: l10n.commonShare,
@@ -316,7 +307,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
         label: isSaved ? l10n.commonSavedToast : l10n.commonSave,
         isActive: isSaved,
-        activeColor: baseColor,
         tooltip: isSaved
             ? l10n.institutionRemoveSavedActionTooltip
             : l10n.institutionSaveActionTooltip,
@@ -358,7 +348,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
             ? ''
             : '${artwork.commentsCount}',
         isActive: false,
-        activeColor: baseColor,
         semanticsLabel: artwork.reportedCommentsCount == null
             ? l10n.commonComments
             : l10n.commonCommentsCount(artwork.commentsCount),
@@ -387,7 +376,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           : Icons.bookmark_border,
       label: l10n.commonSave,
       isActive: artwork.isFavoriteByCurrentUser || artwork.isFavorite,
-      activeColor: baseColor,
       tooltip: l10n.commonSave,
       id: 'marker_save',
       semanticsLabel: l10n.commonSave,
@@ -416,7 +404,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
         icon: Icons.share_outlined,
         label: l10n.commonShare,
         isActive: false,
-        activeColor: baseColor,
         tooltip: l10n.commonShare,
         id: 'marker_share',
         semanticsLabel: l10n.commonShare,
@@ -436,7 +423,6 @@ List<MarkerOverlayActionSpec> buildMarkerOverlayActions({
           artwork.isLikedByCurrentUser ? Icons.favorite : Icons.favorite_border,
       label: artwork.reportedLikesCount == null ? '' : '${artwork.likesCount}',
       isActive: artwork.isLikedByCurrentUser,
-      activeColor: scheme.error,
       tooltip: l10n.commonLikes,
       id: 'marker_like',
       showLabelWhenCompact: artwork.reportedLikesCount != null,

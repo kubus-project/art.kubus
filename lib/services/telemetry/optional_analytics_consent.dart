@@ -89,7 +89,9 @@ class OptionalAnalyticsConsent extends ChangeNotifier {
         ? Future<void>.sync(operation)
         : previous.then((_) => operation());
     // Keep the chain usable after a failed platform operation.
-    _pending = next.catchError((Object _) {});
+    _pending = next.catchError((Object _) {
+      // A failed operation does not poison later serialized consent changes.
+    });
     return _pending!;
   }
 
@@ -163,7 +165,9 @@ class OptionalAnalyticsConsent extends ChangeNotifier {
         // Compatibility only: this key is never read as a permission grant.
         try {
           await prefs.setBool('enableAnalytics', value);
-        } catch (_) {}
+        } catch (_) {
+          // The primary consent receipt is authoritative; this key is legacy.
+        }
       } catch (_) {
         if (_generation == operationGeneration) _apply(false);
       }

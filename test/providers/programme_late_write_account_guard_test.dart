@@ -72,6 +72,11 @@ class _Api extends Fake implements BackendApiService {
       unlinked.future;
 
   @override
+  Future<Map<String, dynamic>> upsertExhibitionPoap(
+          String exhibitionId, Map<String, dynamic> payload) async =>
+      <String, dynamic>{};
+
+  @override
   Future<ExhibitionPoapStatus?> claimExhibitionPoap(
     String exhibitionId, {
     String? attendanceMarkerId,
@@ -201,14 +206,39 @@ void main() {
   });
 
   test('a late badge read leaves the newer read loading', () async {
-    final first = provider.fetchExhibitionPoap('x', force: true);
+    final first = provider.fetchExhibitionPoap('x');
     provider.clearAccountScopedState();
-    final second = provider.fetchExhibitionPoap('x', force: true);
+    final second = provider.fetchExhibitionPoap('x');
     api.badges.first.complete(null);
     await first;
     expect(provider.isPoapLoading, isTrue);
     api.badges.last.complete(null);
     await second;
     expect(provider.isPoapLoading, isFalse);
+  });
+  test('a badge read that began before a claim does not undo it', () async {
+    final read = provider.fetchExhibitionPoap('x');
+    final claim = provider.claimExhibitionPoap('x');
+    api.claimed.complete(ExhibitionPoapStatus.fromJson(_poap));
+    await claim;
+    api.badges.single.complete(ExhibitionPoapStatus.fromJson(
+        <String, dynamic>{..._poap, 'claimed': false}));
+    expect((await read)?.claimed, isTrue);
+    expect(provider.poapStatusFor('x')?.claimed, isTrue);
+  });
+
+  test('a failed refresh after a badge write keeps the next account\'s badge',
+      () async {
+    final write = provider.upsertExhibitionPoap('x', <String, dynamic>{});
+    while (api.badges.isEmpty) {
+      await pumpEventQueue();
+    }
+    await _switch(provider);
+    final next = provider.fetchExhibitionPoap('x');
+    api.badges.last.complete(ExhibitionPoapStatus.fromJson(_poap));
+    await next;
+    api.badges.first.completeError(StateError('outage'));
+    await write;
+    expect(provider.poapStatusFor('x'), isNotNull);
   });
 }

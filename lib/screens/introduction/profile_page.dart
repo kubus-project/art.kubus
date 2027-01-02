@@ -142,22 +142,21 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void didUpdateWidget(ProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sync(_name, oldWidget.initialName, widget.initialName);
-    _sync(_username, oldWidget.initialUsername, widget.initialUsername);
-    _sync(_about, oldWidget.initialAbout, widget.initialAbout);
-    _sync(_practice, oldWidget.initialPractice, widget.initialPractice);
-    _sync(_years, oldWidget.initialYears, widget.initialYears);
-    _sync(_website, oldWidget.initialWebsite, widget.initialWebsite);
-  }
-
-  void _sync(TextEditingController controller, String oldValue, String value) {
-    if (oldValue == value || controller.text == value) return;
-    // Typed words stay when the account's own ones arrive late.
-    if (widget.draft != null && controller.text != oldValue) return;
-    controller.value = TextEditingValue(
-      text: value,
-      selection: TextSelection.collapsed(offset: value.length),
-    );
+    syncIntroductionField(_name, oldWidget.initialName, widget.initialName,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(
+        _username, oldWidget.initialUsername, widget.initialUsername,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(_about, oldWidget.initialAbout, widget.initialAbout,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(
+        _practice, oldWidget.initialPractice, widget.initialPractice,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(_years, oldWidget.initialYears, widget.initialYears,
+        hasDraft: widget.draft != null);
+    syncIntroductionField(
+        _website, oldWidget.initialWebsite, widget.initialWebsite,
+        hasDraft: widget.draft != null);
   }
 
   @override

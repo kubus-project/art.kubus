@@ -121,7 +121,9 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
     if (controller != null) {
       try {
         await controller.stop();
-      } catch (_) {}
+      } catch (_) {
+        // Manual entry remains available if the camera cannot stop.
+      }
     }
     if (!mounted) return;
     setState(() => _stage = _PairingStage.manual);
@@ -194,7 +196,9 @@ class _NodePairingScreenState extends State<NodePairingScreen> {
     if (controller != null) {
       try {
         await controller.stop();
-      } catch (_) {}
+      } catch (_) {
+        // The scanned payload is still handled if the camera cannot stop.
+      }
     }
     if (!mounted || epoch != _epoch) return;
     try {

@@ -219,7 +219,6 @@ class _FlatPostCard extends StatelessWidget {
         if (post.originalPost != null)
           _RepostInnerCard(
             post: post.originalPost!,
-            accentColor: card.accentColor,
             onOpenPostDetail: card.onOpenPostDetail,
             onOpenPostMedia:
                 card.quotedMediaOpeningFor(context, post.originalPost!),
@@ -433,7 +432,6 @@ class _ProfilePostRow extends StatelessWidget {
               if (isRepost && post.originalPost != null)
                 _RepostInnerCard(
                   post: post.originalPost!,
-                  accentColor: card.accentColor,
                   onOpenPostDetail: card.onOpenPostDetail,
                   onOpenPostMedia:
                       card.quotedMediaOpeningFor(context, post.originalPost!),
@@ -605,8 +603,7 @@ class _FlatPostHeader extends StatelessWidget {
         card.desktopPostOpening ||
         card.flatPostDetail;
     final openProfile = card.onOpenProfileIdentity == null
-        ? (card.onOpenAuthorProfile ??
-            () => openProfileIdentity(context, identity))
+        ? () => openProfileIdentity(context, identity)
         : () => card.onOpenProfileIdentity!(identity);
     // The same warm-up the old author row did: a visible author's profile is
     // fetched in the background, and a tap asks for the fuller package first.
@@ -746,7 +743,6 @@ class _FlatPostAuthor extends StatelessWidget {
     final avatar = KubusIdentityAvatar.fromIdentity(
       identity,
       radius: large ? 27.5 : 17,
-      allowFabricatedFallback: true,
       fetchMissingAvatar: false,
       // Avatars are squares (contract 12).
       cornerRadiusFactor: 0,

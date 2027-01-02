@@ -253,7 +253,6 @@ extension _Visit on _ArtworkDetailState {
       context,
       page: page,
       title: AppLocalizations.of(context)!.foundTitle,
-      phonePageOwnsIsland: true,
     ));
   }
 

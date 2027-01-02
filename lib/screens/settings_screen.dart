@@ -58,6 +58,7 @@ import 'web3/wallet/wallet_backup_protection_screen.dart';
 import 'auth/sign_in_screen.dart';
 import 'security/two_step_manage_screen.dart';
 import 'security/two_step_setup_screen.dart';
+import '../widgets/security/security_hub_view.dart';
 import '../../config/config.dart';
 import '../providers/locale_provider.dart';
 import '../utils/wallet_backup_status.dart';
@@ -107,15 +108,6 @@ class SettingsScreen extends StatefulWidget {
   final String? initialPage;
   final bool desktop;
   final bool embeddedInShell;
-
-  @visibleForTesting
-  static bool showsInfrastructureGroup({
-    required bool hasAccountContext,
-    required bool devControls,
-    required bool wallet,
-    required bool availabilityNodes,
-  }) =>
-      hasAccountContext && (devControls || wallet || availabilityNodes);
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -234,17 +226,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       mounted && !_changing && generation == _generation;
 
   Future<T?> _accountDialog<T>(
-      {required BuildContext context,
-      required WidgetBuilder builder,
-      bool barrierDismissible = true}) async {
+      {required BuildContext context, required WidgetBuilder builder}) async {
     final generation = _generation;
     Route<dynamic>? route;
     try {
       return await showKubusDialog<T>(
           context: context,
-          useBackdropFilterOverride: false,
           barrierColor: settingsBarrier(context),
-          barrierDismissible: barrierDismissible,
           builder: (ctx) {
             route = ModalRoute.of(ctx);
             if (route != null) _accountDialogs.add(route!);

@@ -70,6 +70,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   /// page. List payloads omit detail-only fields, so callers that need the full
   /// record must still fetch even though `_byId` already has an entry.
   final Set<String> _detailHydratedIds = <String>{};
+  final RecordVersions _badgeVersions = RecordVersions();
   final Map<String, ExhibitionPoapStatus> _poapByExhibitionId =
       <String, ExhibitionPoapStatus>{};
   final Map<String, List<KubusEvent>> _programEventsByExhibitionId =
@@ -97,7 +98,6 @@ class ExhibitionsProvider extends ChangeNotifier {
 
   /// The read of [loadMyCurrentExhibitions].
   List<Exhibition> get myCurrentExhibitions => List.unmodifiable(_myCurrent);
-  Exhibition? get selectedExhibition => _selected;
   Exhibition? exhibitionById(String id) => _byId[id.trim()];
 
   /// Adds a public SSR presentation to the existing exhibition cache without
@@ -199,14 +199,7 @@ class ExhibitionsProvider extends ChangeNotifier {
   Future<void> loadExhibitions({
     bool refresh = false,
     bool mine = false,
-    String? eventId,
-    String? from,
-    String? to,
-    double? lat,
-    double? lng,
-    double? radiusKm,
     int limit = 20,
-    int offset = 0,
   }) async {
     final epoch = _accountEpoch;
     _setFlag(mine ? _Flag.myList : _Flag.list, true);
@@ -214,15 +207,8 @@ class ExhibitionsProvider extends ChangeNotifier {
     if (mine) _myExhibitionsError = null;
     try {
       final next = await _api.listExhibitions(
-        eventId: eventId,
         mine: mine,
-        from: from,
-        to: to,
-        lat: lat,
-        lng: lng,
-        radiusKm: radiusKm,
         limit: limit,
-        offset: offset,
       );
       // The response belongs to an account that has since signed out.
       if (epoch != _accountEpoch) return;
@@ -347,16 +333,9 @@ class ExhibitionsProvider extends ChangeNotifier {
     if (id.trim().isEmpty) return;
     try {
       await _api.recordExhibitionView(id, source: source);
-    } catch (_) {}
-  }
-
-  void selectExhibition(String? exhibitionId) {
-    if (exhibitionId == null) {
-      _selected = null;
-    } else {
-      _selected = _byId[exhibitionId];
+    } catch (_) {
+      // View counting is best effort and does not change the opened page.
     }
-    notifyListeners();
   }
 
   /// Creates an exhibition. Instrumented here, at the domain success boundary,
@@ -722,19 +701,16 @@ class ExhibitionsProvider extends ChangeNotifier {
     }
   }
 
-  Future<ExhibitionPoapStatus?> fetchExhibitionPoap(
-    String exhibitionId, {
-    bool force = false,
-  }) async {
-    if (!force && _poapByExhibitionId.containsKey(exhibitionId)) {
-      return _poapByExhibitionId[exhibitionId];
-    }
-
+  Future<ExhibitionPoapStatus?> fetchExhibitionPoap(String exhibitionId) async {
     final epoch = _accountEpoch;
+    final version = _badgeVersions.of(exhibitionId);
     _setFlag(_Flag.poapLoading, true);
     try {
       final status = await _api.getExhibitionPoap(exhibitionId);
       if (epoch != _accountEpoch) return null;
+      if (version != _badgeVersions.of(exhibitionId)) {
+        return _poapByExhibitionId[exhibitionId];
+      }
       if (status != null) {
         _poapByExhibitionId[exhibitionId] = status;
         notifyListeners();
@@ -758,10 +734,16 @@ class ExhibitionsProvider extends ChangeNotifier {
     try {
       await _api.upsertExhibitionPoap(exhibitionId, payload);
       if (epoch != _accountEpoch) return;
+      _badgeVersions.advance(exhibitionId);
+      final version = _badgeVersions.of(exhibitionId);
       // Refresh cached status so detail pages show the new config.
       try {
-        await fetchExhibitionPoap(exhibitionId, force: true);
+        await fetchExhibitionPoap(exhibitionId);
       } catch (_) {
+        if (epoch != _accountEpoch ||
+            version != _badgeVersions.of(exhibitionId)) {
+          return;
+        }
         _poapByExhibitionId.remove(exhibitionId);
         notifyListeners();
       }
@@ -798,29 +780,6 @@ class ExhibitionsProvider extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>?> createScanHandoffToken({
-    required String exhibitionId,
-    required String markerId,
-    required String proofSource,
-  }) async {
-    try {
-      final response = await _api.createScanHandoffToken(
-        markerId: markerId,
-        subjectType: 'exhibition',
-        subjectId: exhibitionId,
-        proofSource: proofSource,
-      );
-      final payload = response['data'];
-      if (payload is Map<String, dynamic>) return payload;
-      if (payload is Map) return Map<String, dynamic>.from(payload);
-      return null;
-    } catch (e) {
-      _error = e.toString();
-      notifyListeners();
-      rethrow;
-    }
-  }
-
   Future<ExhibitionPoapStatus?> claimExhibitionPoap(
     String exhibitionId, {
     String? attendanceMarkerId,
@@ -839,6 +798,7 @@ class ExhibitionsProvider extends ChangeNotifier {
       );
       if (epoch != _accountEpoch) return null;
       if (status != null) {
+        _badgeVersions.advance(exhibitionId);
         _poapByExhibitionId[exhibitionId] = status;
         notifyListeners();
       }

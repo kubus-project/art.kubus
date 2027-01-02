@@ -152,18 +152,6 @@ class ArtMarker {
     return MediaUrlResolver.resolve(modelURL);
   }
 
-  /// Get fallback URL if primary fails
-  String? getFallbackURL() {
-    if (storageProvider == StorageProvider.hybrid &&
-        modelCID != null &&
-        modelURL != null &&
-        modelURL!.isNotEmpty) {
-      return MediaUrlResolver.resolve(modelURL);
-    }
-
-    return null;
-  }
-
   /// Whether the marker has a meaningful coordinate (filters out null-island defaults).
   bool get hasValidPosition {
     final nearNullIsland =
@@ -252,8 +240,8 @@ class ArtMarker {
       name: map['name']?.toString() ?? '',
       description: map['description']?.toString() ?? '',
       position: LatLng(
-        _parseDouble(map['latitude'] ?? map['lat'], 0),
-        _parseDouble(map['longitude'] ?? map['lng'], 0),
+        number(map['latitude'] ?? map['lat'], 0),
+        number(map['longitude'] ?? map['lng'], 0),
       ),
       artworkId: map['artworkId']?.toString(),
       type: markerType,
@@ -264,7 +252,7 @@ class ArtMarker {
         (e) => e.name == map['storageProvider'],
         orElse: () => StorageProvider.hybrid,
       ),
-      scale: _parseDouble(map['scale'], 1.0),
+      scale: number(map['scale'], 1.0),
       rotation: rotation,
       enableAnimation: _parseBool(map['enableAnimation'], false),
       animationName: map['animationName']?.toString(),
@@ -281,9 +269,9 @@ class ArtMarker {
           ownerWalletAddress ??
           'system',
       ownerWalletAddress: ownerWalletAddress,
-      viewCount: _parseInt(map['viewCount'], 0),
-      interactionCount: _parseInt(map['interactionCount'], 0),
-      activationRadius: _parseDouble(map['activationRadius'], 50.0),
+      viewCount: _parseInt(map['viewCount']),
+      interactionCount: _parseInt(map['interactionCount']),
+      activationRadius: number(map['activationRadius'], 50.0),
       requiresProximity: _parseBool(map['requiresProximity'], true),
       isPublic: _parseBool(map['isPublic'], true),
       isActive: _parseBool(map['isActive'] ?? map['is_active'], true),
@@ -303,24 +291,13 @@ class ArtMarker {
     String? artworkId,
     ArtMarkerType? type,
     String? category,
-    String? modelCID,
-    String? modelURL,
-    StorageProvider? storageProvider,
     double? scale,
-    Map<String, double>? rotation,
-    bool? enableAnimation,
-    String? animationName,
-    bool? enablePhysics,
-    bool? enableInteraction,
     Map<String, dynamic>? metadata,
-    List<ExhibitionSummaryDto>? exhibitionSummaries,
     List<String>? tags,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
     String? ownerWalletAddress,
-    int? viewCount,
-    int? interactionCount,
     double? activationRadius,
     bool? requiresProximity,
     bool? isPublic,
@@ -336,24 +313,24 @@ class ArtMarker {
       artworkId: artworkId ?? this.artworkId,
       type: type ?? this.type,
       category: category ?? this.category,
-      modelCID: modelCID ?? this.modelCID,
-      modelURL: modelURL ?? this.modelURL,
-      storageProvider: storageProvider ?? this.storageProvider,
+      modelCID: modelCID,
+      modelURL: modelURL,
+      storageProvider: storageProvider,
       scale: scale ?? this.scale,
-      rotation: rotation ?? this.rotation,
-      enableAnimation: enableAnimation ?? this.enableAnimation,
-      animationName: animationName ?? this.animationName,
-      enablePhysics: enablePhysics ?? this.enablePhysics,
-      enableInteraction: enableInteraction ?? this.enableInteraction,
+      rotation: rotation,
+      enableAnimation: enableAnimation,
+      animationName: animationName,
+      enablePhysics: enablePhysics,
+      enableInteraction: enableInteraction,
       metadata: metadata ?? this.metadata,
-      exhibitionSummaries: exhibitionSummaries ?? this.exhibitionSummaries,
+      exhibitionSummaries: exhibitionSummaries,
       tags: tags ?? this.tags,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,
       ownerWalletAddress: ownerWalletAddress ?? this.ownerWalletAddress,
-      viewCount: viewCount ?? this.viewCount,
-      interactionCount: interactionCount ?? this.interactionCount,
+      viewCount: viewCount,
+      interactionCount: interactionCount,
       activationRadius: activationRadius ?? this.activationRadius,
       requiresProximity: requiresProximity ?? this.requiresProximity,
       isPublic: isPublic ?? this.isPublic,
@@ -452,41 +429,8 @@ class ArtMarker {
       return ArtMarkerType.exhibition;
     }
 
-    if (normalized.contains('institution') ||
-        normalized.contains('museum') ||
-        normalized.contains('gallery')) {
-      return ArtMarkerType.institution;
-    }
-    if (isGenericPublicArt(normalized)) return ArtMarkerType.artwork;
-    if (normalized.contains('streetart') ||
-        normalized.contains('street_art') ||
-        normalized.contains('street-art') ||
-        normalized.contains('street art')) {
-      return ArtMarkerType.streetArt;
-    }
-    if (_matchesExhibitionType(normalized)) {
-      return ArtMarkerType.exhibition;
-    }
-    if (normalized.contains('event')) {
-      return ArtMarkerType.event;
-    }
-    if (normalized.contains('residency') ||
-        normalized.contains('group') ||
-        normalized.contains('dao')) {
-      return ArtMarkerType.residency;
-    }
-    if (normalized.contains('drop') || normalized.contains('airdrop')) {
-      return ArtMarkerType.drop;
-    }
-    // `type` in API payloads may be the DB transport type (`geolocation`, `qr`, ...)
-    // while semantic marker kind is carried by `markerType` / metadata subject fields.
-    // Keep AR/XR detection token-based so values like `artwork` don't get misread
-    // as AR experiences just because they contain the substring "ar".
-    if (normalized.contains('experience') ||
-        _containsTypeToken(normalized, 'ar') ||
-        _containsTypeToken(normalized, 'xr')) {
-      return ArtMarkerType.experience;
-    }
+    final knownType = _primaryMarkerTypeFromToken(normalized);
+    if (knownType != null) return knownType;
     if (normalized.contains('artwork') ||
         normalized.contains('art') ||
         normalized.isEmpty) {
@@ -502,6 +446,16 @@ class ArtMarker {
   static ArtMarkerType? _markerTypeFromToken(String value) {
     final normalized = value.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (normalized.isEmpty) return null;
+    final knownType = _primaryMarkerTypeFromToken(normalized);
+    if (knownType != null) return knownType;
+    if (normalized.contains('artwork')) return ArtMarkerType.artwork;
+    if (normalized.contains('misc') || normalized.contains('other')) {
+      return ArtMarkerType.other;
+    }
+    return null;
+  }
+
+  static ArtMarkerType? _primaryMarkerTypeFromToken(String normalized) {
     if (normalized.contains('institution') ||
         normalized.contains('museum') ||
         normalized.contains('gallery')) {
@@ -524,14 +478,11 @@ class ArtMarker {
     if (normalized.contains('drop') || normalized.contains('airdrop')) {
       return ArtMarkerType.drop;
     }
+    // Transport types do not identify AR experiences by substring alone.
     if (normalized.contains('experience') ||
         _containsTypeToken(normalized, 'ar') ||
         _containsTypeToken(normalized, 'xr')) {
       return ArtMarkerType.experience;
-    }
-    if (normalized.contains('artwork')) return ArtMarkerType.artwork;
-    if (normalized.contains('misc') || normalized.contains('other')) {
-      return ArtMarkerType.other;
     }
     return null;
   }
@@ -547,7 +498,7 @@ class ArtMarker {
         normalized.contains('art show');
   }
 
-  static double _parseDouble(dynamic value, double fallback) {
+  static double number(dynamic value, double fallback) {
     if (value is num) return value.toDouble();
     if (value is String) {
       final parsed = double.tryParse(value);
@@ -556,7 +507,7 @@ class ArtMarker {
     return fallback;
   }
 
-  static int _parseInt(dynamic value, int fallback) {
+  static int _parseInt(dynamic value) {
     if (value is num) return value.toInt();
     if (value is String) {
       final parsed = int.tryParse(value);
@@ -564,7 +515,7 @@ class ArtMarker {
       final parsedDouble = double.tryParse(value);
       if (parsedDouble != null) return parsedDouble.toInt();
     }
-    return fallback;
+    return 0;
   }
 
   static bool _parseBool(dynamic value, bool fallback) {
@@ -577,12 +528,83 @@ class ArtMarker {
     return fallback;
   }
 
+  static bool communityFlag(Object? raw) {
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      return normalized == 'true' ||
+          normalized == '1' ||
+          normalized == 'yes' ||
+          normalized == 'community';
+    }
+    return false;
+  }
+
+  static String? normalizedModelCid(String? cid) {
+    final raw = (cid ?? '').trim();
+    if (raw.isEmpty) return null;
+    final lower = raw.toLowerCase();
+    final isCidV0 = lower.startsWith('qm') && raw.length >= 46;
+    if (isCidV0) return raw;
+    return null;
+  }
+
+  static Map<String, dynamic>? subjectMetadata(
+    Map<String, dynamic> json,
+    Iterable<Object?> sources,
+  ) {
+    Map<String, dynamic>? metadata;
+
+    void merge(Object? source) {
+      if (source is Map<String, dynamic>) {
+        metadata ??= <String, dynamic>{};
+        metadata!.addAll(source);
+      } else if (source is Map) {
+        metadata ??= <String, dynamic>{};
+        metadata!.addAll(Map<String, dynamic>.from(source));
+      }
+    }
+
+    for (final source in sources) {
+      merge(source);
+    }
+
+    final subjectType = json['subjectType'] ?? json['subject_type'];
+    final subjectId = json['subjectId'] ?? json['subject_id'];
+    final subjectTitle = json['subjectTitle'] ?? json['subject_title'];
+    final subjectLabel = json['subjectLabel'] ?? json['subject_label'];
+    final subjectCategory = json['subjectCategory'] ?? json['subject_category'];
+    if (subjectType != null &&
+        (metadata?['subjectType'] ?? metadata?['subject_type']) == null) {
+      merge({'subjectType': subjectType});
+    }
+    if (subjectId != null &&
+        (metadata?['subjectId'] ?? metadata?['subject_id']) == null) {
+      merge({'subjectId': subjectId});
+    }
+    if (subjectTitle != null &&
+        (metadata?['subjectTitle'] ?? metadata?['subject_title']) == null) {
+      merge({'subjectTitle': subjectTitle});
+    }
+    if (subjectLabel != null &&
+        (metadata?['subjectLabel'] ?? metadata?['subject_label']) == null) {
+      merge({'subjectLabel': subjectLabel});
+    }
+    if (subjectCategory != null &&
+        (metadata?['subjectCategory'] ?? metadata?['subject_category']) ==
+            null) {
+      merge({'subjectCategory': subjectCategory});
+    }
+    return metadata;
+  }
+
   static Map<String, double> _normalizeRotation(dynamic raw) {
     if (raw is Map) {
       return {
-        'x': _parseDouble(raw['x'], 0),
-        'y': _parseDouble(raw['y'], 0),
-        'z': _parseDouble(raw['z'], 0),
+        'x': number(raw['x'], 0),
+        'y': number(raw['y'], 0),
+        'z': number(raw['z'], 0),
       };
     }
     return const {'x': 0, 'y': 0, 'z': 0};
@@ -910,10 +932,6 @@ class ArtMarker {
         'cover_image_attribution',
       ]));
 
-  /// Source page of the displayed image (e.g. Wikimedia Commons file page).
-  String? get imageSourceUrl =>
-      _metadataString(const ['imageSourceUrl', 'image_source_url']);
-
   /// Data-source attribution (e.g. "© OpenStreetMap contributors").
   String? get sourceAttribution => plainCredit(
       _metadataString(const ['sourceAttribution', 'source_attribution']));
@@ -965,40 +983,6 @@ class ArtMarker {
     final raw = _metadataString(keys);
     if (raw == null) return null;
     return DateTime.tryParse(raw);
-  }
-
-  bool get isCommunityMarker {
-    dynamic readRaw(Map<String, dynamic>? map) {
-      if (map == null) return null;
-      if (map.containsKey('isCommunity')) return map['isCommunity'];
-      if (map.containsKey('is_community')) return map['is_community'];
-      if (map.containsKey('community')) return map['community'];
-      return null;
-    }
-
-    bool parse(dynamic raw) {
-      if (raw is bool) return raw;
-      if (raw is num) return raw != 0;
-      if (raw is String) {
-        final normalized = raw.trim().toLowerCase();
-        return normalized == 'true' ||
-            normalized == '1' ||
-            normalized == 'yes' ||
-            normalized == 'community';
-      }
-      return false;
-    }
-
-    final directRaw = readRaw(metadata);
-    if (directRaw != null) return parse(directRaw);
-
-    final nested = metadata?['metadata'] ?? metadata?['meta'];
-    if (nested is Map) {
-      final nestedRaw = readRaw(Map<String, dynamic>.from(nested));
-      if (nestedRaw != null) return parse(nestedRaw);
-    }
-
-    return false;
   }
 
   ExhibitionSummaryDto? get resolvedExhibitionSummary {

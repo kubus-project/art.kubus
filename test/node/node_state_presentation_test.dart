@@ -175,28 +175,6 @@ void main() {
     });
   });
 
-  group('errors', () {
-    test('known codes become sentences', () {
-      expect(
-        NodeStatePresentation.translateError(en, 'NO_COMPATIBLE_PROVIDER'),
-        en.spatialErrorNoProvider,
-      );
-      expect(
-        NodeStatePresentation.translateError(en, 'COMPUTE_JOB_EXPIRED'),
-        en.spatialErrorExpired,
-      );
-    });
-
-    test('an unknown code never leaks to the surface', () {
-      final message =
-          NodeStatePresentation.translateError(en, 'SOME_INTERNAL_THING');
-      expect(message, en.spatialErrorGeneric);
-      expect(message, isNot(contains('SOME_INTERNAL_THING')));
-      expect(NodeStatePresentation.translateError(en, null),
-          en.spatialErrorGeneric);
-    });
-  });
-
   group('formatting', () {
     test('storage reads in human units, never bytes', () {
       expect(NodeStatePresentation.formatBytes(0), '0 B');
@@ -300,9 +278,8 @@ void main() {
 
   group('connection', () {
     // docs/node/transport-ladder.md: primary UI is deliberately coarse, and
-    // TURN/STUN/ICE/NAT/WebRTC never appear in it. node_connection_status_test
-    // guards the headline enum's names; this guards what is actually rendered,
-    // so a parallel detail enum cannot route the same vocabulary to the screen.
+    // TURN/STUN/ICE/NAT/WebRTC never appear in it. This guards what is actually
+    // rendered.
     // Only the transport rungs: these are what the ladder rule is about, and
     // matching bare substrings against unrelated copy would fire on ordinary
     // words that merely contain them.

@@ -245,11 +245,4 @@ class KubusMapOverviewController {
     _loadedBounds = null;
     _loadedLevel = null;
   }
-
-  /// Drops the loaded overview so the next [refresh] fetches again (a filter or
-  /// data change), without leaving the overview mode.
-  void invalidate() {
-    _loadedBounds = null;
-    _loadedLevel = null;
-  }
 }

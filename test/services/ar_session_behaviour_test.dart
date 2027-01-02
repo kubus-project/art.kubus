@@ -217,7 +217,7 @@ void main() {
       placement.selectArtwork(artworkId: 'art-1', modelPath: 'm.glb');
       placement.setTracking(true);
 
-      ar.onSurfaceDetected = () => placement.setSurfaceAvailable(true);
+      ar.onSurfaceDetected = () => placement.setSurfaceAvailable();
       ar.detectSurface();
       ar.tapSurface([
         ArPlacementAnchorPose(
@@ -239,7 +239,7 @@ void main() {
       );
       addTearDown(preview.dispose);
       ar.onSurfaceTap = (hits) => placement.applyHitTest(hits.first);
-      ar.onSurfaceDetected = () => placement.setSurfaceAvailable(true);
+      ar.onSurfaceDetected = () => placement.setSurfaceAvailable();
       ar
         ..completeInitialization()
         ..acquireTracking();

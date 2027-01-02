@@ -72,7 +72,9 @@ Future<void> showWebNotificationWithRechecks<T>({
   if (!current() || !await isEnabled() || !current()) return;
   try {
     await showTitleOnly();
-  } catch (_) {}
+  } catch (_) {
+    // Notification display failure does not block the rest of the gate.
+  }
 }
 
 /// Closes every notification belonging to a service-worker registration.
@@ -89,7 +91,11 @@ Future<void> closeRegisteredNotifications<Registration, Notification>({
     for (final notification in notifications) {
       try {
         close(notification);
-      } catch (_) {}
+      } catch (_) {
+        // A dismissed browser notification needs no further cleanup.
+      }
     }
-  } catch (_) {}
+  } catch (_) {
+    // Browser notification enumeration is best effort.
+  }
 }

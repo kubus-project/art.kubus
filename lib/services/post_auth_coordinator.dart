@@ -820,7 +820,6 @@ class PostAuthCoordinator {
         isSessionCurrent: sessionIsCurrent,
         routeName: routeResult.routeName,
         arguments: routeResult.arguments,
-        replaceStack: routeResult.removeAuthStack,
         onboardingStepId: routeResult.onboardingStepId,
         isNewAccountJourney: routeResult.isNewAccountJourney,
         hasKeptAction: routeResult.hasKeptAction,

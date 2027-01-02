@@ -17,7 +17,6 @@ class ArtworkDraftGalleryItem {
   final String fileName;
   final int? width;
   final int? height;
-  final String? mimeType;
   final int? sizeBytes;
 
   const ArtworkDraftGalleryItem({
@@ -25,7 +24,6 @@ class ArtworkDraftGalleryItem {
     required this.fileName,
     this.width,
     this.height,
-    this.mimeType,
     this.sizeBytes,
   });
 }
@@ -205,9 +203,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
   ArtworkDraftState? getDraft(String draftId) => _drafts[draftId];
 
   int get accountGeneration => AccountIdentity.accountEpoch;
-
-  bool isAccountGenerationCurrent(int generation) =>
-      generation == AccountIdentity.accountEpoch;
 
   void clearSubmitError(String draftId) {
     final draft = _drafts[draftId];
@@ -613,7 +608,6 @@ class ArtworkDraftsProvider extends ChangeNotifier {
           'url': url,
           if (item.width != null) 'width': item.width,
           if (item.height != null) 'height': item.height,
-          if (item.mimeType != null) 'mimeType': item.mimeType,
           if (item.sizeBytes != null) 'sizeBytes': item.sizeBytes,
           'fileName': item.fileName,
           'order': i,

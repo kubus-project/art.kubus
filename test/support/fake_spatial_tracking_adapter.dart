@@ -177,8 +177,6 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
   Widget buildTrackedView({
     required ValueChanged<Object?> onReady,
     ValueChanged<SpatialTrackingSessionError>? onError,
-    bool enableTapRecognizer = true,
-    bool enablePlaneDetection = true,
   }) {
     calls.add('buildTrackedView');
     return _TrackedViewProbe(this);
@@ -194,31 +192,6 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
   /// Lets a test assert that rotation and scale actually reached the platform
   /// rather than only living in Dart state.
   final Map<String, FakeArNode> nodes = <String, FakeArNode>{};
-
-  @override
-  Future<void> addModel({
-    required String modelPath,
-    required vector.Vector3 position,
-    vector.Vector3? scale,
-    double yawRadians = 0,
-    String? name,
-  }) async {
-    if (_disposed) {
-      throw StateError('addModel after dispose');
-    }
-    final resolved = name ?? 'node_${nodes.length}';
-    nodes[resolved] = FakeArNode(
-      name: resolved,
-      modelPath: modelPath,
-      anchor: ArPlacementAnchorPose(
-        position: position,
-        rotation: vector.Vector4(0, 0, 0, 1),
-      ),
-      localScale: scale?.x ?? 1.0,
-      localYawRadians: yawRadians,
-    );
-    calls.add('addModel:$name@${position.x},${position.y},${position.z}');
-  }
 
   @override
   Future<void> addAnchoredModel({
@@ -330,9 +303,6 @@ class FakeSpatialTrackingAdapter implements SpatialTrackingAdapter {
       'depthAvailable': false,
     };
   }
-
-  @override
-  String get platformDescription => 'Fake AR session';
 
   @override
   bool get isReady =>

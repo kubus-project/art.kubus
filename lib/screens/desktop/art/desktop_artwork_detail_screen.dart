@@ -10,7 +10,6 @@ class DesktopArtworkDetailScreen extends StatelessWidget
     with DesktopPageHead
     implements KubusIslandAware {
   final String artworkId;
-  final bool showAppBar;
   final String? attendanceMarkerId;
   final ShareEntityType publicEntityType;
   final String? publicEntityId;
@@ -22,7 +21,6 @@ class DesktopArtworkDetailScreen extends StatelessWidget
   const DesktopArtworkDetailScreen({
     super.key,
     required this.artworkId,
-    this.showAppBar = false,
     this.attendanceMarkerId,
     this.publicEntityType = ShareEntityType.artwork,
     this.publicEntityId,

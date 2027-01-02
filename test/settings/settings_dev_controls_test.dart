@@ -76,34 +76,6 @@ void main() {
     expect(SettingsDevControls.visible, kDebugMode);
   });
 
-  test('Infrastructure group visibility follows its complete truth table', () {
-    const values = [false, true];
-    var testedRows = 0;
-
-    for (final hasAccountContext in values) {
-      for (final devControls in values) {
-        for (final wallet in values) {
-          for (final availabilityNodes in values) {
-            expect(
-              SettingsScreen.showsInfrastructureGroup(
-                hasAccountContext: hasAccountContext,
-                devControls: devControls,
-                wallet: wallet,
-                availabilityNodes: availabilityNodes,
-              ),
-              hasAccountContext && (devControls || wallet || availabilityNodes),
-              reason: 'account=$hasAccountContext, dev=$devControls, '
-                  'wallet=$wallet, availability=$availabilityNodes',
-            );
-            testedRows++;
-          }
-        }
-      }
-    }
-
-    expect(testedRows, 16);
-  });
-
   Future<void> pumpSettings(
     WidgetTester tester, {
     required Widget home,

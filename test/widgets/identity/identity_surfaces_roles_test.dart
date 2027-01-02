@@ -77,7 +77,6 @@ Widget _summary(
       layout: layout,
       avatarRadius: radius,
       fetchMissingAvatar: false,
-      allowFabricatedFallback: false,
       onTap: () {},
     );
 
@@ -191,7 +190,6 @@ void main() {
         ProfileIdentitySummary(
           identity: _identity(artist: true),
           fetchMissingAvatar: false,
-          allowFabricatedFallback: false,
           onTap: () => taps++,
         ),
       );

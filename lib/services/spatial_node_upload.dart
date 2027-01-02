@@ -86,11 +86,6 @@ class SpatialTransferProgress {
     if (totalBytes <= 0) return null;
     return (uploadedBytes / totalBytes).clamp(0.0, 1.0);
   }
-
-  int get remainingBytes {
-    final remaining = totalBytes - uploadedBytes;
-    return remaining > 0 ? remaining : 0;
-  }
 }
 
 /// Streams one validated capture package into a node draft and commits it.
@@ -104,7 +99,6 @@ class SpatialNodeUpload {
     required SpatialCaptureStore source,
     SpatialTransferMeter? meter,
     this.stallTimeout = const Duration(seconds: 90),
-    this.fileTimeout = const Duration(hours: 1),
     this.progressInterval = const Duration(milliseconds: 120),
     this.progressTick = const Duration(seconds: 1),
   })  : _service = service,
@@ -124,7 +118,7 @@ class SpatialNodeUpload {
   /// Deliberately generous: [stallTimeout] is the real guard, and this only
   /// exists so a connection that somehow dribbles bytes without ever
   /// finishing still terminates.
-  final Duration fileTimeout;
+  static const Duration _fileTimeout = Duration(hours: 1);
 
   /// The shortest gap between two byte-driven progress frames.
   ///
@@ -279,7 +273,7 @@ class SpatialNodeUpload {
         path: entry.path,
         file: _source.fileAt(entry.path),
         mimeType: entry.mimeType,
-        timeout: fileTimeout,
+        timeout: _fileTimeout,
         cancellation: cancellation,
         onBytesSent: (sent) {
           // Nothing reported after abandonment reaches the screen, whatever

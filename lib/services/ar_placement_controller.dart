@@ -33,9 +33,6 @@ enum ArPlacementState {
 
   /// Committed by the user.
   confirmed,
-
-  /// A recoverable placement error.
-  error,
 }
 
 /// The tracked, world-space pose of an artwork anchor.
@@ -54,15 +51,6 @@ class ArPlacementAnchorPose {
 
   /// ARCore/SceneView quaternion in `[x, y, z, w]` order.
   final Vector4 rotation;
-
-  ArPlacementAnchorPose copyWith({
-    Vector3? position,
-    Vector4? rotation,
-  }) =>
-      ArPlacementAnchorPose(
-        position: position ?? this.position,
-        rotation: rotation ?? this.rotation,
-      );
 }
 
 /// World anchor plus the artwork's local transform beneath it.
@@ -103,13 +91,8 @@ class ArPlacementTransform {
 /// AR view became ready, which ignored the room entirely and gave the user no
 /// say in where the work went.
 class ArPlacementController extends ChangeNotifier {
-  ArPlacementController({
-    this.minScale = 0.2,
-    this.maxScale = 5.0,
-  });
-
-  final double minScale;
-  final double maxScale;
+  final double minScale = 0.2;
+  final double maxScale = 5.0;
 
   ArPlacementState _state = ArPlacementState.none;
   String? _artworkId;
@@ -117,7 +100,6 @@ class ArPlacementController extends ChangeNotifier {
   SpatialVariant? _splatVariant;
   ArSplatPlacementMetadata? _splatMetadata;
   ArPlacementTransform? _transform;
-  String? _errorCode;
   bool _isTracking = false;
   bool _surfaceAvailable = false;
 
@@ -127,9 +109,6 @@ class ArPlacementController extends ChangeNotifier {
   SpatialVariant? get splatVariant => _splatVariant;
   ArSplatPlacementMetadata? get splatMetadata => _splatMetadata;
   ArPlacementTransform? get transform => _transform;
-  String? get errorCode => _errorCode;
-  bool get isTracking => _isTracking;
-  bool get surfaceAvailable => _surfaceAvailable;
 
   /// Whether anything is anchored in the scene.
   bool get hasPlacement =>
@@ -168,7 +147,6 @@ class ArPlacementController extends ChangeNotifier {
     _splatVariant = null;
     _splatMetadata = null;
     _transform = null;
-    _errorCode = null;
     _state = _isTracking
         ? (_surfaceAvailable
             ? ArPlacementState.previewing
@@ -189,7 +167,6 @@ class ArPlacementController extends ChangeNotifier {
     _splatVariant = variant;
     _splatMetadata = metadata;
     _transform = null;
-    _errorCode = null;
     _state = _isTracking
         ? (_surfaceAvailable
             ? ArPlacementState.previewing
@@ -219,12 +196,10 @@ class ArPlacementController extends ChangeNotifier {
   }
 
   /// Reports that ARCore has a usable surface.
-  void setSurfaceAvailable(bool available) {
-    if (_surfaceAvailable == available) return;
-    _surfaceAvailable = available;
-    if (available &&
-        _isTracking &&
-        _state == ArPlacementState.searchingSurface) {
+  void setSurfaceAvailable() {
+    if (_surfaceAvailable) return;
+    _surfaceAvailable = true;
+    if (_isTracking && _state == ArPlacementState.searchingSurface) {
       _state = ArPlacementState.previewing;
     }
     notifyListeners();
@@ -256,7 +231,6 @@ class ArPlacementController extends ChangeNotifier {
             anchor: anchor,
           );
     _state = ArPlacementState.placed;
-    _errorCode = null;
     notifyListeners();
     return true;
   }
@@ -294,12 +268,6 @@ class ArPlacementController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Moves an existing placement to a new hit-tested pose.
-  bool repositionTo(ArPlacementAnchorPose anchor) {
-    if (!canAdjust) return false;
-    return applyHitTest(anchor);
-  }
-
   /// Commits the placement.
   void confirm() {
     if (!canConfirm) return;
@@ -315,37 +283,11 @@ class ArPlacementController extends ChangeNotifier {
       return;
     }
     _transform = null;
-    _errorCode = null;
     _state = _isTracking
         ? (_surfaceAvailable
             ? ArPlacementState.previewing
             : ArPlacementState.searchingSurface)
         : ArPlacementState.selected;
-    notifyListeners();
-  }
-
-  /// Reports a recoverable placement failure.
-  void reportError(String code) {
-    _errorCode = code;
-    _state = ArPlacementState.error;
-    notifyListeners();
-  }
-
-  /// Clears an error and returns to the best available state.
-  void clearError() {
-    if (_state != ArPlacementState.error) return;
-    _errorCode = null;
-    if (_artworkId == null) {
-      _state = ArPlacementState.none;
-    } else if (_transform != null) {
-      _state = ArPlacementState.placed;
-    } else if (_isTracking) {
-      _state = _surfaceAvailable
-          ? ArPlacementState.previewing
-          : ArPlacementState.searchingSurface;
-    } else {
-      _state = ArPlacementState.selected;
-    }
     notifyListeners();
   }
 
@@ -356,7 +298,6 @@ class ArPlacementController extends ChangeNotifier {
     _splatVariant = null;
     _splatMetadata = null;
     _transform = null;
-    _errorCode = null;
     _state = ArPlacementState.none;
     notifyListeners();
   }

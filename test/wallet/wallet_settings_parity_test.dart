@@ -27,6 +27,8 @@ import 'package:art_kubus/services/http_client_factory.dart';
 import 'package:art_kubus/services/solana_wallet_service.dart';
 import 'package:art_kubus/models/user_profile.dart';
 import 'package:art_kubus/widgets/wallet_custody_status_panel.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../support/settings_navigation.dart';
@@ -241,6 +243,24 @@ void main() {
 
   tearDown(() {
     BackendApiService().setHttpClient(createPlatformHttpClient());
+  });
+
+  test('platform capability families share their declared maps', () {
+    final previous = debugDefaultTargetPlatformOverride;
+    addTearDown(() => debugDefaultTargetPlatformOverride = previous);
+    final provider = PlatformProvider();
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final android = provider.capabilities;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(provider.capabilities, android);
+    debugDefaultTargetPlatformOverride = TargetPlatform.fuchsia;
+    expect(provider.capabilities, android);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final windows = provider.capabilities;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    expect(provider.capabilities, windows);
   });
 
   testWidgets(

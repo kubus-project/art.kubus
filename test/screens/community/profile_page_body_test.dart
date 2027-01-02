@@ -20,7 +20,6 @@ import 'package:art_kubus/services/user_service.dart';
 import 'package:art_kubus/widgets/profile/profile_page_body.dart';
 import 'package:art_kubus/widgets/profile/profile_facts.dart';
 import 'package:art_kubus/widgets/profile/profile_desktop_board.dart';
-import 'package:art_kubus/widgets/profile/profile_avatar_mount.dart';
 import 'package:art_kubus/widgets/common/artwork_wall.dart';
 import 'package:art_kubus/widgets/profile/profile_opening.dart';
 import 'package:art_kubus/widgets/profile/profile_opening_geometry.dart';
@@ -28,8 +27,6 @@ import 'package:art_kubus/widgets/profile/profile_portrait_photo_visibility.dart
 import 'package:art_kubus/widgets/common/kubus_icon.dart';
 import 'package:art_kubus/widgets/common/kubus_square_title.dart';
 import 'package:art_kubus/widgets/common/programme_cover_fallback.dart';
-import 'package:art_kubus/widgets/artist_badge.dart';
-import 'package:art_kubus/widgets/institution_badge.dart';
 import 'package:art_kubus/widgets/inline_loading.dart';
 import 'package:art_kubus/widgets/states/kubus_product_states.dart';
 import 'package:art_kubus/widgets/unavailable_entity_scaffold.dart';
@@ -324,9 +321,7 @@ void main() {
       phoneMenu: true,
       loadOutcome:
           Future<PublicEntityLoadOutcome<ProfileCriticalPackage>>.value(
-        const PublicEntityTransientFailure<ProfileCriticalPackage>(
-          reason: 'fixture failure',
-        ),
+        const PublicEntityTransientFailure<ProfileCriticalPackage>(),
       ),
     );
 
@@ -341,9 +336,7 @@ void main() {
       in <(String, PublicEntityLoadOutcome<ProfileCriticalPackage>)>[
     (
       'transient failure',
-      const PublicEntityTransientFailure<ProfileCriticalPackage>(
-        reason: 'desktop profile test failure',
-      ),
+      const PublicEntityTransientFailure<ProfileCriticalPackage>(),
     ),
     ('gone', const PublicEntityNotFound<ProfileCriticalPackage>()),
   ]) {
@@ -444,9 +437,7 @@ void main() {
         ),
         (
           'failed',
-          const PublicEntityTransientFailure<ProfileCriticalPackage>(
-            reason: 'large text retry fixture',
-          ),
+          const PublicEntityTransientFailure<ProfileCriticalPackage>(),
         ),
       ]) {
         testWidgets(
@@ -1067,7 +1058,6 @@ void main() {
           followersCount: followersCount,
           followingCount: followingCount,
           worksCount: worksCount,
-          hasPublicWork: false,
           onFollowers: followers,
           onFollowing: following,
           onWorks: works,
@@ -1194,7 +1184,6 @@ void main() {
             followersCount: 2,
             followingCount: 3,
             worksCount: null,
-            hasPublicWork: false,
           )),
         ),
       ));
@@ -1335,9 +1324,6 @@ void main() {
 
     expect(find.text('ARTIST'), findsNothing);
     expect(find.text('INSTITUTION'), findsNothing);
-    expect(find.byType(ArtistBadge), findsNothing);
-    expect(find.byType(InstitutionBadge), findsNothing);
-    expect(find.byType(ProfileAvatarMount), findsNothing);
     // R76: the role stands on one line with the handle.
     expect(find.textContaining('\u00b7 Institution'), findsOneWidget);
 
@@ -1363,9 +1349,6 @@ void main() {
     );
     expect(find.text('ARTIST'), findsNothing);
     expect(find.text('INSTITUTION'), findsNothing);
-    expect(find.byType(ArtistBadge), findsNothing);
-    expect(find.byType(InstitutionBadge), findsNothing);
-    expect(find.byType(ProfileAvatarMount), findsNothing);
     // R76: the role stands on one line with the handle.
     expect(find.textContaining('\u00b7 Institution'), findsOneWidget);
     expectNoUnexpectedRenderErrors();

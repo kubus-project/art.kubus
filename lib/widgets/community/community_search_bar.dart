@@ -14,10 +14,7 @@ class CommunitySearchBar extends StatelessWidget {
     required this.semanticsLabel,
     this.onSubmitted,
     this.trailingBuilder,
-    this.width,
-    this.height = KubusHeaderMetrics.searchBarHeight,
     this.autofocus = false,
-    this.flat = false,
   });
 
   final KubusSearchController controller;
@@ -25,35 +22,22 @@ class CommunitySearchBar extends StatelessWidget {
   final String semanticsLabel;
   final ValueChanged<String>? onSubmitted;
   final Widget Function(BuildContext context, String query)? trailingBuilder;
-  final double? width;
-  final double height;
   final bool autofocus;
-
-  /// The family's flat field (square, ground, one ink edge, no blur), as the
-  /// phone Feed draws it. Desktop keeps the default field.
-  final bool flat;
 
   @override
   Widget build(BuildContext context) {
-    final search = KubusGeneralSearch(
-      controller: controller,
-      hintText: hintText,
-      semanticsLabel: semanticsLabel,
-      autofocus: autofocus,
-      onSubmitted: onSubmitted,
-      trailingBuilder: trailingBuilder,
-      style:
-          flat ? KubusSearchBarStyle.flat(KubusColorRoles.of(context)) : null,
-    );
-
-    if (width == null) {
-      return SizedBox(height: height, child: search);
-    }
-
+    // The family's flat field: square, ground, one ink edge, no blur.
     return SizedBox(
-      width: width,
-      height: height,
-      child: search,
+      height: KubusHeaderMetrics.searchBarHeight,
+      child: KubusGeneralSearch(
+        controller: controller,
+        hintText: hintText,
+        semanticsLabel: semanticsLabel,
+        autofocus: autofocus,
+        onSubmitted: onSubmitted,
+        trailingBuilder: trailingBuilder,
+        style: KubusSearchBarStyle.flat(KubusColorRoles.of(context)),
+      ),
     );
   }
 }

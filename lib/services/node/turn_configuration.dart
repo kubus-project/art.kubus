@@ -101,12 +101,6 @@ class TurnCredentials {
         'username': username,
         'credential': credential,
       };
-
-  /// Log form. The credential itself is never included.
-  Map<String, Object?> toLogSafeJson() => <String, Object?>{
-        'urls': urls,
-        'expiresAt': expiresAt.toIso8601String(),
-      };
 }
 
 /// The ICE configuration for one connection attempt.
@@ -125,9 +119,6 @@ class IceConfiguration {
 
   /// Null when no relay is configured, or none was issued.
   final TurnCredentials? turn;
-
-  /// Whether a relay is available for this attempt.
-  bool relayAvailableAt(DateTime now) => turn?.isUsableAt(now) ?? false;
 
   /// ICE servers for the peer connection.
   ///

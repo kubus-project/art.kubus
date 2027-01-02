@@ -178,11 +178,6 @@ class ShellRoutes {
         key == 'locale';
   }
 
-  static bool isInternalShellAlias(String path) {
-    final normalized = path.trim();
-    return normalized == main || normalized == map || normalized == community;
-  }
-
   static String internalShellEntryForTarget(ShareDeepLinkTarget target) {
     return target.type == ShareEntityType.marker ? map : main;
   }
@@ -228,15 +223,6 @@ class ShellRoutes {
     if (normalized == map) return map;
     if (normalized == community) return community;
     return main;
-  }
-
-  /// Build redirect arguments for sign-in flows that should return to the shell.
-  static Map<String, String>? signInRedirectArguments(String? preferred) {
-    final normalized = (preferred ?? '').trim();
-    if (normalized == map || normalized == main || normalized == community) {
-      return <String, String>{'redirectRoute': normalized};
-    }
-    return null;
   }
 
   /// Shell entry route builders.

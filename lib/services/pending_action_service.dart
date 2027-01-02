@@ -231,13 +231,10 @@ class PendingActionService {
 
   /// Records that a comment's composer was restored while retaining its draft
   /// until the visitor sends it or replaces the kept action.
-  Future<void> markEntryRestored(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markEntryRestored(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.entryRestored,
         failureStage: null,
@@ -247,13 +244,10 @@ class PendingActionService {
     }
   }
 
-  Future<void> markWaitingForEmail(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markWaitingForEmail(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.waitingForEmail,
         failureStage: null,
@@ -266,11 +260,10 @@ class PendingActionService {
   Future<void> markFailed(
     PendingActionIntent intent, {
     required String failureStage,
-    SharedPreferences? prefs,
   }) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.failed,
         failureStage: failureStage,
@@ -280,13 +273,10 @@ class PendingActionService {
     }
   }
 
-  Future<void> markCaptured(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
+  Future<void> markCaptured(PendingActionIntent intent) async {
     try {
       await _updateStatus(
-        await _prefs(prefs),
+        await SharedPreferences.getInstance(),
         intent,
         PendingActionStatus.captured,
         failureStage: null,
@@ -349,10 +339,9 @@ class PendingActionService {
     required String draftText,
     required String? replyToCommentId,
     required String? replyToAuthorName,
-    SharedPreferences? prefs,
   }) async {
     try {
-      final p = await _prefs(prefs);
+      final p = await SharedPreferences.getInstance();
       final stored = PendingActionIntent.decode(p.getString(storageKey));
       if (!_matchesCapture(stored, intent) ||
           stored?.actionType != PendingActionType.comment ||
@@ -385,15 +374,11 @@ class PendingActionService {
       );
 
   /// Makes a confirmed restored comment terminal if removing it failed.
-  Future<bool> markCommentDraftCompletedIfMatches(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) =>
+  Future<bool> markCommentDraftCompletedIfMatches(PendingActionIntent intent) =>
       _markTerminalIfMatches(
         intent,
         PendingActionStatus.done,
         failureStage: null,
-        prefs: prefs,
       );
 
   Future<bool> _markTerminalIfMatches(
@@ -459,20 +444,6 @@ class PendingActionService {
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  /// Drops the exactly-once marker so the same target can be actioned again in
-  /// a later, deliberately re-captured intent.
-  Future<void> clearCompletedMarker(
-    PendingActionIntent intent, {
-    SharedPreferences? prefs,
-  }) async {
-    try {
-      final p = await _prefs(prefs);
-      await p.remove('$completedKeyPrefix${intent.identityKey}');
-    } catch (_) {
-      // Ignored.
     }
   }
 

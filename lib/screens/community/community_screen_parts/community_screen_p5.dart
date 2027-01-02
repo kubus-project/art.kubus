@@ -21,7 +21,12 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       sourceScreen: 'community_feed',
       onCreatePostRequested: () async {
         if (!mounted) return;
-        _showRepostFlow(post);
+        unawaited(showCommunityRepostFlow(
+          context,
+          post: post,
+          onQuickRepost: () => _quickRepost(post),
+          onWriteRepost: () => _writeRepost(post),
+        ));
       },
     );
   }
@@ -36,16 +41,6 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
       if (!mounted) return;
       _createNewPost(resetDraft: false);
     });
-  }
-
-  Future<void> _showRepostFlow(CommunityPost post) async {
-    if (!mounted) return;
-    await showCommunityRepostFlow(
-      context,
-      post: post,
-      onQuickRepost: () => _quickRepost(post),
-      onWriteRepost: () => _writeRepost(post),
-    );
   }
 
   Future<void> _quickRepost(CommunityPost post) async {
@@ -99,17 +94,6 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
 
   void _viewUserProfile(String userId) {
     unawaited(UserProfileNavigation.open(context, userId: userId));
-  }
-
-  void _viewRepostsList(CommunityPost post) {
-    if (!mounted) return;
-    unawaited(
-      showCommunityRepostsSheet(
-        context: context,
-        loader: () => BackendApiService().getPostReposts(postId: post.id),
-        formatTimeAgo: _getTimeAgo,
-      ),
-    );
   }
 
   Future<void> _showRepostOptions(CommunityPost post) async {
@@ -312,7 +296,9 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
               hub.removeGroupPost(post.groupId!, post.id);
             }
             hub.removeArtFeedPost(post.id);
-          } catch (_) {}
+          } catch (_) {
+            // The server deletion is confirmed; the community refresh follows.
+          }
           _appRefreshProvider?.triggerCommunity();
         },
       );
@@ -338,12 +324,6 @@ extension _CommunityScreenStatePart5 on _CommunityScreenState {
   void _searchMention(String mention) {
     // Navigate to user profile search
     _viewUserProfile(mention);
-  }
-
-  void _openLocationOnMap(CommunityLocation location) {
-    final target = communityLocationToLatLng(location);
-    if (target == null) return;
-    MapNavigation.open(context, center: target, zoom: 15);
   }
 
   void _openGroupFromPost(CommunityGroupReference group) {

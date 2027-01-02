@@ -337,7 +337,6 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
   required String title,
   required String description,
   bool showRecoveryPassword = true,
-  bool showRecoveryPhrase = true,
   bool showReadOnly = true,
   bool showPasskey = false,
 }) {
@@ -374,14 +373,13 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
             child: Text(l10n.walletRecoveryUsePasswordAction,
                 textAlign: TextAlign.center),
           ),
-        if (showRecoveryPhrase)
-          choiceButton(
-            primary: !showRecoveryPassword,
-            onPressed: () => Navigator.of(dialogContext)
-                .pop(WalletRecoveryFallbackChoice.recoveryPhrase),
-            child: Text(l10n.walletRecoveryImportPhraseAction,
-                textAlign: TextAlign.center),
-          ),
+        choiceButton(
+          primary: !showRecoveryPassword,
+          onPressed: () => Navigator.of(dialogContext)
+              .pop(WalletRecoveryFallbackChoice.recoveryPhrase),
+          child: Text(l10n.walletRecoveryImportPhraseAction,
+              textAlign: TextAlign.center),
+        ),
         if (showReadOnly)
           SizedBox(
             width: double.infinity,
@@ -419,13 +417,11 @@ Future<WalletRecoveryFallbackChoice?> showWalletRecoveryFallbackChoicePrompt({
               l10n.walletRecoveryReadOnlyDescription,
               style: KubusFamilyType.of(dialogContext).body,
             ),
-            if (showRecoveryPhrase) ...<Widget>[
-              const SizedBox(height: KubusSpacing.sm),
-              Text(
-                l10n.walletRecoveryPhraseMustMatchDescription,
-                style: KubusFamilyType.of(dialogContext).body,
-              ),
-            ],
+            const SizedBox(height: KubusSpacing.sm),
+            Text(
+              l10n.walletRecoveryPhraseMustMatchDescription,
+              style: KubusFamilyType.of(dialogContext).body,
+            ),
             const SizedBox(height: KubusSpacing.md),
             ...choices.expand(
               (choice) => <Widget>[

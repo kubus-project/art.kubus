@@ -65,7 +65,9 @@ class UserProfileNavigation {
         }),
       );
       return future;
-    } catch (_) {}
+    } catch (_) {
+      // The detail route can render while this optional prefetch is unavailable.
+    }
     return null;
   }
 

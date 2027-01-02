@@ -11,9 +11,6 @@ class WalletProfileApi implements ProfileBackendApi {
   final Map<String, dynamic> profile;
 
   @override
-  String get baseUrl => 'https://api.kubus.site';
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() async =>
       Map<String, dynamic>.from(profile);
 
@@ -48,15 +45,6 @@ class WalletProfileApi implements ProfileBackendApi {
     Map<String, String>? metadata,
   }) async =>
       <String, dynamic>{};
-
-  @override
-  Future<bool> verifyImageUrl(String url) async => true;
-
-  @override
-  Future<void> followUser(String walletAddress) async {}
-
-  @override
-  Future<void> unfollowUser(String walletAddress) async {}
 
   @override
   Future<bool> isFollowing(String walletAddress) async => false;

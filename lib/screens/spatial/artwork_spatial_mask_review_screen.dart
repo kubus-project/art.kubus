@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,7 +9,6 @@ import '../../services/account_identity.dart';
 import '../../services/backend_api_service.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../../utils/kubus_family_tokens.dart';
-import '../../widgets/common/kubus_check_square.dart';
 import '../../widgets/inline_loading.dart';
 import '../../widgets/common/kubus_icon.dart';
 import '../../widgets/home/home_parts.dart';
@@ -22,6 +20,7 @@ import '../../widgets/common/kubus_account_watch.dart';
 import '../../widgets/glass_components.dart';
 import '../../widgets/common/kubus_whole_words.dart';
 import '../../widgets/creator/flat/unsaved_guard.dart';
+import '../../widgets/forms/kubus_form.dart';
 
 /// The widest the picture and its decisions go on a wide window. A phone is
 /// narrower than this and is unchanged.
@@ -870,7 +869,6 @@ class _MaskTile extends StatelessWidget {
                 color: KubusFamilyColors.of(context).photo,
                 child: _SecureImage(
                   load: load,
-                  fit: BoxFit.contain,
                   label: label,
                 ),
               ),
@@ -900,14 +898,12 @@ class _MaskTile extends StatelessWidget {
 class _SecureImage extends StatefulWidget {
   const _SecureImage({
     required this.load,
-    required this.fit,
     required this.label,
     this.filterQuality = FilterQuality.low,
     super.key,
   });
 
   final Future<Uint8List> Function() load;
-  final BoxFit fit;
   final String label;
 
   /// How the picture is scaled to its frame. Flutter's default for a small
@@ -971,7 +967,7 @@ class _SecureImageState extends State<_SecureImage> {
       label: widget.label,
       child: Image(
         image: image,
-        fit: widget.fit,
+        fit: BoxFit.contain,
         filterQuality: widget.filterQuality,
         gaplessPlayback: true,
         excludeFromSemantics: true,
@@ -1011,15 +1007,18 @@ class _SendBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _MaskCheckRow(
+          KeyedSubtree(
             key: const ValueKey('mask-notice-accepted'),
-            value: decisions.noticeAccepted,
-            enabled: !busy,
-            label: l10n.spatialMaskReviewNoticeAccept,
-            onChanged: (value) {
-              decisions.noticeAccepted = value;
-              onChanged();
-            },
+            child: SpatialReviewChoice(
+              value: decisions.noticeAccepted,
+              label: l10n.spatialMaskReviewNoticeAccept,
+              onChanged: busy
+                  ? null
+                  : (value) {
+                      decisions.noticeAccepted = value;
+                      onChanged();
+                    },
+            ),
           ),
           if (busy) const InlineLoading(height: 4),
           if (!decisions.keepsAnyImage) ...[
@@ -1048,59 +1047,6 @@ class _SendBar extends StatelessWidget {
             onPressed: canSend ? onSend : null,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MaskCheckRow extends StatelessWidget {
-  const _MaskCheckRow({
-    super.key,
-    required this.value,
-    required this.enabled,
-    required this.label,
-    required this.onChanged,
-  });
-
-  final bool value;
-  final bool enabled;
-  final String label;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final type = KubusFamilyType.of(context);
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(type.body.fontSize ?? 17) *
-            (type.body.height ?? 1);
-    return Semantics(
-      checked: value,
-      enabled: enabled,
-      label: label,
-      onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
-      child: ExcludeSemantics(
-        child: InkWell(
-          onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: KubusSpace.s8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.only(
-                        // Smaller system text makes the line lower than the square.
-                        top: math.max(0, (lineHeight - 24) / 2)),
-                    child: KubusCheckSquare(value: value, enabled: enabled),
-                  ),
-                  const SizedBox(width: KubusSpace.s13),
-                  Expanded(child: Text(label)),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1226,7 +1172,6 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                           _SecureImage(
                             key: ValueKey('detail-${image.name}'),
                             load: widget.loadImage,
-                            fit: BoxFit.contain,
                             filterQuality: FilterQuality.medium,
                             label: image.input,
                           ),
@@ -1246,10 +1191,9 @@ class _MaskImageDetailScreenState extends State<_MaskImageDetailScreen> {
                     // Every image can be left out, a clean photo or frame too:
                     // the contract gives the choice per image, not only for an
                     // image that has areas.
-                    _MaskCheckRow(
+                    SpatialReviewChoice(
                       key: ValueKey('mask-leave-out-${image.name}'),
                       value: leftOut,
-                      enabled: canDecide,
                       label: image.isVideoFrame
                           ? l10n.spatialMaskReviewLeaveOutFrame
                           : l10n.spatialMaskReviewLeaveOut,
@@ -1357,15 +1301,9 @@ String _areaStatus(AppLocalizations l10n, SpatialMaskDecisions decisions,
   return l10n.spatialMaskCovered;
 }
 
-String _choiceLabel(AppLocalizations l10n, SpatialMaskAction action,
-    {required bool flagged}) {
-  switch (action) {
-    case SpatialMaskAction.mask:
-      return flagged
-          ? l10n.spatialMaskReviewChoiceBlurFlagged
-          : l10n.spatialMaskReviewChoiceBlur;
-  }
-}
+String _choiceLabel(AppLocalizations l10n, {required bool flagged}) => flagged
+    ? l10n.spatialMaskReviewChoiceBlurFlagged
+    : l10n.spatialMaskReviewChoiceBlur;
 
 /// A flagged area starts with no choice selected; the only decision keeps it covered.
 class _AreaCard extends StatelessWidget {
@@ -1422,13 +1360,11 @@ class _AreaCard extends StatelessWidget {
                     .copyWith(color: roles.error)),
           ],
           const SizedBox(height: KubusSpace.s8),
-          _MaskCheckRow(
+          SpatialReviewChoice(
             key: ValueKey('mask-cover-area-${image.name}'),
             value: choice != null,
-            enabled: enabled && editable && choice == null,
             label: choice == null
-                ? _choiceLabel(l10n, SpatialMaskAction.mask,
-                    flagged: region.flagged)
+                ? _choiceLabel(l10n, flagged: region.flagged)
                 : l10n.spatialMaskCovered,
             onChanged: enabled && editable && choice == null
                 ? (value) {

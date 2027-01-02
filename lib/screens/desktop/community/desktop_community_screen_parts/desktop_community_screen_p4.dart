@@ -141,13 +141,12 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
                     ),
                   ],
                 ),
-                _buildSubjectAttachmentCard(hub, showLink: false),
+                _buildSubjectAttachmentCard(hub),
                 _buildLocationAttachmentCard(hub),
               ],
             ),
             media: CommunityComposerMediaTray(
               controller: _composerMedia,
-              showFailure: false,
             ),
             category: _buildCategorySelector(),
             metadata: _buildTagMentionRow(),
@@ -666,7 +665,9 @@ extension _DesktopCommunityScreenStatePart4 on _DesktopCommunityScreenState {
               hub.removeGroupPost(post.groupId!, post.id);
             }
             hub.removeArtFeedPost(post.id);
-          } catch (_) {}
+          } catch (_) {
+            // The server deletion is confirmed; the community refresh follows.
+          }
           _appRefreshProvider?.triggerCommunity();
         },
       );

@@ -12,9 +12,8 @@ class CommunityPostSaveController {
 
   static Future<bool> toggle(
     BuildContext context,
-    CommunityPost post, {
-    bool trackUserAction = true,
-  }) async {
+    CommunityPost post,
+  ) async {
     final savedItems = context.read<SavedItemsProvider>();
     final wasSaved = post.isBookmarked;
     final nextSaved = !wasSaved;
@@ -31,7 +30,7 @@ class CommunityPostSaveController {
         authorName: post.authorName,
         metadata: _metadataFor(post),
       );
-      if (nextSaved && trackUserAction) {
+      if (nextSaved) {
         UserActionLogger.logPostSave(
           postId: post.id,
           postContent: post.content,

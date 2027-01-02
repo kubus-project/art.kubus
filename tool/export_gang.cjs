@@ -2,9 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
-const source = path.resolve(
-  'G:/WorkingDATA/art.kubus/kubus_documents_and_content/03-social/2026-12-21-review/desk/production/cast/billy-20261223/cast.cjs',
-);
+// assets/gang holds the finished drawings; run this only to export them again.
+// Usage: node tool/export_gang.cjs <path to cast.cjs, the drawing source>
+if (!process.argv[2]) {
+  console.error('usage: node tool/export_gang.cjs <path to cast.cjs>');
+  process.exit(1);
+}
+const source = path.resolve(process.argv[2]);
 // cast.cjs imports the read-only shared/kit.js, shared/pad.js and shared/nera.js.
 const { make, C } = require(source);
 const output = path.resolve(__dirname, '..', 'assets', 'gang');

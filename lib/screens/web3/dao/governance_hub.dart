@@ -45,16 +45,7 @@ import 'propose_page.dart';
 class GovernanceHub extends StatefulWidget
     with DesktopPageHead
     implements KubusIslandAware {
-  const GovernanceHub({
-    super.key,
-    this.selectedIndexNotifier,
-    this.embedded = false,
-  });
-
-  /// The section to show: 0 proposals, 1 your votes, 2 a new proposal (a page
-  /// of its own), 3 treasury, 4 delegates.
-  final ValueNotifier<int>? selectedIndexNotifier;
-  final bool embedded;
+  const GovernanceHub({super.key});
 
   @override
   bool get ownsDesktopBack => true;
@@ -69,7 +60,6 @@ class GovernanceHub extends StatefulWidget
 class _GovernanceHubState extends State<GovernanceHub> {
   static const int _proposals = 0;
   static const int _votes = 1;
-  static const int _propose = 2;
   static const int _treasury = 3;
   static const int _delegates = 4;
 
@@ -84,9 +74,6 @@ class _GovernanceHubState extends State<GovernanceHub> {
   @override
   void initState() {
     super.initState();
-    final asked = widget.selectedIndexNotifier?.value ?? _proposals;
-    if (asked != _propose) _selectedIndex = asked;
-    widget.selectedIndexNotifier?.addListener(_onSectionAsked);
     // Voting power reads the wallet's KUB8 balance.
     // Wallet values sync when a wallet screen opens, not at app start.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,27 +81,7 @@ class _GovernanceHubState extends State<GovernanceHub> {
       context.read<WalletProvider>().ensureWalletData().ignore();
       // Treasury on-chain balance is a Solana read; only governance needs it.
       context.read<DAOProvider>().ensureTreasuryOnChainBalance().ignore();
-      if (asked == _propose) _onSectionAsked();
     });
-  }
-
-  @override
-  void dispose() {
-    widget.selectedIndexNotifier?.removeListener(_onSectionAsked);
-    super.dispose();
-  }
-
-  void _onSectionAsked() {
-    final notifier = widget.selectedIndexNotifier;
-    if (notifier == null || !mounted) return;
-    final next = notifier.value;
-    if (next == _propose) {
-      // A new proposal is a page of its own; the section below stays.
-      notifier.value = _selectedIndex;
-      if (_capabilities(listen: false).canCreateProposal) _openPropose();
-      return;
-    }
-    if (next != _selectedIndex) setState(() => _selectedIndex = next);
   }
 
   Web3Capabilities _capabilities({
@@ -146,8 +113,6 @@ class _GovernanceHubState extends State<GovernanceHub> {
   void _setSelectedIndex(int next) {
     if (next == _selectedIndex) return;
     setState(() => _selectedIndex = next);
-    final notifier = widget.selectedIndexNotifier;
-    if (notifier != null && notifier.value != next) notifier.value = next;
   }
 
   Future<void> _refresh() async {
@@ -204,7 +169,6 @@ class _GovernanceHubState extends State<GovernanceHub> {
       return KubusPage(
         title: l10n.governancePageTitle,
         place: KubusPlace.governance,
-        embedded: widget.embedded,
         slivers: [
           SliverToBoxAdapter(
             child: HomeMessage(l10n.exhibitionListDisabledSubtitle),
@@ -230,7 +194,6 @@ class _GovernanceHubState extends State<GovernanceHub> {
     return KubusPage(
       title: l10n.governancePageTitle,
       place: KubusPlace.governance,
-      embedded: widget.embedded,
       onRefresh: _refresh,
       actions: Column(
         mainAxisSize: MainAxisSize.min,
@@ -483,17 +446,10 @@ class _GovernanceHubState extends State<GovernanceHub> {
       return;
     }
     final walletProvider = context.read<WalletProvider>();
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
+    if (!await WalletActionGuard.ensureGovernanceAccess(
       context: context,
       profileProvider: profileProvider,
       walletProvider: walletProvider,
-      returnRoute: '/governance',
-    );
-    if (!mounted || !canProceed) return;
-    if (!await WalletActionGuard.ensureAccountWallet(
-      context: context,
-      walletProvider: walletProvider,
-      returnRoute: '/governance',
     )) {
       return;
     }
@@ -544,19 +500,10 @@ class _GovernanceHubState extends State<GovernanceHub> {
       return;
     }
 
-    final canProceed = await WalletActionGuard.ensureSignerAccess(
+    if (!await WalletActionGuard.ensureGovernanceAccess(
       context: context,
       profileProvider: profileProvider,
       walletProvider: walletProvider,
-      returnRoute: '/governance',
-    );
-    if (!mounted || !canProceed) {
-      return;
-    }
-    if (!await WalletActionGuard.ensureAccountWallet(
-      context: context,
-      walletProvider: walletProvider,
-      returnRoute: '/governance',
     )) {
       return;
     }

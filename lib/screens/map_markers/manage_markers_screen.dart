@@ -5,6 +5,7 @@ import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../models/art_marker.dart';
 import '../../providers/marker_management_provider.dart';
 import '../../utils/kubus_family_tokens.dart';
@@ -143,29 +144,6 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
         : l10n.manageMarkersStatusPrivate;
   }
 
-  String _markerTypeLabel(AppLocalizations l10n, ArtMarkerType type) {
-    switch (type) {
-      case ArtMarkerType.artwork:
-        return l10n.mapMarkerLayerArtwork;
-      case ArtMarkerType.institution:
-        return l10n.mapMarkerLayerInstitution;
-      case ArtMarkerType.event:
-        return l10n.mapMarkerLayerEvent;
-      case ArtMarkerType.exhibition:
-        return l10n.commonExhibition;
-      case ArtMarkerType.residency:
-        return l10n.mapMarkerLayerResidency;
-      case ArtMarkerType.drop:
-        return l10n.mapMarkerLayerDropReward;
-      case ArtMarkerType.experience:
-        return l10n.mapMarkerLayerArExperience;
-      case ArtMarkerType.other:
-        return l10n.mapMarkerLayerOther;
-      case ArtMarkerType.streetArt:
-        return l10n.mapMarkerLayerStreetArt;
-    }
-  }
-
   bool _matchesQuery(ArtMarker marker, String query) {
     if (query.isEmpty) return true;
     final q = query.toLowerCase();
@@ -288,7 +266,7 @@ class _ManageMarkersScreenState extends State<ManageMarkersScreen>
                   )
                 : null,
             meta: [
-              _markerTypeLabel(l10n, marker.type),
+              markerLayerLabel(l10n, marker.type),
               if (subjectLabel.isNotEmpty) subjectLabel,
             ].join(' · '),
             thumb: _markerThumbnail(marker),

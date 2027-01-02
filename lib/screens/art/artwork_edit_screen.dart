@@ -592,12 +592,10 @@ class _ArtworkEditScreenState extends State<ArtworkEditScreen>
     } else if (!art.isPublic) {
       image = ArtworkPrivatePreviewImage(
         artworkId: art.id,
-        isPublic: false,
         slot: 'cover',
         descriptor: art.mediaPreview,
         descriptorProvided: art.mediaPreviewProvided,
         fit: BoxFit.cover,
-        publicFallback: fallback,
       );
     } else if (coverUrl != null && coverUrl.trim().isNotEmpty) {
       image = KubusCachedImage(

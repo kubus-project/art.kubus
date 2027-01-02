@@ -13,13 +13,11 @@ class MapMarkerLoadResult {
     required this.markers,
     required this.center,
     required this.fetchedAt,
-    this.bounds,
   });
 
   final List<ArtMarker> markers;
   final LatLng center;
   final DateTime fetchedAt;
-  final GeoBounds? bounds;
 }
 
 class MapMarkerHelper {
@@ -87,21 +85,11 @@ class MapMarkerHelper {
       onFailure: onFailure,
     );
 
-    final filteredMarkers =
-        markers.where((marker) => marker.hasValidPosition).toList();
-    unawaited(
-      hydrateMarkersWithArtworks(
-        artworkProvider,
-        filteredMarkers,
-        maxPrefetch: maxArtworkHydration,
-      ),
-    );
-
-    return MapMarkerLoadResult(
-      markers: filteredMarkers,
-      center: center,
-      fetchedAt: DateTime.now(),
-      bounds: null,
+    return finishLoad(
+      markers,
+      artworkProvider,
+      center,
+      maxPrefetch: maxArtworkHydration,
     );
   }
 
@@ -129,21 +117,31 @@ class MapMarkerHelper {
       onFailure: onFailure,
     );
 
-    final filteredMarkers =
-        markers.where((marker) => marker.hasValidPosition).toList();
-    unawaited(
-      hydrateMarkersWithArtworks(
-        artworkProvider,
-        filteredMarkers,
-        maxPrefetch: maxArtworkHydration,
-      ),
+    return finishLoad(
+      markers,
+      artworkProvider,
+      center,
+      maxPrefetch: maxArtworkHydration,
     );
+  }
 
+  static MapMarkerLoadResult finishLoad(
+    List<ArtMarker> markers,
+    ArtworkProvider provider,
+    LatLng center, {
+    required int maxPrefetch,
+  }) {
+    final filtered =
+        markers.where((marker) => marker.hasValidPosition).toList();
+    unawaited(hydrateMarkersWithArtworks(
+      provider,
+      filtered,
+      maxPrefetch: maxPrefetch,
+    ));
     return MapMarkerLoadResult(
-      markers: filteredMarkers,
+      markers: filtered,
       center: center,
       fetchedAt: DateTime.now(),
-      bounds: bounds,
     );
   }
 

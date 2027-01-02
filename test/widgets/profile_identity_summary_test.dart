@@ -58,11 +58,13 @@ void main() {
   }) {
     return CommunityPost(
       id: id,
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': displayName,
-          if (username != null) 'username': username,
-          'walletAddress': '0x${id.padRight(40, '1')}',
+          'author': {
+            'displayName': displayName,
+            if (username != null) 'username': username,
+            'walletAddress': '0x${id.padRight(40, '1')}',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),
@@ -137,7 +139,6 @@ void main() {
                 fallbackLabel: 'Creator',
               ),
               layout: layout,
-              enableProfileNavigation: true,
             ),
           ),
         ),
@@ -310,7 +311,6 @@ void main() {
           ),
           accentColor: Colors.teal,
           onOpenPostDetail: (_) {},
-          onOpenAuthorProfile: () {},
         ),
       ),
     );
@@ -394,11 +394,13 @@ void main() {
       id: 'comment1',
       content: 'Looks good',
       timestamp: DateTime.utc(2026),
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor(
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload(
         {
-          'displayName': 'Comment Author',
-          'username': 'commenter',
-          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          'author': {
+            'displayName': 'Comment Author',
+            'username': 'commenter',
+            'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          }
         },
         fallbackLabel: 'Unknown author',
       ),
@@ -424,11 +426,13 @@ void main() {
   testWidgets('inline comment author tap invokes profile identity callback',
       (tester) async {
     var tapped = false;
-    final commentIdentity = ProfileIdentityData.fromCompactAuthor(
+    final commentIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Comment Author',
-        'username': 'commenter',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'displayName': 'Comment Author',
+          'username': 'commenter',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -454,11 +458,13 @@ void main() {
   testWidgets('art-feed author tap invokes profile identity callback',
       (tester) async {
     var tapped = false;
-    final artFeedIdentity = ProfileIdentityData.fromCompactAuthor(
+    final artFeedIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Art Feed Artist',
-        'username': 'art-feed',
-        'walletAddress': '0x1234512345123451234512345123451234512345',
+        'author': {
+          'displayName': 'Art Feed Artist',
+          'username': 'art-feed',
+          'walletAddress': '0x1234512345123451234512345123451234512345',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -488,11 +494,13 @@ void main() {
       requests.add(request.url.path);
       return http.Response('Unexpected profile prefetch', 500);
     }));
-    final commentIdentity = ProfileIdentityData.fromCompactAuthor(
+    final commentIdentity = ProfileIdentityData.fromIdentityPayload(
       {
-        'displayName': 'Quiet Comment Author',
-        'username': 'quiet-commenter',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'displayName': 'Quiet Comment Author',
+          'username': 'quiet-commenter',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );
@@ -569,12 +577,14 @@ void main() {
   testWidgets('avatar tap and name tap resolve to the same identity',
       (tester) async {
     final tapped = <ProfileIdentityData>[];
-    final identity = ProfileIdentityData.fromCompactAuthor(
+    final identity = ProfileIdentityData.fromIdentityPayload(
       {
-        'id': 'same-identity',
-        'displayName': 'Same Actor',
-        'username': 'same-actor',
-        'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        'author': {
+          'id': 'same-identity',
+          'displayName': 'Same Actor',
+          'username': 'same-actor',
+          'walletAddress': '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+        }
       },
       fallbackLabel: 'Unknown author',
     );

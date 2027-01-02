@@ -16,13 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class WalletBackupBannerCard extends StatefulWidget {
   const WalletBackupBannerCard({
     super.key,
-    this.padding = EdgeInsets.zero,
-    this.bottomSpacing = 0,
     this.onVisibilityResolved,
   });
-
-  final EdgeInsetsGeometry padding;
-  final double bottomSpacing;
 
   /// Reports whether the banner actually renders once its async state
   /// resolves (and again when it changes), so grouping sections can decide
@@ -136,27 +131,12 @@ class _WalletBackupBannerCardState extends State<WalletBackupBannerCard> {
 
     final l10n = AppLocalizations.of(context)!;
 
-    Widget card = ProfileAccountNotice(
+    return ProfileAccountNotice(
       glyph: KubusGlyph.key,
       title: l10n.walletBackupBannerTitle,
       text: l10n.walletBackupBannerSubtitle,
       action: l10n.walletBackupBannerAction,
       onAction: _openBackupFlow,
-    );
-
-    if (widget.padding != EdgeInsets.zero) {
-      card = Padding(padding: widget.padding, child: card);
-    }
-
-    final bottom = widget.bottomSpacing;
-    if (bottom <= 0) return card;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        card,
-        SizedBox(height: bottom),
-      ],
     );
   }
 }

@@ -74,22 +74,3 @@ extension AnalyticsGroupByX on AnalyticsGroupBy {
     }
   }
 }
-
-class AnalyticsEntityRegistry {
-  const AnalyticsEntityRegistry._();
-
-  static const values = AnalyticsEntityType.values;
-
-  static AnalyticsEntityType? tryParse(String raw) {
-    final normalized = raw.trim().toLowerCase();
-    for (final value in AnalyticsEntityType.values) {
-      if (value.apiValue == normalized) return value;
-    }
-    if (normalized == 'profile') return AnalyticsEntityType.user;
-    if (normalized == 'community_post' || normalized == 'communitypost') {
-      return AnalyticsEntityType.post;
-    }
-    if (normalized == 'governance') return AnalyticsEntityType.dao;
-    return null;
-  }
-}

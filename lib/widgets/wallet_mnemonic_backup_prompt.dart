@@ -157,7 +157,9 @@ class _MnemonicBackupPromptState extends State<_MnemonicBackupPrompt> {
     var stored = false;
     try {
       stored = await retry();
-    } catch (_) {}
+    } catch (_) {
+      // The failure state below keeps the retry available.
+    }
     if (!mounted) return;
     setState(() {
       _storageFailed = !stored;

@@ -40,7 +40,6 @@ class IntroductionJourneyInput {
     required this.web3Build,
     this.resumeInterruptedJourney = false,
     this.personKind,
-    this.approvalStatus = IntroductionApprovalStatus.notRequired,
     this.walletNeeded = false,
   });
 
@@ -48,7 +47,6 @@ class IntroductionJourneyInput {
   final bool resumeInterruptedJourney;
   final bool hasKeptAction;
   final UserPersona? personKind;
-  final IntroductionApprovalStatus approvalStatus;
   final bool walletNeeded;
   final bool emailConfirmed;
   final bool web3Build;
@@ -76,21 +74,12 @@ class IntroductionJourneyPlan {
 
   final List<IntroductionJourneyStep> steps;
 
-  bool get shouldStart => steps.isNotEmpty;
-
   int get progressTotal {
     for (final item in steps) {
       final total = item.progressTotal;
       if (total != null) return total;
     }
     return 0;
-  }
-
-  IntroductionJourneyStep? step(IntroductionStep step) {
-    for (final item in steps) {
-      if (item.step == step) return item;
-    }
-    return null;
   }
 }
 

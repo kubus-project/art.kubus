@@ -187,7 +187,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -249,7 +248,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -278,7 +276,6 @@ extension _SettingsScreenStatePart3 on _SettingsScreenState {
     final l10n = AppLocalizations.of(context)!;
     showKubusDialog(
       context: context,
-      useBackdropFilterOverride: false,
       builder: (context) => KubusAlertDialog(
         shape: const RoundedRectangleBorder(),
         backgroundColor: Theme.of(context).colorScheme.surface,

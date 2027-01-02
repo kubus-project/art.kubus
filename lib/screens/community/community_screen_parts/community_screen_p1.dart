@@ -4,6 +4,18 @@ part of '../community_screen.dart';
 // private state access is intact. setState is routed through
 // the State's _applyState shim.
 extension _CommunityScreenStatePart1 on _CommunityScreenState {
+  void _openGroupFeed(CommunityGroupSummary group) {
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(openInShell(
+      context,
+      title: group.isPublic && group.name.trim().isNotEmpty
+          ? group.name.trim()
+          : l10n.commonGroup,
+      page: GroupFeedScreen.inShell(context, group),
+      phonePage: GroupFeedScreen(group: group),
+    ));
+  }
+
   void _onGroupSearchChanged(String value) {
     _applyState(() {});
     _groupSearchDebounce?.cancel();
@@ -23,15 +35,15 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     });
   }
 
-  Future<void> _ensureGroupsLoaded({bool force = false}) async {
+  Future<void> _ensureGroupsLoaded() async {
     CommunitySessionFence? fence;
     try {
       final hub = Provider.of<CommunityHubProvider>(context, listen: false);
       fence = CommunitySessionFence(hub);
-      if (!force && (hub.groupsInitialized || hub.groupsLoading)) {
+      if (hub.groupsInitialized || hub.groupsLoading) {
         return;
       }
-      await hub.loadGroups(refresh: force, loadMore: false);
+      await hub.loadGroups(refresh: false, loadMore: false);
     } catch (e) {
       if (fence != null && !fence.isCurrent) return;
       if (kDebugMode) {
@@ -64,11 +76,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       _groupActionsInFlight.add(actionKey);
     });
     try {
-      if (group.isMember) {
-        await hub.leaveGroup(group.id);
-      } else {
-        await hub.joinGroup(group.id);
-      }
+      await hub.changeMembership(group);
     } catch (e) {
       if (!fence.isCurrent) return;
       if (kDebugMode) {
@@ -86,20 +94,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     }
   }
 
-  void _openGroupFeed(CommunityGroupSummary group) {
-    final l10n = AppLocalizations.of(context)!;
-    unawaited(openInShell(
-      context,
-      title: group.isPublic && group.name.trim().isNotEmpty
-          ? group.name.trim()
-          : l10n.commonGroup,
-      page: GroupFeedScreen.inShell(context, group),
-      phonePage: GroupFeedScreen(group: group),
-      phonePageOwnsIsland: true,
-    ));
-  }
-
-  Future<loc.LocationData?> _obtainCurrentLocation(
+  Future<LatLng?> _obtainCurrentLocation(
     BuildContext pageContext,
   ) async {
     final fence = CommunitySessionFence(
@@ -111,13 +106,7 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     );
     if (!pageContext.mounted || !fence.isCurrent) return null;
     final fix = result.fix;
-    if (result.isAvailable && fix != null) {
-      return loc.LocationData.fromMap(<String, dynamic>{
-        'latitude': fix.position.latitude,
-        'longitude': fix.position.longitude,
-        'accuracy': fix.accuracyMeters,
-      });
-    }
+    if (result.isAvailable && fix != null) return fix.position;
     ScaffoldMessenger.of(pageContext).showKubusSnackBar(SnackBar(
       content: Text(switch (result.status) {
         WalkingLocationAccessStatus.serviceDisabled =>
@@ -256,13 +245,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             context,
             listen: false,
           ).trackScreenVisit('community');
-        } catch (_) {}
+        } catch (_) {
+          // Screen tracking is optional and does not block feed startup.
+        }
 
         try {
           await SocketService().connect();
           if (!mounted) return;
           SocketService().addPostListener(_postListener);
-        } catch (_) {}
+        } catch (_) {
+          // Feed loading continues without the optional live socket.
+        }
 
         if (!fence.isCurrent) return;
 
@@ -277,13 +270,17 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
             _bellUnreadCount = provider.unreadCount;
           });
           provider.addListener(_onNotificationProviderChange);
-        } catch (_) {}
+        } catch (_) {
+          // The feed renders without notification counts when that provider is absent.
+        }
 
         try {
           final cp = Provider.of<ChatProvider>(context, listen: false);
           await cp.initialize();
           if (!mounted || !fence.isCurrent) return;
-        } catch (_) {}
+        } catch (_) {
+          // Chat initialization is independent of the community feed.
+        }
       });
     });
   }
@@ -319,7 +316,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
         if (CommunityTimeline.isBlocked(post) || _isDuplicatePost(post)) return;
         try {
           context.read<CommunitySubjectProvider>().primeFromPosts([post]);
-        } catch (_) {}
+        } catch (_) {
+          // A subject preview cache miss does not block rendering this post.
+        }
 
         final atTop = _feedScrollController.hasClients
             ? _feedScrollController.offset <= 120
@@ -394,7 +393,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
           );
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // A stale or disposed scroll position has no further feed work to perform.
+    }
   }
 
   Widget _buildAppBar() {
@@ -540,8 +541,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     return CommunitySearchBar(
       controller: _communitySearchController,
       autofocus: _communitySearchAutofocus,
-      // The family's flat field, the same as the group search.
-      flat: true,
       // Spoken as "Search"; no QA tool reads an id here.
       semanticsLabel: l10n.commonSearch,
       hintText: l10n.commonSearchHint,
@@ -615,7 +614,9 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
       _applyState(() {
         _bellUnreadCount = provider.unreadCount;
       });
-    } catch (_) {}
+    } catch (_) {
+      // The bell count remains unchanged when notification refresh fails.
+    }
   }
 
   /// Opens the Messages overlay from the top bar, and again when a guest who
@@ -625,7 +626,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
     final animationTheme = context.animationTheme;
     showAccountGeneralDialog(
       context: context,
-      barrierDismissible: true,
       barrierLabel: l10n.messagesTitle,
       barrierColor: kubusBarrierColor(context),
       transitionDuration: animationTheme.medium,
@@ -1077,7 +1077,6 @@ extension _CommunityScreenStatePart1 on _CommunityScreenState {
               ),
             if (hasGroups)
               CommunityGroupSections(
-                flat: true,
                 joinedGroups: joinedGroups,
                 discoverableGroups: discoverableGroups,
                 cardBuilder: (group) => _buildGroupCard(group),

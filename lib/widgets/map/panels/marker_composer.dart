@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../features/map/detail/marker_info_detail_presentation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../models/art_marker.dart';
 import '../../../models/map_marker_subject.dart';
@@ -238,7 +239,9 @@ class MarkerComposer extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         CreatorChoice<ArtMarkerType>(
           label: l.mapMarkerLayer,
-          options: [for (final type in primary) (type, _layerLabel(l, type))],
+          options: [
+            for (final type in primary) (type, markerLayerLabel(l, type)),
+          ],
           selected: layer,
           onSelected: changeLayer,
           style: CreatorChoiceStyle.markerLayer,
@@ -252,7 +255,7 @@ class MarkerComposer extends StatelessWidget {
                     for (final type in layers.difference(primary.toSet()))
                       PopupMenuItem(
                         value: type,
-                        child: Text(_layerLabel(l, type), style: t.body),
+                        child: Text(markerLayerLabel(l, type), style: t.body),
                       )
                   ],
                 )

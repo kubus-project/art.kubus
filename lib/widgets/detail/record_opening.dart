@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -28,16 +27,12 @@ class RecordOpeningPicture {
   const RecordOpeningPicture({
     required this.url,
     required this.semanticLabel,
-    this.headers = const <String, String>{},
-    this.onPressed,
     this.builder,
     this.fillsStage = true,
   });
 
   final String url;
-  final Map<String, String> headers;
   final String semanticLabel;
-  final VoidCallback? onPressed;
 
   /// Draws the photograph itself, for a page whose picture opens a viewer or
   /// is read with the account's permission. [url] then only names it. It tells
@@ -69,20 +64,16 @@ class RecordOpeningActionPair extends StatelessWidget {
     super.key,
     required this.first,
     required this.firstLabel,
-    this.firstHasGlyph = true,
     this.second,
     this.secondLabel,
-    this.secondHasGlyph = true,
   });
 
   final Widget first;
   final String firstLabel;
-  final bool firstHasGlyph;
   final Widget? second;
   final String? secondLabel;
-  final bool secondHasGlyph;
 
-  double _requiredWidth(BuildContext context, String label, bool hasGlyph) {
+  double _requiredWidth(BuildContext context, String label) {
     final style = Theme.of(context).textTheme.labelLarge?.copyWith(
               fontSize: 17,
               fontWeight: FontWeight.w800,
@@ -94,11 +85,8 @@ class RecordOpeningActionPair extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    // A button of the pair: 8 beside its content and a 2 px side.
-    final width = painter.width +
-        2 * KubusSpace.s8 +
-        (hasGlyph ? 24 + KubusSpace.s8 : 0) +
-        4;
+    // A button of the pair: its glyph, 8 beside its content and a 2 px side.
+    final width = painter.width + 2 * KubusSpace.s8 + 24 + KubusSpace.s8 + 4;
     painter.dispose();
     return width;
   }
@@ -113,9 +101,8 @@ class RecordOpeningActionPair extends StatelessWidget {
       builder: (context, constraints) {
         final secondText = secondLabel ?? '';
         final half = (constraints.maxWidth - KubusSpace.s13) / 2;
-        final stacked =
-            _requiredWidth(context, firstLabel, firstHasGlyph) > half ||
-                _requiredWidth(context, secondText, secondHasGlyph) > half;
+        final stacked = _requiredWidth(context, firstLabel) > half ||
+            _requiredWidth(context, secondText) > half;
         if (stacked) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,7 +175,6 @@ class RecordFactTable extends StatelessWidget {
         line.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     line.dispose();
     return _FactRows(
-      gap: KubusSpace.s8,
       ascent: ascent,
       children: [
         for (final fact in facts)
@@ -220,24 +206,22 @@ class RecordFactTable extends StatelessWidget {
 /// instead of pushing the words down.
 class _FactRows extends MultiChildRenderObjectWidget {
   const _FactRows({
-    required this.gap,
     required this.ascent,
     required super.children,
   });
 
-  final double gap;
   final double ascent;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFactRows(gap, ascent);
+      _RenderFactRows(ascent);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant RenderObject renderObject,
   ) =>
-      (renderObject as _RenderFactRows).setMeasures(gap, ascent);
+      (renderObject as _RenderFactRows).setAscent(ascent);
 }
 
 class _FactRowsParentData extends ContainerBoxParentData<RenderBox> {}
@@ -246,14 +230,13 @@ class _RenderFactRows extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _FactRowsParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _FactRowsParentData> {
-  _RenderFactRows(this._gap, this._ascent);
+  _RenderFactRows(this._ascent);
 
-  double _gap;
+  static const double _gap = KubusSpace.s8;
   double _ascent;
 
-  void setMeasures(double gap, double ascent) {
-    if (gap == _gap && ascent == _ascent) return;
-    _gap = gap;
+  void setAscent(double ascent) {
+    if (ascent == _ascent) return;
     _ascent = ascent;
     markNeedsLayout();
   }
@@ -397,7 +380,6 @@ class RecordPlace extends StatelessWidget {
 /// from [ProfileOpeningGeometry]; artwork keeps its uncropped picture widths.
 class RecordOpeningGeometry {
   const RecordOpeningGeometry._({
-    required this.pageWidth,
     required this.pictureLeft,
     required this.pictureWidth,
     required this.pictureHeight,
@@ -445,7 +427,6 @@ class RecordOpeningGeometry {
             ? pictureHeight - squareSize
             : pictureHeight;
     return RecordOpeningGeometry._(
-      pageWidth: base.pageWidth,
       pictureLeft: pictureLeft,
       pictureWidth: pictureWidth,
       pictureHeight: pictureHeight,
@@ -479,7 +460,6 @@ class RecordOpeningGeometry {
             ratio.clamp(ProfileOpeningGeometry.narrowestRatio,
                 ProfileOpeningGeometry.widestRatio);
     return RecordOpeningGeometry._(
-      pageWidth: width,
       pictureLeft: 0,
       pictureWidth: width,
       pictureHeight: pictureHeight,
@@ -495,7 +475,6 @@ class RecordOpeningGeometry {
   static double _safeRatio(double value) =>
       value.isFinite && value > 0 ? value : 16 / 9;
 
-  final double pageWidth;
   final double pictureLeft;
   final double pictureWidth;
   final double pictureHeight;
@@ -636,8 +615,7 @@ class _RecordOpeningState extends State<RecordOpening> with FirstHeightAtWidth {
   void didUpdateWidget(covariant RecordOpening oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.picture?.url != widget.picture?.url ||
-        oldWidget.initialAspectRatio != widget.initialAspectRatio ||
-        !mapEquals(oldWidget.picture?.headers, widget.picture?.headers)) {
+        oldWidget.initialAspectRatio != widget.initialAspectRatio) {
       _ratio = widget.initialAspectRatio;
       _failed = false;
       _attempt = 0;
@@ -729,10 +707,9 @@ class _RecordOpeningState extends State<RecordOpening> with FirstHeightAtWidth {
           ? KubusRailPicture(key: key, child: child)
           : KeyedSubtree(key: key, child: child);
     }
-    Widget image = KubusCachedImage(
+    final image = KubusCachedImage(
       key: ValueKey<int>(attempt),
       imageUrl: picture.url,
-      headers: picture.headers,
       width: geometry.pictureWidth,
       height: geometry.pictureHeight,
       fit: widget.artwork ? BoxFit.contain : BoxFit.cover,
@@ -745,13 +722,6 @@ class _RecordOpeningState extends State<RecordOpening> with FirstHeightAtWidth {
         return const SizedBox.shrink();
       },
     );
-    if (picture.onPressed != null) {
-      image = Semantics(
-        button: true,
-        label: picture.semanticLabel,
-        child: GestureDetector(onTap: picture.onPressed, child: image),
-      );
-    }
     return KubusRailPicture(
       key: const ValueKey<String>('record-opening-picture'),
       child: image,

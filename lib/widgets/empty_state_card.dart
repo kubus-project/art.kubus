@@ -2,37 +2,25 @@ import 'package:flutter/material.dart';
 import '../utils/kubus_family_tokens.dart';
 import 'states/kubus_product_states.dart';
 
-/// The shared empty state: heading, one sentence and, only when the viewer
-/// can perform it, one action, on the ground (plan S4).
+/// The shared empty state: heading and one sentence on the ground (plan S4).
 
 class EmptyStateCard extends StatelessWidget {
-  final IconData icon;
   final String title;
   final String description;
-  final bool showAction;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  final String? semanticsLabel;
 
   const EmptyStateCard({
     super.key,
-    this.icon = Icons.info_outline,
     required this.title,
     required this.description,
-    this.showAction = false,
-    this.actionLabel,
-    this.onAction,
-    this.semanticsLabel,
   });
 
   @override
   Widget build(BuildContext context) {
-    final resolvedSemanticsLabel = semanticsLabel ?? '$title. $description';
-    return _family(context, resolvedSemanticsLabel);
+    return _family(context, '$title. $description');
   }
 
-  /// The look of [KubusStateView]: heading, sentence and one action on the
-  /// ground, on the start edge. [icon] is not drawn.
+  /// The look of [KubusStateView]: heading and sentence on the ground, on the
+  /// start edge.
   Widget _family(BuildContext context, String label) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -48,10 +36,6 @@ class EmptyStateCard extends StatelessWidget {
           compact: true,
           title: title,
           description: description,
-          actions: [
-            if (showAction && onAction != null && actionLabel != null)
-              KubusStateAction(label: actionLabel!, onPressed: onAction!),
-          ],
         );
         // A fixed-height slot is filled, and scrolls when the words are
         // taller than it.

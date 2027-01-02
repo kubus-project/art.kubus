@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:art_kubus/config/config.dart';
 import 'package:art_kubus/providers/locale_provider.dart';
+import 'package:art_kubus/services/share/share_deep_link_parser.dart';
 
 void main() {
   group('LocaleProvider launch initialisation', () {
@@ -92,6 +93,23 @@ void main() {
       // case-insensitive value, canonical lowercase result
       expect(resolve('https://app.kubus.site/?lang=SL'), 'sl');
       expect(resolve('https://app.kubus.site/EN'), 'en');
+    });
+
+    test('a shared link reads its language by the same rule', () {
+      for (final url in <String>[
+        '/u/sl?lang=en',
+        '/u/en?lang=sl',
+        '/u/sl',
+        '/u/en',
+        '/sl/profili/en?lang=en',
+        '/en/profiles/sl?lang=sl',
+      ]) {
+        final uri = Uri.parse(url);
+        final target = const ShareDeepLinkParser().parse(uri);
+        expect(target?.id, uri.pathSegments.last, reason: url);
+        expect(target?.localeCode, LocaleProvider.localeCodeFromUri(uri),
+            reason: url);
+      }
     });
 
     test('null uri resolves to null', () {

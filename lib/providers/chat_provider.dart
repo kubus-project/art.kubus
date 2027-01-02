@@ -97,24 +97,32 @@ class ChatProvider extends ChangeNotifier {
   void _onConversationUpdated(Map<String, dynamic> data) {
     try {
       final conv = Conversation.fromJson(data);
-      final idx = _conversations.indexWhere((c) => c.id == conv.id);
-      if (idx >= 0) {
-        _conversations[idx] = conv;
-      } else {
-        _conversations.insert(0, conv);
-      }
-      final seeded = _seedConversationMetadataCaches(conv);
-      if (seeded.isNotEmpty) {
-        try {
-          UserService.setUsersInCache(seeded);
-        } catch (_) {}
-      }
-      try {
-        unawaited(_prefetchMembersAndProfilesFromConversations([conv]));
-      } catch (_) {}
+      _cacheSocketConversation(conv);
       _safeNotifyListeners();
     } catch (e) {
       debugPrint('ChatProvider._onConversationUpdated error: $e');
+    }
+  }
+
+  void _cacheSocketConversation(Conversation conv) {
+    final idx = _conversations.indexWhere((c) => c.id == conv.id);
+    if (idx >= 0) {
+      _conversations[idx] = conv;
+    } else {
+      _conversations.insert(0, conv);
+    }
+    final seeded = _seedConversationMetadataCaches(conv);
+    if (seeded.isNotEmpty) {
+      try {
+        UserService.setUsersInCache(seeded);
+      } catch (_) {
+        // Conversation metadata already lives in ChatProvider's own cache.
+      }
+    }
+    try {
+      unawaited(_prefetchMembersAndProfilesFromConversations([conv]));
+    } catch (_) {
+      // Opening the conversation does not wait for profile prefetch.
     }
   }
 
@@ -183,7 +191,9 @@ class ChatProvider extends ChangeNotifier {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Invalid participant metadata is skipped; the remaining rows still load.
+      }
 
       // Get members list from members cache if available
       final cache = _membersCache[conversationId];
@@ -222,7 +232,9 @@ class ChatProvider extends ChangeNotifier {
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) {
+            // A malformed optional avatar map leaves the profile fallback in place.
+          }
         }
       }
       // If still empty, try inferring from recent messages
@@ -375,7 +387,6 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> _hydrateConversationsFromPayload(
     List<dynamic> items, {
-    bool forceNotify = true,
     int? sessionGeneration,
   }) async {
     final generation = sessionGeneration ?? _sessionGeneration;
@@ -398,8 +409,9 @@ class ChatProvider extends ChangeNotifier {
       for (final id in listedBefore) {
         if (_removingIds.contains(id)) continue;
         if (_messages.containsKey(id) || _openConversationId == id) {
-          unawaited(
-              loadMessages(id).then<void>((_) {}).catchError((Object _) {}));
+          unawaited(loadMessages(id).then<void>((_) {}).catchError((Object _) {
+            // The next socket or polling refresh can retry this thread read.
+          }));
         }
       }
     } catch (_) {
@@ -416,7 +428,9 @@ class ChatProvider extends ChangeNotifier {
         final unread =
             (m['unreadCount'] as int?) ?? (m['unread_count'] as int?) ?? 0;
         _unreadCounts[convId] = unread;
-      } catch (_) {}
+      } catch (_) {
+        // Ignore one malformed conversation row and keep the other unread counts.
+      }
     }
     final seededUsers = <User>[];
     for (final conv in _conversations) {
@@ -425,13 +439,11 @@ class ChatProvider extends ChangeNotifier {
     if (seededUsers.isNotEmpty) {
       try {
         UserService.setUsersInCache(seededUsers);
-      } catch (_) {}
+      } catch (_) {
+        // ChatProvider has already seeded the participant cache.
+      }
     }
-    if (forceNotify) {
-      _safeNotifyListeners(force: true);
-    } else {
-      _safeNotifyListeners();
-    }
+    _safeNotifyListeners(force: true);
     debugPrint(
       'ChatProvider._hydrateConversationsFromPayload: hydrated ${_conversations.length} conversations',
     );
@@ -757,7 +769,9 @@ class ChatProvider extends ChangeNotifier {
           effectiveForce = true;
           _lastTotalUnread = currTotal;
         }
-      } catch (_) {}
+      } catch (_) {
+        // The unread count is refreshed on the next conversation poll.
+      }
 
       // If forced, skip all checks and notify immediately
       if (effectiveForce) {
@@ -1003,7 +1017,7 @@ class ChatProvider extends ChangeNotifier {
     try {
       final cachedUsers = UserService.getCachedUsers(wallets);
       for (final entry in cachedUsers.entries) {
-        hydrated += _upsertUserParticipant(entry.value, notify: false) ? 1 : 0;
+        hydrated += _upsertUserParticipant(entry.value) ? 1 : 0;
       }
 
       final stillMissing = wallets.where((wallet) {
@@ -1020,9 +1034,11 @@ class ChatProvider extends ChangeNotifier {
         final users = await UserService.getUsersByWallets(stillMissing);
         try {
           UserService.setUsersInCache(users);
-        } catch (_) {}
+        } catch (_) {
+          // ChatProvider's cache remains available if the shared cache is unavailable.
+        }
         for (final user in users) {
-          hydrated += _upsertUserParticipant(user, notify: false) ? 1 : 0;
+          hydrated += _upsertUserParticipant(user) ? 1 : 0;
         }
       }
     } catch (e) {
@@ -1041,7 +1057,7 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  bool _upsertUserParticipant(User user, {required bool notify}) {
+  bool _upsertUserParticipant(User user) {
     if (user.id.isEmpty) return false;
     return _upsertParticipantIdentity(
       ResolvedConversationParticipant(
@@ -1057,7 +1073,7 @@ class ChatProvider extends ChangeNotifier {
         source: ParticipantIdentitySource.profileHydration,
         updatedAt: DateTime.now(),
       ),
-      notify: notify,
+      notify: false,
     );
   }
 
@@ -1238,7 +1254,9 @@ class ChatProvider extends ChangeNotifier {
     if (provider != null && listener != null) {
       try {
         provider.removeListener(listener);
-      } catch (_) {}
+      } catch (_) {
+        // The provider may already be disposed while refresh binding is removed.
+      }
     }
     _refreshListener = null;
     _boundRefreshProvider = null;
@@ -1384,7 +1402,9 @@ class ChatProvider extends ChangeNotifier {
         await _api.ensureAuthLoaded(walletAddress: initialWallet);
       }
       hasSession = await _api.restoreExistingSession();
-    } catch (_) {}
+    } catch (_) {
+      // Initialization continues without a restored session; later API calls report failures.
+    }
     if (!hasSession) {
       _initialized = false;
       if (initGeneration == _sessionGeneration) {
@@ -1470,7 +1490,9 @@ class ChatProvider extends ChangeNotifier {
                 '');
             if (wallet.isNotEmpty) allWallets.add(wallet);
           }
-        } catch (_) {}
+        } catch (_) {
+          // Ignore malformed member metadata and continue with other members.
+        }
       }
       if (allWallets.isNotEmpty && !superseded()) {
         await _prefetchUsersForWallets(allWallets.toList());
@@ -1533,7 +1555,9 @@ class ChatProvider extends ChangeNotifier {
           debugPrint(
             'ChatProvider.initialize: socket currentSubscribedWallet=$currentSub expected=$_currentWallet',
           );
-        } catch (_) {}
+        } catch (_) {
+          // Socket state is diagnostic only; it does not control initialization.
+        }
       } else {
         // try to determine wallet if not set
         try {
@@ -1616,14 +1640,18 @@ class ChatProvider extends ChangeNotifier {
                 joinedDate: p.createdAt.toIso8601String(),
                 achievementProgress: [],
               );
-            } catch (_) {}
+            } catch (_) {
+              // An invalid participant payload is omitted from this profile cache.
+            }
           } else if (payload is User) {
             u = payload;
           }
           if (u != null) {
             try {
               mergeUserCache([u]);
-            } catch (_) {}
+            } catch (_) {
+              // The conversation continues with the already loaded user data.
+            }
           }
         } catch (e) {
           debugPrint(
@@ -1688,7 +1716,9 @@ class ChatProvider extends ChangeNotifier {
                     achievementProgress: [],
                   );
                   users.add(u);
-                } catch (_) {}
+                } catch (_) {
+                  // An invalid participant payload is omitted from this profile cache.
+                }
               }
             }
             if (users.isNotEmpty) mergeUserCache(users);
@@ -1772,7 +1802,9 @@ class ChatProvider extends ChangeNotifier {
       if (!_api.hasAuthSession && (_currentWallet ?? '').isNotEmpty) {
         try {
           await _api.ensureAuthLoaded(walletAddress: _currentWallet);
-        } catch (_) {}
+        } catch (_) {
+          // Message loading still reports an auth failure through its API request.
+        }
         if (generation != _sessionGeneration) return;
       }
       _setInboxState(loading: true, failure: _inboxFailure);
@@ -2336,22 +2368,7 @@ class ChatProvider extends ChangeNotifier {
   void _onNewConversation(Map<String, dynamic> data) {
     try {
       final conv = Conversation.fromJson(data);
-      // Prepend or update conversation in the list
-      final idx = _conversations.indexWhere((c) => c.id == conv.id);
-      if (idx >= 0) {
-        _conversations[idx] = conv;
-      } else {
-        _conversations.insert(0, conv);
-      }
-      final seeded = _seedConversationMetadataCaches(conv);
-      if (seeded.isNotEmpty) {
-        try {
-          UserService.setUsersInCache(seeded);
-        } catch (_) {}
-      }
-      try {
-        unawaited(_prefetchMembersAndProfilesFromConversations([conv]));
-      } catch (_) {}
+      _cacheSocketConversation(conv);
       // Automatically subscribe to this conversation's socket room for real-time updates
       try {
         _socket.subscribeConversation(conv.id);
@@ -2410,33 +2427,7 @@ class ChatProvider extends ChangeNotifier {
   }) async {
     final nid = conversationId;
     final trimmedMessage = message.trim();
-    final hasRenderableData = (data ?? const <String, dynamic>{}).entries.any((
-      entry,
-    ) {
-      final key = entry.key.toString();
-      final value = entry.value;
-      if (value == null) return false;
-      if (value is String && value.trim().isEmpty) return false;
-      if (value is List && value.isEmpty) return false;
-      if (value is Map && value.isEmpty) return false;
-      return const [
-        'message',
-        'messageText',
-        'text',
-        'content',
-        'body',
-        'caption',
-        'attachment',
-        'attachments',
-        'media',
-        'image',
-        'imageUrl',
-        'file',
-        'fileUrl',
-        'url',
-      ].contains(key);
-    });
-    if (trimmedMessage.isEmpty && !hasRenderableData) return;
+    if (trimmedMessage.isEmpty && !ChatMessage.hasRenderableData(data)) return;
     // Responses for a previous session/account must not touch this session's
     // caches (see _sessionGeneration).
     final generation = _sessionGeneration;
@@ -2579,23 +2570,6 @@ class ChatProvider extends ChangeNotifier {
           true &&
       _findConversationById(conversationId)?.lastMessage == message.message;
 
-  Future<List<Map<String, dynamic>>> listConversations() async {
-    // Capture before the fetch: a late response must not be stamped with the
-    // generation of the session that replaced this one.
-    final generation = _sessionGeneration;
-    final resp = await _api.fetchConversations();
-    if (generation != _sessionGeneration) return const [];
-    if (resp['success'] == true) {
-      final items = (resp['data'] as List<dynamic>?) ?? [];
-      await _hydrateConversationsFromPayload(
-        items,
-        sessionGeneration: generation,
-      );
-      return items.cast<Map<String, dynamic>>();
-    }
-    return [];
-  }
-
   Future<List<ChatMessage>> loadMessages(String conversationId) async {
     // Messages fetched under a previous session/account are never cached.
     final generation = _sessionGeneration;
@@ -2605,7 +2579,9 @@ class ChatProvider extends ChangeNotifier {
     // Ensure the backend auth token is loaded before calling API to prevent 401s
     try {
       await _api.ensureAuthLoaded(walletAddress: _currentWallet);
-    } catch (_) {}
+    } catch (_) {
+      // Conversation reads still surface their own authentication failure.
+    }
     if (generation != _sessionGeneration) return const <ChatMessage>[];
     Map<String, dynamic> resp;
     try {
@@ -2671,7 +2647,9 @@ class ChatProvider extends ChangeNotifier {
           (_threadViews.isEmpty || isThreadShown(conversationId))) {
         try {
           await markRead(conversationId, sessionGeneration: generation);
-        } catch (_) {}
+        } catch (_) {
+          // A failed read receipt is retried by the next conversation sync.
+        }
       }
       return list;
     }
@@ -3029,16 +3007,6 @@ class ChatProvider extends ChangeNotifier {
   static ConversationCreateOutcome _created(Conversation conversation) =>
       ConversationCreateOutcome(conversation: conversation);
 
-  /// Starts (or finds) a conversation with [members]. Members are wallets or
-  /// account UUIDs; the server resolves either. The result says when the
-  /// recipient cannot be messaged.
-  Future<Conversation?> createConversation(
-    String title,
-    bool isGroup,
-    List<String> members,
-  ) async =>
-      (await createConversationOutcome(title, isGroup, members)).conversation;
-
   /// Starts or finds a conversation for [members].
   ///
   /// Callers that are still deciding whether a conversation screen can be
@@ -3054,7 +3022,9 @@ class ChatProvider extends ChangeNotifier {
     final generation = _sessionGeneration;
     try {
       await _api.loadAuthToken();
-    } catch (_) {}
+    } catch (_) {
+      // Conversation requests still surface their own authentication failure.
+    }
     if (generation != _sessionGeneration) return _noConversation;
     // First-pass: fetch conversations from backend and try to find an existing 1:1 conversation
     try {
@@ -3103,7 +3073,9 @@ class ChatProvider extends ChangeNotifier {
             if (issued) {
               try {
                 await _api.loadAuthToken();
-              } catch (_) {}
+              } catch (_) {
+                // Token reload is optional after the debug token request.
+              }
               convResp = await _api.fetchConversations();
               if (generation != _sessionGeneration) return _noConversation;
             }
@@ -3179,7 +3151,9 @@ class ChatProvider extends ChangeNotifier {
                       _safeNotifyListeners(force: true);
                       return _created(conv);
                     }
-                  } catch (_) {}
+                  } catch (_) {
+                    // This best-effort duplicate read only adopts a matching conversation.
+                  }
                 }
               }
             }
@@ -3222,7 +3196,9 @@ class ChatProvider extends ChangeNotifier {
       if (openConversationOnCreate) {
         try {
           await openConversation(conv.id);
-        } catch (_) {}
+        } catch (_) {
+          // Conversation creation remains successful if opening its screen fails.
+        }
         if (generation != _sessionGeneration) return _noConversation;
       }
       return _created(conv);
@@ -3273,7 +3249,9 @@ class ChatProvider extends ChangeNotifier {
           if (issued) {
             try {
               await _api.loadAuthToken();
-            } catch (_) {}
+            } catch (_) {
+              // Token reload is optional after the debug token request.
+            }
             if (generation != _sessionGeneration) return _noConversation;
             // Retry once
             resp = await _api.createConversation(
@@ -3811,7 +3789,9 @@ class ChatProvider extends ChangeNotifier {
           (resp['status'] == 404 || resp['status'] == 400)) {
         try {
           await markRead(conversationId, sessionGeneration: generation);
-        } catch (_) {}
+        } catch (_) {
+          // The server already treated the missing conversation as read.
+        }
         return;
       }
       final list = _messages[conversationId];
@@ -3905,47 +3885,73 @@ class ChatProvider extends ChangeNotifier {
     try {
       _subscriptionMonitorTimer?.cancel();
       _subscriptionMonitorTimer = null;
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues if the polling timer is already inactive.
+    }
     try {
       _pollTimer?.cancel();
       _pollTimer = null;
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues if the polling timer is already inactive.
+    }
     try {
       _socket.removeMessageListener(_onMessageReceived);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeMessageReadListener(_onMessageRead);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeConversationListener(_onNewConversation);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeConversationListener(_onMembersUpdated);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeConversationListener(_onConversationUpdated);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeConversationListener(_onConversationMemberRead);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeConversationListener(_onConversationRenamed);
       _socket.removeConversationDeletedListener(_onConversationDeleted);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _socket.removeMessageReactionListener(_onMessageReaction);
-    } catch (_) {}
+    } catch (_) {
+      // Listener removal is safe when the socket has already disconnected.
+    }
     try {
       _resetSessionState(reason: 'dispose', notify: false);
-    } catch (_) {}
+    } catch (_) {
+      // Provider reset has already invalidated every in-flight session request.
+    }
     try {
       _eventBusSub?.cancel();
       _eventBusSub = null;
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues if the event-bus subscription already ended.
+    }
     try {
       _eventBusProfilesSub?.cancel();
       _eventBusProfilesSub = null;
-    } catch (_) {}
+    } catch (_) {
+      // Disposal continues if the profile event-bus subscription already ended.
+    }
     super.dispose();
   }
 

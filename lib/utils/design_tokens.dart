@@ -67,10 +67,6 @@ class KubusProductPalette {
   static const Color secondaryDark = activeDark;
   static const Color destructiveLight = Color(0xFFB3261E);
   static const Color destructiveDark = Color(0xFFFF6B6B);
-  static const Color successLight = Color(0xFF267344);
-  static const Color successDark = Color(0xFF70C58B);
-  static const Color warningLight = Color(0xFF805700);
-  static const Color warningDark = Color(0xFFFFC45B);
   static const Color focusLight = activeLight;
   static const Color focusDark = activeDark;
 }
@@ -95,14 +91,12 @@ class KubusColors {
   static const Color primaryVariantDark = Color(0xFF00ACC1);
 
   // --- Glass & Overlay ---
-  static const Color glassLight = Color(0x99FFFFFF); // 60% White
-  static const Color glassDark = Color(0xCC1A1A1A); // 80% Dark Grey
+// 60% White
+// 80% Dark Grey
   static const Color glassBorderLight = Color(0x40FFFFFF);
   static const Color glassBorderDark = Color(0x40000000);
 
   // --- Secondary / Accents ---
-  @Deprecated('Use a semantic ColorScheme or KubusColorRoles role.')
-  static const Color secondary = Color(0xCC1F5FD0);
 
   // --- Extended Accents (Centralized; avoid per-widget Color literals) ---
   static const Color accentOrangeDark = Color(0xFFFF9800);
@@ -124,9 +118,7 @@ class KubusColors {
   static const Color success = Color(0xFF43A047); // Green 600
   static const Color successDark = Color(0xFF4CAF50); // Green 500
 
-  /// Success/verified indicator tone for content that always renders on a
-  /// dark backdrop (onboarding gradients, wallet flows) regardless of theme.
-  static const Color successOnDark = Color(0xFF81C784); // Green 300
+// Green 300
 
   static const Color warning = Color(0xFFFFA000); // Amber 700
   static const Color warningDark = Color(0xFFFFB300); // Amber 600
@@ -138,22 +130,9 @@ class KubusColors {
   static const Color surfaceLight = KubusProductPalette.surfaceLight;
   static const Color surfaceDark = KubusProductPalette.surfaceDark;
 
-  /// Slightly elevated dark surface (matches the dark theme's
-  /// secondaryContainer); used by always-dark surfaces like AR fallbacks.
-  static const Color surfaceDarkElevated =
-      KubusProductPalette.surfaceRaisedDark;
-
-  static const Color outlineLight = KubusProductPalette.ruleLight;
-  static const Color outlineDark = KubusProductPalette.ruleDark;
-
   // --- Text Colors ---
   static const Color textPrimaryLight = KubusProductPalette.foregroundLight;
   static const Color textPrimaryDark = KubusProductPalette.foregroundDark;
-
-  static const Color textSecondaryLight =
-      KubusProductPalette.foregroundMutedLight;
-  static const Color textSecondaryDark =
-      KubusProductPalette.foregroundMutedDark;
 }
 
 /// The shades of the badge drawings, as the approved drawing sets them. Read
@@ -213,9 +192,6 @@ abstract final class KubusBadgeColors {
 class KubusSpacing {
   KubusSpacing._();
 
-  /// 0.0
-  static const double none = 0.0;
-
   /// 2.0 - Tiny offsets
   static const double xxs = 2.0;
 
@@ -233,9 +209,6 @@ class KubusSpacing {
 
   /// 32.0 - Major separation
   static const double xl = 32.0;
-
-  /// 48.0 - Hero or large separation
-  static const double xxl = 48.0;
 }
 
 class KubusRadius {
@@ -250,7 +223,6 @@ class KubusRadius {
   static const double xl = 0;
   static const double control = 0;
   static const double surface = 0;
-  static const double sheet = 0;
   static const double pill = 0;
 
   /// Returns a circular border radius for a given value
@@ -291,10 +263,6 @@ class KubusSizes {
   /// for compact count badges that must stay readable.
   static const double badgeCountFontSize = 11.0;
 
-  /// Hit area of an icon-only action ([KubusIconActionButton]) in a composer
-  /// or toolbar row.
-  static const double iconActionSize = 48.0;
-
   /// Hairline borders used on glass surfaces.
   static const double hairline = 1.0;
 
@@ -317,49 +285,11 @@ class KubusSizes {
 
   // --- Wallet chrome ---
 
-  /// Minimum height for status/meta chips so short labels never collapse
-  /// into a cramped box.
-  static const double chipMinHeight = 26.0;
-
-  /// Icon size inside status/meta chips.
-  static const double chipIcon = 14.0;
-
-  /// Icon container in wallet action cards and transaction badges.
-  static const double walletActionIconBox = 40.0;
-
-  /// Icon size inside [walletActionIconBox].
-  static const double walletActionIcon = 20.0;
-
-  /// Minimum height for a compact wallet action card (desktop rails/grids).
-  static const double walletActionCardMinHeightCompact = 104.0;
-
-  /// Minimum height for a touch-density wallet action card.
-  static const double walletActionCardMinHeight = 144.0;
-
-  /// Max width for a monospace hash/address value before it middle-truncates.
-  static const double addressValueMaxWidth = 220.0;
-
   /// Common max widths for modal/dialog content.
   static const double dialogWidthMd = 420.0;
-  static const double dialogWidthLg = 520.0;
-
-  /// Wide variant for dialogs that genuinely carry two columns or a table.
-  static const double dialogWidthXl = 720.0;
-
-  /// Coloured state dot shown beside a status label (AR header, list rows).
-  static const double statusDot = 8.0;
-
-  /// Thin inline meter used inside dense chrome (AR guidance, list cards).
-  static const double meterThin = 6.0;
 
   /// Standard inline meter used in dialogs and detail sections.
   static const double meterStandard = 8.0;
-
-  /// Square thumbnail used in list rows (Spatial Library, pickers).
-  static const double listThumbnail = 76.0;
-
-  /// Compact square thumbnail used in dense pickers and linked-entity rows.
-  static const double compactThumbnail = 48.0;
 
   /// Height of the preview surface at the top of a spatial detail screen.
   static const double detailPreviewHeight = 320.0;
@@ -390,50 +320,23 @@ class KubusSizes {
 
   /// Width of the desktop volume track.
   static const double mediaVolumeTrackWidth = 72.0;
-
-  /// Stage width below which the control strip drops the volume track and the
-  /// elapsed/duration pair to a single compact line.
-  static const double mediaCompactStageWidth = 360.0;
-}
-
-/// Canonical Material elevations.
-///
-/// Exists so surfaces stop carrying bare numbers: an "8" in one file and a
-/// "6" in another read as intent when they are only drift.
-class KubusElevation {
-  KubusElevation._();
-
-  /// Flat against its parent surface.
-  static const double flat = 0.0;
-
-  /// Cards and tiles that need separation without lifting off the page.
-  static const double resting = 2.0;
-
-  /// Primary actions and floating controls.
-  static const double raised = 8.0;
 }
 
 /// Canonical sizing for screen headers, app bars, and section chrome.
 class KubusHeaderMetrics {
   KubusHeaderMetrics._();
 
-  static const double mobileAppBarTitle = 18.0;
   static const double screenTitle = 20.0;
   static const double screenSubtitle = 15.0;
   static const double sectionTitle = 16.0;
   static const double sectionSubtitle = 15.0;
   static const double actionIcon = 20.0;
   static const double actionHitArea = 44.0;
-  static const double headerMinHeight = 56.0;
-  static const double compactLogo = 36.0;
-  static const double logo = 40.0;
   static const double searchBarHeight = 48.0;
   static const double compactHeaderMinHeight = 48.0;
-  static const double subtitleGap = KubusSpacing.xs;
   static const double sectionSubtitleGap = 2.0;
   static const double appBarVerticalPadding = KubusSpacing.sm;
   static const double appBarHorizontalPadding = KubusSpacing.md;
-  static const double appBarHorizontalPaddingLg = KubusSpacing.lg;
 }
 
 /// Shared metrics for body chrome that sits below the main app bar/header.
@@ -441,31 +344,10 @@ class KubusChromeMetrics {
   KubusChromeMetrics._();
 
   static const double cardPadding = 20.0;
-  static const double compactCardPadding = 16.0;
-  static const double statValue = 24.0;
-  static const double statLabel = 15.0;
-  static const double statChange = 15.0;
-  static const double heroTitle = 24.0;
-
-  /// Headline figure in a balance/metric hero — one step above [heroTitle]
-  /// so a wallet total reads as the page's primary number.
-  static const double heroMetricValue = 34.0;
-  static const double heroSubtitle = 15.0;
-  static const double heroIconBox = 56.0;
-  static const double heroIcon = 28.0;
   static const double sheetTitle = 20.0;
   static const double sheetSubtitle = 15.0;
-  static const double sheetHandleWidth = 40.0;
-  static const double sheetHandleHeight = 4.0;
   static const double navLabel = 15.0;
   static const double navMetaLabel = 15.0;
-  static const double navIcon = 24.0;
-  static const double navCompactIcon = 20.0;
-  static const double navBadgeDot = 8.0;
-  static const double railExpandedLogo = 32.0;
-  static const double railCompactLogo = 28.0;
-  static const double profileName = 15.0;
-  static const double profileHandle = 15.0;
 }
 
 class KubusTypography {
@@ -501,7 +383,6 @@ class KubusTypography {
     FontWeight? fontWeight,
     Color? color,
     double? height,
-    double? letterSpacing,
   }) =>
       TextStyle(
         fontFamily: structuralFamily,
@@ -509,22 +390,17 @@ class KubusTypography {
         fontWeight: fontWeight,
         color: color,
         height: height,
-        letterSpacing: letterSpacing,
       );
 
   static TextStyle machine({
     double? fontSize,
     FontWeight? fontWeight,
     Color? color,
-    double? height,
-    double? letterSpacing,
   }) =>
       structural(
         fontSize: fontSize,
         fontWeight: fontWeight,
         color: color,
-        height: height,
-        letterSpacing: letterSpacing,
       );
 
   /// Compatibility helper for former Inter call sites; renders Sofia Sans.
@@ -540,42 +416,6 @@ class KubusTypography {
     double? letterSpacing,
   }) {
     return content(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
-  }
-
-  /// Display face used by map marker overlays/attribution. It is the bundled Sofia Sans (the established content face),
-  /// so no font is fetched from a third party at runtime (Outfit used to be downloaded from fonts.gstatic.com).
-  static TextStyle outfit({
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-    double? height,
-    double? letterSpacing,
-  }) {
-    return content(
-      fontSize: fontSize,
-      fontWeight: fontWeight,
-      color: color,
-      height: height,
-      letterSpacing: letterSpacing,
-    );
-  }
-
-  /// Compatibility helper for mono call sites; now uses Space Mono.
-  @Deprecated('Use KubusTypography.structural or KubusTypography.machine.')
-  static TextStyle mono({
-    double? fontSize,
-    FontWeight? fontWeight,
-    Color? color,
-    double? height,
-    double? letterSpacing,
-  }) {
-    return structural(
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -661,159 +501,34 @@ class KubusTypography {
 class KubusTextStyles {
   KubusTextStyles._();
 
-  static TextStyle _scaleForWidth(
+  /// A title shrinks by up to a tenth between 320 and 180 px of room.
+  static TextStyle responsiveTitleStyle(
     TextStyle base, {
     required double availableWidth,
-    required double narrowWidth,
-    required double wideWidth,
-    required double minScale,
   }) {
-    final baseFontSize = base.fontSize;
-    if (baseFontSize == null) return base;
-    final safeWidth = availableWidth.isFinite ? availableWidth : wideWidth;
-    if (safeWidth >= wideWidth) return base;
-    final progress =
-        ((safeWidth - narrowWidth) / (wideWidth - narrowWidth)).clamp(0.0, 1.0);
-    final scale = minScale + (1 - minScale) * progress;
-    return base.copyWith(fontSize: baseFontSize * scale);
-  }
-
-  static TextStyle responsiveMobileAppBarTitle(
-    BuildContext context, {
-    double? availableWidth,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 390;
-    return _scaleForWidth(
-      mobileAppBarTitle,
-      availableWidth: width,
-      narrowWidth: 240,
-      wideWidth: 390,
-      minScale: 0.84,
-    );
-  }
-
-  static TextStyle responsiveScreenTitle(
-    BuildContext context, {
-    double? availableWidth,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 420;
-    return _scaleForWidth(
-      screenTitle,
-      availableWidth: width,
-      narrowWidth: 260,
-      wideWidth: 420,
-      minScale: 0.86,
-    );
-  }
-
-  static TextStyle responsiveTitleStyle(
-    BuildContext context,
-    TextStyle base, {
-    double? availableWidth,
-    bool compact = false,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 360;
-    final fontSize = base.fontSize ?? KubusHeaderMetrics.screenTitle;
-    final minScale = fontSize >= KubusChromeMetrics.heroTitle
-        ? 0.78
-        : compact
-            ? 0.9
-            : 0.86;
-    return _scaleForWidth(
-      base,
-      availableWidth: width,
-      narrowWidth: compact ? 180 : 240,
-      wideWidth: compact ? 320 : 420,
-      minScale: minScale,
-    );
-  }
-
-  static TextStyle responsiveHeroTitle(
-    BuildContext context, {
-    double? availableWidth,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 420;
-    return _scaleForWidth(
-      heroTitle,
-      availableWidth: width,
-      narrowWidth: 220,
-      wideWidth: 420,
-      minScale: 0.78,
-    );
-  }
-
-  static TextStyle responsiveNavLabel(
-    BuildContext context, {
-    double? availableWidth,
-    bool compact = false,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 180;
-    return _scaleForWidth(
-      navLabel,
-      availableWidth: width,
-      narrowWidth: compact ? 110 : 140,
-      wideWidth: compact ? 180 : 220,
-      minScale: compact ? 0.84 : 0.88,
-    );
-  }
-
-  static TextStyle responsiveCompactBadge(
-    BuildContext context, {
-    double? availableWidth,
-  }) {
-    final width =
-        availableWidth ?? MediaQuery.maybeOf(context)?.size.width ?? 180;
-    return _scaleForWidth(
-      compactBadge,
-      availableWidth: width,
-      narrowWidth: 110,
-      wideWidth: 180,
-      minScale: 0.84,
-    );
+    final fontSize = base.fontSize;
+    if (fontSize == null || !(availableWidth < 320)) return base;
+    final progress = ((availableWidth - 180) / 140).clamp(0.0, 1.0);
+    return base.copyWith(fontSize: fontSize * (0.9 + 0.1 * progress));
   }
 
   static int responsiveTitleLines(
     double availableWidth, {
     required int maxLines,
-    required bool compact,
   }) {
-    final threshold = compact ? 220.0 : 320.0;
-    if (!availableWidth.isFinite || availableWidth >= threshold) {
+    if (!availableWidth.isFinite || availableWidth >= 220) {
       return maxLines;
     }
     return maxLines < 2 ? 2 : maxLines;
   }
 
-  static TextStyle get mobileAppBarTitle =>
-      screenTitle.copyWith(fontSize: KubusHeaderMetrics.mobileAppBarTitle);
-
-  static TextStyle get display => KubusTypography.textTheme.displayLarge!;
-  static TextStyle get entityTitle => KubusTypography.textTheme.headlineSmall!;
-  static TextStyle get lede => KubusTypography.textTheme.bodyLarge!.copyWith(
-        height: 1.5,
-        fontWeight: FontWeight.w400,
-      );
-  static TextStyle get body => KubusTypography.textTheme.bodyMedium!;
-  static TextStyle get bodySmall => KubusTypography.textTheme.bodySmall!;
-  static TextStyle get caption => KubusTypography.textTheme.labelSmall!;
   static TextStyle get actionLabel => KubusTypography.textTheme.labelLarge!;
   static TextStyle get structuralLabel =>
       KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w400);
   static TextStyle get metadataRegister =>
       KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w400);
-  static TextStyle get ordinal =>
-      KubusTypography.structural(fontSize: 15, fontWeight: FontWeight.w700);
   static TextStyle get machineValue =>
       KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w400);
-  static TextStyle get coordinate =>
-      KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w400);
-  static TextStyle get version =>
-      KubusTypography.machine(fontSize: 15, fontWeight: FontWeight.w700);
 
   static TextStyle get screenTitle =>
       KubusTypography.textTheme.headlineMedium!.copyWith(
@@ -859,9 +574,6 @@ class KubusTextStyles {
 
   static TextStyle get actionTileTitle => KubusTypography.textTheme.labelLarge!;
 
-  static TextStyle get actionTileSubtitle =>
-      KubusTypography.textTheme.labelMedium!;
-
   static TextStyle get badgeCount => KubusTypography.content(
         fontSize: KubusSizes.badgeCountFontSize,
         fontWeight: FontWeight.w700,
@@ -870,45 +582,6 @@ class KubusTextStyles {
   static TextStyle get compactBadge => KubusTypography.content(
         fontSize: KubusTypography.smallest,
         fontWeight: FontWeight.w700,
-      );
-
-  static TextStyle get heroTitle =>
-      KubusTypography.textTheme.displaySmall!.copyWith(
-        fontSize: KubusChromeMetrics.heroTitle,
-        fontWeight: FontWeight.w700,
-      );
-
-  static TextStyle get heroSubtitle =>
-      KubusTypography.textTheme.bodyMedium!.copyWith(
-        fontSize: KubusChromeMetrics.heroSubtitle,
-        fontWeight: FontWeight.w500,
-        height: 1.45,
-      );
-
-  /// Headline figure for balance/metric heroes.
-  static TextStyle get heroMetric =>
-      KubusTypography.textTheme.displaySmall!.copyWith(
-        fontSize: KubusChromeMetrics.heroMetricValue,
-        fontWeight: FontWeight.w700,
-        height: 1.1,
-      );
-
-  static TextStyle get statValue =>
-      KubusTypography.textTheme.displaySmall!.copyWith(
-        fontSize: KubusChromeMetrics.statValue,
-        fontWeight: FontWeight.w700,
-      );
-
-  static TextStyle get statLabel =>
-      KubusTypography.textTheme.labelMedium!.copyWith(
-        fontSize: KubusChromeMetrics.statLabel,
-        fontWeight: FontWeight.w500,
-      );
-
-  static TextStyle get statChange =>
-      KubusTypography.textTheme.labelMedium!.copyWith(
-        fontSize: KubusChromeMetrics.statChange,
-        fontWeight: FontWeight.w600,
       );
 
   static TextStyle get sheetTitle =>
@@ -936,20 +609,6 @@ class KubusTextStyles {
         fontWeight: FontWeight.w500,
       );
 
-  static TextStyle get profileName =>
-      KubusTypography.textTheme.labelLarge!.copyWith(
-        fontSize: KubusChromeMetrics.profileName,
-        fontWeight: FontWeight.w600,
-      );
-
-  static TextStyle get profileHandle =>
-      KubusTypography.textTheme.labelMedium!.copyWith(
-        fontSize: KubusChromeMetrics.profileHandle,
-        fontWeight: FontWeight.w500,
-      );
-
-  static TextStyle get detailScreenTitle => screenTitle;
-
   static TextStyle get detailSectionTitle =>
       sectionTitle.copyWith(fontWeight: FontWeight.w700);
 
@@ -972,103 +631,8 @@ class KubusTextStyles {
 class KubusGradients {
   KubusGradients._();
 
-  /// Builds a smooth 3-stop gradient from two endpoint colors.
-  ///
-  /// This is used by auth/onboarding surfaces where we want a subtle midpoint
-  /// highlight without hardcoding a third color.
-  @Deprecated('Use flat PRODUCT roles unless the gradient has media meaning.')
-  static LinearGradient fromColors(
-    Color start,
-    Color end, {
-    Alignment begin = Alignment.topLeft,
-    Alignment finish = Alignment.bottomRight,
-    double midStop = 0.7,
-    double midT = 0.6,
-  }) {
-    final mid = Color.lerp(start, end, midT) ?? end;
-    return LinearGradient(
-      begin: begin,
-      end: finish,
-      colors: [start, mid, end],
-      stops: [0.0, midStop, 1.0],
-    );
-  }
-
-  @Deprecated('Use KubusColorRoles.active for PRODUCT emphasis.')
-  static const LinearGradient primary = LinearGradient(
-    colors: [KubusColors.primary, KubusColors.primaryVariantDark],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-
-  static LinearGradient glass(Brightness brightness) {
-    if (brightness == Brightness.dark) {
-      return LinearGradient(
-        colors: [
-          KubusColors.surfaceDark.withValues(alpha: 0.7),
-          KubusColors.surfaceDark.withValues(alpha: 0.3),
-        ],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      );
-    } else {
-      return LinearGradient(
-        colors: [
-          KubusColors.surfaceLight.withValues(alpha: 0.8),
-          KubusColors.surfaceLight.withValues(alpha: 0.4),
-        ],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      );
-    }
-  }
-
-  @Deprecated('Use KubusColorRoles.ground.')
-  static const LinearGradient darkBackground = LinearGradient(
-    colors: [
-      Color(0xFF05070A), // Near-black
-      Color(0xFF0B1D33), // Deep navy blue
-    ],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-
-  @Deprecated('Use KubusColorRoles.ground for ordinary auth surfaces.')
-  static const LinearGradient authDark = LinearGradient(
-    colors: [Color(0xFF05070A), Color(0xFF102A43)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-
-  @Deprecated('Use KubusColorRoles.ground.')
-  static const LinearGradient lightBackground = LinearGradient(
-    colors: [
-      Color(0xFFFFFFFF),
-      Color(
-        0xFFE6F0FF,
-      ), // Subtle blue-white wash (prevents flat whitinstancee look)
-    ],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-
-  @Deprecated('Use KubusProductBackground for ordinary PRODUCT pages.')
-  static BoxDecoration scaffoldDecoration(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return BoxDecoration(gradient: isDark ? darkBackground : lightBackground);
-  }
-
   // --- Animated Gradient Color Stops ---
   // These are designed for smooth interpolation via AnimatedContainer or TweenSequence
-
-  /// Dark mode animated gradient - black to deep navy with subtle motion
-  @Deprecated('Use KubusProductBackground for ordinary PRODUCT pages.')
-  static const List<Color> animatedDarkColors = [
-    Color(0xFF05070A), // Near-black
-    Color(0xFF060B12), // Black-blue
-    Color(0xFF081B2E), // Deep navy
-    Color(0xFF0B2A4A), // Navy highlight
-  ];
 
   /// Light mode animated gradient - subtle white with a deep-blue tint
   @Deprecated('Use KubusProductBackground for ordinary PRODUCT pages.')
@@ -1078,18 +642,6 @@ class KubusGradients {
     Color(0xFFE3EFFF), // Light blue wash
     Color(0xFFF7FAFF), // Soft white
   ];
-
-  /// Hero/accent gradient for feature highlights
-  @Deprecated('Use semantic surface and active roles; avoid decorative tint.')
-  static const LinearGradient heroGradient = LinearGradient(
-    colors: [
-      KubusColors.primaryVariantDark,
-      KubusColors.accentTealDark,
-      KubusColors.accentOrangeLight,
-    ],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
 
   /// Shimmer overlay gradient for glass effects
   static const LinearGradient glassShimmer = LinearGradient(
@@ -1104,14 +656,8 @@ class KubusGradients {
 class KubusGlassEffects {
   KubusGlassEffects._();
 
-  /// Standard blur intensity for glass panels
-  static const double blurSigma = 12.0;
-
-  /// Light blur for subtle depth
+  /// Blur of every glass surface
   static const double blurSigmaLight = 6.0;
-
-  /// Heavy blur for modal overlays
-  static const double blurSigmaHeavy = 20.0;
 
   /// Glass panel opacity in dark mode
   static const double glassOpacityDark = 0.60;
@@ -1119,37 +665,11 @@ class KubusGlassEffects {
   /// Glass panel opacity in light mode
   static const double glassOpacityLight = 0.72;
 
-  /// Border opacity for glass panels
-  static const double glassBorderOpacity = 0.15;
-
   /// Backdrop dimming for modals
   static const double backdropDimming = 0.4;
 
   /// Blur-disabled glass should stay intentionally opaque to preserve legibility.
   static const double fallbackOpaqueOpacity = 0.85;
-
-  /// Shared tint opacity when blur is enabled.
-  static const double blurTintOpacityDark = 0.20;
-  static const double blurTintOpacityLight = 0.14;
-
-  /// Light-mode tint alpha for [KubusAlertDialog] panels.
-  ///
-  /// The shared 0.14 tint lets the dimmed page (0.4 scrim) show through the
-  /// panel, which composites to about (151,154,151). Teal action labels
-  /// (0,118,106) then measure 1.9:1, far below WCAG AA 4.5:1. The tint colour
-  /// (surface lerp primary, 6%) has red about 229, so even a fully opaque
-  /// panel only reaches about 4.6:1 on the action labels. 0.98 is the
-  /// smallest value that clears 4.5:1 with margin. Dark mode keeps its own
-  /// alpha and is unaffected.
-  static const double dialogTintAlphaLight = 0.98;
-
-  /// How far light-mode dialog actions deepen the primary toward black.
-  ///
-  /// Even on the near-opaque panel, the glass sheen darkens one corner to
-  /// about (215,222,219), where teal labels (0,118,106) measure 4.0:1. Deepening
-  /// primary by 20% inside light dialogs keeps the hue and clears WCAG AA
-  /// (about 5.7:1). Scoped to dialogs; the app-wide primary is unchanged.
-  static const double dialogActionDarkenLight = 0.2;
 
   /// Shared border opacity roles for tokenized glass shells.
   static const double glassBorderOpacityStrong = 0.30;
@@ -1193,19 +713,6 @@ class KubusBorders {
         width: KubusSizes.hairline,
       );
 
-  static Border hairline(BuildContext context) =>
-      Border.fromBorderSide(hairlineSide(context));
-
-  static BorderSide glassSide(BuildContext context) => BorderSide(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? KubusColors.glassBorderDark
-            : KubusColors.glassBorderLight,
-        width: KubusSizes.hairline,
-      );
-
-  static Border glass(BuildContext context) =>
-      Border.fromBorderSide(glassSide(context));
-
   static BorderSide focusSide(BuildContext context, {Color? accent}) =>
       BorderSide(
         color: (accent ?? Theme.of(context).colorScheme.primary).withValues(
@@ -1213,9 +720,6 @@ class KubusBorders {
         ),
         width: emphasisWidth,
       );
-
-  static Border focus(BuildContext context, {Color? accent}) =>
-      Border.fromBorderSide(focusSide(context, accent: accent));
 
   static BorderSide activeSide(BuildContext context, {Color? accent}) =>
       BorderSide(
@@ -1225,9 +729,6 @@ class KubusBorders {
         width: emphasisWidth,
       );
 
-  static Border active(BuildContext context, {Color? accent}) =>
-      Border.fromBorderSide(activeSide(context, accent: accent));
-
   /// Soft accent-tinted border for chips/cards that carry a contextual
   /// accent (e.g. wallet action cards). Replaces the widespread
   /// `Border.all(color: X.withValues(alpha: 0.2..0.35))` pattern.
@@ -1236,104 +737,36 @@ class KubusBorders {
         width: KubusSizes.hairline,
       );
 
-  /// Keyline of a [KubusContextIcon] tile: a 38 % accent hairline, or the
-  /// solid accent when the tile is selected.
-  static BorderSide contextTileSide(Color accent, {bool selected = false}) =>
-      BorderSide(
-        color: selected ? accent : accent.withValues(alpha: 0.38),
-        width: KubusSizes.hairline,
-      );
-
-  static Border contextTile(Color accent, {bool selected = false}) =>
-      Border.fromBorderSide(contextTileSide(accent, selected: selected));
-
-  /// Width of a selected-item indicator bar (settings sidebar).
-  static const double indicatorWidth = 3;
-
-  /// Leading selection bar: the accent when [visible], transparent space
-  /// otherwise so selection does not shift the layout.
-  static BorderSide indicatorSide(Color accent, {required bool visible}) =>
-      BorderSide(
-        color: visible ? accent : Colors.transparent,
-        width: indicatorWidth,
-      );
-
   static Border accentTint(Color accent) =>
       Border.fromBorderSide(accentTintSide(accent));
-
-  /// Border for surfaces rendered on an always-dark backdrop (onboarding,
-  /// wallet flows) regardless of theme brightness. `strong` is for outlined
-  /// buttons / emphasized cards; the default suits glass containers.
-  static BorderSide onDarkSide({bool strong = false}) => BorderSide(
-        color: Colors.white.withValues(
-          alpha: strong
-              ? KubusGlassEffects.glassBorderOpacityStrong
-              : KubusGlassEffects.glassBorderOpacitySubtle,
-        ),
-        width: KubusSizes.hairline,
-      );
-
-  static Border onDark({bool strong = false}) =>
-      Border.fromBorderSide(onDarkSide(strong: strong));
 }
 
 @immutable
 class KubusGlassSurfaceProfile {
   const KubusGlassSurfaceProfile({
-    required this.blurSigma,
     required this.tintAlphaDark,
     required this.tintAlphaLight,
-    required this.shadowBlurRadius,
-    required this.shadowOffset,
   });
 
-  final double blurSigma;
   final double tintAlphaDark;
   final double tintAlphaLight;
-  final double shadowBlurRadius;
-  final Offset shadowOffset;
 }
 
 class KubusGlassSurfaceTokens {
   KubusGlassSurfaceTokens._();
 
-  static const header = KubusGlassSurfaceProfile(
-    blurSigma: KubusGlassEffects.blurSigmaLight,
-    tintAlphaDark: 0.18,
-    tintAlphaLight: 0.14,
-    shadowBlurRadius: 14.0,
-    shadowOffset: Offset(0, 4),
-  );
-
-  static const sidebar = KubusGlassSurfaceProfile(
-    blurSigma: KubusGlassEffects.blurSigmaLight,
-    tintAlphaDark: 0.16,
-    tintAlphaLight: 0.12,
-    shadowBlurRadius: 16.0,
-    shadowOffset: Offset(0, 4),
-  );
-
   static const panel = KubusGlassSurfaceProfile(
-    blurSigma: KubusGlassEffects.blurSigmaLight,
     tintAlphaDark: 0.18,
     tintAlphaLight: 0.14,
-    shadowBlurRadius: 18.0,
-    shadowOffset: Offset(0, 4),
   );
 
   static const card = KubusGlassSurfaceProfile(
-    blurSigma: KubusGlassEffects.blurSigmaLight,
     tintAlphaDark: 0.22,
     tintAlphaLight: 0.18,
-    shadowBlurRadius: 14.0,
-    shadowOffset: Offset(0, 3),
   );
 
   static const button = KubusGlassSurfaceProfile(
-    blurSigma: KubusGlassEffects.blurSigmaLight,
     tintAlphaDark: 0.20,
     tintAlphaLight: 0.16,
-    shadowBlurRadius: 12.0,
-    shadowOffset: Offset(0, 2),
   );
 }

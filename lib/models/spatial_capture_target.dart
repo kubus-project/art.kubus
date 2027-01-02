@@ -51,51 +51,6 @@ class SpatialCaptureTarget {
         markerLabelSnapshot: marker == null ? null : _clean(marker.name),
       );
 
-  SpatialCaptureTarget copyWith({
-    String? artworkId,
-    Object? markerId = _unset,
-    Object? artworkTitleSnapshot = _unset,
-    Object? artistNameSnapshot = _unset,
-    Object? markerLabelSnapshot = _unset,
-  }) =>
-      SpatialCaptureTarget(
-        artworkId: artworkId ?? this.artworkId,
-        markerId:
-            identical(markerId, _unset) ? this.markerId : markerId as String?,
-        artworkTitleSnapshot: identical(artworkTitleSnapshot, _unset)
-            ? this.artworkTitleSnapshot
-            : artworkTitleSnapshot as String?,
-        artistNameSnapshot: identical(artistNameSnapshot, _unset)
-            ? this.artistNameSnapshot
-            : artistNameSnapshot as String?,
-        markerLabelSnapshot: identical(markerLabelSnapshot, _unset)
-            ? this.markerLabelSnapshot
-            : markerLabelSnapshot as String?,
-      );
-
-  Map<String, dynamic> toJson() => <String, dynamic>{
-        'artworkId': artworkId,
-        if (markerId != null) 'markerId': markerId,
-        if (artworkTitleSnapshot != null) 'artworkTitle': artworkTitleSnapshot,
-        if (artistNameSnapshot != null) 'artistName': artistNameSnapshot,
-        if (markerLabelSnapshot != null) 'markerLabel': markerLabelSnapshot,
-      };
-
-  /// Returns null rather than throwing for a payload with no artwork id: an
-  /// unusable target must not be silently replaced by a guessed one.
-  static SpatialCaptureTarget? tryFromJson(Object? value) {
-    if (value is! Map) return null;
-    final artworkId = _clean(value['artworkId']?.toString());
-    if (artworkId == null) return null;
-    return SpatialCaptureTarget(
-      artworkId: artworkId,
-      markerId: _clean(value['markerId']?.toString()),
-      artworkTitleSnapshot: _clean(value['artworkTitle']?.toString()),
-      artistNameSnapshot: _clean(value['artistName']?.toString()),
-      markerLabelSnapshot: _clean(value['markerLabel']?.toString()),
-    );
-  }
-
   static String? _clean(String? value) {
     final text = value?.trim() ?? '';
     return text.isEmpty ? null : text;
@@ -123,5 +78,3 @@ class SpatialCaptureTarget {
   String toString() =>
       'SpatialCaptureTarget(artworkId: $artworkId, markerId: $markerId)';
 }
-
-const Object _unset = Object();

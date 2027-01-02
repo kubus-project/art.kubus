@@ -1,17 +1,15 @@
 # Authenticated profile visual QA
 
-Deterministic screenshot matrices for the profile surfaces and the Home
-discovery rails. Both suites render the **real** screens/widgets — not mocks,
-not loading skeletons — and write inspectable PNGs plus a machine-readable
-`report.json`.
+Deterministic screenshot matrices for the profile surfaces. The suite renders
+the **real** screens/widgets (not mocks or loading skeletons) and writes
+inspectable PNGs plus a machine-readable `report.json`.
 
 ```powershell
 puro flutter test test/qa/profile_visual_matrix_test.dart   # -> output/qa/profile-visual-matrix/
-puro flutter test test/qa/home_rail_visual_matrix_test.dart # -> output/qa/home-rails/
 ```
 
-Both suites wipe and rewrite their output directory on every run, so a partial
-(`--plain-name`) run produces a partial matrix. Always run them unfiltered when
+The suite wipes and rewrites its output directory on every run, so a partial
+(`--plain-name`) run produces a partial matrix. Always run it unfiltered when
 producing evidence for review.
 
 ## Why this is not an authentication bypass
@@ -40,12 +38,8 @@ No authentication check is disabled, no debug flag is introduced, and nothing in
 
 ## Fonts
 
-`flutter test` ships no real text font, and `google_fonts` cannot fetch Inter
-from a test process. `test/support/qa_font_loader.dart` registers the pinned
-Flutter SDK's Roboto faces under every family name `google_fonts` requests
-(`Inter_regular`, `Inter_600`, …) plus `MaterialIcons` and the checked-in
-Material Symbols subset.
-
-Consequence: glyph shapes and metrics are Roboto rather than shipped Inter.
-Layout structure, wrapping, badge placement, clipping and overflow are faithful;
-letter-level kerning is not. Colour, spacing and geometry are unaffected.
+`flutter test` ships no real text font. `test/support/qa_font_loader.dart` loads
+the app's own checked-in faces (Sofia Sans, Space Mono, kubus squares),
+`MaterialIcons` and the Material Symbols subset, so text, wrapping and overflow
+are those of the app. Only the map attribution's face is stood in for by the
+Flutter SDK's Roboto.

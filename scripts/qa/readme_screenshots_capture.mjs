@@ -4,7 +4,6 @@
 // reach the public API (so screens show real public content, never fixtures),
 // stubs every non-GET request and analytics/diagnostics call, and captures the
 // guest-reachable surfaces used by README.md and docs/SCREENSHOTS.md.
-// The network policy mirrors scripts/qa/product_v5_wave4_capture.mjs.
 //
 //   flutter build web --release
 //   node scripts/qa/readme_screenshots_capture.mjs

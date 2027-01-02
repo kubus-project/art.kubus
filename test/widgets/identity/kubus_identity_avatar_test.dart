@@ -6,7 +6,7 @@ import 'package:art_kubus/models/profile_identity_data.dart';
 import 'package:art_kubus/models/promotion.dart';
 import 'package:art_kubus/models/user.dart';
 import 'package:art_kubus/services/user_service.dart';
-import 'package:art_kubus/widgets/home/home_promotion_rail.dart';
+import 'package:art_kubus/widgets/home/home_parts.dart';
 import 'package:art_kubus/widgets/identity/default_portrait.dart';
 import 'package:art_kubus/widgets/identity/kubus_identity_avatar.dart';
 import 'package:flutter/material.dart';
@@ -183,7 +183,6 @@ void main() {
         identityA,
         key: const ValueKey<String>('reused-account-avatar'),
         fetchMissingAvatar: true,
-        enableProfileNavigation: false,
       )));
       await tester.pump();
       await tester.runAsync(
@@ -209,7 +208,6 @@ void main() {
         identityB,
         key: const ValueKey<String>('reused-account-avatar'),
         fetchMissingAvatar: true,
-        enableProfileNavigation: false,
       )));
       await tester.pump();
       expect(find.byIcon(Icons.brush_rounded), findsOneWidget);
@@ -266,11 +264,13 @@ void main() {
         'title': 'Cached',
         'stats': <String, dynamic>{},
       });
-      await tester.pumpWidget(_app(HomePromotionRailList(
-        items: [item],
-        placeholderIconBuilder: (_) => Icons.person_outline,
-        profileFallbackLabel: 'Artist',
-        enableHover: false,
+      final identity =
+          ProfileIdentityData.fromHomeRailItem(item, fallbackLabel: 'Artist');
+      await tester.pumpWidget(_app(HomeIdentityPortrait(
+        subjectId: identity.userId,
+        wallet: identity.walletSeed,
+        displayName: identity.label,
+        avatarUrl: identity.avatarUrl,
       )));
       await tester.pump();
       expect(
@@ -317,7 +317,6 @@ void main() {
       await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
         identity,
         fetchMissingAvatar: false,
-        enableProfileNavigation: false,
       )));
       await tester.pump();
 
@@ -345,7 +344,6 @@ void main() {
       await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
         identity,
         fetchMissingAvatar: false,
-        enableProfileNavigation: false,
       )));
       await tester.pump();
       expect(
@@ -395,7 +393,6 @@ void main() {
       await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
         identity,
         fetchMissingAvatar: false,
-        enableProfileNavigation: false,
       )));
       await tester.pump();
 
@@ -445,7 +442,6 @@ void main() {
       await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
         identity,
         radius: 20,
-        enableProfileNavigation: false,
         fetchMissingAvatar: false,
       )));
       await tester.pump();
@@ -468,7 +464,6 @@ void main() {
         await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
           identity,
           wallet: wallet,
-          enableProfileNavigation: false,
           fetchMissingAvatar: false,
         )));
         await tester.pump();
@@ -492,7 +487,6 @@ void main() {
       await tester.pumpWidget(_app(KubusIdentityAvatar.fromIdentity(
         identity,
         radius: 20,
-        enableProfileNavigation: false,
         fetchMissingAvatar: false,
       )));
       await tester.pump();

@@ -93,12 +93,8 @@ enum SpatialSampleOutcome {
 class SpatialCapturePolicy {
   const SpatialCapturePolicy({
     this.minSampleInterval = const Duration(milliseconds: 650),
-    this.minTranslationMeters = 0.05,
-    this.minRotationRadians = 0.087, // ~5 degrees
     this.maxAcceptedSamples = 240,
     this.maxCaptureBytes = 192 * 1024 * 1024,
-    this.maxCaptureDuration = const Duration(minutes: 6),
-    this.maxPendingWrites = 3,
     this.minSamplesForFinish = 24,
     this.minViewpointsForFinish = 8,
   });
@@ -109,18 +105,18 @@ class SpatialCapturePolicy {
 
   /// A candidate must differ from the last accepted view by at least this
   /// translation, or [minRotationRadians] of rotation.
-  final double minTranslationMeters;
-  final double minRotationRadians;
+  final double minTranslationMeters = 0.05;
+  final double minRotationRadians = 0.087; // ~5 degrees
 
   /// Hard ceilings. Reaching any of these stops sampling and preserves the
   /// capture so the user can still finish.
   final int maxAcceptedSamples;
   final int maxCaptureBytes;
-  final Duration maxCaptureDuration;
+  final Duration maxCaptureDuration = const Duration(minutes: 6);
 
   /// Backpressure: how many writes may be in flight before samples are
   /// skipped. Dropping a frame is always preferable to unbounded queueing.
-  final int maxPendingWrites;
+  final int maxPendingWrites = 3;
 
   /// Finish readiness thresholds.
   final int minSamplesForFinish;

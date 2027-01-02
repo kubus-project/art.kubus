@@ -50,9 +50,7 @@ void main() {
         doc,
         contains(
             'Touch-only interfaces never receive continuous hover motion'));
-    expect(doc, contains('Disabled or loading tiles do not lift'));
-    expect(doc, contains('both dense and expressive stat-card layouts answer'));
-    expect(doc, contains('`KubusActionSidebarTile` stays a flat tinting row'));
+    expect(doc, contains('The action tile answers the pointer'));
     expect(
         doc,
         contains(

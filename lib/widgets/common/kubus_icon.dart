@@ -23,10 +23,10 @@ class KubusIcon extends StatelessWidget {
   const KubusIcon.arrow(
     AxisDirection direction, {
     super.key,
-    this.size,
-    this.color,
-    this.semanticLabel,
   })  : glyph = KubusGlyph.back,
+        size = null,
+        color = null,
+        semanticLabel = null,
         quarterTurns = direction == AxisDirection.left
             ? 0
             : direction == AxisDirection.up

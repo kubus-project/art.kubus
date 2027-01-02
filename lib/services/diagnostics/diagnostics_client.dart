@@ -55,35 +55,6 @@ class DiagnosticsClient {
     });
   }
 
-  Future<void> captureHttpFailure({
-    required String method,
-    required Uri uri,
-    required int statusCode,
-    required String responseBody,
-    String? requestId,
-  }) async {
-    if (!_enabled) return;
-    if (uri.path == '/api/diagnostics/error') return;
-    if (statusCode < 500 && statusCode != 401 && statusCode != 403) return;
-
-    await _send({
-      'eventId': TelemetryUuid.v4(),
-      'source': 'flutter_http',
-      'severity': statusCode >= 500 ? 'error' : 'warning',
-      'message': 'HTTP $statusCode $method ${uri.path}',
-      'screenRoute': uri.path,
-      'clientVersion': AppInfo.fullVersion,
-      'platform': defaultTargetPlatform.name,
-      'requestId': requestId,
-      'metadata': _sanitizeMetadata({
-        'method': method,
-        'path': uri.path,
-        'status_code': statusCode,
-        // Response bodies can contain private content; status and request ID suffice.
-      }),
-    });
-  }
-
   bool get _enabled =>
       AppConfig.enableCrashReporting || AppConfig.enableAnalytics || kDebugMode;
 

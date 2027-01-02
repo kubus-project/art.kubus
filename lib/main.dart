@@ -60,7 +60,6 @@ import 'providers/collections_provider.dart';
 import 'providers/portfolio_provider.dart';
 import 'providers/stats_provider.dart';
 import 'providers/analytics_filters_provider.dart';
-import 'providers/desktop_dashboard_state_provider.dart';
 import 'providers/marker_management_provider.dart';
 import 'providers/street_art_claims_provider.dart';
 import 'providers/attendance_provider.dart';
@@ -702,24 +701,21 @@ class _AppLauncherState extends State<AppLauncher> {
                   return provider;
                 },
               ),
-              ChangeNotifierProxyProvider3<NotificationProvider,
-                  ProfileProvider, LocaleProvider, RecentActivityProvider>(
-                create: (context) => RecentActivityProvider(),
+              ChangeNotifierProxyProvider2<NotificationProvider,
+                  ProfileProvider, RecentActivityProvider>(
+                create: (context) => RecentActivityProvider()
+                  ..bindLanguage(context.read<LocaleProvider>()),
                 update: (context, notificationProvider, profileProvider,
-                    localeProvider, recentActivityProvider) {
+                    recentActivityProvider) {
                   final provider =
                       recentActivityProvider ?? RecentActivityProvider();
                   provider.bindNotificationProvider(notificationProvider);
                   provider.bindProfileProvider(profileProvider);
-                  provider.setLanguageCode(localeProvider.languageCode);
                   if (!provider.initialized && !provider.isLoading) {
                     unawaited(provider.initialize());
                   }
                   return provider;
                 },
-              ),
-              ChangeNotifierProvider(
-                create: (context) => DesktopDashboardStateProvider(),
               ),
               ChangeNotifierProvider(
                 create: (context) => AnalyticsFiltersProvider(),
@@ -1310,7 +1306,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
           // Nothing waits and no page stands below that chose the form: a new
           // account starts at the introduction's first page.
           return OnboardingFlowScreen(
-            forceDesktop: DesktopBreakpoints.isDesktop(context),
             initialStepId: 'welcome',
             requirements: ProtectedActionRequirements.accountOnly,
             completionNavigation: OnboardingCompletionNavigation.returnToOrigin,
@@ -1340,7 +1335,6 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
                   preferredShellRoute: ShellRoutes.main);
             }
             return OnboardingFlowScreen(
-              forceDesktop: DesktopBreakpoints.isDesktop(context),
               initialStepId: args['initialStepId']?.toString(),
               completionRoute: PendingActionIntent.isSafeInternalRoute(
                 requestedCompletion,
@@ -1839,7 +1833,9 @@ class _ArtKubusState extends State<ArtKubus> with WidgetsBindingObserver {
       unawaited(() async {
         try {
           await BackendApiService().restoreExistingSession(allowRefresh: false);
-        } catch (_) {}
+        } catch (_) {
+          // The socket reconnect still runs if cached-session restore fails.
+        }
         await SocketService().connect();
       }());
     }

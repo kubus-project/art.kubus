@@ -641,7 +641,6 @@ extension _Management on _ArtworkDetailState {
         ownerAddress: walletAddress,
         seriesName: name,
         seriesDescription: description,
-        rarity: CollectibleRarity.rare,
         requiresARInteraction: artwork.arEnabled,
         type: type,
         totalSupply: totalSupply,

@@ -10,6 +10,7 @@ import '../../widgets/common/kubus_problem_line.dart';
 import '../../widgets/kubus_button.dart';
 import '../../widgets/kubus_snackbar.dart';
 import '../../services/backend_api_service.dart';
+import 'sign_in_screen.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key, this.initialEmail});
@@ -90,15 +91,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
   }
 
-  void _goToSignIn() {
-    final email = _emailController.text.trim();
-    AuthEntryShell.returnToSignIn(
-      context,
-      arguments: email.isEmpty ? null : <String, Object?>{'email': email},
-    );
-  }
-
-  void _back() => AuthEntryShell.back(context, _goToSignIn);
+  void _back() => AuthEntryShell.back(
+        context,
+        () => goToSignIn(context, _emailController.text),
+      );
 
   @override
   Widget build(BuildContext context) {

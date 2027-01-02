@@ -3,8 +3,9 @@
 ## Globe and user-location presentation
 
 The web globe uses the public site's astronomical solar model (UTC subsolar
-position), with a camera-projected soft night field. Theme controls the exact
-black/white ground, never the sun. The field fades into the local map and pauses
+position), with a camera-projected soft night field. The globe sky, horizon and fog
+match the current family ground; black or white is the canvas fallback. The solar
+position does not depend on the theme. The field fades into the local map and pauses
 when hidden, backgrounded or reduced motion is requested. Reduced motion retains
 the correct solar state at entry; native flat maps do not gain a decorative globe.
 
@@ -49,8 +50,10 @@ Wait for the attached map and current style before installing custom assets/laye
 or applying a target. `KubusMapCapabilities.resolve` enables globe only for the web
 renderer with the `mapGlobe` feature flag. Native and flag-disabled paths use flat
 Mercator with the same selection, filters, clusters and constraints. Bundled globe
-projection is injected by the style service for the capable renderer; native styles
-remain flat. Keep vendored runtime/worker compatibility checks.
+projection is injected by the style service for the capable renderer. With the
+isometric view enabled each map opens at 54.736 degrees pitch and 18 degrees
+bearing; flattening it applies to that page only. Keep vendored runtime/worker
+compatibility checks.
 
 Style reloads discard custom assets. Controller/manager style epochs reinstall them
 without losing controller selection. Asynchronous work must belong to the current
@@ -71,48 +74,45 @@ account or paid service. Every provider URL lives in the two bundled styles
 (`https://tiles.openfreemap.org/planet`), the glyph endpoint, and the source
 `attribution`. Dart only mirrors the attribution text (`kubusMapAttributionCredit`,
 asserted equal to the styles by `kubus_map_chrome_test.dart`) and names the sources
-in the attribution dialog. The web site (`art.kubus.site`) vendors the same two files
-byte for byte and owns the provider registry that rewrites them at load time; see its
-`docs/map.md`.
+in the attribution dialog.
 
 - The styles are the Kubus cartography (our palette and layer structure, derived from
   the CARTO Positron look) drawn on OpenFreeMap data; OpenFreeMap's stock styles are
   not used, and no CARTO resource is requested.
 - Fonts must be Noto Sans Regular, Bold, Italic or Bold Italic: OpenFreeMap does not
-  composite a missing font out of a stack, so an unknown face drops the labels. Noto
-  Sans replaces the former Montserrat labels (slightly narrower and bolder); it is a
-  known visual delta.
-- OpenFreeMap tiles carry a single local `name`, so the bilingual place names CARTO
-  joined ("Maniago / Mania") are lost. Known limitation; localised labels are not
-  handled in the basemap.
+  composite a missing font out of a stack, so an unknown face drops the labels.
+- For place labels prefer the local name and keep the style's English fallback
+  where it is defined.
 - There is no production fallback basemap. If OpenFreeMap is unreachable no basemap
   tiles are drawn until it recovers.
 - Buildings first exist at z13 (footprint detail at z14). The styles' semantic-zoom
   contract and `production_map_styles_test.dart` depend on it.
-- Attribution ("OpenFreeMap © OpenMapTiles Data from OpenStreetMap") must stay visible.
+- The credit is "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". Keep Credits
+  visible and accessible at every width. Use the compact control when space is short
+  and open the full source credits in the attribution dialog.
 - OpenStreetMap's community raster tile servers are never a fallback: their usage
   policy forbids unrestricted production use.
 - `MAP_STYLE_LIGHT_ASSET` / `MAP_STYLE_DARK_ASSET` select a different checked-in style;
   that is the provider switch. `production_map_styles_test.dart` validates whatever is
   configured.
-
-Self-hosted Protomaps (PMTiles) is planned, not implemented. Protomaps tiles use a
-different vector schema from OpenMapTiles, so the Kubus styles cannot be reused: it
-needs Protomaps-schema styles, a self-hosted PMTiles archive (HTTP Range and CORS),
-self-hosted glyphs, `pmtiles://` support confirmed on the pinned `maplibre_gl` native
-(Android, iOS) and web builds, and the style-contract test extended per schema.
-Self-hosting OpenFreeMap itself needs none of that: same schema, only the URLs in the
-styles change.
+- Keep source layers and label fields compatible with the tile schema. Pass bundled
+  styles to the web plugin as asset keys with a single leading `assets/`, never with
+  the web `assets/` prefix already applied. The bundled styles are the style
+  fallback; the demo-tile fallback is debug-only and never used on the web.
 
 ## Marker presentation and grouping
 
 Canonical marker visibility depends on marker data and canonical icon assets, never
 on artwork downloads. Distant records use a shared family diamond. City markers
 use the approved isometric models. An eligible close model can show a photograph
-on its authored plane. Other photographs stay on the card. The family sheets
-come from the Council 20 marker directory via `tool/export_marker_models.cjs`.
-Thresholds belong in `KubusMarkerLod`, not scattered widget
-conditions. Prefetch warms decoded artwork before close-level display.
+on its authored plane. Other photographs stay on the card. Use the themed models and
+manifests in `assets/map_models/` produced by `tool/export_marker_models.cjs`.
+Thresholds belong in `KubusMarkerLod`, not scattered widget conditions. Prefetch
+warms decoded artwork before close-level display.
+
+At street zoom institutions grow like buildings. Every other record follows the
+artwork curve, which from zoom 18 is 45% of the building scale
+(`map_marker_style_config.dart`).
 
 Preserve feature identity, hitboxes, selected-marker representation and grouping
 semantics through LOD changes. Selected markers are pinned out of ordinary clusters;
@@ -122,17 +122,27 @@ budget. The regroup gate separates topology changes from visual-only LOD changes
 and uses hysteresis to absorb camera jitter. Equivalent data, cover completion or
 return navigation must not restart an unrelated entrance animation.
 
+### Animals at venues
+
+Billy and Rolli sit small on the steps of one eligible venue at a time
+(`gang_presence.dart`): usually one of them, occasionally both, some days neither.
+Memorials, places of worship and the listed excluded venues carry none. When
+animals are off, hide both the drawing and the tip.
+
+A tip starts from a recorded visitor fact. Keep any joke gentle and about the
+animal. Where the language has no line for it, the tip is the plain localized
+fact; with no approved line there is no tip.
+
 ### Programme flags
 
 The settled viewport's public venue read (`/api/public-map/venues`) shows an
 institution's events and exhibitions as flags on its own marker, not as markers of their
-own. A flag means "happening now", in the device's local time:
-`public_programme_flags.dart` counts an exhibition from the start of its first local day
-(`startsOn`) to the end of its last (`endsOn`), and an event from the start of the local
-day it begins on until its end (`endsAt`, else its start plus three hours). A programme
-that has not started, is over, or says no start at all (an end alone) gives no flag. An
-exhibition that carries no official dates (instants only) is timed by the local days its
-instants fall on, the same way.
+own. A flag marks a programme window in the device's local time
+(`public_programme_flags.dart`). The window starts at midnight on the opening day. An
+exhibition (`startsOn`, `endsOn`) includes its last day, or only the opening day when
+its end is unknown; one with no official dates is timed by the local days its instants
+fall on. An event stops at its end (`endsAt`), or three hours after its scheduled
+start. A programme with no start gives no flag.
 Only items whose `scheduleStatus` is `scheduled` or `published` count (an allowlist;
 cancelled, withdrawn, postponed, draft, archived, unknown and missing statuses do not).
 One small flag in the exhibition colour when there is an exhibition, one in the event
@@ -187,8 +197,8 @@ How the read is made cheap and the flags kept true:
   inside it is read like any other. A read that hit the page ceiling is never taken as
   covering anything, but it is remembered for 60 seconds for its own area, so a pan
   inside a very dense area is not read again on every settle. The nearby panel lists the
-  programme of the wider read area, not of the exact viewport (owner-visible, kept on
-  purpose: a pan inside the area refreshes nothing). The map screens rebuild for a
+  programme of the wider read area, not of the exact viewport (on purpose:
+  a pan inside the area refreshes nothing). The map screens rebuild for a
   settled read only while the nearby panel is open.
 - A failed read is retried by the loader itself, with no camera move: after 15 seconds,
   then 60 seconds, through the same debounced path and with the viewport as it is then.
@@ -210,10 +220,6 @@ How the read is made cheap and the flags kept true:
   move; after that a camera move or a resume reads again. The screens also
   recompute when the app resumes from the background, where timers have not run, and
   read again there when the last good read is older than five minutes.
-
-`assets/markers/` holds an older design export (pre-violet exhibition badge, no flagged
-variants). It is a reference only, nothing in `lib/` or `pubspec.yaml` reads it, and it
-does not show the current markers.
 
 ## Cover and media work
 
@@ -248,6 +254,11 @@ unrelated entrance is acceptable. No screen constructs its own IPFS gateway URL.
 
 ## Navigation, camera and panel continuity
 
+Map search, filters and Nearby stay in the map layout, with the family header and
+offset panels. Switch follow mode off before framing a deliberate target such as a
+search result or deep link (`yieldFollowToDeliberateCamera`): every compass heading
+update re-aims the camera while following and cancels the move.
+
 Programmatic product-map movement goes through `KubusMapController.animateTo` /
 `fitBounds`. The programmatic-move flag separates automatic framing from deliberate
 engagement; preserve the tested `map_engaged` contract. Initial framing, style reload,
@@ -272,8 +283,7 @@ their camera control.
 Nearby sheet extent and scroll position belong to its existing controller lifecycle.
 Marker overlays must not recreate it on unrelated updates. Floating controls follow
 the sheet's measured edge within safe viewport bounds; use extent notifications and
-local listeners, rather than rebuilding the entire map on every drag frame. Map
-information has stable icon dimensions and separate explanatory content.
+local listeners, rather than rebuilding the entire map on every drag frame.
 
 ## Reliability and evidence
 

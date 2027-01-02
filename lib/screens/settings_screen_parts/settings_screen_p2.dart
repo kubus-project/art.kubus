@@ -115,7 +115,7 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
     final generation = _generation;
     final l10n = AppLocalizations.of(context)!;
 
-    final options = _autoLockTimes(l10n);
+    final options = autoLockLabels(l10n);
     var saving = false;
 
     // Said in the dialog: a notice would be behind it.
@@ -206,23 +206,6 @@ extension _SettingsScreenStatePart2 on _SettingsScreenState {
       ),
     );
   }
-
-  /// The stored names of the auto-lock times and how they are shown.
-  Map<String, String> _autoLockTimes(AppLocalizations l10n) => {
-        'Immediately': l10n.settingsAutoLockImmediately,
-        '10 seconds': l10n.settingsAutoLock10Seconds,
-        '30 seconds': l10n.settingsAutoLock30Seconds,
-        '1 minute': l10n.settingsAutoLock1Minute,
-        '5 minutes': l10n.settingsAutoLock5Minutes,
-        '15 minutes': l10n.settingsAutoLock15Minutes,
-        '30 minutes': l10n.settingsAutoLock30Minutes,
-        '1 hour': l10n.settingsAutoLock1Hour,
-        '3 hours': l10n.settingsAutoLock3Hours,
-        '6 hours': l10n.settingsAutoLock6Hours,
-        '12 hours': l10n.settingsAutoLock12Hours,
-        '1 day': l10n.settingsAutoLock1Day,
-        'Never': l10n.settingsAutoLockNever,
-      };
 
   Future<void> _toggleBiometric(bool value) async {
     final generation = _generation;

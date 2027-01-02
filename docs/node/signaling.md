@@ -4,115 +4,93 @@ How two already-paired peers find each other.
 
 ## Scope
 
-Signaling is **control-plane metadata used to establish a connection**. It is
-never the data plane, and it is not the relay either.
+Signaling is **control-plane metadata used to establish a connection**. Three
+things are kept apart:
 
-Three separate things, never merged:
+- **control plane** (this document): the backend, which authenticates, signals
+  and issues short-lived TURN credentials
+- **data plane**: the Node, which holds private content
+- **relay**: a separate service that forwards encrypted packets when direct
+  connectivity fails; see [TURN and relay](turn-and-relay.md)
 
-- **control plane** (this document) — authenticates, signals, issues
-  short-lived TURN credentials
-- **data plane** — the Node, holding private content
-- **relay** — a separate service forwarding encrypted packets when direct
-  connectivity fails; see `docs/node/turn-and-relay.md`
-
-Captures, processed scenes and any other private content travel on the
-established transport. Nothing of the kind passes through signaling, and the
-backend never sees plaintext application payloads. That distinction is what
-lets signaling be centralised without making the data plane centralised.
+Captures, processed scenes and other private content travel on the established
+connection, not through signaling.
 
 ## Why a central component is acceptable here
 
-Two peers behind NAT cannot discover each other unaided; something both can
-reach has to introduce them. That is a genuine constraint of IP networking, not
-a design preference.
+Two peers behind NAT cannot find each other unaided; something both can reach has
+to introduce them. The introducer sees **that** a device wants to reach a Node,
+and when, not **what** they exchange. It is a hybrid, not a fully decentralised
+system: a small, short-lived control plane and a private data plane.
 
-What matters is what the introducer can observe and how long it holds it:
+## Who may connect
 
-- It sees **that** a device wants to reach a Node, not **what** they exchange.
-- Sessions are short-lived (max 2 minutes) and not retained afterwards.
-- SDP and ICE candidates are never written to production logs.
+- A person signs in with their account and can reach only Nodes registered to
+  that account.
+- A Node signs in with its operator token and can speak only for a Node that
+  belongs to the token's wallet.
+- Messages of a session pass only between the two connections in it.
 
-Calling this "fully decentralised" would be dishonest. It is a hybrid: a small,
-short-lived, observable-but-contentless control plane, and a private data
-plane. See `docs/research/node-accessibility-alignment.md`.
+## Messages
 
-## Message types
+| Event | Sent by | Purpose |
+| ----- | ------- | ------- |
+| `session:request` | device | Asks to reach a Node, by `nodeId` |
+| `session:accept` / `session:reject` | Node | Decides; the device waits for this before the offer |
+| `signal:offer` | device | Session description, with the short-lived ICE settings |
+| `signal:answer` | Node | The Node's session description |
+| `signal:candidate` | either | One transport candidate |
+| `session:ice-restart` | either | Asks to negotiate the route again |
+| `session:close` | either | Ends the session; the app does so once connected |
 
-| Type | Payload | Purpose |
-| ---- | ------- | ------- |
-| `offer` | SDP | Session description from the initiator |
-| `answer` | SDP | Reply |
-| `candidate` | ICE candidate | One transport candidate |
-| `connectionAttempt` | — | Wakes a Node that is only polling |
-| `close` | — | Either side abandoning |
+Every `signal:*` message carries the `sessionId` and a `messageId`. The backend
+checks the envelope: the sender belongs to the session, the session is accepted
+and still open, the message is within the size limits, and its id is not among
+those recently delivered. It then passes the message on.
 
-## Envelope and binding
-
-Every message carries `sessionId`, `nodeId`, `deviceId`, `nonce`, `issuedAt`
-and `expiresAt`.
-
-Binding is the point. **Transport success is not Node trust**: a peer that
-completes ICE has proved only that packets flow. It must still be the Node this
-device paired with. `nodeId` is the Node's stable cryptographic identity —
-never an IP, DNS name, or WebRTC peer id, none of which prove anything.
-
-Validation refuses:
-
-- a `nodeId` that is not the paired Node — identity substitution
-- a `deviceId` that is not this device
-- an expired session
-- a self-granted lifetime beyond the protocol maximum
-- a replayed nonce
-- an `offer`/`answer`/`candidate` with no payload
+**Transport success is not Node trust.** What the app demands before it trusts
+the peer is in the [threat model](threat-model.md#node-identity-substitution).
 
 ## Retention and logging
 
-An SDP that is still valid tomorrow is an SDP worth stealing, and a session
-outliving the attempt it describes is retained personal data for no purpose.
-Hence the 2-minute ceiling, enforced on receipt rather than trusted from the
-sender.
+The backend ends a request that the Node has neither accepted nor rejected after
+30 seconds; the app stops waiting after 20. An accepted session ends after 120
+seconds without a message, and at the latest 30 minutes after it was created.
+These are the defaults.
 
-`toLogSafeJson()` represents payloads **by length only**. SDP and ICE
-candidates contain host addresses and session credentials; dumping them into
-logs would leak network topology and undo the point of short sessions.
+Sessions are held in memory. Neither the backend nor the app writes SDP or ICE
+candidates to its logs: they contain network addresses and session credentials.
 
 ## Node presence
 
-A Node may publish a minimal record so a paired device knows it is around:
+While a Node is connected, the backend keeps a small record of it in memory. The
+owner's client can ask with `presence:query`, and for an online Node the
+`presence` field of the **backend's answer** looks like this (made-up values):
 
 ```json
 {
-  "nodeId": "...",
-  "transports": ["localDirect", "webRtcDirect"],
-  "acceptsConnections": true,
-  "updatedAt": "..."
+  "nodeId": "node-example",
+  "protocolVersion": 1,
+  "fingerprint": "example-fingerprint",
+  "online": true,
+  "lastSeenAt": "2030-01-01T12:00:00.000Z",
+  "capabilities": { "relay": false, "directConnect": true, "resumable": false }
 }
 ```
 
-That is the whole record. Presence answers "is this Node around, and what can
-it speak?" — nothing else.
+**No address is in it**, and no endpoint, credential or capture count. Private
+LAN addresses belong in candidate exchange between the two peers, not in a record
+the control plane holds.
 
-**Private LAN addresses are deliberately absent.** They belong in ICE candidate
-exchange between two already-authenticated peers, not in a record the control
-plane holds. Publishing them would hand any observer a map of the operator's
-home network.
+## Without signaling
 
-`NodePresence.forbiddenKeys` is *enforced*, not documented, because presence is
-exactly the record that accumulates "just one useful field" over time. Adding
-an endpoint, a credential, a token, or capture counts fails a test.
-
-## Degradation
-
-Signaling is not required for the system to work:
-
-- **LAN** works with the backend entirely offline.
-- **Operator-configured HTTPS** works with the backend entirely offline.
-- The Node's own local GUI and API keep working.
-
-Only rungs that need introduction (WebRTC direct and relayed) depend on
-signaling. This is a hard requirement of local-first operation, not an
-aspiration.
+Only the WebRTC routes, direct and relayed, need it. The local network and an
+operator's own HTTPS address are reached directly, without the backend. See the
+[transport ladder](transport-ladder.md).
 
 ## Files
 
-- `lib/services/node/node_signaling.dart`
+- `lib/services/node/rtc/node_signaling_client.dart`: the app's side of
+  signaling
+- `lib/services/node/rtc/node_rtc_connector.dart`: proves the peer is the
+  paired Node

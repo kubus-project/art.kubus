@@ -134,9 +134,13 @@ void main() {
 
     test('layers toggle independently and can be restored together', () {
       final initial = KubusMapFilterState.defaults();
-      final hiddenArtwork = initial.toggleContentLayer(ArtMarkerType.artwork);
-      final hiddenArtworkAndEvent = hiddenArtwork.toggleContentLayer(
+      final hiddenArtwork = initial.withContentLayerVisibility(
+        ArtMarkerType.artwork,
+        visible: false,
+      );
+      final hiddenArtworkAndEvent = hiddenArtwork.withContentLayerVisibility(
         ArtMarkerType.event,
+        visible: false,
       );
 
       expect(

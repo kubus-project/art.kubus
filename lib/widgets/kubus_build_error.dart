@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../utils/design_tokens.dart';
+import '../utils/app_language.dart';
 
 /// What stands where a part of a screen failed to build. It may be asked to
 /// stand anywhere, so it needs no theme, text direction or localizations above
@@ -22,12 +23,7 @@ class KubusBuildError extends StatelessWidget {
         : KubusProductPalette.foregroundLight;
     final l10n =
         Localizations.of<AppLocalizations>(context, AppLocalizations) ??
-            lookupAppLocalizations(Locale(
-              WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
-                      'sl'
-                  ? 'sl'
-                  : 'en',
-            ));
+            AppLanguage.texts;
     final navigator = Navigator.maybeOf(context);
     final canGoBack = navigator?.canPop() ?? false;
 

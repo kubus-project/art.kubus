@@ -23,6 +23,8 @@ import '../support/settings_navigation.dart';
 import '../support/account_session_fixture.dart';
 import '../support/qa_font_loader.dart';
 import 'package:art_kubus/services/backend_api_service.dart';
+import 'package:art_kubus/services/settings_service.dart';
+import 'package:art_kubus/widgets/security/security_hub_view.dart';
 import 'package:art_kubus/widgets/settings_confirmation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -416,6 +418,36 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('autoLockSeconds'), 60);
     expect(prefs.getString('autoLockTime'), '1 minute');
+  });
+
+  testWidgets('every auto-lock choice is written and read back', (
+    tester,
+  ) async {
+    await pumpSettings(tester, _AllowingGate());
+
+    for (final entry in SettingsService.autoLockSecondsByLabel.entries) {
+      await tester.tap(find.text(l10n.settingsAutoLockTileTitle));
+      await tester.pumpAndSettle();
+      final choice = find.text(autoLockLabels(l10n)[entry.key]!).last;
+      await tester.ensureVisible(choice);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+
+      final stored = await SettingsService.loadSettings();
+      expect(stored.autoLockTime, entry.key);
+      expect(stored.autoLockSeconds, entry.value, reason: entry.key);
+    }
+  });
+
+  testWidgets('the settings row names no unknown auto-lock label', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('autoLockTime', 'Future label');
+    await pumpSettings(tester, _RefusingGate());
+
+    expect(find.text(l10n.settingsAutoLockTileTitle), findsOneWidget);
+    expect(find.text('Future label'), findsNothing);
   });
 
   testWidgets('auto-lock to Never is refused and leaves storage unchanged', (

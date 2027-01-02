@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:art_kubus/l10n/app_localizations.dart';
 import 'package:art_kubus/models/pending_action_intent.dart';
 import 'package:art_kubus/providers/profile_provider.dart';
 import 'package:art_kubus/providers/wallet_provider.dart';
+import 'package:art_kubus/screens/desktop/web3/desktop_connect_wallet_screen.dart';
 import 'package:art_kubus/services/contextual_auth_gate.dart';
 import 'package:art_kubus/features/web3/web3_entry_gate.dart';
 import 'package:art_kubus/utils/wallet_presentation_state.dart';
@@ -24,7 +28,6 @@ class WalletSessionAccessSnapshot {
     required this.hasWalletIdentity,
     required this.hasSigner,
     required this.authorityState,
-    required this.canRestoreFromEncryptedBackup,
     this.linkagePending = false,
   });
 
@@ -40,7 +43,7 @@ class WalletSessionAccessSnapshot {
       hasWalletIdentity: authority.hasWalletIdentity,
       hasSigner: authority.canTransact,
       authorityState: authority.state,
-      canRestoreFromEncryptedBackup: authority.canRestoreFromEncryptedBackup,
+
       linkagePending:
           WalletPresentationStateResolver.linkagePendingFor(walletProvider),
     );
@@ -50,19 +53,15 @@ class WalletSessionAccessSnapshot {
   final bool hasWalletIdentity;
   final bool hasSigner;
   final WalletAuthorityState authorityState;
-  final bool canRestoreFromEncryptedBackup;
 
   /// True while the account's wallet linkage is still settling. Until it does,
   /// the absence of a wallet is unknown and must not be presented as final.
   final bool linkagePending;
 
   bool get canTransact => hasWalletIdentity && hasSigner;
-  bool get isReadOnlySession => hasWalletIdentity && !hasSigner;
 
-  WalletSignerActionBlock? signerActionBlock({
-    bool requireSignedIn = true,
-  }) {
-    if (requireSignedIn && !isSignedIn) {
+  WalletSignerActionBlock? signerActionBlock() {
+    if (!isSignedIn) {
       return WalletSignerActionBlock.signInRequired;
     }
     if (!hasWalletIdentity) {
@@ -137,6 +136,44 @@ class WalletSessionAccessSnapshot {
 }
 
 class WalletActionGuard {
+  static Future<bool> ensureGovernanceAccess({
+    required BuildContext context,
+    required ProfileProvider profileProvider,
+    required WalletProvider walletProvider,
+  }) async {
+    final canProceed = await ensureSignerAccess(
+      context: context,
+      profileProvider: profileProvider,
+      walletProvider: walletProvider,
+      returnRoute: '/governance',
+    );
+    if (!context.mounted || !canProceed) return false;
+    if (!await ensureAccountWallet(
+      context: context,
+      walletProvider: walletProvider,
+      returnRoute: '/governance',
+    )) {
+      return false;
+    }
+    return context.mounted;
+  }
+
+  /// "Connect external wallet" opens the external wallets. Without a wallet
+  /// the account needs one first.
+  static void connectExternal({
+    required BuildContext context,
+    required WalletProvider walletProvider,
+  }) {
+    if (walletProvider.hasWalletIdentity) {
+      return openConnectWallet(context, external: true);
+    }
+    unawaited(ensureSignerAccess(
+      context: context,
+      profileProvider: context.read<ProfileProvider>(),
+      walletProvider: walletProvider,
+    ));
+  }
+
   /// For an action signed in the account's name: the wallet on this device must
   /// be the account's own. Without a linked wallet the link step opens; with
   /// another one a sentence says so. An answer that cannot be had passes, since
@@ -175,17 +212,11 @@ class WalletActionGuard {
   /// Callers in nested/unnamed routes (desktop shell tabs, modal sheets)
   /// cannot rely on `ModalRoute.of(context)?.settings.name`, so this is
   /// preferred over that fallback whenever the caller knows its destination.
-  ///
-  /// [returnArguments] are sanitized the same way pending-action arguments
-  /// are: string-only, capped, no executable objects.
   static Future<bool> ensureSignerAccess({
     required BuildContext context,
     required ProfileProvider profileProvider,
     required WalletProvider walletProvider,
     String? returnRoute,
-    Map<String, String> returnArguments = const <String, String>{},
-    bool requireSignedIn = true,
-    bool refreshBackendSession = true,
   }) async {
     if (!Web3EntryGate.enabled) {
       if (!profileProvider.isGuest) return true;
@@ -198,8 +229,6 @@ class WalletActionGuard {
         context,
         actionLabel: AppLocalizations.of(context)!.commonContinue,
         returnRoute: safeRoute,
-        returnArguments:
-            PendingActionIntent.sanitizeReturnArguments(returnArguments),
         requirements: ProtectedActionRequirements.accountOnly,
       );
       return false;
@@ -209,7 +238,7 @@ class WalletActionGuard {
       profileProvider: profileProvider,
       walletProvider: walletProvider,
     );
-    final block = access.signerActionBlock(requireSignedIn: requireSignedIn);
+    final block = access.signerActionBlock();
     if (block == null) {
       return true;
     }
@@ -229,11 +258,7 @@ class WalletActionGuard {
     }
 
     if (block == WalletSignerActionBlock.signerRequired) {
-      await WalletReconnectAction.handleReadOnlyReconnect(
-        context: context,
-        walletProvider: walletProvider,
-        refreshBackendSession: refreshBackendSession,
-      );
+      await WalletReconnectAction.reconnect(context, walletProvider);
       return walletProvider.canTransact;
     }
 
@@ -251,14 +276,10 @@ class WalletActionGuard {
     final safeRoute = PendingActionIntent.isSafeInternalRoute(resolvedRoute)
         ? resolvedRoute
         : (Web3EntryGate.enabled ? '/wallet' : '/main');
-    final safeArguments =
-        PendingActionIntent.sanitizeReturnArguments(returnArguments);
-
     await const ContextualAuthGate().ensureAuthenticated(
       context,
       actionLabel: AppLocalizations.of(context)!.commonContinue,
       returnRoute: safeRoute,
-      returnArguments: safeArguments,
       requirements: ProtectedActionRequirements.wallet,
     );
     return false;

@@ -361,7 +361,6 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
     required String chainId,
   }) async {
     final request = _buildPhantomTransactionRequest(
-      method: 'signTransaction',
       transactionBase64: transactionBase64,
     );
     final result = await _awaitPromise(
@@ -381,7 +380,6 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
   }
 
   JSObject _buildPhantomTransactionRequest({
-    required String method,
     required String transactionBase64,
   }) {
     final unsigned = SignedTx.decode(transactionBase64);
@@ -389,7 +387,7 @@ class _InjectedPhantomWalletAdapter implements _BrowserWalletAdapter {
       Uint8List.fromList(unsigned.compiledMessage.toByteArray().toList()),
     );
     return _createJsObject(<String, JSAny?>{
-      'method': method.toJS,
+      'method': 'signTransaction'.toJS,
       'params': _createJsObject(<String, JSAny?>{
         'message': encodedMessage.toJS,
       }),
@@ -466,12 +464,8 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
   }
 
   @override
-  ExternalWalletTransactionChainState get transactionChainState {
-    final resolution = _accountResolution();
-    return resolution.use == WalletStandardAccountUse.none
-        ? ExternalWalletTransactionChainState.otherChain
-        : ExternalWalletTransactionChainState.devnet;
-  }
+  ExternalWalletTransactionChainState get transactionChainState =>
+      _accountResolution().transactionChainState;
 
   @override
   Future<BrowserSolanaWalletConnectionResult> connect({
@@ -498,7 +492,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     final connectedAccounts =
         accounts.isEmpty ? _extractWalletAccounts(_wallet) : accounts;
     final accountIndex = walletStandardAccountIndexForWalletChain(
-      connectedAccounts.map((account) => _readStringList(account, 'chains')),
+      connectedAccounts.map((account) => _readChains(account)),
       walletChainId: walletChainId,
     );
     final account =
@@ -517,7 +511,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
     _connectResultAccount = account;
     _connectResultAccountSnapshot = WalletStandardAccountSnapshot(
       address: address,
-      chains: _readStringList(account, 'chains'),
+      chains: _readChains(account),
     );
     final resolution = _accountResolution();
     _hasSeenLiveAccountList = resolution.hasSeenLiveAccount;
@@ -634,7 +628,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
       if (address == null || address.isEmpty) return null;
       return WalletStandardAccountSnapshot(
         address: address,
-        chains: _readStringList(account, 'chains'),
+        chains: _readChains(account),
       );
     }).whereType<WalletStandardAccountSnapshot>();
     final resolution = resolveWalletStandardAccount(
@@ -668,7 +662,7 @@ class _WalletStandardBrowserWalletAdapter implements _BrowserWalletAdapter {
       if (address == null || address.isEmpty) continue;
       accountsBySnapshot[WalletStandardAccountSnapshot(
         address: address,
-        chains: _readStringList(account, 'chains'),
+        chains: _readChains(account),
       )] = account;
     }
     final resolution = resolveWalletStandardAccount(
@@ -773,15 +767,14 @@ JSObject _getFeatureObject(JSObject wallet, String featureName) {
 }
 
 bool _supportsSolana(JSObject wallet) {
-  final walletChains = _readStringList(wallet, 'chains');
+  final walletChains = _readChains(wallet);
   if (walletChains.any((chain) => chain.startsWith('solana:'))) {
     return true;
   }
 
   final accounts = _extractWalletAccounts(wallet);
   return accounts.any((account) {
-    return _readStringList(account, 'chains')
-        .any((chain) => chain.startsWith('solana:'));
+    return _readChains(account).any((chain) => chain.startsWith('solana:'));
   });
 }
 
@@ -841,8 +834,8 @@ bool _readBool(JSObject object, String property) {
   return false;
 }
 
-List<String> _readStringList(JSObject object, String property) {
-  final value = object.getProperty<JSAny?>(property.toJS);
+List<String> _readChains(JSObject object) {
+  final value = object.getProperty<JSAny?>('chains'.toJS);
   if (value is! JSArray<JSAny?>) {
     return const <String>[];
   }

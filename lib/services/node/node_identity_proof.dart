@@ -87,11 +87,8 @@ class NodeIdentityChallenge {
 
   /// Fresh 32 random bytes. A repeated nonce would let a recorded proof be
   /// replayed, so this is generated from a cryptographic source every time.
-  factory NodeIdentityChallenge.generate({
-    required String sessionId,
-    Random? random,
-  }) {
-    final source = random ?? Random.secure();
+  factory NodeIdentityChallenge.generate({required String sessionId}) {
+    final source = Random.secure();
     final nonce = Uint8List(_nonceLength);
     for (var i = 0; i < _nonceLength; i++) {
       nonce[i] = source.nextInt(256);
@@ -174,21 +171,6 @@ Uint8List buildIdentityProofMessage({
 /// by anyone who had seen it.
 String nodeFingerprintFromPublicKey(Uint8List publicKey) =>
     crypto.sha256.convert(publicKey).toString();
-
-/// Groups the first 16 hex characters for on-screen comparison.
-///
-/// Short enough that a person will actually read it, long enough that forging
-/// a collision in the seconds a pairing screen is open is not practical.
-String formatNodeFingerprint(String fingerprint) {
-  final head =
-      fingerprint.length <= 16 ? fingerprint : fingerprint.substring(0, 16);
-  final upper = head.toUpperCase();
-  final groups = <String>[];
-  for (var i = 0; i < upper.length; i += 4) {
-    groups.add(upper.substring(i, min(i + 4, upper.length)));
-  }
-  return groups.join(' ');
-}
 
 /// Checks a Node's answer to [challenge] against the paired public key.
 ///

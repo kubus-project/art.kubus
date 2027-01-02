@@ -14,13 +14,6 @@ import 'media_upload_video_optimizer_stub.dart'
 typedef UploadCompressionPolicy = UploadCompressionPolicyDto;
 typedef UploadCompressionProgress = UploadCompressionProgressDto;
 
-enum UploadCompressionStage {
-  queued,
-  processing,
-  skipped,
-  done,
-}
-
 enum UploadCompressionKind {
   none,
   image,
@@ -34,13 +27,11 @@ class UploadCompressionPolicyDto {
   final bool compressVideos;
   final bool optimizeModels;
   final int imageMinBytes;
-  final int videoMinBytes;
   final int modelMinBytes;
   final int maxImageDimension;
   final int maxModelTextureDimension;
   final int imageQuality;
   final int modelTextureQuality;
-  final int videoFrameRate;
 
   const UploadCompressionPolicyDto({
     this.enabled = true,
@@ -48,7 +39,6 @@ class UploadCompressionPolicyDto {
     this.compressVideos = true,
     this.optimizeModels = true,
     this.imageMinBytes = AppConfig.clientUploadImageCompressionMinBytes,
-    this.videoMinBytes = AppConfig.clientUploadVideoCompressionMinBytes,
     this.modelMinBytes = AppConfig.clientUploadModelCompressionMinBytes,
     this.maxImageDimension = AppConfig.clientUploadImageMaxDimension,
     this.maxModelTextureDimension =
@@ -56,7 +46,6 @@ class UploadCompressionPolicyDto {
     this.imageQuality = AppConfig.clientUploadImageCompressionQuality,
     this.modelTextureQuality =
         AppConfig.clientUploadModelTextureCompressionQuality,
-    this.videoFrameRate = AppConfig.clientUploadVideoFrameRate,
   });
 
   static const standard = UploadCompressionPolicyDto();
@@ -67,37 +56,6 @@ class UploadCompressionPolicyDto {
     compressVideos: false,
     optimizeModels: false,
   );
-
-  UploadCompressionPolicyDto copyWith({
-    bool? enabled,
-    bool? compressImages,
-    bool? compressVideos,
-    bool? optimizeModels,
-    int? imageMinBytes,
-    int? videoMinBytes,
-    int? modelMinBytes,
-    int? maxImageDimension,
-    int? maxModelTextureDimension,
-    int? imageQuality,
-    int? modelTextureQuality,
-    int? videoFrameRate,
-  }) {
-    return UploadCompressionPolicyDto(
-      enabled: enabled ?? this.enabled,
-      compressImages: compressImages ?? this.compressImages,
-      compressVideos: compressVideos ?? this.compressVideos,
-      optimizeModels: optimizeModels ?? this.optimizeModels,
-      imageMinBytes: imageMinBytes ?? this.imageMinBytes,
-      videoMinBytes: videoMinBytes ?? this.videoMinBytes,
-      modelMinBytes: modelMinBytes ?? this.modelMinBytes,
-      maxImageDimension: maxImageDimension ?? this.maxImageDimension,
-      maxModelTextureDimension:
-          maxModelTextureDimension ?? this.maxModelTextureDimension,
-      imageQuality: imageQuality ?? this.imageQuality,
-      modelTextureQuality: modelTextureQuality ?? this.modelTextureQuality,
-      videoFrameRate: videoFrameRate ?? this.videoFrameRate,
-    );
-  }
 }
 
 class UploadCompressionRequestDto {
@@ -119,13 +77,9 @@ class UploadCompressionRequestDto {
 }
 
 class UploadCompressionProgressDto {
-  final UploadCompressionStage stage;
-  final String messageKey;
   final double? progress;
 
   const UploadCompressionProgressDto({
-    required this.stage,
-    required this.messageKey,
     this.progress,
   });
 }
@@ -181,12 +135,10 @@ class UploadCompressionResultDto {
 }
 
 class MediaUploadOptimizer {
-  final PlatformVideoUploadOptimizer _videoOptimizer;
+  final PlatformVideoUploadOptimizer _videoOptimizer =
+      const PlatformVideoUploadOptimizer();
 
-  const MediaUploadOptimizer({
-    PlatformVideoUploadOptimizer videoOptimizer =
-        const PlatformVideoUploadOptimizer(),
-  }) : _videoOptimizer = videoOptimizer;
+  const MediaUploadOptimizer();
 
   Future<UploadCompressionResultDto> optimize(
     UploadCompressionRequestDto request, {
@@ -207,8 +159,6 @@ class MediaUploadOptimizer {
     }
 
     onProgress?.call(const UploadCompressionProgressDto(
-      stage: UploadCompressionStage.processing,
-      messageKey: 'uploadCompressionProcessing',
       progress: 0,
     ));
 
@@ -338,7 +288,7 @@ class MediaUploadOptimizer {
         kind: UploadCompressionKind.video,
       );
     }
-    if (request.bytes.length < request.policy.videoMinBytes) {
+    if (request.bytes.length < AppConfig.clientUploadVideoCompressionMinBytes) {
       return UploadCompressionResultDto.skipped(
         request,
         'below_video_threshold',
@@ -817,7 +767,7 @@ Uint8List? _rebuildBinaryChunkWithBufferViewReplacements(
     if (cursor < view.offset) {
       out.add(Uint8List.sublistView(bin, cursor, view.offset));
     }
-    _addAlignmentPadding(out, 4);
+    _addAlignmentPadding(out);
     final newOffset = out.length;
     final replacement = replacements[view.index];
     final bytes = replacement ??
@@ -834,10 +784,10 @@ Uint8List? _rebuildBinaryChunkWithBufferViewReplacements(
   return out.toBytes();
 }
 
-void _addAlignmentPadding(BytesBuilder out, int alignment) {
-  final remainder = out.length % alignment;
+void _addAlignmentPadding(BytesBuilder out) {
+  final remainder = out.length % 4;
   if (remainder == 0) return;
-  out.add(Uint8List(alignment - remainder));
+  out.add(Uint8List(4 - remainder));
 }
 
 List<dynamic> _updatedBuffers(Map<String, dynamic> jsonMap, int byteLength) {

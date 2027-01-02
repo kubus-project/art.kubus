@@ -243,7 +243,6 @@ Future<List<T>> _pickMany<T>(BuildContext context,
 
   final result = await showKubusDialog<List<T>>(
       context: context,
-      useBackdropFilterOverride: !opaque,
       builder: (dialogContext) {
         onRouteOpened?.call(ModalRoute.of(dialogContext));
         return StatefulBuilder(builder: (context, update) {

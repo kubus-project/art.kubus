@@ -6,7 +6,6 @@ import '../../../utils/app_animations.dart';
 import '../../../utils/design_tokens.dart';
 import '../../../utils/kubus_color_roles.dart';
 import '../../../widgets/glass_components.dart';
-import '../../../widgets/common/kubus_stat_card.dart';
 import '../../../widgets/common/kubus_screen_header.dart';
 import '../../../widgets/common/kubus_stock_icon.dart';
 
@@ -87,10 +86,7 @@ class _DesktopCardState extends State<DesktopCard> {
           ? LiquidGlassPanel(
               padding: widget.padding ??
                   const EdgeInsets.all(KubusChromeMetrics.cardPadding),
-              margin: EdgeInsets.zero,
               borderRadius: radius,
-              blurSigma: glassStyle.blurSigma,
-              fallbackMinOpacity: glassStyle.fallbackMinOpacity,
               showBorder: false,
               backgroundColor: glassTint,
               onTap: widget.onTap,
@@ -121,151 +117,26 @@ class _DesktopCardState extends State<DesktopCard> {
   }
 }
 
-/// Desktop section header: title, subtitle and a trailing action.
+/// Desktop section header.
 ///
 /// Typographic only. A section title already names its content, so an icon
 /// tile beside it would repeat the title; hierarchy comes from the type
 /// scale and the spacing around the header.
 class DesktopSectionHeader extends StatelessWidget {
   final String title;
-  final String? subtitle;
-  final Widget? action;
-  final EdgeInsetsGeometry? padding;
 
   const DesktopSectionHeader({
     super.key,
     required this.title,
-    this.subtitle,
-    this.action,
-    this.padding,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: padding ??
-          const EdgeInsets.symmetric(
-            vertical: KubusSpacing.sm + KubusSpacing.xxs,
-          ),
-      child: Row(
-        children: [
-          Expanded(
-            child: KubusHeaderText(
-              title: title,
-              subtitle: subtitle,
-              kind: KubusHeaderKind.section,
-            ),
-          ),
-          if (action != null) action!,
-        ],
+      padding: const EdgeInsets.symmetric(
+        vertical: KubusSpacing.sm + KubusSpacing.xxs,
       ),
-    );
-  }
-}
-
-/// Desktop grid with responsive columns
-class DesktopGrid extends StatelessWidget {
-  final List<Widget> children;
-  final int minCrossAxisCount;
-  final int maxCrossAxisCount;
-  final double spacing;
-  final double childAspectRatio;
-
-  /// Fixed tile height. Prefer it for text-bearing tiles: an aspect ratio
-  /// shrinks the height with the column width and clips wrapped labels.
-  final double? mainAxisExtent;
-  final double breakpointWidth;
-
-  const DesktopGrid({
-    super.key,
-    required this.children,
-    this.minCrossAxisCount = 2,
-    this.maxCrossAxisCount = 4,
-    this.spacing = 16,
-    this.childAspectRatio = 1.0,
-    this.mainAxisExtent,
-    this.breakpointWidth = 300,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        int columns = (width / breakpointWidth).floor();
-        columns = columns.clamp(minCrossAxisCount, maxCrossAxisCount);
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            childAspectRatio: childAspectRatio,
-            mainAxisExtent: mainAxisExtent,
-          ),
-          itemCount: children.length,
-          itemBuilder: (context, index) => children[index],
-        );
-      },
-    );
-  }
-}
-
-/// Desktop stat card for displaying metrics.
-///
-/// An expressive [KubusStatCard]: number, label and the metric's glyph as a
-/// cropped ghost glyph in [color], the metric's contextual accent.
-class DesktopStatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color? color;
-  final String? change;
-  final bool isPositive;
-  final VoidCallback? onTap;
-
-  const DesktopStatCard({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.color,
-    this.change,
-    this.isPositive = true,
-    this.onTap,
-  });
-
-  /// The `mainAxisExtent` for a grid of these tiles: number and a two-line
-  /// label, measured at the ambient text scale. Pass [hasChange] when any tile
-  /// in the grid sets [change], so the cell also fits the change chip.
-  static double extentOf(BuildContext context, {bool hasChange = false}) =>
-      KubusStatCard.centeredExtent(
-        context,
-        valueStyle: _valueStyle,
-        titleStyle: _titleStyle,
-        reserveChange: hasChange,
-      );
-
-  static TextStyle get _valueStyle => KubusTextStyles.statValue;
-  static TextStyle get _titleStyle => KubusTextStyles.detailCaption;
-
-  @override
-  Widget build(BuildContext context) {
-    return KubusStatCard(
-      title: label,
-      value: value,
-      icon: icon,
-      accent: color,
-      layout: KubusStatCardLayout.centered,
-      change: change,
-      isPositiveChange: isPositive,
-      minHeight: 88,
-      titleMaxLines: 2,
-      valueStyle: _valueStyle,
-      titleStyle: _titleStyle,
-      onTap: onTap,
+      child: KubusHeaderText(title: title),
     );
   }
 }
@@ -344,10 +215,7 @@ class _DesktopActionButtonState extends State<DesktopActionButton> {
           ),
           child: LiquidGlassPanel(
             padding: EdgeInsets.zero,
-            margin: EdgeInsets.zero,
             borderRadius: radius,
-            blurSigma: glassStyle.blurSigma,
-            fallbackMinOpacity: glassStyle.fallbackMinOpacity,
             showBorder: false,
             backgroundColor: glassTint,
             child: ElevatedButton.icon(
@@ -438,10 +306,7 @@ class _DesktopTabBarState extends State<DesktopTabBar> {
       ),
       child: LiquidGlassPanel(
         padding: const EdgeInsets.all(4),
-        margin: EdgeInsets.zero,
         borderRadius: radius,
-        blurSigma: glassStyle.blurSigma,
-        fallbackMinOpacity: glassStyle.fallbackMinOpacity,
         showBorder: false,
         backgroundColor: glassTint,
         child: Row(

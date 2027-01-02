@@ -86,7 +86,7 @@ void main() {
     );
 
     final provider = ChatProvider();
-    await provider.listConversations();
+    await provider.refreshConversations();
 
     expect(provider.conversations.first.id, 'conv_a');
 

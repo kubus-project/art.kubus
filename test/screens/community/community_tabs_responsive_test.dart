@@ -2604,10 +2604,12 @@ void main() {
         publicPosts: ({int limit = 30}) async => [
           CommunityPost(
             id: 'post-art',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: 'A drop by the river.',
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -2615,10 +2617,12 @@ void main() {
           ),
           CommunityPost(
             id: 'post-art-group',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Bor Slikar',
-              'username': 'bor',
-              'walletAddress': 'w-bor',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Bor Slikar',
+                'username': 'bor',
+                'walletAddress': 'w-bor',
+              }
             }, fallbackLabel: 'x'),
             content: 'A wall the group found.',
             timestamp: now.subtract(const Duration(hours: 2)),
@@ -2903,7 +2907,10 @@ void main() {
       expect(searchBar.semanticsLabel, l10n.commonSearch,
           reason: 'a screen reader says Search, not an id');
       final style = searchBar.style!;
-      expect(style.borderRadius, BorderRadius.zero);
+      final box = tester.widget<AnimatedContainer>(
+          find.descendant(of: bar, matching: find.byType(AnimatedContainer)));
+      expect((box.foregroundDecoration! as BoxDecoration).borderRadius, isNull,
+          reason: 'square');
       expect(style.borderWidth, 2);
       final roles = KubusColorRoles.of(tester.element(bar));
       expect(style.borderColor, roles.foreground);
@@ -3139,10 +3146,6 @@ void main() {
           of: panel, matching: find.byType(KubusSearchResultLeading));
       // The two served results, and any app screen whose name matches.
       expect(leadings, findsAtLeastNWidgets(2));
-      for (final leading
-          in tester.widgetList<KubusSearchResultLeading>(leadings)) {
-        expect(leading.flat, isTrue);
-      }
       final avatar = find.descendant(
           of: panel, matching: find.byType(KubusIdentityAvatar));
       expect(avatar, findsOneWidget);
@@ -4783,10 +4786,12 @@ void main() {
           CommunityPost(
             distanceKm: distanceKm,
             id: id,
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: words,
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -4861,10 +4866,12 @@ void main() {
       final discovery = await _discoveryOf([
         CommunityPost(
           id: 'post-art',
-          authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-            'displayName': 'Maja Novak',
-            'username': 'maja',
-            'walletAddress': 'w-maja',
+          authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+            'author': {
+              'displayName': 'Maja Novak',
+              'username': 'maja',
+              'walletAddress': 'w-maja',
+            }
           }, fallbackLabel: 'x'),
           content: 'A drop by the river.',
           timestamp: DateTime.now().subtract(const Duration(hours: 1)),
@@ -5485,10 +5492,12 @@ void main() {
         publicPosts: ({int limit = 30}) async => [
           CommunityPost(
             id: 'post-art-sl',
-            authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-              'displayName': 'Ana Umetnica',
-              'username': 'ana',
-              'walletAddress': 'w-ana',
+            authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+              'author': {
+                'displayName': 'Ana Umetnica',
+                'username': 'ana',
+                'walletAddress': 'w-ana',
+              }
             }, fallbackLabel: 'x'),
             content: 'Nova stenska slika.',
             timestamp: now.subtract(const Duration(hours: 1)),
@@ -5830,15 +5839,12 @@ void main() {
       await _closeFeed(tester);
     });
 
-    for (final (width, mediaFirst, group, expected) in [
-      (390.0, false, true, 4 / 3),
-      (390.0, false, false, 4 / 3),
-      (1024.0, false, false, 4 / 3),
-      (390.0, true, false, 4 / 5),
-      (1024.0, true, false, 4 / 5),
+    for (final (width, group, expected) in [
+      (390.0, true, 4 / 3),
+      (390.0, false, 4 / 3),
+      (1024.0, false, 4 / 3),
     ]) {
-      testWidgets(
-          'review non-Feed crop at $width, media first $mediaFirst, group $group',
+      testWidgets('review non-Feed crop at $width, group $group',
           (tester) async {
         final errors = await _pumpCommunity(tester,
             size: Size(width, 1900),
@@ -5854,8 +5860,7 @@ void main() {
                             imageUrl: 'https://example.test/uploads/mural.jpg'),
                         accentColor: Colors.blue,
                         onOpenPostDetail: (_) {},
-                        groupFeed: group,
-                        mediaBeforeCaption: mediaFirst))));
+                        groupFeed: group))));
         await _letFeedLoad(tester);
         final stage = tester.getSize(find.byType(CommunityPostMediaCarousel));
         expect(stage.aspectRatio, closeTo(expected, .001));
@@ -6008,12 +6013,13 @@ void main() {
         await open();
         await tester.tap(find.text(l.commonCancel));
         await _settleTabs(tester);
-        expect(await BlockListService().isWalletBlocked(author), isFalse);
+        expect(await BlockListService().readBlockedWallets(),
+            isNot(contains(author)));
         await open();
         await tester.tap(find.text(l.userProfileBlockButtonLabel));
         await _settleTabs(tester);
         await _letFeedLoad(tester);
-        expect(await BlockListService().isWalletBlocked(author), isTrue);
+        expect(await BlockListService().readBlockedWallets(), contains(author));
         expect(
             tester
                 .widget<CommunityPostCard>(find.byType(CommunityPostCard))
@@ -6081,8 +6087,8 @@ void main() {
       AccountIdentity.notifyListenersChanged();
       await tester.tap(find.text(l.userProfileBlockButtonLabel));
       await _settleTabs(tester);
-      expect(
-          await BlockListService().isWalletBlocked('another-wallet'), isFalse);
+      expect(await BlockListService().readBlockedWallets(),
+          isNot(contains('another-wallet')));
       expect(errors, isEmpty);
       await _closeFeed(tester);
     });
@@ -7549,7 +7555,7 @@ class _JoinCountingHub extends CommunityHubProvider {
   int joinCalls = 0;
 
   @override
-  Future<void> joinGroup(String groupId) async {
+  Future<void> changeMembership(CommunityGroupSummary group) async {
     joinCalls++;
   }
 }
@@ -8270,7 +8276,6 @@ class _SlowThread implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const [],
     Iterable<String> commentIds = const [],
-    Iterable<String> artworkIds = const [],
   }) async =>
       CommunityInteractionStateBatch(comments: {
         for (final id in commentIds)

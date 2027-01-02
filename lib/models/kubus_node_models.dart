@@ -33,7 +33,6 @@ class KubusNodePairingPayload {
     this.nodeId,
     this.publicKey,
     this.alternateEndpoints = const <Uri>[],
-    this.version = 0,
   });
   final Uri endpoint;
   final String sessionId;
@@ -75,17 +74,6 @@ class KubusNodePairingPayload {
     return List<Uri>.unmodifiable(ordered);
   }
 
-  /// Payload schema version. v3 is the first to carry [publicKey].
-  final int version;
-
-  /// Whether this payload can support a verifiable remote connection.
-  ///
-  /// A payload without a public key can still pair over the local network,
-  /// but the device will never be able to prove a remote peer's identity, so
-  /// the Node must be re-paired before it can be reached from elsewhere.
-  bool get supportsIdentityVerification =>
-      (publicKey ?? '').isNotEmpty && version >= 3;
-
   /// Reads a scanned or pasted pairing code.
   ///
   /// The node's GUI encodes its QR as `kubus-node://pair?e=…&s=…&k=…`, which is
@@ -126,7 +114,6 @@ class KubusNodePairingPayload {
                 .where((value) => value.hasScheme && value.hasAuthority)
                 .toList(growable: false) ??
             const <Uri>[],
-        version: int.tryParse(uri.queryParameters['v'] ?? '') ?? 0,
       );
     }
     final decoded = jsonDecode(text);
@@ -166,7 +153,6 @@ class KubusNodePairingPayload {
               .where((value) => value.hasScheme && value.hasAuthority)
               .where((value) => value != endpoint)
               .toList(growable: false),
-      version: (json['version'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -198,19 +184,12 @@ class KubusNodeSnapshot {
             .toString(),
       ) ??
       0;
-  int get queuedJobs =>
-      int.tryParse(
-        (status['jobs'] is Map ? (status['jobs'] as Map)['queued'] : 0)
-            .toString(),
-      ) ??
-      0;
   Map<String, dynamic> get participation =>
       status['participation'] is Map<String, dynamic>
           ? status['participation'] as Map<String, dynamic>
           : const {};
   String get participationState =>
       (participation['state'] ?? 'UNCONFIGURED').toString();
-  bool get participationLeaseEligible => participation['leaseEligible'] == true;
 }
 
 class KubusComputeCandidate {
@@ -287,42 +266,19 @@ class KubusRemoteComputeJob {
     required this.id,
     required this.state,
     required this.type,
-    required this.protocolVersion,
-    this.providerNodeId,
-    this.outputManifestCid,
-    this.outputCids = const [],
     this.failure,
   });
 
   final String id;
   final String state;
   final String type;
-  final String protocolVersion;
-  final String? providerNodeId;
-  final String? outputManifestCid;
-  final List<String> outputCids;
   final Map<String, dynamic>? failure;
-
-  bool get isTerminal => const {
-        'COMPLETED',
-        'DECLINED',
-        'EXPIRED',
-        'FAILED',
-        'CANCELLED',
-        'DISPUTED',
-      }.contains(state);
 
   factory KubusRemoteComputeJob.fromJson(Map<String, dynamic> json) =>
       KubusRemoteComputeJob(
         id: (json['id'] ?? '').toString(),
         state: (json['state'] ?? '').toString(),
         type: (json['type'] ?? '').toString(),
-        protocolVersion: (json['protocolVersion'] ?? '').toString(),
-        providerNodeId: json['providerNodeId']?.toString(),
-        outputManifestCid: json['outputManifestCid']?.toString(),
-        outputCids: (json['outputCids'] as List<dynamic>? ?? const [])
-            .map((value) => value.toString())
-            .toList(growable: false),
         failure: json['failure'] is Map<String, dynamic>
             ? json['failure'] as Map<String, dynamic>
             : null,
@@ -373,14 +329,10 @@ class KubusNodeJob {
 class KubusCaptureDraft {
   const KubusCaptureDraft({
     required this.id,
-    required this.fileCount,
-    required this.sizeBytes,
     this.files = const <String>[],
   });
 
   final String id;
-  final int fileCount;
-  final int sizeBytes;
 
   /// Paths already uploaded. Populated by the progress endpoint, so a resumed
   /// transfer can skip what already landed.
@@ -389,8 +341,6 @@ class KubusCaptureDraft {
   factory KubusCaptureDraft.fromJson(Map<String, dynamic> json) =>
       KubusCaptureDraft(
         id: (json['id'] ?? '').toString(),
-        fileCount: int.tryParse((json['fileCount'] ?? 0).toString()) ?? 0,
-        sizeBytes: int.tryParse((json['sizeBytes'] ?? 0).toString()) ?? 0,
         files: (json['files'] as List<dynamic>? ?? const [])
             .map((entry) => entry.toString())
             .toList(growable: false),
@@ -512,26 +462,20 @@ class ArtworkSpatialCapture {
     required this.id,
     required this.artworkId,
     required this.capturedAt,
-    required this.publishedAt,
     required this.version,
     required this.variants,
     required this.isCurrent,
-    this.capturedBy,
     this.canonicalManifestCid,
-    this.canonicalRecordCid,
     this.manifestVariantCid,
   });
 
   final String id;
   final String artworkId;
   final DateTime capturedAt;
-  final DateTime publishedAt;
   final int version;
   final List<SpatialVariant> variants;
   final bool isCurrent;
-  final String? capturedBy;
   final String? canonicalManifestCid;
-  final String? canonicalRecordCid;
 
   /// CID of the `spatial_manifest` variant the public history lists. This is
   /// the manifest the anonymous byte route (`/api/upload/file/<cid>`) serves.
@@ -573,20 +517,13 @@ class ArtworkSpatialCapture {
       capturedAt: capturedAt ??
           publishedAt ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-      publishedAt: publishedAt ??
-          capturedAt ??
-          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       version: int.tryParse((json['version'] ?? 0).toString()) ?? 0,
       variants: allVariants
           .where((variant) => variant.role != 'spatial_manifest')
           .toList(growable: false),
       manifestVariantCid: manifestVariantCid,
       isCurrent: json['isCurrent'] == true,
-      capturedBy: (json['capturedBy'] ?? '').toString().trim().isEmpty
-          ? null
-          : json['capturedBy'].toString(),
       canonicalManifestCid: json['canonicalManifestCid']?.toString(),
-      canonicalRecordCid: json['canonicalRecordCid']?.toString(),
     );
   }
 }

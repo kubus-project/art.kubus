@@ -237,7 +237,6 @@ void main() {
     expect(find.textContaining('0 B'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(EmptyStateCard), findsNothing);
-    expect(find.byType(KubusGlassChip), findsNothing);
 
     store.fail = false;
     await tester.runAsync(() async {
@@ -267,7 +266,6 @@ void main() {
     expect(find.text('North wall'), findsNothing);
     expect(find.byType(EmptyStateCard), findsNothing);
     expect(find.textContaining('recorded,'), findsNothing);
-    expect(find.byType(KubusGlassChip), findsNothing);
   });
 
   testWidgets('a record page whose record is hidden does not call it empty',

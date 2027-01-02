@@ -14,14 +14,9 @@ class Web3CapabilityContext {
     required this.governanceEnabled,
     required this.marketplaceEnabled,
     required this.editionCreationEnabled,
-    required this.daoTreasuryMutationEnabled,
     this.entityOwnerAddress,
     this.entityIsListed = false,
     this.proposalAllowsVoting = true,
-    this.acquisitionSupported = false,
-    this.mintingSupported = false,
-    this.listingSupported = true,
-    this.treasuryMutationSupported = false,
   });
 
   factory Web3CapabilityContext.fromProviders({
@@ -30,10 +25,6 @@ class Web3CapabilityContext {
     String? entityOwnerAddress,
     bool entityIsListed = false,
     bool proposalAllowsVoting = true,
-    bool acquisitionSupported = false,
-    bool mintingSupported = false,
-    bool listingSupported = true,
-    bool treasuryMutationSupported = false,
   }) {
     return Web3CapabilityContext(
       authority: walletProvider.authority,
@@ -45,15 +36,9 @@ class Web3CapabilityContext {
       governanceEnabled: AppConfig.isFeatureEnabled('dao'),
       marketplaceEnabled: AppConfig.isFeatureEnabled('marketplace'),
       editionCreationEnabled: AppConfig.isFeatureEnabled('nftMinting'),
-      daoTreasuryMutationEnabled:
-          AppConfig.isFeatureEnabled('daoOnchainTreasury'),
       entityOwnerAddress: entityOwnerAddress,
       entityIsListed: entityIsListed,
       proposalAllowsVoting: proposalAllowsVoting,
-      acquisitionSupported: acquisitionSupported,
-      mintingSupported: mintingSupported,
-      listingSupported: listingSupported,
-      treasuryMutationSupported: treasuryMutationSupported,
     );
   }
 
@@ -66,14 +51,9 @@ class Web3CapabilityContext {
   final bool governanceEnabled;
   final bool marketplaceEnabled;
   final bool editionCreationEnabled;
-  final bool daoTreasuryMutationEnabled;
   final String? entityOwnerAddress;
   final bool entityIsListed;
   final bool proposalAllowsVoting;
-  final bool acquisitionSupported;
-  final bool mintingSupported;
-  final bool listingSupported;
-  final bool treasuryMutationSupported;
 }
 
 class Web3Capabilities {
@@ -88,14 +68,11 @@ class Web3Capabilities {
     required this.canVote,
     required this.canCreateProposal,
     required this.canDelegate,
-    required this.canMutateTreasury,
     required this.canViewDigitalEditions,
     required this.canCreateEdition,
     required this.canManageEdition,
     required this.canListEdition,
     required this.canUnlistEdition,
-    required this.canMintEdition,
-    required this.canAcquireEdition,
   });
 
   final bool needsAccount;
@@ -109,15 +86,12 @@ class Web3Capabilities {
   final bool canVote;
   final bool canCreateProposal;
   final bool canDelegate;
-  final bool canMutateTreasury;
 
   final bool canViewDigitalEditions;
   final bool canCreateEdition;
   final bool canManageEdition;
   final bool canListEdition;
   final bool canUnlistEdition;
-  final bool canMintEdition;
-  final bool canAcquireEdition;
 }
 
 class Web3CapabilityResolver {
@@ -139,9 +113,6 @@ class Web3CapabilityResolver {
         profileReadyForPrivileges &&
         hasWalletIdentity &&
         signerReady;
-    final accountRole = authority.accountRole.trim().toLowerCase();
-    final hasDaoModeratorRole =
-        accountRole == 'admin' || accountRole == 'moderator';
     final isEditionCreator =
         context.profileIsArtist || context.profileIsInstitution;
     final ownsEntity = hasWalletIdentity &&
@@ -169,32 +140,14 @@ class Web3CapabilityResolver {
       canVote: canParticipateInGovernance && context.proposalAllowsVoting,
       canCreateProposal: canParticipateInGovernance,
       canDelegate: canParticipateInGovernance,
-      canMutateTreasury: canParticipateInGovernance &&
-          context.daoTreasuryMutationEnabled &&
-          context.treasuryMutationSupported &&
-          hasDaoModeratorRole,
       canViewDigitalEditions: canViewDigitalEditions,
       canCreateEdition: canViewDigitalEditions &&
           canTransact &&
           context.editionCreationEnabled &&
           isEditionCreator,
       canManageEdition: canManageEdition,
-      canListEdition: canManageEdition &&
-          context.listingSupported &&
-          !context.entityIsListed,
-      canUnlistEdition: canManageEdition &&
-          context.listingSupported &&
-          context.entityIsListed,
-      canMintEdition: canViewDigitalEditions &&
-          canTransact &&
-          context.editionCreationEnabled &&
-          context.mintingSupported &&
-          isEditionCreator,
-      canAcquireEdition: canViewDigitalEditions &&
-          canTransact &&
-          context.acquisitionSupported &&
-          context.entityIsListed &&
-          !ownsEntity,
+      canListEdition: canManageEdition && !context.entityIsListed,
+      canUnlistEdition: canManageEdition && context.entityIsListed,
     );
   }
 }

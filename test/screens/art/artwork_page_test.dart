@@ -1097,7 +1097,6 @@ void main() {
 
       // Confirmed before: the way is first again, one quiet line remains.
       state.challenge = AttendanceChallengeDto(
-          markerId: marker,
           alreadyAttended: true,
           challengeToken: '',
           expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 1)));
@@ -2311,7 +2310,6 @@ void main() {
               id: 'public-capture',
               artworkId: artworkKey,
               capturedAt: DateTime.utc(2026, 12, 12),
-              publishedAt: DateTime.utc(2026, 12, 12),
               version: 1,
               variants: const [],
               isCurrent: true,

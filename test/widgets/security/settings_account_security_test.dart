@@ -237,7 +237,6 @@ void main() {
           passkeys: const [
             AccountPasskey(
               id: 'other-device',
-              credentialId: 'credential-other-device',
               deviceLabel: 'Other device',
               purpose: 'account_sign_in',
             ),
@@ -692,10 +691,7 @@ void main() {
         management: AccountPasskeyManagement(
           supportedOverride: supported,
           statusOverride: () async => AccountPasskeyStatus(
-            passkeys: [
-              AccountPasskey(
-                  id: 'one', credentialId: 'one', purpose: 'account_sign_in')
-            ],
+            passkeys: [AccountPasskey(id: 'one', purpose: 'account_sign_in')],
             accountSignInReady: true,
           ),
         ),

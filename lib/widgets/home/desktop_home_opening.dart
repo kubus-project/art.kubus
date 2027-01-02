@@ -130,20 +130,14 @@ class HomeDesktopWeek {
   const HomeDesktopWeek({
     required this.events,
     required this.rails,
-    required this.onRetryEvents,
     required this.onOpenEvent,
     required this.onOpenRail,
     this.railsLoading = false,
-    this.railsFailed = false,
-    this.onRetryRails,
   });
 
   final Future<HomeEventsPage> events;
   final List<HomeRail> rails;
   final bool railsLoading;
-  final bool railsFailed;
-  final VoidCallback onRetryEvents;
-  final VoidCallback? onRetryRails;
   final ValueChanged<KubusEvent> onOpenEvent;
   final Future<void> Function(HomeRailItem) onOpenRail;
 }
@@ -162,15 +156,8 @@ class DesktopHomeOpening extends StatefulWidget {
     this.guest = false,
     this.lead,
     this.leadLoading = false,
-    this.leadFailed = false,
-    this.retryLead,
     this.week,
-    this.saidByPage = false,
   });
-
-  /// The page below already says which reads failed and offers Retry, so the
-  /// opening adds no line of its own (R61.3, R61.5).
-  final bool saidByPage;
 
   final String greeting;
   final String? name;
@@ -179,8 +166,6 @@ class DesktopHomeOpening extends StatefulWidget {
   final bool guest;
   final HomeDesktopLead? lead;
   final bool leadLoading;
-  final bool leadFailed;
-  final VoidCallback? retryLead;
   final VoidCallback onSearch;
   final VoidCallback? onAccount;
   final HomeDesktopWeek? week;
@@ -389,13 +374,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       if (widget.leadLoading) {
         return HomeMessage(l.commonLoading);
       }
-      if (widget.leadFailed && !widget.saidByPage) {
-        return HomeMessage(
-          l.commonDidNotLoad,
-          retry: widget.retryLead,
-          retryInk: false,
-        );
-      }
       return const SizedBox.shrink();
     }
 
@@ -426,23 +404,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.leadFailed && !widget.saidByPage) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(l.commonDidNotLoad, style: type.small),
-              ),
-              if (widget.retryLead != null)
-                HomeLink(
-                  l.commonRetry,
-                  widget.retryLead!,
-                  ink: false,
-                ),
-            ],
-          ),
-          const SizedBox(height: KubusSpace.s8),
-        ],
         Row(
           key: const Key('desktop-home-lead-kind'),
           children: [
@@ -736,16 +697,11 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
           ));
         }
 
-        final eventFailed = snapshot.hasError;
         final eventLoading = snapshot.connectionState != ConnectionState.done;
         final showWait = items.isEmpty &&
             (eventLoading || week.railsLoading) &&
-            !eventFailed;
-        final railFailed = week.railsFailed;
-        final says = !widget.saidByPage;
-        if (items.isEmpty &&
-            !showWait &&
-            !(says && (eventFailed || railFailed))) {
+            !snapshot.hasError;
+        if (items.isEmpty && !showWait) {
           return const SizedBox.shrink();
         }
 
@@ -759,23 +715,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
           gutter: homeNoSpacing,
           key: const Key('desktop-home-week-title'),
         );
-        final VoidCallback? retry;
-        if (!says) {
-          retry = null;
-        } else if (eventFailed &&
-            week.railsFailed &&
-            week.onRetryRails != null) {
-          retry = () {
-            week.onRetryEvents();
-            week.onRetryRails!();
-          };
-        } else if (eventFailed) {
-          retry = week.onRetryEvents;
-        } else if (week.railsFailed) {
-          retry = week.onRetryRails;
-        } else {
-          retry = null;
-        }
         if (reflowStart != null) {
           final room = pageWidth - reflowStart - HomeOpeningGeometry.margin;
           return Padding(
@@ -790,12 +729,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                   _weekWall(items, room,
                       columns: room < KubusGrid.tabletFrom ? 1 : 2),
                 ],
-                if (retry != null)
-                  HomeMessage(
-                    AppLocalizations.of(context)!.commonDidNotLoad,
-                    retry: retry,
-                    retryInk: false,
-                  ),
                 if (showWait)
                   HomeMessage(AppLocalizations.of(context)!.commonLoading),
               ],
@@ -819,12 +752,6 @@ class _DesktopHomeOpeningState extends State<DesktopHomeOpening> {
                     children: [
                       if (items.isNotEmpty)
                         _weekWall(items, pageWidth - wallLeft - at.squareInset),
-                      if (retry != null)
-                        HomeMessage(
-                          AppLocalizations.of(context)!.commonDidNotLoad,
-                          retry: retry,
-                          retryInk: false,
-                        ),
                       if (showWait)
                         HomeMessage(
                             AppLocalizations.of(context)!.commonLoading),

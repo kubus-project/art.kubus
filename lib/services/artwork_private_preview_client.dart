@@ -113,8 +113,6 @@ class ArtworkPrivatePreviewClient {
   }
 
   @visibleForTesting
-  void clearForTesting() => _handleIdentityChanged();
-
   void dispose() {
     if (_listening) AccountIdentity.removeListener(_handleIdentityChanged);
     _descriptors.clear();

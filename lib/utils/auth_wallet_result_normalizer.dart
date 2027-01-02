@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../config/config.dart';
@@ -396,3 +398,21 @@ String _firstNonEmpty(Iterable<String> values) {
 }
 
 String _clean(Object? value) => (value ?? '').toString().trim();
+
+bool emailPasswordMissing(Object error) {
+  if (error is! BackendApiRequestException || error.statusCode != 400) {
+    return false;
+  }
+  try {
+    final decoded = jsonDecode((error.body ?? '').toString().trim());
+    if (decoded is Map<String, dynamic>) {
+      final code = (decoded['errorCode'] ?? '').toString().trim().toUpperCase();
+      if (code == 'EMAIL_PASSWORD_NOT_CONFIGURED') return true;
+      final rawError = (decoded['error'] ?? '').toString().trim().toLowerCase();
+      if (rawError.contains('password not set for this account')) return true;
+    }
+  } catch (_) {
+    // Malformed error bodies do not establish that password sign-in is absent.
+  }
+  return false;
+}

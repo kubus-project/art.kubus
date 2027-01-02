@@ -81,6 +81,23 @@ bool _isReactorOf(String reactor, {String? accountId, String? wallet}) {
 }
 
 class ChatMessage {
+  static const _renderableDataKeys = <String>[
+    'message',
+    'messageText',
+    'text',
+    'content',
+    'body',
+    'caption',
+    'attachment',
+    'attachments',
+    'media',
+    'image',
+    'imageUrl',
+    'file',
+    'fileUrl',
+    'url',
+  ];
+
   final String id;
   final String conversationId;
   final String senderWallet;
@@ -97,26 +114,9 @@ class ChatMessage {
   final List<Map<String, dynamic>> readers;
   final DateTime createdAt;
 
-  bool get hasRenderableContent {
-    if (message.trim().isNotEmpty) return true;
-    final payload = data;
+  static bool hasRenderableData(Map<String, dynamic>? payload) {
     if (payload == null || payload.isEmpty) return false;
-    for (final key in const [
-      'message',
-      'messageText',
-      'text',
-      'content',
-      'body',
-      'caption',
-      'attachment',
-      'attachments',
-      'media',
-      'image',
-      'imageUrl',
-      'file',
-      'fileUrl',
-      'url',
-    ]) {
+    for (final key in _renderableDataKeys) {
       final value = payload[key];
       if (value == null) continue;
       if (value is String && value.trim().isEmpty) continue;
@@ -126,6 +126,9 @@ class ChatMessage {
     }
     return false;
   }
+
+  bool get hasRenderableContent =>
+      message.trim().isNotEmpty || hasRenderableData(data);
 
   bool get isRenderable => hasRenderableContent || replyTo != null;
 

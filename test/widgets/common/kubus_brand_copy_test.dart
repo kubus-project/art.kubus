@@ -130,8 +130,7 @@ void main() {
       home: Scaffold(
         body: KubusScreenHeaderBar(
           title: 'art.kubus',
-          compact: true,
-          titleStyle: KubusTextStyles.screenTitle,
+          minHeight: KubusHeaderMetrics.actionHitArea,
         ),
       ),
     ));
@@ -147,10 +146,9 @@ void main() {
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: KubusScreenHeaderBar(
+        body: KubusHeaderText(
           title: 'Friends of kubus',
           subtitle: 'Write to hello@kubus.site about kubus',
-          compact: true,
         ),
       ),
     ));

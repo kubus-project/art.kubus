@@ -812,7 +812,6 @@ Future<void> flagged(
             onPrimaryAction: () {},
             primaryActionLabel:
                 place ? l10n.mapViewPlace : l10n.commonViewDetails,
-            maxWidth: 348,
             maxHeight: layout.cardHeight,
             actions: [
               if (kind == 'artwork')
@@ -834,7 +833,6 @@ Future<void> flagged(
                               ? '3'
                               : '',
                       isActive: false,
-                      activeColor: Colors.teal,
                       onTap: () {}),
             ],
           );

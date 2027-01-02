@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/kubus_color_roles.dart';
 import '../common/kubus_family_brand.dart';
-import '../common/kubus_tap_area.dart';
 
 /// Feed caption that collapses after a few lines, with `more` and `less`.
 ///
@@ -18,7 +17,6 @@ class CommunityPostCaption extends StatefulWidget {
     required this.style,
     this.hasMedia = false,
     this.initiallyExpanded = false,
-    this.onTap,
     this.flat = false,
   });
 
@@ -33,9 +31,6 @@ class CommunityPostCaption extends StatefulWidget {
 
   /// Starts with the complete text, for surfaces that show the whole post.
   final bool initiallyExpanded;
-
-  /// Tapping the caption body (not the more/less control).
-  final VoidCallback? onTap;
 
   /// The phone Feed's `more` and `less`: a square link in the active colour at
   /// the Control size, with a 48 px target. Other surfaces keep the small one.
@@ -80,25 +75,18 @@ class _CommunityPostCaptionState extends State<CommunityPostCaption> {
         painter.dispose();
 
         final collapsed = overflows && !_expanded;
-        final body = KubusFamilyBrandText(
-          widget.text,
-          style: widget.style,
-          maxLines: collapsed ? _previewLines : null,
-          overflow: collapsed ? TextOverflow.ellipsis : TextOverflow.visible,
-        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.onTap != null)
-              KubusTapArea(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTap,
-                child: body,
-              )
-            else
-              body,
+            KubusFamilyBrandText(
+              widget.text,
+              style: widget.style,
+              maxLines: collapsed ? _previewLines : null,
+              overflow:
+                  collapsed ? TextOverflow.ellipsis : TextOverflow.visible,
+            ),
             if (overflows)
               // Merged, so the expanded state sits on the control itself and
               // not on the post around it.

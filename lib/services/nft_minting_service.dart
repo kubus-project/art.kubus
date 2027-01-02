@@ -1,13 +1,11 @@
 import 'dart:convert';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
-import '../l10n/app_localizations_en.dart';
-import '../l10n/app_localizations_sl.dart';
 import '../models/collectible.dart';
 import '../services/push_notification_service.dart';
 import '../services/collectibles_storage.dart';
+import '../utils/app_language.dart';
 
 /// NFT Minting Service
 ///
@@ -32,11 +30,7 @@ class NFTMintingService {
       PushNotificationService();
   final CollectiblesStorage _collectiblesStorage = CollectiblesStorage();
 
-  AppLocalizations get _l10n {
-    final languageCode =
-        ui.PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return languageCode == 'sl' ? AppLocalizationsSl() : AppLocalizationsEn();
-  }
+  AppLocalizations get _l10n => AppLanguage.texts;
 
   // Ongoing minting operations
   final Map<String, MintingStatus> _mintingOperations = {};
@@ -108,12 +102,10 @@ class NFTMintingService {
     String? seriesName,
     String? seriesDescription,
     int totalSupply = 100,
-    CollectibleRarity rarity = CollectibleRarity.rare,
     CollectibleType type = CollectibleType.nft,
     double mintPrice = 50.0,
     double royaltyPercentage = 10.0,
     bool requiresARInteraction = false,
-    Map<String, dynamic>? properties,
   }) async {
     try {
       final l10n = _l10n;
@@ -154,7 +146,7 @@ class NFTMintingService {
                 ),
             creatorAddress: ownerAddress,
             totalSupply: totalSupply,
-            rarity: rarity,
+            rarity: CollectibleRarity.rare,
             type: type,
             mintPrice: mintPrice,
             imageUrl: imageUrl,
@@ -211,12 +203,11 @@ class NFTMintingService {
         ownerAddress: ownerAddress,
         status: CollectibleStatus.minted,
         mintedAt: DateTime.now(),
-        properties: properties ??
-            {
-              'metadataCID': metadataCID,
-              if (imageUrl != null) 'imageUrl': imageUrl,
-              if (model3DURL != null) 'animationUrl': model3DURL,
-            },
+        properties: {
+          'metadataCID': metadataCID,
+          if (imageUrl != null) 'imageUrl': imageUrl,
+          if (model3DURL != null) 'animationUrl': model3DURL,
+        },
         transactionHash: transactionId,
       );
 
@@ -247,9 +238,6 @@ class NFTMintingService {
 
       return MintingResult(
         success: true,
-        transactionId: transactionId,
-        nftAddress: 'nft_${collectibleId}_$tokenId',
-        collectibleId: collectibleId,
         seriesId: finalSeriesId,
       );
     } catch (e) {
@@ -312,16 +300,6 @@ class NFTMintingService {
     );
     return transactionId;
   }
-
-  /// Get minting status for artwork
-  MintingStatus? getMintingStatus(String artworkId) {
-    return _mintingOperations[artworkId];
-  }
-
-  /// Check if artwork is currently being minted
-  bool isMinting(String artworkId) {
-    return _mintingOperations[artworkId] == MintingStatus.inProgress;
-  }
 }
 
 /// Minting status enum
@@ -330,146 +308,12 @@ enum MintingStatus { inProgress, success, failed }
 /// Result of minting operation
 class MintingResult {
   final bool success;
-  final String? transactionId;
-  final String? nftAddress;
-  final String? collectibleId;
   final String? seriesId;
   final String? error;
 
   MintingResult({
     required this.success,
-    this.transactionId,
-    this.nftAddress,
-    this.collectibleId,
     this.seriesId,
     this.error,
   });
-}
-
-/// Trading Service (local ledger).
-class TradingService {
-  static final TradingService _instance = TradingService._internal();
-  factory TradingService() => _instance;
-  TradingService._internal();
-
-  final PushNotificationService _notificationService =
-      PushNotificationService();
-  static const String _listingsKey = 'trade_listings_v1';
-  static const String _offersKey = 'trade_offers_v1';
-
-  Future<List<Map<String, dynamic>>> _loadList(String key) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getStringList(key) ?? <String>[];
-    final out = <Map<String, dynamic>>[];
-    for (final item in raw) {
-      try {
-        final decoded = jsonDecode(item) as Map<String, dynamic>;
-        out.add(decoded);
-      } catch (_) {}
-    }
-    return out;
-  }
-
-  Future<void> _saveList(String key, List<Map<String, dynamic>> items) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = items.map((e) => jsonEncode(e)).toList();
-    await prefs.setStringList(key, raw);
-  }
-
-  /// Create sell listing
-  Future<String> createListing({
-    required String artworkId,
-    required String artworkTitle,
-    required double price,
-  }) async {
-    final listings = await _loadList(_listingsKey);
-    final listingId = 'listing_${DateTime.now().millisecondsSinceEpoch}';
-    listings.insert(0, {
-      'id': listingId,
-      'artworkId': artworkId,
-      'artworkTitle': artworkTitle,
-      'price': price,
-      'status': 'active',
-      'createdAt': DateTime.now().toIso8601String(),
-    });
-    await _saveList(_listingsKey, listings.take(200).toList());
-
-    await _notificationService.showSystemNotification(
-      title: 'Listing Created',
-      message: '"$artworkTitle" is now listed for $price SOL',
-    );
-
-    return listingId;
-  }
-
-  /// Submit buy offer
-  Future<String> submitOffer({
-    required String artworkId,
-    required String artworkTitle,
-    required double offerAmount,
-    required String sellerName,
-    String? buyerName,
-  }) async {
-    final offers = await _loadList(_offersKey);
-    final tradeId = 'trade_${DateTime.now().millisecondsSinceEpoch}';
-    offers.insert(0, {
-      'id': tradeId,
-      'artworkId': artworkId,
-      'artworkTitle': artworkTitle,
-      'offerAmount': offerAmount,
-      'sellerName': sellerName,
-      'buyerName': buyerName,
-      'status': 'pending',
-      'createdAt': DateTime.now().toIso8601String(),
-    });
-    await _saveList(_offersKey, offers.take(200).toList());
-
-    await _notificationService.showTradingNotification(
-      tradeId: tradeId,
-      type: 'offer_received',
-      artworkTitle: artworkTitle,
-      amount: offerAmount,
-      buyerName: buyerName,
-      localOnly: true,
-    );
-
-    return tradeId;
-  }
-
-  /// Accept offer
-  Future<void> acceptOffer({
-    required String tradeId,
-    required String artworkTitle,
-    required double amount,
-    required String buyerName,
-  }) async {
-    final offers = await _loadList(_offersKey);
-    final offerIndex = offers.indexWhere((o) => o['id'] == tradeId);
-    if (offerIndex == -1) return;
-
-    offers[offerIndex] = {
-      ...offers[offerIndex],
-      'status': 'accepted',
-      'acceptedAt': DateTime.now().toIso8601String(),
-    };
-    await _saveList(_offersKey, offers);
-
-    await _notificationService.showTradingNotification(
-      tradeId: tradeId,
-      type: 'offer_accepted',
-      artworkTitle: artworkTitle,
-      amount: amount,
-      buyerName: buyerName,
-      localOnly: true,
-    );
-
-    await _notificationService.showTradingNotification(
-      tradeId: tradeId,
-      type: 'sale_completed',
-      artworkTitle: artworkTitle,
-      amount: amount,
-      buyerName: buyerName,
-      localOnly: true,
-    );
-  }
 }

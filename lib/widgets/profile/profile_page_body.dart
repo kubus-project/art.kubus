@@ -902,7 +902,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
     required this.title,
     required this.count,
     this.recordId,
-    this.description,
     this.imageUrl,
     required this.onOpen,
   });
@@ -914,7 +913,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
 
   /// Seeds the drawing that stands for a collection without a picture.
   final String? recordId;
-  final String? description;
   final String? imageUrl;
   final VoidCallback? onOpen;
 
@@ -925,11 +923,7 @@ class ProfileCollectionRelationRow extends StatelessWidget {
     final kindLine = count == null
         ? l10n.commonCollection
         : l10n.profileCollectionKindLine(count!);
-    final label = [
-      title,
-      kindLine,
-      if (description?.trim().isNotEmpty == true) description!.trim(),
-    ].join(', ');
+    final label = [title, kindLine].join(', ');
     return KubusPressable(
       label: label,
       onPressed: onOpen,
@@ -955,8 +949,6 @@ class ProfileCollectionRelationRow extends StatelessWidget {
               children: [
                 Text(kindLine, style: type.small),
                 Text(title, style: type.rowTitle),
-                if (description?.trim().isNotEmpty == true)
-                  Text(description!.trim(), style: type.small),
               ],
             ),
           ),

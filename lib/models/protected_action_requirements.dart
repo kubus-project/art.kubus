@@ -45,12 +45,6 @@ class ProtectedActionRequirements {
   /// recovery and transaction confirmation remain specialised flows.
   static const wallet = ProtectedActionRequirements(requiresWallet: true);
 
-  /// A governance entry point. It intentionally does not make a vote or
-  /// proposal replayable; those actions must be explicitly re-confirmed, and
-  /// DAO role eligibility itself is enforced by the DAO screens/backend, not
-  /// by this UX-only gate.
-  static const dao = ProtectedActionRequirements(requiresWallet: true);
-
   /// The narrowest scope that satisfies both: a resumed journey must never
   /// drop a capability the action in front of the visitor needs.
   static ProtectedActionRequirements merge(
@@ -68,10 +62,6 @@ class ProtectedActionRequirements {
   final bool requiresProfile;
   final bool requiresRole;
   final bool requiresWallet;
-
-  /// Whether acquiring this action stops once the account exists.
-  bool get isAccountOnly =>
-      !requiresProfile && !requiresRole && !requiresWallet;
 
   /// Stable name carried through route arguments and persisted with an
   /// interrupted account journey. Unknown values never widen the scope: they

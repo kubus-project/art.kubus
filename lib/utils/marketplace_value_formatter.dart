@@ -1,11 +1,8 @@
 import '../models/collectible.dart';
 
 class MarketplaceValueFormatter {
-  static String formatDisplayValue(
-    MarketplaceDisplayValue? value, {
-    String fallback = 'Not listed',
-  }) {
-    if (value == null || !value.hasAmount) return fallback;
+  static String formatDisplayValue(MarketplaceDisplayValue? value) {
+    if (value == null || !value.hasAmount) return 'Not listed';
     return '${formatAmount(value.amount!)} ${value.currency}';
   }
 

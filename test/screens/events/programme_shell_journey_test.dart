@@ -11,7 +11,6 @@ import 'package:art_kubus/screens/events/event_detail_screen.dart';
 import 'package:art_kubus/screens/events/exhibition_detail_screen.dart';
 import 'package:art_kubus/utils/creator_shell_navigation.dart';
 import 'package:art_kubus/widgets/detail/poap_detail_card.dart';
-import 'package:art_kubus/widgets/detail/detail_shell_components.dart';
 import 'package:art_kubus/widgets/share/share_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +32,9 @@ const _configuredPoapExhibition = Exhibition(
 );
 const _badgeTitle = 'Exhibition badge';
 
+KubusEvent _eventWithStatus(KubusEvent event, String? status) =>
+    KubusEvent.fromJson(<String, dynamic>{...event.toJson(), 'status': status});
+
 UserProfile _signedInProfile() => UserProfile(
       id: 'programme-badge-profile',
       userId: 'programme-badge-user',
@@ -52,15 +54,12 @@ ExhibitionPoapStatus _exhibitionBadge({
 }) =>
     ExhibitionPoapStatus(
       exhibitionId: _exhibition.id,
-      exhibitionStatus: 'published',
       poap: ExhibitionPoap(
         id: 'exhibition-badge',
         code: 'exhibition-badge-code',
         title: _badgeTitle,
         rewardKub8: 24,
         rarity: 'common',
-        exhibitionId: _exhibition.id,
-        isPoap: true,
       ),
       claimed: claimed,
       canClaim: canClaim,
@@ -79,7 +78,7 @@ class _Events extends EventsProvider {
 
   @override
   Future<KubusEvent?> fetchEvent(String id, {bool force = false}) async =>
-      (id == _first.id ? _first : _second).copyWith(status: status);
+      _eventWithStatus(id == _first.id ? _first : _second, status);
 
   /// What the server says about every event here.
   String? status;
@@ -88,7 +87,7 @@ class _Events extends EventsProvider {
   @override
   KubusEvent? eventById(String id) => status == null
       ? super.eventById(id)
-      : (id == _first.id ? _first : _second).copyWith(status: status);
+      : _eventWithStatus(id == _first.id ? _first : _second, status);
 
   @override
   Future<EventPoapStatus?> fetchEventPoap(
@@ -523,14 +522,6 @@ void main() {
         matching: find.textContaining('POAP'),
       ),
       findsNothing,
-    );
-    expect(
-      find.ancestor(
-        of: find.byType(PoapDetailCard),
-        matching: find.byType(DetailCard),
-      ),
-      findsNothing,
-      reason: 'attendance details are a flat section in the page columns',
     );
     expect(find.text(l10n.exhibitionDetailPoapTitle), findsOneWidget);
     expect(find.text(l10n.eventDetailPoapAggregationHint), findsOneWidget);

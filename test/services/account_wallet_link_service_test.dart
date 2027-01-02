@@ -257,9 +257,6 @@ class _HeldProfileBackendApi implements ProfileBackendApi {
       Completer<Map<String, dynamic>>();
 
   @override
-  String get baseUrl => 'https://api.kubus.test';
-
-  @override
   Future<Map<String, dynamic>> getMyProfile() {
     if (!started.isCompleted) started.complete();
     return response.future;
@@ -529,7 +526,7 @@ void main() {
     final staleGeneration = walletProvider.beginAccountWalletLink();
     expect(walletProvider.accountLinkPhase, WalletAccountLinkPhase.inProgress);
 
-    await walletProvider.clearAccountShell();
+    await walletProvider.clearAccountSessionKeepWallet();
     walletProvider.failAccountWalletLink(staleGeneration);
 
     expect(walletProvider.accountLinkPhase, WalletAccountLinkPhase.unknown);

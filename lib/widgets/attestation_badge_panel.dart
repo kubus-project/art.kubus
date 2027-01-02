@@ -17,13 +17,11 @@ class AttestationBadgePanel extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
-    this.compact = false,
     this.profileSection = false,
   });
 
   final String title;
   final String? subtitle;
-  final bool compact;
   final bool profileSection;
 
   @override

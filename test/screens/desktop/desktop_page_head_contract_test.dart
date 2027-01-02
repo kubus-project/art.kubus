@@ -59,7 +59,6 @@ import 'package:art_kubus/providers/wallet_provider.dart';
 import 'package:art_kubus/providers/saved_items_provider.dart';
 import 'package:art_kubus/screens/activity/advanced_analytics_screen.dart';
 import 'package:art_kubus/screens/activity/saved_items_screen.dart';
-import 'package:art_kubus/screens/activity/view_history_screen.dart';
 import 'package:art_kubus/screens/art/art_detail_screen.dart';
 import 'package:art_kubus/screens/art/collection_detail_screen.dart';
 import 'package:art_kubus/screens/collab/invites_inbox_screen.dart';
@@ -601,7 +600,7 @@ List<_Case> _cases() => [
       const _Case('artwork', 'Riverside mural',
           DesktopArtworkDetailScreen(artworkId: 'art-a')),
       const _Case('artwork-link', 'Riverside mural',
-          DesktopArtworkDetailScreen(artworkId: 'art-a', showAppBar: true),
+          DesktopArtworkDetailScreen(artworkId: 'art-a'),
           label: 'Details'),
       const _Case('collection', _collection,
           CollectionDetailScreen(collectionId: 'work')),
@@ -628,8 +627,6 @@ List<_Case> _cases() => [
           label: 'Analytics'),
       const _Case(
           'settings', 'Settings', DesktopSettingsScreen(embeddedInShell: true)),
-      const _Case('history', 'History', ViewHistoryScreen(embedded: true),
-          strip: true),
       const _Case('achievements', 'Badges', AchievementsPage()),
       const _Case('desktop-wallet', 'Wallet', DesktopConnectWalletScreen(),
           label: 'Details'),
@@ -925,7 +922,7 @@ const _pictures = {
 List<_Case> _bare() => [
       const _Case('edit', 'Edit', ProfileEditScreen()),
       const _Case('updates', 'Updates', HomeUpdatesScreen()),
-      const _Case('activity', 'Activity', ActivityScreen(embedded: true)),
+      const _Case('activity', 'Lately', ActivityScreen()),
       const _Case('owner-bare', _artist, desktop_owner.ProfileScreen()),
       _Case(
           'person',
@@ -974,8 +971,7 @@ List<_Case> _bare() => [
           CollectionSettingsScreen(
               collectionIndex: -1,
               collectionName: _collection,
-              collectionId: 'work',
-              embedded: true)),
+              collectionId: 'work')),
       const _Case('exhibition-creator', 'Exhibition',
           ExhibitionCreatorScreen(embedded: true)),
       const _Case('collection-creator', 'Collection',
@@ -1164,7 +1160,6 @@ void main() {
       MessagesScreen(),
       CollectionDetailScreen(collectionId: 'collection'),
     ]) {
-      expect(DesktopShellFrame.usesRailBack(page), isTrue, reason: '$page');
       expect(DesktopShellFrame.fillsWindow(page), isFalse, reason: '$page');
     }
   });

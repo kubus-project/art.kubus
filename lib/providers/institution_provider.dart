@@ -14,8 +14,6 @@ class InstitutionProvider extends ChangeNotifier {
 
   List<Institution> _institutions = [];
   List<Event> _events = [];
-  Institution? _selectedInstitution;
-  Event? _selectedEvent;
   final Map<String, Future<Institution?>> _institutionLoads =
       <String, Future<Institution?>>{};
   bool _isLoading = false;
@@ -88,8 +86,6 @@ class InstitutionProvider extends ChangeNotifier {
     _institutions = [];
     _askedFor.clear();
     _events = [];
-    _selectedInstitution = null;
-    _selectedEvent = null;
     _isLoading = false;
     notifyListeners();
     if (wasInitialized) {
@@ -126,13 +122,7 @@ class InstitutionProvider extends ChangeNotifier {
       List.unmodifiable(_mergedInstitutions());
   List<Event> get events => List.unmodifiable(
       _events.map(_hydrateEventInstitution).toList(growable: false));
-  Institution? get selectedInstitution {
-    final selected = _selectedInstitution;
-    if (selected == null) return null;
-    return getInstitutionById(selected.id) ?? selected;
-  }
 
-  Event? get selectedEvent => _selectedEvent;
   bool get isLoading => _isLoading;
   bool get initialized => _initialized;
 
@@ -453,117 +443,8 @@ class InstitutionProvider extends ChangeNotifier {
   }
 
   // Event management
-  List<Event> getUpcomingEvents() {
-    final now = DateTime.now();
-    return events.where((event) => event.startDate.isAfter(now)).toList()
-      ..sort((a, b) => a.startDate.compareTo(b.startDate));
-  }
-
-  List<Event> getActiveEvents() {
-    return events.where((event) => event.isActive).toList();
-  }
-
-  List<Event> getEventsByCategory(EventCategory category) {
-    return events.where((event) => event.category == category).toList();
-  }
-
-  Future<void> createEvent(Event event) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    _events.add(event);
-    await _storage.saveEvents(_events);
-    notifyListeners();
-  }
-
-  Future<void> updateEvent(Event event) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    final index = _events.indexWhere((e) => e.id == event.id);
-    if (index != -1) {
-      _events[index] = event;
-      await _storage.saveEvents(_events);
-      notifyListeners();
-    }
-  }
-
-  Future<void> deleteEvent(String eventId) async {
-    // Events are persisted locally only. Backend endpoints for event management
-    // may not be available or fully implemented. Always treat event mutations
-    // as local-only unless explicitly wired to backend endpoints.
-    _events.removeWhere((event) => event.id == eventId);
-    if (_selectedEvent?.id == eventId) {
-      _selectedEvent = null;
-    }
-    await _storage.saveEvents(_events);
-    notifyListeners();
-  }
-
-  Future<void> registerForEvent(String eventId, String userId) async {
-    final normalizedUserId = userId.trim();
-    if (normalizedUserId.isEmpty) {
-      throw ArgumentError('userId cannot be empty');
-    }
-
-    final index = _events.indexWhere((e) => e.id == eventId);
-    if (index == -1) {
-      throw StateError('Event not found');
-    }
-    final event = _events[index];
-    if (event.hasCapacity && event.allowRegistration) {
-      final registrations =
-          await _storage.loadRegistrationsForUser(normalizedUserId);
-      if (registrations.contains(eventId)) return;
-
-      registrations.add(eventId);
-      await _storage.saveRegistrationsForUser(normalizedUserId, registrations);
-
-      _events[index] =
-          event.copyWith(currentAttendees: event.currentAttendees + 1);
-      await _storage.saveEvents(_events);
-      notifyListeners();
-    }
-  }
 
   // Institution management
-  void selectInstitution(Institution? institution) {
-    _selectedInstitution = institution;
-    notifyListeners();
-  }
-
-  void selectEvent(Event? event) {
-    _selectedEvent = event;
-    notifyListeners();
-  }
-
-  Future<void> createInstitution(Institution institution) async {
-    _institutions.add(institution);
-    await _storage.saveInstitutions(_institutions);
-    notifyListeners();
-  }
-
-  Future<void> updateInstitution(Institution institution) async {
-    final index = _institutions.indexWhere((i) => i.id == institution.id);
-    if (index != -1) {
-      _institutions[index] = institution;
-      await _storage.saveInstitutions(_institutions);
-      notifyListeners();
-    }
-  }
-
-  Future<void> deleteInstitution(String institutionId) async {
-    _institutions.removeWhere((institution) => institution.id == institutionId);
-    _events.removeWhere((event) => event.institutionId == institutionId);
-    if (_selectedInstitution?.id == institutionId) {
-      _selectedInstitution = null;
-    }
-    if (_selectedEvent?.institutionId == institutionId) {
-      _selectedEvent = null;
-    }
-    await _persist();
-    notifyListeners();
-  }
 
   Future<void> refreshData() async {
     await _loadData(seedMockIfEmpty: false, tryBackend: true);

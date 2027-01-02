@@ -286,22 +286,6 @@ class MapUiStateCoordinator {
     _setSurface(MapContextSurface.none, suspendedSurface: null);
   }
 
-  /// Opens [surface], or closes it when it is already dominant.
-  void toggleSurface(
-    MapContextSurface surface, {
-    MapSurfaceTransitionIntent intent = MapSurfaceTransitionIntent.replace,
-  }) {
-    if (surface == MapContextSurface.none) {
-      closeActiveSurface();
-      return;
-    }
-    if (value.contextSurface == surface) {
-      closeActiveSurface();
-      return;
-    }
-    openSurface(surface, intent: intent);
-  }
-
   /// Restores the one suspended surface and consumes the restore point.
   bool restoreSuspendedSurface() {
     final suspended = _validatedSuspendedSurface(

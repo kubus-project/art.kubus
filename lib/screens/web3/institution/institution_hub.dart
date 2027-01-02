@@ -160,7 +160,7 @@ class _InstitutionHubState extends State<InstitutionHub> {
           if (mounted) setState(() {});
         }),
       );
-      unawaited(promotions.loadMyRequests(force: true).catchError((_) {}));
+      unawaited(promotions.loadMyRequests().catchError((_) {}));
     }
 
     final today = _civilDay(DateTime.now()).toIso8601String().split('T').first;
@@ -275,7 +275,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.desktopInstitutionManageEventsTitle,
       page: EventManager(embedded: inShell),
       phonePage: const EventManager(),
-      phonePageOwnsIsland: true,
     );
   }
 
@@ -287,7 +286,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.institutionHubTabExhibitions,
       page: ExhibitionListScreen(embedded: inShell),
       phonePage: const ExhibitionListScreen(),
-      phonePageOwnsIsland: true,
     );
   }
 
@@ -299,7 +297,6 @@ class _InstitutionHubState extends State<InstitutionHub> {
       title: l10n.desktopArtistStudioQuickActionAnalyticsTitle,
       page: InstitutionAnalytics(embedded: inShell),
       phonePage: const InstitutionAnalytics(embedded: false),
-      phonePageOwnsIsland: true,
     );
   }
 

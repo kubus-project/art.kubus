@@ -38,9 +38,7 @@ class ProgrammeScheduleEndpoint {
   const ProgrammeScheduleEndpoint({
     required this.displayValue,
     required this.hasTime,
-    required this.isInstant,
     required this.zoneName,
-    required this.weekdayLabel,
     required this.numericDayLabel,
     required this.monthLabel,
     required this.yearShown,
@@ -52,9 +50,7 @@ class ProgrammeScheduleEndpoint {
 
   final DateTime displayValue;
   final bool hasTime;
-  final bool isInstant;
   final String? zoneName;
-  final String weekdayLabel;
   final String numericDayLabel;
   final String monthLabel;
   final bool yearShown;
@@ -405,9 +401,7 @@ class ProgrammeScheduleProjection {
     return ProgrammeScheduleEndpoint(
       displayValue: displayValue,
       hasTime: schedule.hasTime,
-      isInstant: schedule.isInstant,
       zoneName: zoneName,
-      weekdayLabel: DateFormat.E(locale).format(displayValue),
       numericDayLabel: numericDayLabel,
       monthLabel: DateFormat.MMMM(locale).format(displayValue),
       yearShown: yearShown,

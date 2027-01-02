@@ -11,7 +11,6 @@ import 'profile_package_service.dart';
 
 enum ProfilePackageMutationKind {
   profileChanged,
-  profileMediaChanged,
   followStateChanged,
   postCreated,
   postUpdated,
@@ -96,13 +95,6 @@ class ProfilePackageMutationTracker {
     ProfilePackageService.invalidate(resolved);
   }
 
-  static void profileMediaChanged(String wallet) {
-    final resolved = _wallet(wallet);
-    if (resolved == null) return;
-    _debug(ProfilePackageMutationKind.profileMediaChanged, resolved);
-    ProfilePackageService.invalidate(resolved);
-  }
-
   /// [targetWallet] may be empty for a walletless account (an official
   /// institution account); [targetAccountId] then identifies the cached
   /// packages. The actor's following count is reconciled either way.
@@ -182,7 +174,7 @@ class ProfilePackageMutationTracker {
       wallet,
       hasAchievementResult: result != null,
     );
-    ProfilePackageService.invalidatePosts(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
     if (result != null) {
       ProfilePackageService.patchAchievementResult(wallet, result);
     }
@@ -192,29 +184,24 @@ class ProfilePackageMutationTracker {
     final wallet = _wallet(post.authorWallet ?? post.authorId);
     if (wallet == null) return;
     _debug(ProfilePackageMutationKind.postUpdated, wallet);
-    ProfilePackageService.invalidatePosts(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
   }
 
   static void postDeleted({required String authorWallet}) {
     final wallet = _wallet(authorWallet);
     if (wallet == null) return;
     _debug(ProfilePackageMutationKind.postDeleted, wallet);
-    ProfilePackageService.invalidatePosts(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
   }
 
   static void postsPatched({
     required String wallet,
     required List<CommunityPost> posts,
-    bool updateCount = true,
   }) {
     final resolved = _wallet(wallet);
     if (resolved == null) return;
     _debug(ProfilePackageMutationKind.postUpdated, resolved);
-    ProfilePackageService.patchPosts(
-      resolved,
-      posts,
-      updateCount: updateCount,
-    );
+    ProfilePackageService.patchPosts(resolved, posts);
   }
 
   static void achievementResult({
@@ -231,18 +218,11 @@ class ProfilePackageMutationTracker {
     ProfilePackageService.patchAchievementResult(resolved, result);
   }
 
-  static void achievementsChanged(String wallet) {
-    final resolved = _wallet(wallet);
-    if (resolved == null) return;
-    _debug(ProfilePackageMutationKind.achievementResult, resolved);
-    ProfilePackageService.invalidateAchievements(resolved);
-  }
-
   static void showcaseChanged(String wallet) {
     final resolved = _wallet(wallet);
     if (resolved == null) return;
     _debug(ProfilePackageMutationKind.showcaseChanged, resolved);
-    ProfilePackageService.invalidateShowcase(resolved);
+    ProfilePackageService.invalidateExtended(resolved);
   }
 
   static void artworkChanged(
@@ -252,7 +232,7 @@ class ProfilePackageMutationTracker {
     final wallet = _wallet(artwork.walletAddress);
     if (wallet == null) return;
     _debug(kind, wallet);
-    ProfilePackageService.invalidateShowcase(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
   }
 
   static void collectionChanged(
@@ -263,7 +243,7 @@ class ProfilePackageMutationTracker {
     final wallet = _wallet(collection.walletAddress);
     if (wallet == null) return;
     _debug(kind, wallet);
-    ProfilePackageService.invalidateShowcase(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
   }
 
   static void eventChanged(
@@ -273,7 +253,7 @@ class ProfilePackageMutationTracker {
     final wallet = _wallet(event.host?.walletAddress ?? event.host?.id);
     if (wallet == null) return;
     _debug(kind, wallet);
-    ProfilePackageService.invalidateShowcase(wallet);
+    ProfilePackageService.invalidateExtended(wallet);
   }
 
   static String? _wallet(String? wallet) {

@@ -178,38 +178,32 @@ void main() {
     expect(open.openEdge, KubusFamilyColors.dark.secondary);
   });
 
-  for (final slant in KubusSlant.values) {
-    testWidgets('a ${slant.name} stair steps along the slope', (tester) async {
-      final items = [
-        for (final l in ['A', 'B', 'C', 'D']) place(l)
-      ];
-      await _pump(tester, KubusCubeStair(items: items, slant: slant));
-      final boxes = [
-        for (var i = 0; i < 4; i++) tester.getRect(find.byType(KubusCube).at(i))
-      ];
-      for (var i = 1; i < 4; i++) {
-        final step = boxes[i].topLeft - boxes[i - 1].topLeft;
-        expect(step.dx, closeTo(90.25, 0.01));
-        expect(
-          step.dy / step.dx,
-          closeTo(
-            (slant == KubusSlant.rising ? -1 : 1) * math.tan(math.pi / 6),
-            1e-6,
-          ),
-        );
-      }
+  testWidgets('a stair falls along the slope', (tester) async {
+    final items = [
+      for (final l in ['A', 'B', 'C', 'D']) place(l)
+    ];
+    await _pump(tester, KubusCubeStair(items: items));
+    final boxes = [
+      for (var i = 0; i < 4; i++) tester.getRect(find.byType(KubusCube).at(i))
+    ];
+    for (var i = 1; i < 4; i++) {
+      final step = boxes[i].topLeft - boxes[i - 1].topLeft;
+      expect(step.dx, closeTo(90.25, 0.01));
       expect(
-        tester.getRect(find.byType(KubusCubeStair)).bottom,
-        closeTo(boxes.map((b) => b.bottom).reduce(math.max), 0.01),
+        step.dy / step.dx,
+        closeTo(math.tan(math.pi / 6), 1e-6),
       );
-    });
-  }
+    }
+    expect(
+      tester.getRect(find.byType(KubusCubeStair)).bottom,
+      closeTo(boxes.map((b) => b.bottom).reduce(math.max), 0.01),
+    );
+  });
 
   testWidgets('five cubes still fit a 320 px screen', (tester) async {
     await _pump(
       tester,
       KubusCubeStair(
-        slant: KubusSlant.rising,
         items: [
           for (final l in ['A', 'B', 'C', 'D', 'E']) place(l)
         ],
@@ -231,7 +225,6 @@ void main() {
       await _pump(
         tester,
         KubusCubeStair(
-          slant: KubusSlant.falling,
           items: [for (final l in labels) place(l, onPressed: () => taps++)],
         ),
         page: const Size(320, 900),

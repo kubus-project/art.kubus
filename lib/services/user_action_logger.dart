@@ -65,37 +65,6 @@ class UserActionLogger {
     );
   }
 
-  /// Record that the current user commented on a community post.
-  static Future<void> logPostComment({
-    required String postId,
-    required String commentId,
-    required String commentContent,
-    String? postAuthorName,
-    bool isReply = false,
-  }) async {
-    final preview = _truncate(commentContent, maxLength: 140);
-    final title = isReply
-        ? 'You replied to a comment'
-        : 'You commented on ${postAuthorName != null ? _safeDisplayName(postAuthorName, fallback: 'a post') : 'a post'}';
-    await _record(
-      type: 'comment',
-      idPrefix: 'comment_create',
-      targetId: commentId,
-      title: title,
-      description: preview,
-      metadata: {
-        'postId': postId,
-        'targetId': postId,
-        'targetType': 'post',
-        'commentId': commentId,
-        'actionUrl': 'app://community/posts/$postId?commentId=$commentId',
-        if (preview.isNotEmpty) 'commentPreview': preview,
-        if (postAuthorName != null) 'postAuthorName': postAuthorName,
-        if (isReply) 'isReply': true,
-      },
-    );
-  }
-
   /// Record that the current user saved/bookmarked a community post (or
   /// converted artwork) for later.
   static Future<void> logPostSave({
@@ -128,22 +97,12 @@ class UserActionLogger {
     required String artworkTitle,
     String? artistName,
   }) async {
-    final title = 'You liked ${_quoteIfNeeded(artworkTitle)}';
-    await _record(
-      type: 'like',
-      idPrefix: 'artwork_like',
-      targetId: artworkId,
-      title: title,
-      description: _truncate(artistName),
-      metadata: {
-        'artworkId': artworkId,
-        'targetId': artworkId,
-        'targetType': 'artwork',
-        'artworkTitle': artworkTitle,
-        if (artistName != null && artistName.trim().isNotEmpty)
-          'artistName': artistName,
-        'actionUrl': 'app://artworks/$artworkId',
-      },
+    await _logArtwork(
+      artworkId: artworkId,
+      artworkTitle: artworkTitle,
+      action: 'like',
+      titleVerb: 'You liked',
+      artistName: artistName,
     );
   }
 
@@ -153,12 +112,27 @@ class UserActionLogger {
     required String artworkTitle,
     String? artistName,
   }) async {
-    final title = 'Saved ${_quoteIfNeeded(artworkTitle)}';
+    await _logArtwork(
+      artworkId: artworkId,
+      artworkTitle: artworkTitle,
+      action: 'save',
+      titleVerb: 'Saved',
+      artistName: artistName,
+    );
+  }
+
+  static Future<void> _logArtwork({
+    required String artworkId,
+    required String artworkTitle,
+    required String action,
+    required String titleVerb,
+    String? artistName,
+  }) async {
     await _record(
-      type: 'save',
-      idPrefix: 'artwork_save',
+      type: action,
+      idPrefix: 'artwork_$action',
       targetId: artworkId,
-      title: title,
+      title: '$titleVerb ${_quoteIfNeeded(artworkTitle)}',
       description: _truncate(artistName),
       metadata: {
         'artworkId': artworkId,
@@ -271,7 +245,6 @@ class UserActionLogger {
       description: description,
       timestamp: DateTime.now(),
       metadata: metadata,
-      isRead: true,
     );
 
     try {

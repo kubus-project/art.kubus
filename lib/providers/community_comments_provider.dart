@@ -80,8 +80,6 @@ class CommunityCommentsProvider extends CommunitySession {
   Future<void> loadComments(
     String postId, {
     bool force = false,
-    int page = 1,
-    int limit = 200,
   }) async {
     if (isDisposed) return;
     if (postId.trim().isEmpty) return;
@@ -89,7 +87,7 @@ class CommunityCommentsProvider extends CommunitySession {
     if (!force && hasLoadedComments(postId) && errorForPost(postId) == null) {
       return;
     }
-    await _read(postId, page: page, limit: limit);
+    await _read(postId);
   }
 
   Future<bool> _read(String postId,
@@ -166,7 +164,6 @@ class CommunityCommentsProvider extends CommunitySession {
     required String postId,
     required String content,
     String? parentCommentId,
-    FutureOr<void> Function()? onConfirmed,
   }) async {
     final text = content.trim();
     if (postId.trim().isEmpty || text.isEmpty) return;
@@ -189,7 +186,7 @@ class CommunityCommentsProvider extends CommunitySession {
         return _change(
             roots, parent, (c) => c.copyWith(replies: [...c.replies, created]));
       };
-    }, onConfirmed: onConfirmed, unplaced: () => unplaced);
+    }, unplaced: () => unplaced);
   }
 
   Future<void> editComment({
@@ -235,9 +232,7 @@ class CommunityCommentsProvider extends CommunitySession {
   // a retry. Only edits and deletes have an existing ID we can check.
   Future<void> _write(
       String postId, String target, Future<_Apply> Function() send,
-      {bool Function(Comment?)? changed,
-      FutureOr<void> Function()? onConfirmed,
-      bool Function()? unplaced}) async {
+      {bool Function(Comment?)? changed, bool Function()? unplaced}) async {
     if (isDisposed) throw const CommentWriteCancelled();
     final epoch = session;
     final button = (epoch, postId, target);
@@ -253,16 +248,10 @@ class CommunityCommentsProvider extends CommunitySession {
         if (epoch != session) throw const CommentWriteCancelled();
         if (changed == null) throw const CommentSendUnconfirmed();
         if (live && changed(_find(commentsForPost(postId), target))) {
-          try {
-            await onConfirmed?.call();
-          } catch (_) {}
           return;
         }
         rethrow;
       }
-      try {
-        await onConfirmed?.call();
-      } catch (_) {}
       if (epoch != session) throw const CommentWriteCancelled();
       final before = totalCountForPost(postId);
       _commentsByPostId[postId] = apply(commentsForPost(postId));

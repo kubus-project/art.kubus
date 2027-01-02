@@ -34,7 +34,6 @@ class _BookmarkedPostApi implements BackendApiService {
     void Function()? onDispatch,
     Iterable<String> postIds = const <String>[],
     Iterable<String> commentIds = const <String>[],
-    Iterable<String> artworkIds = const <String>[],
   }) async {
     onDispatch?.call();
     return CommunityInteractionStateBatch(
@@ -440,7 +439,7 @@ void main() {
       timestamp: DateTime.utc(2026, 12, 1),
     );
 
-    await interactions.refreshPostStates(<CommunityPost>[post], force: true);
+    await interactions.refreshPostStates(<CommunityPost>[post]);
     expect(post.isBookmarked, isTrue);
     await provider.setPostSaved(post.id, true);
     await provider.clearAll();
@@ -573,13 +572,18 @@ void main() {
 
     final refresh = provider.refreshFromBackend();
     await repository.heldPageStarted.future;
-    await provider.setMarkerSaved('marker-race', true);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.marker,
+      id: 'marker-race',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
     repository.heldPage!.complete(const SavedItemsPage(
       items: <SavedItemRecord>[],
     ));
     await refresh;
 
-    expect(provider.isMarkerSaved('marker-race'), isTrue);
+    expect(provider.savedMarkerItems.any((item) => item.id == 'marker-race'),
+        isTrue);
   });
 
   test('a stale marker page cannot restore an item being removed', () async {
@@ -587,7 +591,11 @@ void main() {
       const SavedItemsPage(items: <SavedItemRecord>[]),
     ]);
     addTearDown(provider.dispose);
-    await provider.setMarkerSaved('marker-remove-race', true);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.marker,
+      id: 'marker-remove-race',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
     repository
       ..heldType = SavedItemType.marker
       ..heldPage = Completer<SavedItemsPage>()
@@ -595,7 +603,8 @@ void main() {
 
     final refresh = provider.refreshFromBackend();
     await repository.heldPageStarted.future;
-    final removal = provider.setMarkerSaved('marker-remove-race', false);
+    final removal =
+        provider.removeItem(SavedItemType.marker, 'marker-remove-race');
     await repository.unsaveStarted.future;
     repository.heldPage!.complete(SavedItemsPage(
       items: <SavedItemRecord>[
@@ -610,7 +619,10 @@ void main() {
     repository.unsaveGate!.complete();
     await removal;
     await refresh;
-    expect(provider.isMarkerSaved('marker-remove-race'), isFalse);
+    expect(
+        provider.savedMarkerItems
+            .any((item) => item.id == 'marker-remove-race'),
+        isFalse);
   });
 
   test('a status answer requested before a marker save cannot clear it',
@@ -626,13 +638,20 @@ void main() {
       SavedItemType.marker: <String>['marker-status-race'],
     });
     await Future<void>.delayed(Duration.zero);
-    await provider.setMarkerSaved('marker-status-race', true);
+    await provider.saveItem(SavedItemRecord(
+      type: SavedItemType.marker,
+      id: 'marker-status-race',
+      savedAt: DateTime.utc(2026, 1, 1),
+    ));
     repository.statusAnswer!.complete(<String, bool>{
       'marker:marker-status-race': false,
     });
     await statusRead;
 
-    expect(provider.isMarkerSaved('marker-status-race'), isTrue);
+    expect(
+        provider.savedMarkerItems
+            .any((item) => item.id == 'marker-status-race'),
+        isTrue);
   });
 
   test('cursor paging works without a total until the next empty page',

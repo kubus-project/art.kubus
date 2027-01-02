@@ -31,53 +31,18 @@ void main() {
             credit: 'Maja Novak',
             onOpen: () {}),
       const ArtworkWallItem(id: 'p', state: ArtworkWallState.pending),
-      ArtworkWallItem(id: 'f', state: ArtworkWallState.failed, onRetry: () {}),
     ];
-    for (final (name, size, column, brightness, locale, scale, choose) in [
-      (
-        '390-light',
-        const Size(390, 1700),
-        348.0,
-        Brightness.light,
-        'en',
-        1.0,
-        false
-      ),
-      (
-        '390-dark-sl',
-        const Size(390, 1700),
-        348.0,
-        Brightness.dark,
-        'sl',
-        1.0,
-        false
-      ),
-      (
-        '900-light',
-        const Size(900, 900),
-        622.0,
-        Brightness.light,
-        'en',
-        1.0,
-        false
-      ),
+    for (final (name, size, column, brightness, locale, scale) in [
+      ('390-light', const Size(390, 1700), 348.0, Brightness.light, 'en', 1.0),
+      ('390-dark-sl', const Size(390, 1700), 348.0, Brightness.dark, 'sl', 1.0),
+      ('900-light', const Size(900, 900), 622.0, Brightness.light, 'en', 1.0),
       (
         '1440-light',
         const Size(1440, 900),
         899.67,
         Brightness.light,
         'en',
-        1.0,
-        false
-      ),
-      (
-        '1440-dark-choose',
-        const Size(1440, 900),
-        899.67,
-        Brightness.dark,
-        'en',
-        1.0,
-        true
+        1.0
       ),
       (
         '320-text2-sl',
@@ -85,8 +50,7 @@ void main() {
         278.0,
         Brightness.light,
         'sl',
-        2.0,
-        false
+        2.0
       ),
     ]) {
       tester.view.physicalSize = size;
@@ -114,10 +78,7 @@ void main() {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 21),
                     child: SizedBox(
-                        width: column,
-                        child: ArtworkWall(
-                            items: items,
-                            selected: choose ? const {'work-1'} : null)),
+                        width: column, child: ArtworkWall(items: items)),
                   ),
                 ),
               ),

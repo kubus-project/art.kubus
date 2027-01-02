@@ -31,14 +31,12 @@ class KubusMapBackdropRegionValidation {
     required this.disposition,
     required this.reason,
     required this.mapRect,
-    required this.originalRect,
     this.resolvedRegion,
   });
 
   final KubusMapBackdropRegionDisposition disposition;
   final String reason;
   final Rect mapRect;
-  final Rect originalRect;
   final KubusMapBackdropRegion? resolvedRegion;
 
   bool get accepted =>
@@ -63,7 +61,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'region-hidden',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -76,7 +73,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'invalid-region-geometry',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -85,7 +81,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'invalid-map-geometry',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -95,7 +90,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'outside-map-bounds',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -110,7 +104,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'region-area-too-large',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -120,7 +113,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
       disposition: KubusMapBackdropRegionDisposition.rejected,
       reason: 'region-near-fullscreen',
       mapRect: mapRect,
-      originalRect: region.rect,
     );
   }
 
@@ -131,7 +123,6 @@ KubusMapBackdropRegionValidation validateKubusMapBackdropRegionForMap({
         : KubusMapBackdropRegionDisposition.accepted,
     reason: clamped ? 'clamped-to-map-bounds' : 'accepted',
     mapRect: mapRect,
-    originalRect: region.rect,
     resolvedRegion: clamped
         ? KubusMapBackdropRegion(
             id: region.id,
@@ -176,13 +167,6 @@ class KubusMapBackdropHostController extends ChangeNotifier {
     if (_regions.remove(id) != null) {
       _notifyRegionChange(defer: deferNotify);
     }
-  }
-
-  void clear() {
-    if (_disposed) return;
-    if (_regions.isEmpty) return;
-    _regions.clear();
-    _notifyRegionChange(defer: false);
   }
 
   void _notifyRegionChange({required bool defer}) {

@@ -1,6 +1,7 @@
 import '../community/community_interactions.dart';
 import 'achievement_progress.dart';
 import 'achievements.dart' as backend;
+import '../utils/record_values.dart';
 import 'user.dart';
 
 class ProfileCriticalPackage {
@@ -21,10 +22,6 @@ class ProfileCriticalPackage {
   final DateTime fetchedAt;
   final bool isComplete;
   final bool achievementsUnavailable;
-
-  bool get hasAchievementDefinitions => achievementDefinitions.isNotEmpty;
-
-  bool get hasAchievementProgress => achievementProgress.isNotEmpty;
 
   bool isFresh(Duration ttl) => DateTime.now().difference(fetchedAt) <= ttl;
 
@@ -57,15 +54,41 @@ class ProfileCriticalPackage {
     );
   }
 
+  /// Writes a changed count to the user and the counters alike. A count the
+  /// change does not carry stays as it is.
+  ProfileCriticalPackage patched({
+    User? user,
+    Map<String, int> stats = const <String, int>{},
+  }) {
+    final current = this.user;
+    final next = user ?? current;
+    final counts = <String, int>{
+      if (next.postsCount != current.postsCount) 'posts': next.postsCount,
+      if (next.followersCount != current.followersCount)
+        'followers': next.followersCount,
+      if (next.followingCount != current.followingCount)
+        'following': next.followingCount,
+      ...stats,
+    };
+    return copyWith(
+      user: next.copyWith(
+        postsCount: counts['posts'],
+        followersCount: counts['followers'],
+        followingCount: counts['following'],
+      ),
+      publicStats: <String, int>{...publicStats, ...counts},
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
-      'user': _ProfilePackageJson.userToJson(user),
+      'user': ProfilePackageJson._userToJson(user),
       'achievementProgress':
-          achievementProgress.map(_ProfilePackageJson.progressToJson).toList(
+          achievementProgress.map((item) => item.toSaved()).toList(
                 growable: false,
               ),
       'achievementDefinitions': achievementDefinitions
-          .map(_ProfilePackageJson.definitionToJson)
+          .map(ProfilePackageJson.definitionToJson)
           .toList(
             growable: false,
           ),
@@ -77,17 +100,16 @@ class ProfileCriticalPackage {
   }
 
   factory ProfileCriticalPackage.fromJson(Map<String, dynamic> json) {
-    final user = _ProfilePackageJson.userFromJson(
-      _ProfilePackageJson.mapFrom(json['user']),
+    final user = ProfilePackageJson._userFromJson(
+      RecordValues.mapOrNull(json['user']) ?? <String, dynamic>{},
     );
-    final progress = _ProfilePackageJson.listOfMaps(json['achievementProgress'])
-        .map(_ProfilePackageJson.progressFromJson)
+    final progress = RecordValues.maps(json['achievementProgress'])
+        .map(AchievementProgress.fromSaved)
         .toList(growable: false);
-    final definitions =
-        _ProfilePackageJson.listOfMaps(json['achievementDefinitions'])
-            .map(backend.AchievementDefinition.fromJson)
-            .where((definition) => definition.code.trim().isNotEmpty)
-            .toList(growable: false);
+    final definitions = RecordValues.maps(json['achievementDefinitions'])
+        .map(backend.AchievementDefinition.fromJson)
+        .where((definition) => definition.code.trim().isNotEmpty)
+        .toList(growable: false);
 
     return ProfileCriticalPackage(
       user: user.copyWith(
@@ -96,7 +118,7 @@ class ProfileCriticalPackage {
       ),
       achievementProgress: progress,
       achievementDefinitions: definitions,
-      publicStats: _ProfilePackageJson.intMap(json['publicStats']),
+      publicStats: ProfilePackageJson._intMap(json['publicStats']),
       fetchedAt: DateTime.tryParse(json['fetchedAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       isComplete: json['isComplete'] == true,
@@ -146,8 +168,6 @@ class ProfileExtendedPackage {
   final bool eventsUnavailable;
   final DateTime fetchedAt;
 
-  bool get hasPosts => initialPosts != null;
-
   ProfileExtendedPackage copyWith({
     List<CommunityPost>? initialPosts,
     bool? postsUnavailable,
@@ -185,42 +205,23 @@ class ProfileExtendedPackage {
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'postsUnavailable': postsUnavailable,
-      'artistArtworks': artistArtworks,
-      'documentedArtworks': documentedArtworks,
-      'authoredArtworksTotal': authoredArtworksTotal,
-      'documentedArtworksTotal': documentedArtworksTotal,
-      'authoredArtworksUnavailable': authoredArtworksUnavailable,
-      'documentedArtworksUnavailable': documentedArtworksUnavailable,
-      'artistCollections': artistCollections,
-      'collectionsUnavailable': collectionsUnavailable,
-      'artistEvents': artistEvents,
-      'eventsUnavailable': eventsUnavailable,
-      'fetchedAt': fetchedAt.toIso8601String(),
-    };
-  }
-
   factory ProfileExtendedPackage.fromJson(Map<String, dynamic> json) {
     return ProfileExtendedPackage(
       postsUnavailable: json['postsUnavailable'] == true,
-      artistArtworks: _ProfilePackageJson.listOfMaps(json['artistArtworks']),
-      documentedArtworks:
-          _ProfilePackageJson.listOfMaps(json['documentedArtworks']),
-      authoredArtworksTotal: _ProfilePackageJson.nullableInt(
+      artistArtworks: RecordValues.maps(json['artistArtworks']),
+      documentedArtworks: RecordValues.maps(json['documentedArtworks']),
+      authoredArtworksTotal: ProfilePackageJson._nullableInt(
         json['authoredArtworksTotal'],
       ),
-      documentedArtworksTotal: _ProfilePackageJson.nullableInt(
+      documentedArtworksTotal: ProfilePackageJson._nullableInt(
         json['documentedArtworksTotal'],
       ),
       authoredArtworksUnavailable: json['authoredArtworksUnavailable'] == true,
       documentedArtworksUnavailable:
           json['documentedArtworksUnavailable'] == true,
-      artistCollections:
-          _ProfilePackageJson.listOfMaps(json['artistCollections']),
+      artistCollections: RecordValues.maps(json['artistCollections']),
       collectionsUnavailable: json['collectionsUnavailable'] == true,
-      artistEvents: _ProfilePackageJson.listOfMaps(json['artistEvents']),
+      artistEvents: RecordValues.maps(json['artistEvents']),
       eventsUnavailable: json['eventsUnavailable'] == true,
       fetchedAt: DateTime.tryParse(json['fetchedAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
@@ -284,25 +285,9 @@ class ProfilePackage {
   List<backend.AchievementDefinition> get achievementDefinitions =>
       critical.achievementDefinitions;
   Map<String, int> get publicStats => critical.publicStats;
-  List<CommunityPost>? get initialPosts => extended?.initialPosts;
-  List<Map<String, dynamic>> get artistArtworks =>
-      extended?.artistArtworks ?? const <Map<String, dynamic>>[];
-  List<Map<String, dynamic>> get documentedArtworks =>
-      extended?.documentedArtworks ?? const <Map<String, dynamic>>[];
-  int? get authoredArtworksTotal => extended?.authoredArtworksTotal;
-  int? get documentedArtworksTotal => extended?.documentedArtworksTotal;
-  bool get authoredArtworksUnavailable =>
-      extended?.authoredArtworksUnavailable ?? false;
-  List<Map<String, dynamic>> get artistCollections =>
-      extended?.artistCollections ?? const <Map<String, dynamic>>[];
-  List<Map<String, dynamic>> get artistEvents =>
-      extended?.artistEvents ?? const <Map<String, dynamic>>[];
   DateTime get fetchedAt => critical.fetchedAt;
   bool get isComplete => critical.isComplete;
   bool get achievementsUnavailable => critical.achievementsUnavailable;
-  bool get hasAchievementDefinitions => critical.hasAchievementDefinitions;
-  bool get hasAchievementProgress => critical.hasAchievementProgress;
-  bool isFresh(Duration ttl) => critical.isFresh(ttl);
 
   ProfilePackage copyWith({
     ProfileCriticalPackage? critical,
@@ -362,13 +347,6 @@ class ProfilePackage {
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'critical': critical.toJson(),
-      if (extended != null) 'extended': extended!.toJson(),
-    };
-  }
-
   factory ProfilePackage.fromJson(Map<String, dynamic> json) {
     final criticalPayload = json['critical'];
     if (criticalPayload is Map) {
@@ -392,8 +370,8 @@ class ProfilePackage {
   }
 }
 
-class _ProfilePackageJson {
-  static Map<String, dynamic> userToJson(User user) {
+class ProfilePackageJson {
+  static Map<String, dynamic> _userToJson(User user) {
     return <String, dynamic>{
       'id': user.id,
       if (user.userId != null) 'userId': user.userId,
@@ -419,12 +397,12 @@ class _ProfilePackageJson {
     };
   }
 
-  static User userFromJson(Map<String, dynamic> json) {
+  static User _userFromJson(Map<String, dynamic> json) {
     return User(
       id: json['id']?.toString() ?? '',
-      userId: stringOrNull(json['userId']),
-      profileId: stringOrNull(json['profileId']),
-      walletAddress: stringOrNull(json['walletAddress']),
+      userId: _stringOrNull(json['userId']),
+      profileId: _stringOrNull(json['profileId']),
+      walletAddress: _stringOrNull(json['walletAddress']),
       allowsMessages: json['allowsMessages'] is bool
           ? json['allowsMessages'] as bool
           : true,
@@ -432,18 +410,18 @@ class _ProfilePackageJson {
       name: json['name']?.toString() ?? 'Unknown artist',
       username: json['username']?.toString() ?? '',
       bio: json['bio']?.toString() ?? '',
-      profileImageUrl: stringOrNull(json['profileImageUrl']),
-      coverImageUrl: stringOrNull(json['coverImageUrl']),
+      profileImageUrl: _stringOrNull(json['profileImageUrl']),
+      coverImageUrl: _stringOrNull(json['coverImageUrl']),
       fieldOfWork: (json['fieldOfWork'] is List)
           ? (json['fieldOfWork'] as List)
               .map((value) => value.toString())
               .where((value) => value.trim().isNotEmpty)
               .toList(growable: false)
           : const <String>[],
-      yearsActive: intValue(json['yearsActive']),
-      followersCount: intValue(json['followersCount']),
-      followingCount: intValue(json['followingCount']),
-      postsCount: intValue(json['postsCount']),
+      yearsActive: _intValue(json['yearsActive']),
+      followersCount: _intValue(json['followersCount']),
+      followingCount: _intValue(json['followingCount']),
+      postsCount: _intValue(json['postsCount']),
       isFollowing: json['isFollowing'] == true,
       isVerified: json['isVerified'] == true,
       isArtist: json['isArtist'] == true,
@@ -452,24 +430,6 @@ class _ProfilePackageJson {
           ? json['showAchievements'] as bool
           : true,
       joinedDate: json['joinedDate']?.toString() ?? 'Joined recently',
-    );
-  }
-
-  static Map<String, dynamic> progressToJson(AchievementProgress progress) {
-    return <String, dynamic>{
-      'achievementId': progress.achievementId,
-      'currentProgress': progress.currentProgress,
-      'isCompleted': progress.isCompleted,
-      'completedDate': progress.completedDate?.toIso8601String(),
-    };
-  }
-
-  static AchievementProgress progressFromJson(Map<String, dynamic> json) {
-    return AchievementProgress(
-      achievementId: json['achievementId']?.toString() ?? '',
-      currentProgress: intValue(json['currentProgress']),
-      isCompleted: json['isCompleted'] == true,
-      completedDate: DateTime.tryParse(json['completedDate']?.toString() ?? ''),
     );
   }
 
@@ -493,39 +453,25 @@ class _ProfilePackageJson {
     };
   }
 
-  static Map<String, dynamic> mapFrom(dynamic raw) {
-    if (raw is Map<String, dynamic>) return raw;
-    if (raw is Map) return Map<String, dynamic>.from(raw);
-    return <String, dynamic>{};
-  }
-
-  static List<Map<String, dynamic>> listOfMaps(dynamic raw) {
-    if (raw is! List) return const <Map<String, dynamic>>[];
-    return raw
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList(growable: false);
-  }
-
-  static Map<String, int> intMap(dynamic raw) {
+  static Map<String, int> _intMap(dynamic raw) {
     if (raw is! Map) return const <String, int>{};
-    return raw.map((key, value) => MapEntry(key.toString(), intValue(value)));
+    return raw.map((key, value) => MapEntry(key.toString(), _intValue(value)));
   }
 
-  static int? nullableInt(dynamic raw) {
+  static int? _nullableInt(dynamic raw) {
     if (raw == null) return null;
     if (raw is int) return raw;
     if (raw is num) return raw.toInt();
     return int.tryParse(raw.toString());
   }
 
-  static int intValue(dynamic raw) {
+  static int _intValue(dynamic raw) {
     if (raw is int) return raw;
     if (raw is num) return raw.toInt();
     return int.tryParse(raw?.toString() ?? '') ?? 0;
   }
 
-  static String? stringOrNull(dynamic raw) {
+  static String? _stringOrNull(dynamic raw) {
     final value = raw?.toString().trim();
     if (value == null || value.isEmpty) return null;
     return value;

@@ -222,22 +222,5 @@ void main() {
       () => SpatialCaptureTarget(artworkId: ''),
       throwsA(isA<AssertionError>()),
     );
-    expect(SpatialCaptureTarget.tryFromJson(<String, dynamic>{}), isNull);
-    expect(
-      SpatialCaptureTarget.tryFromJson(<String, dynamic>{'artworkId': '  '}),
-      isNull,
-    );
-  });
-
-  test('a target round-trips through JSON without losing its marker', () {
-    const target = SpatialCaptureTarget(
-      artworkId: 'artwork-1',
-      markerId: 'marker-1',
-      artworkTitleSnapshot: 'Wall',
-      artistNameSnapshot: 'Maja',
-      markerLabelSnapshot: 'Metelkova',
-    );
-
-    expect(SpatialCaptureTarget.tryFromJson(target.toJson()), target);
   });
 }

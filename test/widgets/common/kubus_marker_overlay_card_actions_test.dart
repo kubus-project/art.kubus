@@ -46,7 +46,6 @@ MarkerOverlayActionSpec _action(
       tooltip: label,
       semanticsLabel: label,
       isActive: false,
-      activeColor: Colors.teal,
       onTap: onTap,
     );
 
@@ -86,7 +85,6 @@ Widget _card({
             onPrimaryAction: () {},
             primaryActionLabel: 'View details',
             actions: actions,
-            maxWidth: width,
             maxHeight: 460,
           ),
         ),

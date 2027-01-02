@@ -30,10 +30,12 @@ final DateTime _now = DateTime.utc(2026, 10, 11, 12);
 
 CommunityPost _post(int i) => CommunityPost(
       id: 'p$i',
-      authorIdentityData: ProfileIdentityData.fromCompactAuthor({
-        'displayName': 'w$i',
-        'username': 'w$i',
-        'walletAddress': 'w$i',
+      authorIdentityData: ProfileIdentityData.fromIdentityPayload({
+        'author': {
+          'displayName': 'w$i',
+          'username': 'w$i',
+          'walletAddress': 'w$i',
+        }
       }, fallbackLabel: 'x'),
       content: 'post number $i',
       timestamp: _now.subtract(Duration(minutes: i)),

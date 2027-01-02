@@ -13,11 +13,12 @@ class InlineLoading extends StatelessWidget {
   final double? progress; // 0..1 determinate
   final Color? color;
   final Color? highlight;
-  final Duration duration;
   final bool animate;
   final BoxShape? shape; // null -> rounded rect with borderRadius
   final BorderRadius? borderRadius;
   final bool expand; // when true, occupy all available parent space
+
+  static const Duration _duration = Duration(milliseconds: 700);
 
   /// What a screen reader says while this loads; the tiles are only a drawing.
   final String? semanticLabel;
@@ -30,7 +31,6 @@ class InlineLoading extends StatelessWidget {
     this.progress,
     this.color,
     this.highlight,
-    this.duration = const Duration(milliseconds: 700),
     this.animate = true,
     this.shape,
     this.borderRadius,
@@ -49,7 +49,6 @@ class InlineLoading extends StatelessWidget {
   })  : width = size,
         height = size,
         highlight = null,
-        duration = const Duration(milliseconds: 700),
         animate = true,
         shape = BoxShape.rectangle,
         borderRadius = BorderRadius.zero,
@@ -101,25 +100,14 @@ class InlineLoading extends StatelessWidget {
           child: IsometricPulse(
             color: color,
             highlight: highlight,
-            duration: duration,
+            duration: _duration,
             tileSize: tileSize,
             animate: animate,
             progress: progress,
           ),
         );
       } else {
-        inner = SizedBox(
-          width: finalWidth,
-          height: finalHeight,
-          child: IsometricPulse(
-            color: color,
-            highlight: highlight,
-            duration: duration,
-            tileSize: tileSize,
-            animate: animate,
-            progress: progress,
-          ),
-        );
+        inner = _buildPulse(finalWidth, finalHeight);
       }
 
       // If a circular shape is requested, only apply ClipOval when the
@@ -161,18 +149,7 @@ class InlineLoading extends StatelessWidget {
 
   /// Constraint-independent path used when both dimensions are explicit.
   Widget _buildSized(double finalWidth, double finalHeight) {
-    final inner = SizedBox(
-      width: finalWidth,
-      height: finalHeight,
-      child: IsometricPulse(
-        color: color,
-        highlight: highlight,
-        duration: duration,
-        tileSize: tileSize,
-        animate: animate,
-        progress: progress,
-      ),
-    );
+    final inner = _buildPulse(finalWidth, finalHeight);
 
     if (shape == BoxShape.circle && (finalWidth - finalHeight).abs() < 0.5) {
       return ClipOval(child: inner);
@@ -183,4 +160,17 @@ class InlineLoading extends StatelessWidget {
       child: inner,
     );
   }
+
+  Widget _buildPulse(double finalWidth, double finalHeight) => SizedBox(
+        width: finalWidth,
+        height: finalHeight,
+        child: IsometricPulse(
+          color: color,
+          highlight: highlight,
+          duration: _duration,
+          tileSize: tileSize,
+          animate: animate,
+          progress: progress,
+        ),
+      );
 }
